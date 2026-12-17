@@ -6,6 +6,8 @@ import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
+import { useApplicationsStore } from '@/core/career/applications.store'
+import { useApplicationsData } from '@/core/career/useApplicationsData'
 import { todayIn } from '@/core/work/work.logic'
 import { evaluateRules, type AlertContext } from '@/core/automations/alert-rules'
 import { env } from '@/core/config/env'
@@ -13,8 +15,10 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 
 useWorkspaceData()
 useOrganizationData()
+useApplicationsData()
 const work = useWorkStore()
 const organization = useOrganizationStore()
+const applications = useApplicationsStore()
 const preferences = usePreferencesStore()
 
 /** Avisos são recalculados quando os dados mudam; não há envio nem registro de execução. */
@@ -26,6 +30,7 @@ const reports = computed(() => {
     projects: work.projects,
     inboxItems: work.inboxItems,
     documents: organization.documents,
+    applications: applications.applications,
   }
   return evaluateRules(context, preferences.prefs.disabledAlertRules)
 })

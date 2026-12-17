@@ -1,5 +1,6 @@
 import {
   isTaskDone,
+  type Application,
   type Document,
   type InboxItem,
   type Project,
@@ -7,6 +8,7 @@ import {
 } from '@lifeos/contracts'
 import { addDaysTo } from '@/core/work/work.logic'
 import { documentStatus } from '@/core/organization/organization.logic'
+import { daysWithoutContact, isFollowUpDue } from '@/core/career/applications.logic'
 
 /**
  * Regras de aviso determinísticas (ADR-039). Cada regra é uma função pura sobre os dados do
@@ -24,6 +26,8 @@ export interface AlertContext {
   inboxItems: InboxItem[]
   /** Documentos privados do usuário. Ausente = sem documentos para avisar. */
   documents?: Document[]
+  /** Candidaturas de emprego do usuário. Ausente = nada para avisar. */
+  applications?: Application[]
 }
 
 export interface AlertItem {
@@ -121,6 +125,21 @@ export const ALERT_RULES: readonly AlertRuleDefinition[] = [
           title: item.text.length > 60 ? `${item.text.slice(0, 57)}…` : item.text,
           detail: `Pendente há ${daysSince(item.createdAt, now)} dias`,
           href: '/caixa-de-entrada',
+        })),
+  },
+  {
+    id: 'candidatura-sem-retorno',
+    title: 'Candidaturas sem retorno',
+    description: 'Candidaturas enviadas há uma semana ou mais sem resposta nem contato registrado.',
+    href: '/carreira',
+    evaluate: ({ applications = [], today }) =>
+      applications
+        .filter((application) => isFollowUpDue(application, today))
+        .map((application) => ({
+          key: `candidatura-sem-retorno:${application.id}`,
+          title: `${application.company}: ${application.role}`,
+          detail: `Sem retorno há ${daysWithoutContact(application, today) ?? 0} dias`,
+          href: '/carreira',
         })),
   },
   {

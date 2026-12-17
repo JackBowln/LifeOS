@@ -163,6 +163,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     icon: Briefcase,
     group: 'vida',
     phase: 5,
+    loader: () => import('@/modules/career/CareerPage.vue').then((m) => m.default),
   },
   {
     id: 'habits',

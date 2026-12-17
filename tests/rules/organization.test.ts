@@ -116,6 +116,24 @@ function habitDoc(owner: string, id: string, overrides: Record<string, unknown> 
   }
 }
 
+function applicationDoc(owner: string, id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    ...personalControl(owner, id),
+    company: 'Acme',
+    role: 'Dev frontend',
+    url: '',
+    location: '',
+    workModel: 'remoto',
+    salaryText: '',
+    contact: '',
+    stage: 'aplicada',
+    appliedAt: '2026-12-10',
+    lastContactAt: null,
+    notes: '',
+    ...overrides,
+  }
+}
+
 function checkinDoc(
   owner: string,
   habitId: string,
@@ -561,5 +579,95 @@ describe('conexões externas (ADR-047)', () => {
     await assertFails(getDoc(doc(alice, 'integrationSecrets/alice_spotify')))
     await assertFails(setDoc(doc(alice, 'integrationSecrets/alice_lastfm'), { sessionKey: 'k' }))
     await assertFails(getDoc(doc(alice, 'integrationPending/spotify_x')))
+  })
+})
+
+describe('candidaturas privadas (ADR-048)', () => {
+  it('dono cria candidatura válida; outro usuário não lê nem grava', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/applications/a1'), applicationDoc('alice', 'a1')),
+    )
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertFails(getDoc(doc(bob, 'users/alice/applications/a1')))
+    await assertFails(setDoc(doc(bob, 'users/alice/applications/a2'), applicationDoc('bob', 'a2')))
+  })
+
+  it('etapa enviada exige a data do envio; contato exige envio', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/applications/a3'),
+        applicationDoc('alice', 'a3', { appliedAt: null }),
+      ),
+    )
+    await assertSucceeds(
+      setDoc(
+        doc(alice, 'users/alice/applications/a4'),
+        applicationDoc('alice', 'a4', { stage: 'salva', appliedAt: null }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/applications/a5'),
+        applicationDoc('alice', 'a5', {
+          stage: 'salva',
+          appliedAt: null,
+          lastContactAt: '2026-12-11',
+        }),
+      ),
+    )
+  })
+
+  it('recusa etapa, modelo de trabalho e data fora do contrato', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/applications/b1'),
+        applicationDoc('alice', 'b1', { stage: 'estagio-inventado' }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/applications/b2'),
+        applicationDoc('alice', 'b2', { workModel: 'marciano' }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/applications/b3'),
+        applicationDoc('alice', 'b3', { appliedAt: '10/12/2026' }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/applications/b4'),
+        applicationDoc('alice', 'b4', { company: '' }),
+      ),
+    )
+  })
+
+  it('atualização exige versão seguinte e não aceita exclusão física', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/applications/c1'), applicationDoc('alice', 'c1')),
+    )
+    await assertSucceeds(
+      updateDoc(doc(alice, 'users/alice/applications/c1'), {
+        ...applicationDoc('alice', 'c1', {
+          stage: 'entrevista',
+          lastContactAt: '2026-12-12',
+          updatedBy: 'alice',
+        }),
+        version: 1,
+      }),
+    )
+    await assertFails(
+      updateDoc(doc(alice, 'users/alice/applications/c1'), {
+        ...applicationDoc('alice', 'c1', { updatedBy: 'alice' }),
+        version: 5,
+      }),
+    )
+    await assertFails(deleteDoc(doc(alice, 'users/alice/applications/c1')))
   })
 })

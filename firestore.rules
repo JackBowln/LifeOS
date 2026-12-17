@@ -226,6 +226,27 @@ service cloud.firestore {
         && d.searchKey is string;
     }
 
+    // Candidaturas (ADR-048): privadas. Etapas de envio exigem a data do envio; contato não vem antes dele.
+    function validApplication(uid, applicationId) {
+      let d = request.resource.data;
+      return personalOk(uid, applicationId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'company', 'role', 'url', 'location', 'workModel', 'salaryText', 'contact', 'stage', 'appliedAt', 'lastContactAt', 'notes', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'company', 'role', 'url', 'location', 'workModel', 'salaryText', 'contact', 'stage', 'appliedAt', 'lastContactAt', 'notes', 'searchKey', 'deletedAt'])
+        && d.company is string && d.company.size() >= 1 && d.company.size() <= 120
+        && d.role is string && d.role.size() >= 1 && d.role.size() <= 120
+        && d.url is string && d.url.size() <= 500
+        && d.location is string && d.location.size() <= 120
+        && d.workModel in ['remoto', 'hibrido', 'presencial', 'indefinido']
+        && d.salaryText is string && d.salaryText.size() <= 120
+        && d.contact is string && d.contact.size() <= 120
+        && d.stage in ['salva', 'preparando', 'aplicada', 'aguardando', 'entrevista', 'tecnica', 'proposta', 'contratada', 'rejeitada', 'desistencia']
+        && (d.appliedAt == null || (d.appliedAt is string && d.appliedAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (d.lastContactAt == null || (d.lastContactAt is string && d.lastContactAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (d.lastContactAt == null || d.appliedAt != null)
+        && (!(d.stage in ['aplicada', 'aguardando', 'entrevista', 'tecnica', 'proposta', 'contratada', 'rejeitada']) || d.appliedAt != null)
+        && d.notes is string && d.notes.size() <= 2000;
+    }
+
     // Perfil do próprio usuário. Campos de segurança não são editáveis pelo cliente.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -310,6 +331,24 @@ service cloud.firestore {
         allow read: if signedIn() && request.auth.uid == uid;
         allow create, update: if signedIn() && request.auth.uid == uid && validCheckin(uid, checkinId);
         allow delete: if signedIn() && request.auth.uid == uid && resource.data.ownerId == uid;
+      }
+
+      // Candidaturas (ADR-048): privadas, sem exclusão física. Mesmo contrato de documentos e hábitos.
+      match /applications/{applicationId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validApplication(uid, applicationId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validApplication(uid, applicationId)
+          && resource.data.ownerId == uid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
       }
 
       // Foco e pausas (ADR-046): privados. A lista de ajustes não pode diminuir (trilha de auditoria).

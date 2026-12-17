@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Document, InboxItem, Project, Task } from '@lifeos/contracts'
+import type { Application, Document, InboxItem, Project, Task } from '@lifeos/contracts'
 import { ALERT_RULES, daysSince, evaluateRules, type AlertContext } from './alert-rules'
 
 const NOW = new Date('2026-12-17T12:00:00.000Z')
@@ -229,5 +229,62 @@ describe('documentos com vencimento', () => {
     const documents = [documentFixture({ expiryDate: '2026-12-10' })]
     const report = evaluateRules(context({ documents }), ['documento-vencendo'])
     expect(report.find((item) => item.id === 'documento-vencendo')?.enabled).toBe(false)
+  })
+})
+
+describe('candidaturas sem retorno', () => {
+  function application(overrides: Partial<Application> & { id: string }): Application {
+    return {
+      ...base(overrides.id),
+      ownerId: 'alice',
+      company: 'Acme',
+      role: 'Dev frontend',
+      url: '',
+      location: '',
+      workModel: 'indefinido',
+      salaryText: '',
+      contact: '',
+      stage: 'aplicada',
+      appliedAt: '2026-12-01',
+      lastContactAt: null,
+      notes: '',
+      ...overrides,
+    } as unknown as Application
+  }
+
+  it('aparece depois de uma semana sem contato, com empresa, vaga e dias', () => {
+    const items = rule('candidatura-sem-retorno').evaluate(
+      context({ applications: [application({ id: 'a1' })] }),
+    )
+    expect(items).toEqual([
+      {
+        key: 'candidatura-sem-retorno:a1',
+        title: 'Acme: Dev frontend',
+        detail: 'Sem retorno há 16 dias',
+        href: '/carreira',
+      },
+    ])
+  })
+
+  it('some com contato recente, etapa encerrada ou candidatura na lixeira', () => {
+    const items = rule('candidatura-sem-retorno').evaluate(
+      context({
+        applications: [
+          application({ id: 'contato', lastContactAt: '2026-12-15' }),
+          application({ id: 'fechada', stage: 'rejeitada' }),
+          application({ id: 'lixeira', state: 'deleted', deletedAt: DAYS_AGO(1) }),
+        ],
+      }),
+    )
+    expect(items).toEqual([])
+  })
+
+  it('a regra vem ligada por padrão e pode ser desativada como as demais', () => {
+    const report = evaluateRules(context({ applications: [application({ id: 'a1' })] }), [
+      'candidatura-sem-retorno',
+    ])
+    const entry = report.find((item) => item.id === 'candidatura-sem-retorno')
+    expect(entry?.enabled).toBe(false)
+    expect(entry?.items).toHaveLength(1)
   })
 })
