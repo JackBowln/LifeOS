@@ -41,3 +41,11 @@ Nota: Cloud Functions (`functions/`) de espaços e convites estão implementadas
 Nota: envio de e-mails de convite e de verificação ainda não tem provedor transacional (Fase 3). Hoje o convite é um link copiado pelo dono.
 
 Nota: a integração de Firebase Hosting está configurada em `firebase.json` apenas para desenvolvimento; nenhum deploy foi feito.
+
+## Segredos do backend (ADR-046)
+
+- Tokens e chaves de integração ficam no Secret Manager do projeto (`defineSecret` em `functions/src/infrastructure/integrations.ts`): `DISCOGS_TOKEN`, `LASTFM_API_KEY`, `LASTFM_SHARED_SECRET`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `RESEND_API_KEY`.
+- Para criar um valor: `firebase functions:secrets:set NOME`. Nunca colocar o valor em arquivo versionado nem em variável `VITE_`.
+- Uma função só recebe um segredo se listá-lo na opção `secrets`. Enquanto o valor não existir, a função que o usa não é implantada.
+- Os nomes ficam documentados como comentário em `apps/web/.env.example`. Um teste confere que a lista e o arquivo batem e que nenhum nome começa com `VITE_`.
+- Nenhuma integração chama o serviço ainda. Discogs, Last.fm, Spotify e e-mail seguem "aguardando configuração" até o token ser entregue e a função ser escrita e testada.

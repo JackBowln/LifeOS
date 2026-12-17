@@ -84,7 +84,7 @@ Estado: **parcial** (ADR-041 a ADR-044). Entregue no código e testada em unidad
 - [ ] Estudos, faculdade e carta de condução
 - [ ] Violão e leitura com sessões e progresso
 - [~] Hábitos e rotinas: hábitos binários, numéricos e por duração, dias da semana, check-in diário, pausa planejada, sequência e taxa (ADR-045). Pendentes: lembretes, rotinas matinal e noturna, calendário e gráficos
-- [ ] Foco (Pomodoro) com timestamps resilientes
+- [~] Foco (Pomodoro) com timestamps resilientes: blocos de foco e pausas com duração configurável, pausar e retomar, cancelar, histórico, resumo de 7 dias e ajuste manual auditado com motivo (ADR-046). Pendentes: vincular a tarefa ou projeto, e avisar com o app fechado (depende de push, Fase 7)
 - [ ] Música: Last.fm e Spotify, quando disponíveis
 - [ ] Gráficos de progresso
 

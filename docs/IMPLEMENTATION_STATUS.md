@@ -2,7 +2,7 @@
 
 Documento para retomar o trabalho sem refazer nada. Atualize a cada entrega.
 
-**Última atualização:** 2026-12-17 · **Fase atual:** 5 (evolução e carreira), parcial: hábitos (ADR-045). Fase 4 parcial (ADR-041 a ADR-044) · **Próximo passo:** foco (Pomodoro), candidaturas e estudos. XLSX e Storage dependem de decisão do usuário. Publicar o site depende de autorização.
+**Última atualização:** 2026-12-17 · **Fase atual:** 5 (evolução e carreira), parcial: hábitos (ADR-045) e foco (ADR-046). Fase 4 parcial (ADR-041 a ADR-044) · **Próximo passo:** foco (Pomodoro), candidaturas e estudos. XLSX e Storage dependem de decisão do usuário. Publicar o site depende de autorização.
 
 ## O que existe hoje
 
@@ -59,7 +59,10 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hábitos e check-ins** (ADR-045): hábitos binários, numéricos e por duração, com dias da semana, check-in do dia, pausa planejada, desfazer, arquivar e lixeira. Sequência e taxa de 14 dias sem penalizar folga nem pausa.
 - Código: `packages/contracts/src/habits.ts`, `apps/web/src/core/habits/` (lógica pura, store e composable), `apps/web/src/modules/habits/HabitsPage.vue`, testes em `habits.test.ts`, `habits.logic.test.ts`, `tests/rules/organization.test.ts` e `e2e/habitos.spec.ts`.
 - **Atenção (Fase 5):** as regras de `users/{uid}/habits` e `users/{uid}/habitCheckins` foram publicadas no projeto real em 2026-12-17 (só regras, sem Hosting).
-- Pendente: lembretes, rotinas matinal e noturna, calendário, gráficos, Pomodoro, candidaturas, estudos, leitura, violão, música (Last.fm e Spotify aguardam credenciais).
+- **Foco e pausas** (ADR-046): blocos de foco e pausas com cronômetro pelos instantes gravados, pausa e retomada, cancelamento, histórico, resumo de hoje e 7 dias, e ajuste manual com motivo que só se acumula. Aviso ao terminar pelo app e, se permitido, pelo sistema. Código: `packages/contracts/src/focus.ts`, `apps/web/src/core/focus/`, `apps/web/src/modules/focus/FocusPage.vue`, `e2e/foco.spec.ts`.
+- **Atenção (foco):** as regras de `users/{uid}/focusSessions` foram publicadas no projeto real (só regras).
+- **Backend:** segredos das integrações declarados em `functions/src/infrastructure/integrations.ts` (Secret Manager). Nenhuma função os usa ainda; o deploy das funções não foi feito.
+- Pendente: lembretes, rotinas matinal e noturna, calendário, gráficos, candidaturas, estudos, leitura, violão, música (Last.fm e Spotify aguardam credenciais).
 
 ## Arquivos principais
 
@@ -78,13 +81,13 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 com Chromium.
 
-| Comando           | Resultado                                                                                                                                                                                                                                       |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                                                  |
-| `pnpm test:unit`  | **306 testes passaram**: contratos 73, functions 34, web 199                                                                                                                                                                                    |
-| `pnpm test:rules` | **86 testes passaram** nos emuladores (isolamento, papéis, versões, lixeira, histórico, modelos, Hoje, filtros, avisos, notas, coleções, itens, diário, documentos e hábitos)                                                                   |
-| `pnpm test:e2e`   | **100 testes passaram** (Chromium desktop e Pixel 5; inclui hábitos, avisos, planejador com ICS, integrações, notas, diário, documentos, coleções com importação e catálogo de livros com Open Library interceptado; axe nas telas de trabalho) |
-| `pnpm build`      | Gera `apps/web/dist` com PWA                                                                                                                                                                                                                    |
+| Comando           | Resultado                                                                                                                                                                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                                                        |
+| `pnpm test:unit`  | **358 testes passaram**: contratos 80, functions 36, web 209                                                                                                                                                                                          |
+| `pnpm test:rules` | **91 testes passaram** nos emuladores (isolamento, papéis, versões, lixeira, histórico, modelos, Hoje, filtros, avisos, notas, coleções, itens, diário, documentos e hábitos)                                                                         |
+| `pnpm test:e2e`   | **104 testes passaram** (Chromium desktop e Pixel 5; inclui foco, hábitos, avisos, planejador com ICS, integrações, notas, diário, documentos, coleções com importação e catálogo de livros com Open Library interceptado; axe nas telas de trabalho) |
+| `pnpm build`      | Gera `apps/web/dist` com PWA                                                                                                                                                                                                                          |
 
 Problemas encontrados e corrigidos (para não repetir):
 

@@ -326,3 +326,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Datas civis no fuso de preferência. Ao abrir o app de um dia para o outro, a janela de histórico só é recalculada quando a página recarrega.
 - Regras: `validHabit` e `validCheckin` (id determinístico, hábito existente, pausa sem valor). Publicadas no projeto real com `firebase deploy --only firestore:rules --project life-os-c856a`.
 - Tradeoffs: sem lembretes nem notificações (dependem do motor de automações); a tela registra só o dia de hoje; gráficos ficam na grade de 14 dias; histórico anterior a 120 dias não entra na sequência.
+
+## ADR-046 — Foco com tempo por instantes e segredos de integração no backend
+
+- **Foco e pausas** ficam em `users/{uid}/focusSessions`, privadas. O tempo não conta ticks: a sessão guarda `elapsedSeconds` (tempo acumulado até a última pausa) e `runningSince` (início da corrida atual). Restante e tempo real saem desses instantes, então recarregar a página ou suspender o aparelho não muda o resultado.
+- Ao chegar ao fim do bloco, a sessão é encerrada com `endedAt` igual ao instante previsto, não ao de leitura. Um bloco que terminou com a página fechada fica com o horário certo. A transição é feita uma vez por versão, por controle de versão na escrita, então duas abas não encerram a mesma sessão duas vezes.
+- Apenas uma sessão em andamento (correndo ou pausada) por vez. Pausa é um registro de `kind: 'break'` e não entra no resumo de foco.
+- Ajustes manuais exigem motivo e só valem depois que a sessão termina. A lista de ajustes não pode diminuir (regra do Firestore), então é uma trilha de auditoria. Limite de 20 ajustes por sessão.
+- Aviso ao terminar: sempre na tela; pelo sistema só se a pessoa permitir e o navegador suportar. Em Android, a notificação pode exigir service worker, e nesse caso a mensagem na tela continua.
+- **Segredos das integrações**: definidos com `defineSecret` em `functions/src/infrastructure/integrations.ts`. Ficam no Secret Manager, nunca no repositório nem no bundle. Só variáveis `VITE_` vão para o navegador, então nenhum segredo usa esse prefixo. Uma função só recebe um segredo se listá-lo na opção `secrets`. Nenhuma função usa segredos ainda, porque nenhum token foi entregue.
+- Tradeoffs: sem vínculo com tarefa ou projeto nesta etapa; sem aviso com o app fechado (depende de push, Fase 7); o cronômetro só avança com a página aberta, mas o fim é registrado pelo horário previsto.
