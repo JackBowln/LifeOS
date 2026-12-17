@@ -15,13 +15,17 @@ import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import {
   PRIORITY_LABEL,
   STATUS_LABEL,
+  TASK_VIEWS,
+  TASK_VIEW_LABEL,
   blockersOf,
   describeRecurrence,
   dueStateOf,
   filterTasks,
   groupByStatus,
   nextDueDate,
+  tasksForView,
   todayIn,
+  type TaskView,
 } from '@/core/work/work.logic'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
@@ -34,8 +38,8 @@ const work = useWorkStore()
 const spaces = useSpacesStore()
 const preferences = usePreferencesStore()
 
-type View = 'board' | 'trash'
-const view = ref<View>('board')
+/** Visão ativa: uma das visões de tarefas (Kanban, lista, prazos, backlog) ou a lixeira. */
+const view = ref<TaskView | 'trash'>('board')
 const query = ref('')
 const priorityFilter = ref<Priority | 'all'>('all')
 const projectFilter = ref<string | 'all'>('all')
@@ -67,6 +71,12 @@ const visible = computed(() =>
   ),
 )
 const columns = computed(() => groupByStatus(visible.value))
+/** Tarefas da visão de lista ativa, já com os filtros de busca, prioridade e projeto. */
+const listTasks = computed(() => {
+  const current = view.value
+  if (current === 'board' || current === 'trash') return []
+  return tasksForView(current, visible.value, today.value)
+})
 const trashed = computed(() => work.tasks.filter((task) => task.state === 'deleted'))
 
 function resetDraft(): void {
@@ -213,18 +223,20 @@ const PRIORITY_OPTIONS = PRIORITIES
   <div class="space-y-6">
     <PageHeader
       title="Tarefas"
-      description="Kanban por status, prazos e lixeira. Tudo fica salvo no seu espaço."
+      description="Kanban, lista e visões por prazo, com lixeira. Tudo fica salvo no seu espaço."
     />
 
     <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Visões de tarefas">
       <Button
+        v-for="option in TASK_VIEWS"
+        :key="option"
         role="tab"
-        :aria-selected="view === 'board'"
-        :variant="view === 'board' ? 'default' : 'outline'"
+        :aria-selected="view === option"
+        :variant="view === option ? 'default' : 'outline'"
         size="sm"
-        @click="view = 'board'"
+        @click="view = option"
       >
-        Kanban
+        {{ TASK_VIEW_LABEL[option] }}
       </Button>
       <Button
         role="tab"
@@ -245,8 +257,9 @@ const PRIORITY_OPTIONS = PRIORITIES
     <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
     <p v-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
 
-    <template v-if="view === 'board'">
+    <template v-if="view !== 'trash'">
       <section
+        v-if="view === 'board'"
         aria-labelledby="nova-tarefa"
         class="space-y-3 rounded-lg border border-border bg-card p-5"
       >
@@ -357,7 +370,7 @@ const PRIORITY_OPTIONS = PRIORITIES
       </p>
 
       <div
-        v-else
+        v-else-if="view === 'board'"
         role="region"
         aria-label="Colunas do Kanban"
         tabindex="0"
@@ -539,6 +552,88 @@ const PRIORITY_OPTIONS = PRIORITIES
           </article>
         </section>
       </div>
+
+      <ul
+        v-else-if="listTasks.length > 0"
+        aria-label="Tarefas nesta visão"
+        class="divide-y divide-border rounded-lg border border-border bg-card"
+      >
+        <li
+          v-for="task in listTasks"
+          :key="task.id"
+          class="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
+        >
+          <div class="min-w-0 space-y-1">
+            <p
+              class="break-words font-medium"
+              :class="task.status === 'done' ? 'line-through opacity-70' : ''"
+            >
+              {{ task.title }}
+            </p>
+            <p class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+              <span>{{ STATUS_LABEL[task.status] }}</span>
+              <span>· {{ PRIORITY_LABEL[task.priority] }}</span>
+              <span v-if="task.projectId && projectNames.get(task.projectId)"
+                >· {{ projectNames.get(task.projectId) }}</span
+              >
+              <span v-if="dueLabel(task)" :class="dueLabel(task)?.tone"
+                >· {{ dueLabel(task)?.text }}</span
+              >
+              <span v-if="task.recurrence">· {{ describeRecurrence(task.recurrence) }}</span>
+            </p>
+            <p v-if="openBlockers(task).length > 0" class="text-xs text-destructive">
+              Bloqueada por:
+              {{
+                openBlockers(task)
+                  .map((blocker) => blocker.title)
+                  .join(', ')
+              }}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="sr-only" :for="`mover-${task.id}`">Mover "{{ task.title }}"</label>
+            <select
+              :id="`mover-${task.id}`"
+              :value="task.status"
+              :class="fieldClass"
+              class="h-8 w-auto text-xs"
+              :disabled="work.isBusy || !work.ready"
+              @change="move(task, ($event.target as HTMLSelectElement).value as TaskStatus)"
+            >
+              <option v-for="option in STATUS_OPTIONS" :key="option" :value="option">
+                {{ STATUS_LABEL[option] }}
+              </option>
+            </select>
+            <Button
+              variant="ghost"
+              size="sm"
+              :disabled="
+                work.isBusy ||
+                !work.ready ||
+                (task.status !== 'done' && openBlockers(task).length > 0)
+              "
+              @click="toggle(task)"
+            >
+              {{ task.status === 'done' ? 'Reabrir' : 'Concluir' }}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              :aria-label="trashLabel(task)"
+              :disabled="work.isBusy || !work.ready"
+              @click="trash(task)"
+            >
+              Lixeira
+            </Button>
+          </div>
+        </li>
+      </ul>
+      <p
+        v-else-if="!work.loading"
+        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+      >
+        Nenhuma tarefa nesta visão.
+      </p>
     </template>
 
     <section v-else aria-labelledby="lixeira" class="space-y-3">

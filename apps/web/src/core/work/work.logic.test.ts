@@ -9,6 +9,8 @@ import {
   filterTasks,
   groupByStatus,
   projectProgress,
+  addDaysTo,
+  tasksForView,
   titleFromText,
   todayIn,
 } from './work.logic'
@@ -198,5 +200,65 @@ describe('repetição de tarefas', () => {
     expect(describeRecurrence({ unit: 'day', interval: 1 })).toBe('Todo dia')
     expect(describeRecurrence({ unit: 'week', interval: 1 })).toBe('Toda semana')
     expect(describeRecurrence({ unit: 'month', interval: 2 })).toBe('A cada 2 meses')
+  })
+})
+
+describe('visões de lista de tarefas', () => {
+  const TODAY = '2026-12-17'
+  const tasks = [
+    task({ id: 'a', title: 'Atrasada', dueDate: '2026-12-10' }),
+    task({ id: 'b', title: 'Hoje', dueDate: TODAY }),
+    task({ id: 'c', title: 'Em sete dias', dueDate: '2026-12-24' }),
+    task({ id: 'd', title: 'Depois da janela', dueDate: '2026-12-25' }),
+    task({ id: 'e', title: 'Sem prazo' }),
+    task({ id: 'f', title: 'Aguardando', status: 'waiting', dueDate: '2026-12-30' }),
+    task({ id: 'g', title: 'Concluída atrasada', status: 'done', dueDate: '2026-12-01' }),
+    task({
+      id: 'h',
+      title: 'Na lixeira',
+      state: 'deleted',
+      dueDate: TODAY,
+      deletedAt: '2026-12-16T10:00:00.000Z',
+    }),
+  ]
+  const titles = (list: Task[]) => list.map((item) => item.title)
+
+  it('soma dias em datas civis, inclusive com virada de mês', () => {
+    expect(addDaysTo(TODAY, 7)).toBe('2026-12-24')
+    expect(addDaysTo('2026-12-28', 7)).toBe('2027-01-04')
+  })
+
+  it('Próximas: hoje e os 7 dias seguintes, sem concluídas', () => {
+    expect(titles(tasksForView('upcoming', tasks, TODAY))).toEqual(['Hoje', 'Em sete dias'])
+  })
+
+  it('Atrasadas: prazo vencido e não concluída', () => {
+    expect(titles(tasksForView('overdue', tasks, TODAY))).toEqual(['Atrasada'])
+  })
+
+  it('Aguardando: somente o status "Aguardando"', () => {
+    expect(titles(tasksForView('waiting', tasks, TODAY))).toEqual(['Aguardando'])
+  })
+
+  it('Backlog: abertas sem prazo', () => {
+    expect(titles(tasksForView('backlog', tasks, TODAY))).toEqual(['Sem prazo'])
+  })
+
+  it('Lista: todas as tarefas ativas, por prazo (sem prazo por último)', () => {
+    expect(titles(tasksForView('list', tasks, TODAY))).toEqual([
+      'Concluída atrasada',
+      'Atrasada',
+      'Hoje',
+      'Em sete dias',
+      'Depois da janela',
+      'Aguardando',
+      'Sem prazo',
+    ])
+  })
+
+  it('nunca inclui tarefas na lixeira', () => {
+    for (const view of ['list', 'upcoming', 'overdue', 'waiting', 'backlog'] as const) {
+      expect(titles(tasksForView(view, tasks, TODAY))).not.toContain('Na lixeira')
+    }
   })
 })

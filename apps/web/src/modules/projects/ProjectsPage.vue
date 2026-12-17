@@ -152,6 +152,32 @@ function trash(project: Project): Promise<void> {
 function progressOf(project: Project) {
   return projectProgress(project.id, work.tasks)
 }
+
+function progressText(project: Project): string {
+  const progress = progressOf(project)
+  if (progress.total === 0) return 'Sem tarefas vinculadas'
+  return `${progress.done} de ${progress.total} tarefas concluídas`
+}
+
+// ---------- Visões: cards (padrão), lista e Kanban por status ----------
+
+const PROJECT_VIEWS = [
+  { id: 'cards', label: 'Cards' },
+  { id: 'list', label: 'Lista' },
+  { id: 'kanban', label: 'Kanban' },
+] as const
+type ProjectView = (typeof PROJECT_VIEWS)[number]['id']
+const projectView = ref<ProjectView>('cards')
+
+const projectsByStatus = computed(
+  () =>
+    Object.fromEntries(
+      PROJECT_STATUSES.map((option) => [
+        option,
+        active.value.filter((project) => project.status === option),
+      ]),
+    ) as Record<ProjectStatus, Project[]>,
+)
 </script>
 
 <template>
@@ -316,6 +342,20 @@ function progressOf(project: Project) {
       <p v-else class="text-sm text-muted-foreground">Você ainda não criou modelos.</p>
     </section>
 
+    <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Visões de projetos">
+      <Button
+        v-for="option in PROJECT_VIEWS"
+        :key="option.id"
+        role="tab"
+        :aria-selected="projectView === option.id"
+        :variant="projectView === option.id ? 'default' : 'outline'"
+        size="sm"
+        @click="projectView = option.id"
+      >
+        {{ option.label }}
+      </Button>
+    </div>
+
     <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
       Carregando projetos…
     </p>
@@ -326,7 +366,7 @@ function progressOf(project: Project) {
       Nenhum projeto ainda. Crie um acima e vincule tarefas a ele.
     </p>
 
-    <ul v-else class="grid gap-3 md:grid-cols-2">
+    <ul v-else-if="projectView === 'cards'" class="grid gap-3 md:grid-cols-2">
       <li
         v-for="project in active"
         :key="project.id"
@@ -412,5 +452,112 @@ function progressOf(project: Project) {
         />
       </li>
     </ul>
+
+    <div
+      v-else-if="projectView === 'kanban'"
+      role="region"
+      aria-label="Colunas de projetos"
+      tabindex="0"
+      class="grid gap-3 overflow-x-auto md:grid-cols-4"
+    >
+      <section
+        v-for="option in PROJECT_STATUSES"
+        :key="option"
+        :aria-labelledby="`projeto-coluna-${option}`"
+        class="flex min-w-56 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3"
+      >
+        <h2
+          :id="`projeto-coluna-${option}`"
+          class="flex items-center justify-between text-sm font-semibold"
+        >
+          {{ PROJECT_STATUS_LABEL[option] }}
+          <span class="text-xs font-normal text-muted-foreground">{{
+            projectsByStatus[option].length
+          }}</span>
+        </h2>
+        <p
+          v-if="projectsByStatus[option].length === 0"
+          class="py-4 text-center text-xs text-muted-foreground"
+        >
+          Vazia
+        </p>
+        <article
+          v-for="project in projectsByStatus[option]"
+          :key="project.id"
+          class="space-y-2 rounded-md border border-border bg-card p-3 text-sm"
+        >
+          <h3 class="break-words font-medium">{{ project.title }}</h3>
+          <p class="text-xs text-muted-foreground">{{ progressText(project) }}</p>
+          <p v-if="project.dueDate" class="text-xs text-muted-foreground">
+            Prazo {{ project.dueDate }}
+          </p>
+          <label class="sr-only" :for="`kanban-status-${project.id}`"
+            >Status de {{ project.title }}</label
+          >
+          <select
+            :id="`kanban-status-${project.id}`"
+            :value="project.status"
+            :class="fieldClass"
+            class="h-8 w-auto text-xs"
+            :disabled="work.isBusy || !work.ready"
+            @change="
+              changeStatus(project, ($event.target as HTMLSelectElement).value as ProjectStatus)
+            "
+          >
+            <option v-for="choice in PROJECT_STATUSES" :key="choice" :value="choice">
+              {{ PROJECT_STATUS_LABEL[choice] }}
+            </option>
+          </select>
+        </article>
+      </section>
+    </div>
+
+    <div v-else class="overflow-x-auto rounded-lg border border-border bg-card">
+      <table class="w-full text-left text-sm">
+        <caption class="sr-only">
+          Projetos ativos
+        </caption>
+        <thead class="border-b border-border text-xs text-muted-foreground">
+          <tr>
+            <th scope="col" class="p-3 font-medium">Projeto</th>
+            <th scope="col" class="p-3 font-medium">Status</th>
+            <th scope="col" class="p-3 font-medium">Prioridade</th>
+            <th scope="col" class="p-3 font-medium">Prazo</th>
+            <th scope="col" class="p-3 font-medium">Progresso</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="project in active"
+            :key="project.id"
+            class="border-b border-border last:border-0"
+          >
+            <th scope="row" class="break-words p-3 text-left font-medium">{{ project.title }}</th>
+            <td class="p-3">
+              <label class="sr-only" :for="`lista-status-${project.id}`"
+                >Status de {{ project.title }}</label
+              >
+              <select
+                :id="`lista-status-${project.id}`"
+                :value="project.status"
+                :class="fieldClass"
+                class="h-8 w-auto text-xs"
+                :disabled="work.isBusy || !work.ready"
+                @change="
+                  changeStatus(project, ($event.target as HTMLSelectElement).value as ProjectStatus)
+                "
+              >
+                <option v-for="option in PROJECT_STATUSES" :key="option" :value="option">
+                  {{ PROJECT_STATUS_LABEL[option] }}
+                </option>
+              </select>
+            </td>
+            <td class="p-3 text-muted-foreground">{{ PRIORITY_LABEL[project.priority] }}</td>
+            <td class="p-3 text-muted-foreground">{{ project.dueDate ?? 'Sem prazo' }}</td>
+            <td class="p-3 text-muted-foreground">{{ progressText(project) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>

@@ -228,6 +228,76 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.getByText('1 de 2 tarefas concluídas')).toBeVisible()
   })
 
+  test('visões de lista: Próximas, Atrasadas, Backlog e Lista recortam as mesmas tarefas', async ({
+    page,
+  }) => {
+    // Transições de cor do botão de aba terminam antes do axe medir o contraste.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await createTask(page, 'Sem data')
+    await createTask(page, 'Entrega hoje', { due: todayLisbon() })
+    await createTask(page, 'Vence em breve', { due: todayLisbon(3) })
+    await createTask(page, 'Atrasada de verdade', { due: todayLisbon(-2) })
+
+    const list = page.getByRole('list', { name: 'Tarefas nesta visão' })
+    const titles = () => list.getByRole('listitem').locator('p.font-medium').allTextContents()
+
+    await page.getByRole('tab', { name: 'Próximas (7 dias)' }).click()
+    await expect(list.getByText('Entrega hoje', { exact: true })).toBeVisible()
+    expect(await titles()).toEqual(['Entrega hoje', 'Vence em breve'])
+
+    await page.getByRole('tab', { name: 'Atrasadas' }).click()
+    expect(await titles()).toEqual(['Atrasada de verdade'])
+
+    await page.getByRole('tab', { name: 'Backlog (sem prazo)' }).click()
+    expect(await titles()).toEqual(['Sem data'])
+
+    await page.getByRole('tab', { name: 'Lista' }).click()
+    expect(await titles()).toEqual([
+      'Atrasada de verdade',
+      'Entrega hoje',
+      'Vence em breve',
+      'Sem data',
+    ])
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações na lista de tarefas').toEqual([])
+  })
+
+  test('projetos: lista e Kanban por status mostram o mesmo projeto e aceitam mudança de status', async ({
+    page,
+  }) => {
+    // Transições de cor do botão de aba terminam antes do axe medir o contraste.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/projetos')
+    await page.getByLabel('Nome', { exact: true }).fill('Reforma da sala')
+    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
+
+    await page.getByRole('tab', { name: 'Kanban' }).click()
+    const planned = page.locator('section[aria-labelledby="projeto-coluna-planned"]')
+    await expect(planned.getByRole('heading', { name: 'Reforma da sala' })).toBeVisible()
+    await planned.getByLabel('Status de Reforma da sala').selectOption('active')
+    await expect(page.getByRole('status')).toHaveText(/Status do projeto atualizado/)
+
+    const active = page.locator('section[aria-labelledby="projeto-coluna-active"]')
+    await expect(active.getByRole('heading', { name: 'Reforma da sala' })).toBeVisible()
+    await expect(planned.getByRole('heading', { name: 'Reforma da sala' })).toHaveCount(0)
+
+    await page.getByRole('tab', { name: 'Lista' }).click()
+    const row = page.getByRole('row', { name: /Reforma da sala/ })
+    await expect(row.getByLabel('Status de Reforma da sala')).toHaveValue('active')
+    await expect(row.getByText('Sem tarefas vinculadas')).toBeVisible()
+
+    for (const view of ['Lista', 'Kanban']) {
+      await page.getByRole('tab', { name: view }).click()
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze()
+      expect(results.violations, `violações na visão ${view} de projetos`).toEqual([])
+    }
+  })
+
   test('acessibilidade (axe) nas telas de trabalho', async ({ page }) => {
     for (const path of ['/caixa-de-entrada', '/tarefas', '/projetos', '/hoje']) {
       await page.goto(path)

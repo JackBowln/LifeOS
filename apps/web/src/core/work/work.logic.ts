@@ -206,3 +206,67 @@ export function describeRecurrence(recurrence: Recurrence): string {
     month: `A cada ${interval} meses`,
   }[unit]
 }
+
+/** Visões de tarefas além do Kanban. Todas são recortes dos mesmos dados (sem nova coleção). */
+export const TASK_VIEWS = ['board', 'list', 'upcoming', 'overdue', 'waiting', 'backlog'] as const
+export type TaskView = (typeof TASK_VIEWS)[number]
+
+export const TASK_VIEW_LABEL: Record<TaskView, string> = {
+  board: 'Kanban',
+  list: 'Lista',
+  upcoming: 'Próximas (7 dias)',
+  overdue: 'Atrasadas',
+  waiting: 'Aguardando',
+  backlog: 'Backlog (sem prazo)',
+}
+
+/** Janela da visão "Próximas": hoje e os 7 dias seguintes. */
+export const UPCOMING_WINDOW_DAYS = 7
+
+/** Soma dias a uma data civil AAAA-MM-DD. */
+export function addDaysTo(date: string, days: number): string {
+  const [year, month, day] = date.split('-').map(Number)
+  if (year === undefined || month === undefined || day === undefined) return date
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+}
+
+/** Ordem das visões de lista: prazo mais próximo primeiro (sem prazo por último), depois prioridade. */
+function byDueThenRank(a: Task, b: Task): number {
+  const due = (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31')
+  return due !== 0 ? due : compareTasks(a, b)
+}
+
+/**
+ * Tarefas de uma visão de lista. A visão "board" não passa por aqui (usa groupByStatus).
+ * Tarefas concluídas ficam de fora das visões de prazo e de backlog.
+ */
+export function tasksForView(
+  view: Exclude<TaskView, 'board'>,
+  tasks: Task[],
+  today: string,
+): Task[] {
+  const active = tasks.filter((task) => task.state === 'active')
+  const open = active.filter((task) => task.status !== 'done')
+  const end = addDaysTo(today, UPCOMING_WINDOW_DAYS)
+  let selected: Task[]
+  switch (view) {
+    case 'list':
+      selected = active
+      break
+    case 'upcoming':
+      selected = open.filter(
+        (task) => task.dueDate !== null && task.dueDate >= today && task.dueDate <= end,
+      )
+      break
+    case 'overdue':
+      selected = open.filter((task) => dueStateOf(task, today) === 'overdue')
+      break
+    case 'waiting':
+      selected = open.filter((task) => task.status === 'waiting')
+      break
+    case 'backlog':
+      selected = open.filter((task) => task.dueDate === null)
+      break
+  }
+  return [...selected].sort(byDueThenRank)
+}
