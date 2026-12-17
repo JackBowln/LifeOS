@@ -53,7 +53,7 @@ Estado: **primeira fatia entregue** (ADR-026 e ADR-027). Testada nos emuladores;
 - [x] Tarefas com Kanban, filtros, dependências (bloqueio, ADR-029) e recorrência por rolagem ao concluir (ADR-031): Kanban por seletor, busca, filtros e lixeira
 - [x] Calendário interno: grade mensal por prazo, dia selecionado, criação de tarefa no dia e tarefas sem prazo
 - [x] Busca textual (chave normalizada gravada no documento, sem acento e sem maiúsculas) nas tarefas
-- [~] Visões de tarefas (Kanban, lista, tabela editável, Próximas, Atrasadas, Aguardando, Backlog) e de projetos (cards, lista, Kanban por status e linha do tempo), ADR-037. Pendente: filtros salvos
+- [x] Visões de tarefas (Kanban, lista, tabela editável, Próximas, Atrasadas, Aguardando, Backlog) e de projetos (cards, lista, Kanban por status e linha do tempo), ADR-037. Kanban por projeto pelo filtro de projeto. Filtros salvos por espaço, nas preferências da conta (ADR-038)
 - [~] Histórico, lixeira e restauração: lixeira e restauração de tarefas, projetos e itens. Histórico de versões e restauração de tarefas (ADR-033) e de projetos (ADR-035). Itens da caixa gravam histórico, mas sem painel na tela (ADR-035)
 
 ## Fase 3 — Agenda e automações

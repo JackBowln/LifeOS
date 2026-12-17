@@ -253,3 +253,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Filtros de busca, prioridade e projeto valem para todas as visões de lista.
 - A visão de agenda já existe no Calendário (ADR-028) e no Hoje, então não há visão nova para ela.
 - Filtros salvos ficam para depois, porque exigem coleção própria e regra.
+
+## ADR-038 — Filtros salvos nas preferências da conta
+
+- Um filtro salvo guarda a visão da tela de tarefas, a busca, a prioridade e o projeto. Fica em `savedTaskFilters` nas preferências da conta, e não em uma coleção nova. Assim não há repositório, assinatura de coleção nem regra de coleção; a regra só ganha uma chave e um limite.
+- Cada filtro é preso a um espaço (`workspaceId`). A tela mostra só os filtros do espaço ativo.
+- Limite de 20 filtros no total, no contrato e na regra. Entradas inválidas ou repetidas são descartadas ao ler, como no layout do Hoje (ADR-036).
+- Tradeoff: o filtro é pessoal. Outros membros do espaço não veem os filtros salvos de quem os criou. Se for preciso compartilhar, a coleção por espaço entra depois, com a regra correspondente.
+- Remover manda o filtro embora, sem lixeira. Filtro não é dado de trabalho, então não segue o padrão de lixeira das tarefas.
+- As regras com `savedTaskFilters` foram publicadas no projeto real em 2026-12-17. Sem elas, todo salvamento de preferências seria recusado, porque o payload sempre inclui a chave.
