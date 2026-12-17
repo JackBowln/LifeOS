@@ -25,7 +25,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Tarefas** (`/tarefas`): Kanban em cinco colunas, mover por seletor, concluir/reabrir, busca sem acento, filtros de prioridade e projeto, prazo e estimativa, lixeira com restauração.
 - **Projetos** (`/projetos`): criar, status, prazo, progresso pelas tarefas concluídas, lixeira.
 - **Calendário** (`/calendario`): grade mensal pelo prazo (segunda ou domingo, conforme a preferência), dia selecionado, criação de tarefa no dia e lista de tarefas sem prazo.
-- **Tarefas**: além do Kanban, visões Lista, Próximas (7 dias), Atrasadas, Aguardando e Backlog (ADR-037).
+- **Tarefas**: além do Kanban, visões Lista, Tabela editável (título, coluna, prioridade e prazo na própria linha), Próximas (7 dias), Atrasadas, Aguardando e Backlog (ADR-037).
 - **Projetos**: visões cards, lista, Kanban por status e linha do tempo (ADR-037).
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento), com ordem, largura e ocultação salvas na conta (ADR-036).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
@@ -52,9 +52,9 @@ Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 c
 | Comando           | Resultado                                                                                                                                                                                                       |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                  |
-| `pnpm test:unit`  | **184 testes passaram**: contratos 36, functions 34, web 114                                                                                                                                                    |
+| `pnpm test:unit`  | **185 testes passaram**: contratos 36, functions 34, web 115                                                                                                                                                    |
 | `pnpm test:rules` | **64 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão, lixeira, histórico, modelos e disposição do Hoje)                           |
-| `pnpm test:e2e`   | **76 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, repetição, modelos de projeto, histórico, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
+| `pnpm test:e2e`   | **78 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, repetição, modelos de projeto, histórico, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
 | `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                                                                                          |
 
 Como rodar localmente:
