@@ -182,7 +182,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Ciclos são checados sobre as dependências já carregadas, incluindo tarefas na lixeira, para que restaurar uma tarefa não reabra um ciclo.
 - Limitação conhecida: duas pessoas editando dependências ao mesmo tempo podem, em tese, gravar ciclos. A versão do documento impede a sobrescrita, mas não a checagem entre documentos. Isso fica para uma função de backend se o uso mostrar necessidade.
 
-## ADR-030 — Disposição do Hoje guardada neste dispositivo
+## ADR-030 — Disposição do Hoje guardada neste dispositivo (substituído pelo ADR-036)
 
 - Os blocos do Hoje podem ser ocultados e reordenados. A escolha vai para o localStorage (`lifeos.today-layout.v1`), não para a conta.
 - Motivo: as preferências da conta são validadas por regras com lista exata de campos. Incluir a disposição ali exigiria nova publicação das regras e, sem ela, o salvamento das preferências seria recusado inteiro no projeto real.
@@ -228,3 +228,18 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - O modelo não guarda vínculo com os projetos que criou. Editar ou enviar um modelo para a lixeira não altera projetos nem tarefas já criados.
 - As regras foram publicadas no projeto real em 2026-12-17.
 - A regra valida o número de tarefas e o tipo de cada campo, mas não o tamanho de cada tarefa da lista. Esse limite fica com o contrato no cliente.
+
+## ADR-035 — Histórico de projetos e da caixa de entrada
+
+- Projetos ganham histórico igual ao de tarefas (ADR-033): cada alteração grava a versão substituída em `projects/{id}/history/{versão}`, na mesma transação. Restaurar reaplica o conteúdo como nova alteração.
+- Um componente genérico (`HistoryPanel`) mostra o histórico em qualquer bloco. Ele carrega ao abrir, lista até 50 versões e recarrega depois de restaurar. A tela de tarefas e a de projetos usam o mesmo componente.
+- Itens da caixa de entrada também gravam histórico (`inboxItems/{id}/history`), mas não há painel na tela. Um item pendente só sai da lista ao ser processado ou enviado para a lixeira, e não existe edição antes disso. Um painel ali nunca mostraria nada. Quando a caixa ganhar edição, o painel entra sem nova regra.
+- As regras de histórico dos projetos e da caixa foram publicadas no projeto real em 2026-12-17, junto com as de modelos e do Hoje (ADR-036).
+
+## ADR-036 — Disposição do Hoje na conta
+
+- Substitui o ADR-030. A ordem, a largura e a visibilidade dos blocos do Hoje ficam em `todayLayout` nas preferências da conta (`users/{uid}/preferences/current`), e não só neste dispositivo.
+- O contrato define a disposição em `packages/contracts/src/preferences.ts`: seis blocos, com `id`, `visible` e `width` (1 ou 2 colunas). A leitura é tolerante: entradas inválidas ou repetidas são descartadas e blocos faltantes entram no fim, visíveis. Preferências antigas, sem a chave, recebem o padrão.
+- A regra aceita `todayLayout` somente como lista de até 6 itens. Sem essa chave na regra, o projeto real recusaria todo salvamento de preferências, porque a regra tem lista exata de campos.
+- O layout segue o mesmo caminho das demais preferências: grava no localStorage e, com a conta ativa, envia para a conta. Ao entrar, a conta vence o dispositivo.
+- A disposição antiga guardada só neste navegador (`lifeos.today-layout.v1`) não é migrada. Quem personalizou o Hoje nesse dispositivo volta ao padrão uma vez e pode personalizar de novo. A chave antiga fica sem uso.

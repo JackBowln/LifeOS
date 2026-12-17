@@ -25,10 +25,10 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Tarefas** (`/tarefas`): Kanban em cinco colunas, mover por seletor, concluir/reabrir, busca sem acento, filtros de prioridade e projeto, prazo e estimativa, lixeira com restauração.
 - **Projetos** (`/projetos`): criar, status, prazo, progresso pelas tarefas concluídas, lixeira.
 - **Calendário** (`/calendario`): grade mensal pelo prazo (segunda ou domingo, conforme a preferência), dia selecionado, criação de tarefa no dia e lista de tarefas sem prazo.
-- **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento).
+- **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento), com ordem, largura e ocultação salvas na conta (ADR-036).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Atenção:** as regras publicadas no projeto real incluem `blockedBy` (ADR-029), `recurrence` (ADR-031), o histórico de tarefas (ADR-033) e os modelos próprios de projeto (ADR-034), publicadas em 2026-12-17. O site público (Hosting) ainda serve o build anterior; o código novo roda pelo servidor de desenvolvimento apontando para o projeto real. Publicar a aplicação depende de autorização.
+**Atenção:** as regras publicadas no projeto real (`firebase deploy --only firestore:rules`, 2026-12-17) são as de `firestore.rules` do repositório: `blockedBy` (ADR-029), `recurrence` (ADR-031), o histórico de tarefas, de projetos e da caixa (ADR-033 e ADR-035), os modelos próprios de projeto (ADR-034) e `todayLayout` nas preferências (ADR-036). O site público (Hosting) ainda serve o build anterior; o código novo roda pelo servidor de desenvolvimento apontando para o projeto real. Publicar a aplicação depende de autorização.
 
 ## Arquivos principais
 
@@ -47,13 +47,13 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 com Chromium.
 
-| Comando           | Resultado                                                                                                                                                                                            |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                       |
-| `pnpm test:unit`  | **171 testes passaram**: contratos 30, functions 34, web 107                                                                                                                                         |
-| `pnpm test:rules` | **61 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão e lixeira)                                                        |
-| `pnpm test:e2e`   | **68 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, repetição, modelos de projeto, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
-| `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                                                                               |
+| Comando           | Resultado                                                                                                                                                                                                       |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                  |
+| `pnpm test:unit`  | **174 testes passaram**: contratos 36, functions 34, web 104                                                                                                                                                    |
+| `pnpm test:rules` | **64 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão, lixeira, histórico, modelos e disposição do Hoje)                           |
+| `pnpm test:e2e`   | **70 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, repetição, modelos de projeto, histórico, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
+| `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                                                                                          |
 
 Como rodar localmente:
 
