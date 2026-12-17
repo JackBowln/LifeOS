@@ -259,8 +259,14 @@ describe('visões de lista de tarefas', () => {
     ])
   })
 
+  it('Tabela: mesmas tarefas e ordem da Lista (a edição é feita na tela)', () => {
+    expect(titles(tasksForView('table', tasks, TODAY))).toEqual(
+      titles(tasksForView('list', tasks, TODAY)),
+    )
+  })
+
   it('nunca inclui tarefas na lixeira', () => {
-    for (const view of ['list', 'upcoming', 'overdue', 'waiting', 'backlog'] as const) {
+    for (const view of ['list', 'table', 'upcoming', 'overdue', 'waiting', 'backlog'] as const) {
       expect(titles(tasksForView(view, tasks, TODAY))).not.toContain('Na lixeira')
     }
   })

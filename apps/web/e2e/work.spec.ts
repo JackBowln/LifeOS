@@ -228,6 +228,35 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.getByText('1 de 2 tarefas concluídas')).toBeVisible()
   })
 
+  test('tabela de tarefas edita título, prioridade e prazo, e o Kanban mostra a mudança', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await createTask(page, 'Comprar pão')
+    await page.getByRole('tab', { name: 'Tabela' }).click()
+
+    const title = page.getByLabel('Título de "Comprar pão"')
+    await title.fill('Comprar leite')
+    await title.press('Tab')
+    await expect(page.getByRole('status')).toHaveText(/Título atualizado/)
+
+    await page.getByLabel('Prioridade de "Comprar leite"').selectOption('high')
+    await expect(page.getByRole('status')).toHaveText(/Prioridade atualizada/)
+
+    const due = page.getByLabel('Prazo de "Comprar leite"')
+    await due.fill(todayLisbon(2))
+    await due.press('Tab')
+    await expect(page.getByRole('status')).toHaveText(/Prazo atualizado/)
+
+    await page.getByRole('tab', { name: 'Kanban' }).click()
+    const card = page.locator('article', {
+      has: page.getByRole('heading', { name: 'Comprar leite' }),
+    })
+    await expect(card).toBeVisible()
+    await expect(card.getByText('Alta')).toBeVisible()
+    await expect(card.getByText(`Prazo ${todayLisbon(2)}`)).toBeVisible()
+  })
+
   test('visões de lista: Próximas, Atrasadas, Backlog e Lista recortam as mesmas tarefas', async ({
     page,
   }) => {

@@ -208,12 +208,21 @@ export function describeRecurrence(recurrence: Recurrence): string {
 }
 
 /** Visões de tarefas além do Kanban. Todas são recortes dos mesmos dados (sem nova coleção). */
-export const TASK_VIEWS = ['board', 'list', 'upcoming', 'overdue', 'waiting', 'backlog'] as const
+export const TASK_VIEWS = [
+  'board',
+  'list',
+  'table',
+  'upcoming',
+  'overdue',
+  'waiting',
+  'backlog',
+] as const
 export type TaskView = (typeof TASK_VIEWS)[number]
 
 export const TASK_VIEW_LABEL: Record<TaskView, string> = {
   board: 'Kanban',
   list: 'Lista',
+  table: 'Tabela',
   upcoming: 'Próximas (7 dias)',
   overdue: 'Atrasadas',
   waiting: 'Aguardando',
@@ -251,6 +260,7 @@ export function tasksForView(
   let selected: Task[]
   switch (view) {
     case 'list':
+    case 'table':
       selected = active
       break
     case 'upcoming':

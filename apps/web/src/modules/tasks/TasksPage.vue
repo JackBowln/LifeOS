@@ -206,6 +206,21 @@ function toggleDependency(task: Task, otherId: string, checked: boolean): Promis
   return run(() => work.setDependencies(task, next), 'Dependências salvas.')
 }
 
+/** Edição na tabela: cada campo grava sozinho ao sair do controle (evento change). */
+function renameTask(task: Task, value: string): Promise<void> {
+  const title = value.trim()
+  if (title === task.title) return Promise.resolve()
+  return run(() => work.updateTask(task, { title }), 'Título atualizado.')
+}
+
+function setPriority(task: Task, value: Priority): Promise<void> {
+  return run(() => work.updateTask(task, { priority: value }), 'Prioridade atualizada.')
+}
+
+function setDue(task: Task, value: string): Promise<void> {
+  return run(() => work.updateTask(task, { dueDate: value || null }), 'Prazo atualizado.')
+}
+
 function dueLabel(task: Task): { text: string; tone: string } | null {
   const state = dueStateOf(task, today.value)
   if (state === 'overdue') return { text: `Atrasada · ${task.dueDate}`, tone: 'text-destructive' }
@@ -553,8 +568,129 @@ const PRIORITY_OPTIONS = PRIORITIES
         </section>
       </div>
 
+      <div
+        v-else-if="view === 'table' && listTasks.length > 0"
+        class="overflow-x-auto rounded-lg border border-border bg-card"
+      >
+        <table class="w-full text-left text-sm">
+          <caption class="sr-only">
+            Tarefas ativas, editáveis na própria tabela
+          </caption>
+          <thead class="border-b border-border text-xs text-muted-foreground">
+            <tr>
+              <th scope="col" class="p-3 font-medium">Tarefa</th>
+              <th scope="col" class="p-3 font-medium">Coluna</th>
+              <th scope="col" class="p-3 font-medium">Prioridade</th>
+              <th scope="col" class="p-3 font-medium">Prazo</th>
+              <th scope="col" class="p-3 font-medium">Projeto</th>
+              <th scope="col" class="p-3 font-medium"><span class="sr-only">Ações</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="task in listTasks"
+              :key="task.id"
+              class="border-b border-border last:border-0"
+            >
+              <td class="p-3">
+                <label class="sr-only" :for="`tabela-titulo-${task.id}`"
+                  >Título de "{{ task.title }}"</label
+                >
+                <input
+                  :id="`tabela-titulo-${task.id}`"
+                  :value="task.title"
+                  :maxlength="TITLE_MAX"
+                  :class="fieldClass"
+                  class="h-8 w-full min-w-48 text-sm"
+                  :disabled="work.isBusy || !work.ready"
+                  @change="renameTask(task, ($event.target as HTMLInputElement).value)"
+                />
+              </td>
+              <td class="p-3">
+                <label class="sr-only" :for="`tabela-coluna-${task.id}`"
+                  >Coluna de "{{ task.title }}"</label
+                >
+                <select
+                  :id="`tabela-coluna-${task.id}`"
+                  :value="task.status"
+                  :class="fieldClass"
+                  class="h-8 w-auto text-xs"
+                  :disabled="work.isBusy || !work.ready"
+                  @change="move(task, ($event.target as HTMLSelectElement).value as TaskStatus)"
+                >
+                  <option v-for="option in STATUS_OPTIONS" :key="option" :value="option">
+                    {{ STATUS_LABEL[option] }}
+                  </option>
+                </select>
+              </td>
+              <td class="p-3">
+                <label class="sr-only" :for="`tabela-prioridade-${task.id}`"
+                  >Prioridade de "{{ task.title }}"</label
+                >
+                <select
+                  :id="`tabela-prioridade-${task.id}`"
+                  :value="task.priority"
+                  :class="fieldClass"
+                  class="h-8 w-auto text-xs"
+                  :disabled="work.isBusy || !work.ready"
+                  @change="
+                    setPriority(task, ($event.target as HTMLSelectElement).value as Priority)
+                  "
+                >
+                  <option v-for="option in PRIORITY_OPTIONS" :key="option" :value="option">
+                    {{ PRIORITY_LABEL[option] }}
+                  </option>
+                </select>
+              </td>
+              <td class="p-3">
+                <label class="sr-only" :for="`tabela-prazo-${task.id}`"
+                  >Prazo de "{{ task.title }}"</label
+                >
+                <input
+                  :id="`tabela-prazo-${task.id}`"
+                  type="date"
+                  :value="task.dueDate ?? ''"
+                  :class="fieldClass"
+                  class="h-8 w-auto text-xs"
+                  :disabled="work.isBusy || !work.ready"
+                  @change="setDue(task, ($event.target as HTMLInputElement).value)"
+                />
+              </td>
+              <td class="p-3 text-muted-foreground">
+                {{ (task.projectId && projectNames.get(task.projectId)) || 'Nenhum' }}
+              </td>
+              <td class="p-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    :disabled="
+                      work.isBusy ||
+                      !work.ready ||
+                      (task.status !== 'done' && openBlockers(task).length > 0)
+                    "
+                    @click="toggle(task)"
+                  >
+                    {{ task.status === 'done' ? 'Reabrir' : 'Concluir' }}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    :aria-label="trashLabel(task)"
+                    :disabled="work.isBusy || !work.ready"
+                    @click="trash(task)"
+                  >
+                    Lixeira
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
       <ul
-        v-else-if="listTasks.length > 0"
+        v-else-if="view !== 'table' && listTasks.length > 0"
         aria-label="Tarefas nesta visão"
         class="divide-y divide-border rounded-lg border border-border bg-card"
       >
