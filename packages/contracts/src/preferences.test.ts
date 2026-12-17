@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_TODAY_LAYOUT,
+  normalizeSavedTaskFilters,
   normalizeTodayLayout,
   parsePreferencesSafely,
   UserPreferencesSchema,
 } from './preferences'
 import { SCHEMA_VERSION } from './primitives'
+import { SAVED_FILTERS_MAX } from './work'
 
 describe('disposição do Hoje nas preferências', () => {
   it('preferências sem todayLayout recebem o padrão (compatível com contas antigas)', () => {
@@ -65,5 +67,42 @@ describe('disposição do Hoje nas preferências', () => {
       todayLayout: 'quebrado',
     })
     expect(prefs.todayLayout).toEqual(DEFAULT_TODAY_LAYOUT)
+  })
+})
+
+describe('filtros salvos nas preferências', () => {
+  const valid = {
+    id: 'f1',
+    name: 'Contas',
+    workspaceId: 'ws1',
+    view: 'table',
+    query: 'conta',
+    priority: 'all',
+    projectId: null,
+  }
+
+  it('sem filtros salvos, a lista começa vazia', () => {
+    expect(UserPreferencesSchema.parse({ schemaVersion: SCHEMA_VERSION }).savedTaskFilters).toEqual(
+      [],
+    )
+  })
+
+  it('descarta entradas inválidas e repetidas, sem apagar as válidas', () => {
+    const filters = normalizeSavedTaskFilters([
+      valid,
+      { ...valid, id: 'f2', view: 'inexistente' },
+      { ...valid, id: 'f1', name: 'Repetido' },
+      { ...valid, id: 'f3', name: '   ' },
+      'lixo',
+    ])
+    expect(filters.map((item) => item.id)).toEqual(['f1'])
+  })
+
+  it('respeita o limite de filtros salvos', () => {
+    const many = Array.from({ length: SAVED_FILTERS_MAX + 5 }, (_, i) => ({
+      ...valid,
+      id: `f${i}`,
+    }))
+    expect(normalizeSavedTaskFilters(many)).toHaveLength(SAVED_FILTERS_MAX)
   })
 })

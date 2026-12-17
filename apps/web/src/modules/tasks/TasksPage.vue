@@ -29,6 +29,12 @@ import {
 } from '@/core/work/work.logic'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import {
+  filtersOfSpace,
+  removeFilter,
+  saveFilter,
+  type TaskScreenState,
+} from '@/core/work/saved-filters'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -43,6 +49,8 @@ const view = ref<TaskView | 'trash'>('board')
 const query = ref('')
 const priorityFilter = ref<Priority | 'all'>('all')
 const projectFilter = ref<string | 'all'>('all')
+const filterName = ref('')
+const filterError = ref<string | null>(null)
 
 const draftTitle = ref('')
 const draftStatus = ref<TaskStatus>('todo')
@@ -71,6 +79,64 @@ const visible = computed(() =>
   ),
 )
 const columns = computed(() => groupByStatus(visible.value))
+
+/** Filtros salvos do espaço ativo. Ficam nas preferências da conta (ADR-038). */
+const savedFilters = computed(() =>
+  filtersOfSpace(preferences.prefs.savedTaskFilters, spaces.activeSpace?.id ?? null),
+)
+
+function currentScreenState(): TaskScreenState {
+  return {
+    view: view.value === 'trash' ? 'board' : view.value,
+    query: query.value,
+    priority: priorityFilter.value,
+    projectId: projectFilter.value === 'all' ? null : projectFilter.value,
+  }
+}
+
+function saveCurrentFilter(): void {
+  feedback.value = null
+  filterError.value = null
+  const workspaceId = spaces.activeSpace?.id
+  if (!workspaceId) {
+    filterError.value = 'Espere o espaço carregar para salvar o filtro.'
+    return
+  }
+  const result = saveFilter(preferences.prefs.savedTaskFilters, {
+    id: crypto.randomUUID(),
+    name: filterName.value,
+    workspaceId,
+    state: currentScreenState(),
+  })
+  if (!result.ok) {
+    filterError.value = result.error
+    return
+  }
+  preferences.update({ savedTaskFilters: result.filters })
+  filterName.value = ''
+  feedback.value = 'Filtro salvo.'
+}
+
+function applyFilter(item: (typeof savedFilters.value)[number]): void {
+  feedback.value = null
+  view.value = item.view
+  query.value = item.query
+  priorityFilter.value = item.priority
+  // Projeto que já não existe não vira filtro vazio: mostra todos.
+  projectFilter.value =
+    item.projectId && activeProjects.value.some((project) => project.id === item.projectId)
+      ? item.projectId
+      : 'all'
+  feedback.value = `Filtro "${item.name}" aplicado.`
+}
+
+function deleteFilter(item: (typeof savedFilters.value)[number]): void {
+  feedback.value = null
+  preferences.update({
+    savedTaskFilters: removeFilter(preferences.prefs.savedTaskFilters, item.id),
+  })
+  feedback.value = 'Filtro removido.'
+}
 /** Tarefas da visão de lista ativa, já com os filtros de busca, prioridade e projeto. */
 const listTasks = computed(() => {
   const current = view.value
@@ -378,6 +444,50 @@ const PRIORITY_OPTIONS = PRIORITIES
             </option>
           </select>
         </div>
+      </section>
+
+      <section
+        aria-labelledby="filtros-salvos"
+        class="space-y-3 rounded-lg border border-border bg-card p-4"
+      >
+        <h2 id="filtros-salvos" class="text-sm font-semibold">Filtros salvos</h2>
+        <p v-if="savedFilters.length === 0" class="text-xs text-muted-foreground">
+          Nenhum filtro salvo neste espaço. Ajuste a visão, a busca, a prioridade ou o projeto e
+          salve o filtro.
+        </p>
+        <ul v-else class="flex flex-wrap gap-2">
+          <li v-for="item in savedFilters" :key="item.id" class="flex items-center gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              :aria-label="`Aplicar filtro ${item.name}`"
+              @click="applyFilter(item)"
+            >
+              {{ item.name }}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              :aria-label="`Remover filtro ${item.name}`"
+              @click="deleteFilter(item)"
+            >
+              Remover
+            </Button>
+          </li>
+        </ul>
+        <form class="flex flex-wrap items-end gap-2" novalidate @submit.prevent="saveCurrentFilter">
+          <div class="space-y-1">
+            <label for="filtro-nome" class="text-sm font-medium">Nome do filtro</label>
+            <input
+              id="filtro-nome"
+              v-model="filterName"
+              :maxlength="TITLE_MAX"
+              :class="fieldClass"
+            />
+          </div>
+          <Button type="submit">Salvar filtro atual</Button>
+        </form>
+        <p v-if="filterError" role="alert" class="text-sm text-destructive">{{ filterError }}</p>
       </section>
 
       <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">

@@ -1,6 +1,7 @@
 import {
   PRIORITIES,
   TASK_STATUSES,
+  TASK_VIEWS,
   isTaskDone,
   type Recurrence,
   searchKeyOf,
@@ -9,6 +10,7 @@ import {
   type ProjectStatus,
   type Task,
   type TaskStatus,
+  type TaskViewId,
 } from '@lifeos/contracts'
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
@@ -208,16 +210,8 @@ export function describeRecurrence(recurrence: Recurrence): string {
 }
 
 /** Visões de tarefas além do Kanban. Todas são recortes dos mesmos dados (sem nova coleção). */
-export const TASK_VIEWS = [
-  'board',
-  'list',
-  'table',
-  'upcoming',
-  'overdue',
-  'waiting',
-  'backlog',
-] as const
-export type TaskView = (typeof TASK_VIEWS)[number]
+export { TASK_VIEWS }
+export type TaskView = TaskViewId
 
 export const TASK_VIEW_LABEL: Record<TaskView, string> = {
   board: 'Kanban',

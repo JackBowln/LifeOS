@@ -354,6 +354,31 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     expect(results.violations, 'violações na linha do tempo de projetos').toEqual([])
   })
 
+  test('filtro salvo guarda visão e busca, e continua disponível depois de recarregar', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await createTask(page, 'Pagar conta de luz')
+    await createTask(page, 'Comprar pão')
+    await page.locator('#busca-tarefas').fill('conta')
+    await page.getByRole('tab', { name: 'Lista' }).click()
+    await page.locator('#filtro-nome').fill('Contas')
+    await page.getByRole('button', { name: 'Salvar filtro atual', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Filtro salvo/)
+
+    await page.locator('#busca-tarefas').fill('')
+    await page.getByRole('tab', { name: 'Kanban' }).click()
+    await page.getByRole('button', { name: 'Aplicar filtro Contas' }).click()
+    await expect(page.getByRole('tab', { name: 'Lista' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('#busca-tarefas')).toHaveValue('conta')
+    const list = page.getByRole('list', { name: 'Tarefas nesta visão' })
+    await expect(list.getByText('Pagar conta de luz', { exact: true })).toBeVisible()
+    await expect(list.getByText('Comprar pão', { exact: true })).toHaveCount(0)
+
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Aplicar filtro Contas' })).toBeVisible()
+  })
+
   test('acessibilidade (axe) nas telas de trabalho', async ({ page }) => {
     for (const path of ['/caixa-de-entrada', '/tarefas', '/projetos', '/hoje']) {
       await page.goto(path)

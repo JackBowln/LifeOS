@@ -129,6 +129,38 @@ export const ProjectTemplateSchema = RecordBaseSchema.extend({
 })
 export type SavedProjectTemplate = z.infer<typeof ProjectTemplateSchema>
 
+/** Visões de tarefas: Kanban e recortes de lista. A ordem é a das abas na tela. */
+export const TASK_VIEWS = [
+  'board',
+  'list',
+  'table',
+  'upcoming',
+  'overdue',
+  'waiting',
+  'backlog',
+] as const
+export type TaskViewId = (typeof TASK_VIEWS)[number]
+
+/**
+ * Filtro salvo na tela de tarefas: visão, busca e filtros. Fica nas preferências da conta (ADR-038),
+ * preso a um espaço pelo workspaceId.
+ */
+export const SAVED_FILTERS_MAX = 20
+export const SavedTaskFilterSchema = z.object({
+  id: z.string().min(1).max(64),
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Dê um nome ao filtro')
+    .max(TITLE_MAX, `Use até ${TITLE_MAX} caracteres`),
+  workspaceId: z.string().min(1).max(128),
+  view: z.enum(TASK_VIEWS),
+  query: z.string().max(TITLE_MAX),
+  priority: z.union([z.literal('all'), PrioritySchema]),
+  projectId: z.string().min(1).nullable(),
+})
+export type SavedTaskFilter = z.infer<typeof SavedTaskFilterSchema>
+
 /**
  * Versão anterior de uma tarefa, guardada em tasks/{id}/history a cada alteração.
  * `version` é a versão que foi substituída (0 = criação); a entrada é imutável.

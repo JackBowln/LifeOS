@@ -280,6 +280,38 @@ describe('perfil e preferências do usuário', () => {
     )
   })
 
+  it('filtros salvos são uma lista de até 20 itens', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    const filter = {
+      id: 'f1',
+      name: 'Contas',
+      workspaceId: 'alice-space',
+      view: 'table',
+      query: 'conta',
+      priority: 'all',
+      projectId: null,
+    }
+    await assertSucceeds(
+      setDoc(doc(db, 'users/alice/preferences/current'), {
+        schemaVersion: 1,
+        savedTaskFilters: [filter],
+      }),
+    )
+    const many = Array.from({ length: 21 }, (_, i) => ({ ...filter, id: `f${i}` }))
+    await assertFails(
+      setDoc(doc(db, 'users/alice/preferences/current'), {
+        schemaVersion: 1,
+        savedTaskFilters: many,
+      }),
+    )
+    await assertFails(
+      setDoc(doc(db, 'users/alice/preferences/current'), {
+        schemaVersion: 1,
+        savedTaskFilters: 'quebrado',
+      }),
+    )
+  })
+
   it('preferências só existem no documento "current"', async () => {
     const db = env.authenticatedContext('alice').firestore()
     await assertFails(

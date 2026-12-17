@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CurrencyCodeSchema, SCHEMA_VERSION, TimeZoneSchema } from './primitives'
+import { SAVED_FILTERS_MAX, SavedTaskFilterSchema, type SavedTaskFilter } from './work'
 
 export const ThemePreferenceSchema = z.enum(['light', 'dark', 'system'])
 export type ThemePreference = z.infer<typeof ThemePreferenceSchema>
@@ -80,6 +81,24 @@ export function normalizeTodayLayout(raw: unknown): TodayLayout {
 }
 
 /**
+ * Filtros salvos da tela de tarefas. Entradas inválidas ou repetidas são descartadas; o limite
+ * evita crescer sem controle. Nunca lança erro.
+ */
+export function normalizeSavedTaskFilters(raw: unknown): SavedTaskFilter[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const filters: SavedTaskFilter[] = []
+  for (const entry of raw) {
+    const parsed = SavedTaskFilterSchema.safeParse(entry)
+    if (!parsed.success || seen.has(parsed.data.id)) continue
+    seen.add(parsed.data.id)
+    filters.push(parsed.data)
+    if (filters.length === SAVED_FILTERS_MAX) break
+  }
+  return filters
+}
+
+/**
  * Preferências do usuário. Valores padrão refletem o uso inicial do projeto
  * (PT-BR, Europe/Lisbon, EUR). Nunca contêm segredos.
  */
@@ -96,6 +115,10 @@ export const UserPreferencesSchema = z.object({
     .unknown()
     .optional()
     .transform((raw) => normalizeTodayLayout(raw)),
+  savedTaskFilters: z
+    .unknown()
+    .optional()
+    .transform((raw) => normalizeSavedTaskFilters(raw)),
 })
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>
 
