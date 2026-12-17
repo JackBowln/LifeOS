@@ -102,6 +102,76 @@ service cloud.firestore {
         && (d.processedTaskId == null || d.processedTaskId is string);
     }
 
+    function validNote(ws, noteId) {
+      let d = request.resource.data;
+      return commonOk(ws, noteId)
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'body', 'tags', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'body', 'tags', 'searchKey', 'deletedAt'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.body is string && d.body.size() <= 20000
+        && d.tags is list && d.tags.size() <= 10;
+    }
+
+    function validCollection(ws, collectionId) {
+      let d = request.resource.data;
+      return commonOk(ws, collectionId)
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'name', 'description', 'fields', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'name', 'description', 'fields', 'searchKey', 'deletedAt'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 200
+        && d.description is string && d.description.size() <= 2000
+        && d.fields is list && d.fields.size() <= 20;
+    }
+
+    // Item de coleção: a regra confere formato e tamanho; o tipo de cada valor é conferido pelo contrato (checkItemValues).
+    function validItem(ws, itemId) {
+      let d = request.resource.data;
+      return commonOk(ws, itemId)
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'deletedAt'])
+        && d.collectionId is string
+        && exists(/databases/$(database)/documents/workspaces/$(ws)/collections/$(d.collectionId))
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.values is map && d.values.size() <= 20;
+    }
+
+    // Registros pessoais (diário e documentos): dono fixo no ownerId e no caminho, sem espaço.
+    function personalOk(uid, docId) {
+      let d = request.resource.data;
+      return d.id == docId
+        && d.ownerId == uid
+        && d.schemaVersion == 1
+        && d.state in ['active', 'archived', 'deleted']
+        && d.createdBy is string && d.updatedBy is string
+        && d.createdAt is string && d.updatedAt is string
+        && d.version is int && d.version >= 0
+        && d.searchKey is string && d.searchKey.size() <= 5000
+        && timestampSet(d.deletedAt)
+        && ((d.state == 'deleted') == (d.deletedAt != null));
+    }
+
+    function validJournal(uid, entryId) {
+      let d = request.resource.data;
+      return personalOk(uid, entryId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'date', 'body', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'date', 'body', 'searchKey', 'deletedAt'])
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.body is string && d.body.size() >= 1 && d.body.size() <= 5000;
+    }
+
+    function validDocument(uid, docId) {
+      let d = request.resource.data;
+      return personalOk(uid, docId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'category', 'issueDate', 'expiryDate', 'reminderDays', 'holder', 'notes', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'category', 'issueDate', 'expiryDate', 'reminderDays', 'holder', 'notes', 'searchKey', 'deletedAt'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.category in ['identidade', 'faculdade', 'conducao', 'contrato', 'recibo', 'garantia', 'outro']
+        && validDue(d.issueDate)
+        && validDue(d.expiryDate)
+        && (d.reminderDays == null || (d.reminderDays is int && d.reminderDays >= 0 && d.reminderDays <= 365 && d.expiryDate != null))
+        && d.holder is string && d.holder.size() <= 120
+        && d.notes is string && d.notes.size() <= 2000;
+    }
+
     // Perfil do próprio usuário. Campos de segurança não são editáveis pelo cliente.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -125,6 +195,42 @@ service cloud.firestore {
             || (request.resource.data.savedTaskFilters is list && request.resource.data.savedTaskFilters.size() <= 20))
           && (!('disabledAlertRules' in request.resource.data)
             || (request.resource.data.disabledAlertRules is list && request.resource.data.disabledAlertRules.size() <= 20));
+        allow delete: if false;
+      }
+
+      // Diário privado (ADR-042): só o próprio usuário lê e escreve. Sem compartilhamento e sem exclusão física.
+      match /journalEntries/{entryId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validJournal(uid, entryId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validJournal(uid, entryId)
+          && resource.data.ownerId == uid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      // Documentos com vencimento (ADR-043): privados por padrão. Metadados apenas; arquivos entram com Storage.
+      match /documents/{docId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validDocument(uid, docId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validDocument(uid, docId)
+          && resource.data.ownerId == uid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
       }
 
@@ -258,6 +364,61 @@ service cloud.firestore {
             && request.resource.data.updatedBy is string;
           allow update, delete: if false;
         }
+      }
+
+      // Notas em Markdown (Fase 4, ADR-041). Mesmo padrão de tarefas, sem histórico por enquanto.
+      match /notes/{noteId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validNote(workspaceId, noteId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validNote(workspaceId, noteId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      // Coleções com schema (ADR-041). Campos só são acrescentados; remover um campo não é suportado.
+      match /collections/{collectionId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validCollection(workspaceId, collectionId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validCollection(workspaceId, collectionId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      // Itens de coleção. O collectionId não muda depois de criado.
+      match /items/{itemId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validItem(workspaceId, itemId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validItem(workspaceId, itemId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.collectionId == resource.data.collectionId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
       }
     }
 

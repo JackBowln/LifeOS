@@ -1,0 +1,201 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { JOURNAL_BODY_MAX, type JournalEntry } from '@lifeos/contracts'
+import { useOrganizationStore } from '@/core/organization/organization.store'
+import { matchesSearch } from '@/core/organization/organization.logic'
+import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { todayIn } from '@/core/work/work.logic'
+import { env } from '@/core/config/env'
+import Button from '@/shared/ui/Button.vue'
+import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+
+/**
+ * Diário privado (ADR-042): entradas por data, visíveis só para a conta que as escreveu.
+ * Nada é compartilhado com espaços, com outras pessoas nem com recursos de IA.
+ */
+const organization = useOrganizationStore()
+const preferences = usePreferencesStore()
+const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
+
+const query = ref('')
+const showTrash = ref(false)
+const selectedId = ref<string | null>(null)
+const date = ref(todayIn(timeZone.value))
+const body = ref('')
+const feedback = ref<string | null>(null)
+const formError = ref<string | null>(null)
+
+const visible = computed(() =>
+  organization.journal
+    .filter(
+      (entry) =>
+        entry.state === (showTrash.value ? 'deleted' : 'active') &&
+        matchesSearch(entry.searchKey, query.value),
+    )
+    .sort((a, b) =>
+      a.date === b.date ? (a.updatedAt < b.updatedAt ? 1 : -1) : a.date < b.date ? 1 : -1,
+    ),
+)
+
+const selected = computed(
+  () => organization.journal.find((entry) => entry.id === selectedId.value) ?? null,
+)
+
+function open(entry: JournalEntry): void {
+  selectedId.value = entry.id
+  date.value = entry.date
+  body.value = entry.body
+  feedback.value = null
+  formError.value = null
+}
+
+function reset(): void {
+  selectedId.value = null
+  date.value = todayIn(timeZone.value)
+  body.value = ''
+  formError.value = null
+}
+
+async function save(): Promise<void> {
+  feedback.value = null
+  formError.value = null
+  const input = { date: date.value, body: body.value }
+  const current = selected.value
+  const ok = current
+    ? await organization.updateJournal(current, input)
+    : await organization.createJournal(input)
+  if (ok) {
+    feedback.value = current ? 'Entrada salva.' : 'Entrada criada.'
+    if (!current) body.value = ''
+  } else formError.value = organization.actionError
+}
+
+async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Promise<void> {
+  feedback.value = null
+  const ok = await organization.setJournalState(entry, state)
+  if (ok) {
+    feedback.value = state === 'deleted' ? 'Entrada enviada para a lixeira.' : 'Entrada restaurada.'
+    if (selectedId.value === entry.id) reset()
+  } else formError.value = organization.actionError
+}
+</script>
+
+<template>
+  <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <section aria-labelledby="diario-lista" class="space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="diario-lista" class="text-base font-semibold">
+          {{ showTrash ? 'Lixeira do diário' : 'Entradas' }} ({{ visible.length }})
+        </h2>
+        <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
+          {{ showTrash ? 'Ver entradas' : 'Ver lixeira' }}
+        </Button>
+      </div>
+      <div class="space-y-1">
+        <label for="diario-busca" class="text-sm font-medium">Buscar</label>
+        <input
+          id="diario-busca"
+          v-model="query"
+          type="search"
+          :class="fieldClass"
+          placeholder="Palavras do texto"
+        />
+      </div>
+      <p v-if="organization.error" role="alert" class="text-sm text-destructive">
+        {{ organization.error }}
+      </p>
+      <p
+        v-else-if="visible.length === 0"
+        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+      >
+        {{
+          showTrash
+            ? 'A lixeira do diário está vazia.'
+            : 'Nenhuma entrada ainda. Escreva a primeira ao lado.'
+        }}
+      </p>
+      <ul v-else class="space-y-2">
+        <li
+          v-for="entry in visible"
+          :key="entry.id"
+          class="space-y-2 rounded-lg border border-border bg-card p-3"
+          :class="selectedId === entry.id ? 'ring-2 ring-ring' : ''"
+        >
+          <p class="text-xs font-medium text-muted-foreground">{{ entry.date }}</p>
+          <p class="line-clamp-3 whitespace-pre-line break-words text-sm">{{ entry.body }}</p>
+          <div class="flex gap-2">
+            <template v-if="!showTrash">
+              <Button
+                variant="outline"
+                size="sm"
+                :aria-label="`Abrir entrada de ${entry.date}`"
+                :disabled="organization.isBusy || !organization.personalReady"
+                @click="open(entry)"
+                >Abrir</Button
+              >
+              <Button
+                variant="ghost"
+                size="sm"
+                :aria-label="`Enviar para a lixeira a entrada de ${entry.date}`"
+                :disabled="organization.isBusy || !organization.personalReady"
+                @click="changeState(entry, 'deleted')"
+                >Lixeira</Button
+              >
+            </template>
+            <Button
+              v-else
+              variant="outline"
+              size="sm"
+              :aria-label="`Restaurar entrada de ${entry.date}`"
+              :disabled="organization.isBusy || !organization.personalReady"
+              @click="changeState(entry, 'active')"
+              >Restaurar</Button
+            >
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <section
+      aria-labelledby="diario-editor"
+      class="space-y-4 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="diario-editor" class="text-base font-semibold">
+        {{ selected ? 'Editar entrada' : 'Nova entrada' }}
+      </h2>
+      <p class="text-xs text-muted-foreground">
+        Privado: só você vê esta página. Não é compartilhado.
+      </p>
+      <form class="grid gap-3" novalidate @submit.prevent="save">
+        <div class="space-y-1">
+          <label for="diario-data" class="text-sm font-medium">Data</label>
+          <input id="diario-data" v-model="date" type="date" :class="fieldClass" />
+        </div>
+        <div class="space-y-1">
+          <label for="diario-texto" class="text-sm font-medium">Como foi o dia?</label>
+          <textarea
+            id="diario-texto"
+            v-model="body"
+            :class="areaClass"
+            :maxlength="JOURNAL_BODY_MAX"
+            rows="8"
+          />
+        </div>
+        <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
+        <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
+        <div class="flex flex-wrap gap-2">
+          <Button type="submit" :disabled="organization.isBusy || !organization.personalReady">{{
+            selected ? 'Salvar alterações' : 'Adicionar entrada'
+          }}</Button>
+          <Button
+            v-if="selected"
+            variant="ghost"
+            :disabled="organization.isBusy || !organization.personalReady"
+            @click="reset"
+            >Cancelar edição</Button
+          >
+        </div>
+      </form>
+    </section>
+  </div>
+</template>

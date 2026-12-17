@@ -1,0 +1,308 @@
+import { z } from 'zod'
+import { CivilDateSchema, UtcInstantSchema } from './primitives'
+import { RecordBaseSchema } from './records'
+import { searchKeyOf } from './work'
+
+/**
+ * Organização pessoal (Fase 4, ADR-041 a ADR-043). Notas e coleções vivem no espaço; diário e
+ * documentos são privados do usuário e ficam em users/{uid}, fora de qualquer espaço.
+ */
+
+/** Base de registros pessoais: mesmos campos de RecordBase, com o dono no lugar do espaço. */
+export const PersonalRecordBaseSchema = RecordBaseSchema.omit({ workspaceId: true }).extend({
+  ownerId: z.string().min(1),
+})
+
+const TitleSchema = z.string().trim().min(1, 'Informe um título').max(200, 'Use até 200 caracteres')
+const TextSchema = (max: number) => z.string().max(max, `Use até ${max} caracteres`)
+
+// ---------- Notas em Markdown ----------
+
+export const NOTE_BODY_MAX = 20_000
+export const NOTE_TAGS_MAX = 10
+export const TAG_MAX = 30
+
+export const TagSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, 'Etiqueta vazia')
+  .max(TAG_MAX, `Use até ${TAG_MAX} caracteres por etiqueta`)
+  .regex(/^[^\s,#]+$/, 'Use uma palavra por etiqueta, sem espaços, vírgulas ou #')
+
+/** Etiquetas repetidas são descartadas, sem erro: a ordem da primeira ocorrência é mantida. */
+const TagsSchema = z
+  .array(TagSchema)
+  .max(NOTE_TAGS_MAX, `Use até ${NOTE_TAGS_MAX} etiquetas por nota`)
+  .transform((tags) => [...new Set(tags)])
+
+export const NoteDraftSchema = z.object({
+  title: TitleSchema,
+  body: TextSchema(NOTE_BODY_MAX).default(''),
+  tags: TagsSchema.default([]),
+})
+export type NoteDraft = z.infer<typeof NoteDraftSchema>
+
+export const NoteSchema = RecordBaseSchema.extend({
+  title: TitleSchema,
+  body: TextSchema(NOTE_BODY_MAX),
+  tags: z.array(TagSchema).max(NOTE_TAGS_MAX),
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type Note = z.infer<typeof NoteSchema>
+
+/** Chave de busca de nota: título, etiquetas e corpo, sem acento e sem maiúsculas. */
+export function noteSearchKey(draft: { title: string; body: string; tags: string[] }): string {
+  return searchKeyOf(draft.title, draft.tags.join(' '), draft.body)
+}
+
+// ---------- Diário privado ----------
+
+export const JOURNAL_BODY_MAX = 5000
+
+export const JournalDraftSchema = z.object({
+  date: CivilDateSchema,
+  body: z
+    .string()
+    .trim()
+    .min(1, 'Escreva algo na entrada')
+    .max(JOURNAL_BODY_MAX, `Use até ${JOURNAL_BODY_MAX} caracteres`),
+})
+export type JournalDraft = z.infer<typeof JournalDraftSchema>
+
+export const JournalEntrySchema = PersonalRecordBaseSchema.extend({
+  date: CivilDateSchema,
+  body: TextSchema(JOURNAL_BODY_MAX),
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type JournalEntry = z.infer<typeof JournalEntrySchema>
+
+// ---------- Documentos com vencimento ----------
+
+export const DOCUMENT_CATEGORIES = [
+  'identidade',
+  'faculdade',
+  'conducao',
+  'contrato',
+  'recibo',
+  'garantia',
+  'outro',
+] as const
+export const DocumentCategorySchema = z.enum(DOCUMENT_CATEGORIES)
+export type DocumentCategory = z.infer<typeof DocumentCategorySchema>
+
+export const REMINDER_MAX_DAYS = 365
+export const DOCUMENT_NOTES_MAX = 2000
+
+const DocumentFields = {
+  title: TitleSchema,
+  category: DocumentCategorySchema,
+  issueDate: CivilDateSchema.nullable(),
+  expiryDate: CivilDateSchema.nullable(),
+  reminderDays: z.number().int().min(0).max(REMINDER_MAX_DAYS).nullable(),
+  holder: z.string().trim().max(120, 'Use até 120 caracteres'),
+  notes: TextSchema(DOCUMENT_NOTES_MAX),
+}
+
+export const DocumentDraftSchema = z
+  .object({
+    ...DocumentFields,
+    issueDate: DocumentFields.issueDate.default(null),
+    expiryDate: DocumentFields.expiryDate.default(null),
+    reminderDays: DocumentFields.reminderDays.default(null),
+    holder: DocumentFields.holder.default(''),
+    notes: DocumentFields.notes.default(''),
+  })
+  .superRefine((draft, ctx) => {
+    if (draft.issueDate && draft.expiryDate && draft.expiryDate < draft.issueDate)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['expiryDate'],
+        message: 'O vencimento deve ser depois da emissão',
+      })
+    if (draft.reminderDays !== null && !draft.expiryDate)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['reminderDays'],
+        message: 'Defina um vencimento para receber lembrete',
+      })
+  })
+export type DocumentDraft = z.infer<typeof DocumentDraftSchema>
+
+export const DocumentSchema = PersonalRecordBaseSchema.extend({
+  ...DocumentFields,
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type Document = z.infer<typeof DocumentSchema>
+
+export function documentSearchKey(draft: { title: string; holder: string; notes: string }): string {
+  return searchKeyOf(draft.title, draft.holder, draft.notes)
+}
+
+// ---------- Coleções com schema ----------
+
+export const FIELD_TYPES = ['text', 'number', 'date', 'boolean', 'enum', 'url'] as const
+export const FieldTypeSchema = z.enum(FIELD_TYPES)
+export type FieldType = z.infer<typeof FieldTypeSchema>
+
+export const COLLECTION_FIELDS_MAX = 20
+export const ENUM_OPTIONS_MAX = 30
+export const ITEMS_MAX_IMPORT = 500
+export const ITEM_TEXT_MAX = 2000
+
+export const FIELD_KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/
+
+export const CollectionFieldSchema = z
+  .object({
+    key: z
+      .string()
+      .regex(FIELD_KEY_PATTERN, 'Use letras minúsculas, números e _, começando por letra'),
+    label: z.string().trim().min(1, 'Informe um nome').max(60, 'Use até 60 caracteres'),
+    type: FieldTypeSchema,
+    options: z
+      .array(z.string().trim().min(1).max(60))
+      .max(ENUM_OPTIONS_MAX, `Use até ${ENUM_OPTIONS_MAX} opções`)
+      .default([]),
+  })
+  .superRefine((field, ctx) => {
+    if (field.type === 'enum' && field.options.length === 0)
+      ctx.addIssue({ code: 'custom', path: ['options'], message: 'Informe ao menos uma opção' })
+  })
+export type CollectionField = z.infer<typeof CollectionFieldSchema>
+
+const UniqueKeys = (fields: { key: string }[], ctx: z.RefinementCtx) => {
+  const seen = new Set<string>()
+  for (const field of fields) {
+    if (seen.has(field.key))
+      ctx.addIssue({ code: 'custom', path: ['fields'], message: `Campo repetido: ${field.key}` })
+    seen.add(field.key)
+  }
+}
+
+export const CollectionDraftSchema = z
+  .object({
+    name: TitleSchema,
+    description: TextSchema(2000).default(''),
+    fields: z
+      .array(CollectionFieldSchema)
+      .max(COLLECTION_FIELDS_MAX, `Use até ${COLLECTION_FIELDS_MAX} campos por coleção`)
+      .default([]),
+  })
+  .superRefine((draft, ctx) => UniqueKeys(draft.fields, ctx))
+export type CollectionDraft = z.infer<typeof CollectionDraftSchema>
+
+export const CollectionSchema = RecordBaseSchema.extend({
+  name: TitleSchema,
+  description: TextSchema(2000),
+  fields: z.array(CollectionFieldSchema).max(COLLECTION_FIELDS_MAX),
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+}).superRefine((collection, ctx) => UniqueKeys(collection.fields, ctx))
+export type Collection = z.infer<typeof CollectionSchema>
+
+/** Valor gravado de um campo. Sem valor = null. Tipo real é conferido por checkItemValues. */
+export const ItemValueSchema = z.union([
+  z.string().max(ITEM_TEXT_MAX),
+  z.number().finite(),
+  z.boolean(),
+  z.null(),
+])
+export type ItemValue = z.infer<typeof ItemValueSchema>
+export type ItemValues = Record<string, ItemValue>
+
+export const ItemSchema = RecordBaseSchema.extend({
+  collectionId: z.string().min(1),
+  title: TitleSchema,
+  values: z
+    .record(z.string(), ItemValueSchema)
+    .refine(
+      (values) => Object.keys(values).length <= COLLECTION_FIELDS_MAX,
+      `Use até ${COLLECTION_FIELDS_MAX} campos por item`,
+    ),
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type Item = z.infer<typeof ItemSchema>
+
+export function itemSearchKey(title: string, values: ItemValues): string {
+  return searchKeyOf(
+    title,
+    ...Object.values(values).map((value) => (value === null ? '' : String(value))),
+  )
+}
+
+const TRUE_WORDS = ['sim', 's', 'true', '1', 'yes', 'y']
+const FALSE_WORDS = ['nao', 'não', 'n', 'false', '0', 'no']
+const URL_PATTERN = /^https?:\/\/[^\s/?#]+[^\s]*$/
+
+export interface ItemValueCheck {
+  values: ItemValues
+  /** Mensagem por chave de campo. Vazio quando tudo está válido. */
+  errors: Record<string, string>
+}
+
+/**
+ * Confere os valores de um item contra o schema da coleção e devolve a forma gravável.
+ * Campos vazios viram null. Chaves que não são campos da coleção são ignoradas.
+ * Usado no formulário, na importação e na exportação: uma só regra de tipo.
+ */
+export function checkItemValues(
+  fields: CollectionField[],
+  raw: Record<string, unknown>,
+): ItemValueCheck {
+  const values: ItemValues = {}
+  const errors: Record<string, string> = {}
+  for (const field of fields) {
+    const input = raw[field.key]
+    const empty =
+      input === undefined || input === null || (typeof input === 'string' && input.trim() === '')
+    if (empty) {
+      values[field.key] = null
+      continue
+    }
+    const text = typeof input === 'string' ? input.trim() : input
+    switch (field.type) {
+      case 'text': {
+        const value = String(text)
+        if (value.length > ITEM_TEXT_MAX) errors[field.key] = `Use até ${ITEM_TEXT_MAX} caracteres`
+        else values[field.key] = value
+        break
+      }
+      case 'number': {
+        const number = typeof text === 'number' ? text : Number(String(text).replace(',', '.'))
+        if (Number.isFinite(number)) values[field.key] = number
+        else errors[field.key] = 'Informe um número'
+        break
+      }
+      case 'date': {
+        const parsed = CivilDateSchema.safeParse(String(text))
+        if (parsed.success) values[field.key] = parsed.data
+        else errors[field.key] = 'Use a data no formato AAAA-MM-DD'
+        break
+      }
+      case 'boolean': {
+        if (typeof text === 'boolean') values[field.key] = text
+        else if (TRUE_WORDS.includes(String(text).toLowerCase())) values[field.key] = true
+        else if (FALSE_WORDS.includes(String(text).toLowerCase())) values[field.key] = false
+        else errors[field.key] = 'Use sim ou não'
+        break
+      }
+      case 'enum': {
+        const value = String(text)
+        if (field.options.includes(value)) values[field.key] = value
+        else errors[field.key] = `Escolha uma das opções: ${field.options.join(', ')}`
+        break
+      }
+      case 'url': {
+        const value = String(text)
+        if (value.length <= ITEM_TEXT_MAX && URL_PATTERN.test(value)) values[field.key] = value
+        else errors[field.key] = 'Use um endereço começando por http:// ou https://'
+        break
+      }
+    }
+  }
+  return { values, errors }
+}

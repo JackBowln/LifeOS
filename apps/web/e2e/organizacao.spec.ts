@@ -1,0 +1,147 @@
+import { expect, test } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+
+test.describe('Fase 4: notas, diário, documentos e coleções', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await signUpAndEnter(page, uniqueEmail('organizacao'))
+  })
+
+  test('nota em Markdown: pré-visualização segura, etiquetas, busca e lixeira', async ({
+    page,
+  }) => {
+    await page.goto('/notas')
+    await page.locator('#nota-titulo').fill('Ideias da semana')
+    await page.locator('#nota-etiquetas').fill('Casa, Trabalho, casa')
+    await page
+      .locator('#nota-corpo')
+      .fill('# Plano\n\nFaça **isto** e veja [o site](https://exemplo.com)\n\n<b>texto cru</b>')
+
+    const preview = page.getByRole('region', { name: 'Pré-visualização' })
+    await expect(preview.getByRole('heading', { name: 'Plano' })).toBeVisible()
+    await expect(preview.getByText('isto', { exact: true })).toBeVisible()
+    await expect(preview.getByRole('link', { name: 'o site' })).toHaveAttribute(
+      'href',
+      'https://exemplo.com',
+    )
+    // HTML digitado pelo usuário aparece como texto, não como elemento.
+    await expect(preview.getByText('<b>texto cru</b>')).toBeVisible()
+    await expect(preview.locator('b')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Criar nota' }).click()
+    await expect(page.getByText('Nota criada.')).toBeVisible()
+    await expect(page.getByText('#casa #trabalho')).toBeVisible()
+
+    await page.locator('#notas-busca').fill('trabalho')
+    await expect(page.getByRole('heading', { name: /Notas \(1\)/ })).toBeVisible()
+    await page.locator('#notas-busca').fill('nada disso')
+    await expect(page.getByText('Nenhuma nota ainda', { exact: false })).toBeVisible()
+    await page.locator('#notas-busca').fill('')
+
+    await page.getByRole('button', { name: 'Enviar para a lixeira: Ideias da semana' }).click()
+    await expect(page.getByText('Nota enviada para a lixeira.')).toBeVisible()
+    await page.getByRole('button', { name: 'Ver lixeira' }).click()
+    await page.getByRole('button', { name: 'Restaurar nota Ideias da semana' }).click()
+    await expect(page.getByText('Nota restaurada.')).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações em /notas').toEqual([])
+  })
+
+  test('diário privado: entrada fica salva e aparece depois de recarregar', async ({ page }) => {
+    await page.goto('/notas')
+    await page.getByRole('tab', { name: 'Diário privado' }).click()
+    await page.locator('#diario-texto').fill('Hoje foi um bom dia para caminhar.')
+    await page.getByRole('button', { name: 'Adicionar entrada' }).click()
+    await expect(page.getByText('Entrada criada.')).toBeVisible()
+
+    await page.reload()
+    await page.getByRole('tab', { name: 'Diário privado' }).click()
+    await expect(page.getByText('Hoje foi um bom dia para caminhar.')).toBeVisible()
+    await expect(page.getByText(/Privado: só você vê/)).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações no diário').toEqual([])
+  })
+
+  test('documento vencido aparece na lista e na central de avisos', async ({ page }) => {
+    await page.goto('/documentos')
+    await page.locator('#documento-titulo').fill('CNH')
+    await page.locator('#documento-categoria').selectOption('conducao')
+    await page.locator('#documento-vencimento').fill(todayLisbon(-3))
+    await page.locator('#documento-lembrete').fill('30')
+    await page.getByRole('button', { name: 'Cadastrar documento' }).click()
+    await expect(page.getByText('Documento cadastrado.')).toBeVisible()
+    await expect(page.getByText('Vencido há 3 dias')).toBeVisible()
+
+    await page.goto('/automacoes')
+    const centre = page.getByRole('region', { name: /Documentos vencidos/ })
+    await expect(centre.getByText(/^CNH/)).toBeVisible()
+    await expect(centre.getByText('Venceu há 3 dias')).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações em /automacoes com documentos').toEqual([])
+  })
+
+  test('coleção com campos: item, importação com erro bloqueia, depois importa', async ({
+    page,
+  }) => {
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('LPs da casa')
+    await page.locator('#campo-rotulo-0').fill('Artista')
+    await page.getByRole('button', { name: 'Adicionar campo' }).click()
+    await page.locator('#campo-rotulo-1').fill('Estado')
+    await page.locator('#campo-tipo-1').selectOption('enum')
+    await page.locator('#campo-opcoes-1').fill('novo, usado')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'LPs da casa', exact: true }).click()
+    await page.locator('#item-titulo').fill('Abbey Road')
+    await page.locator('#item-artista').fill('The Beatles')
+    await page.locator('#item-estado').selectOption('novo')
+    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await expect(page.getByText('Item adicionado.')).toBeVisible()
+    const row = page.getByRole('row', { name: /Abbey Road/ })
+    await expect(row.getByRole('cell', { name: 'The Beatles' })).toBeVisible()
+    await expect(row.getByRole('cell', { name: 'novo' })).toBeVisible()
+
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'CSV', exact: true }).click()
+    expect((await download).suggestedFilename()).toBe('lps-da-casa.csv')
+
+    // Linha com estado fora da lista: a prévia mostra o erro e nada pode ser importado.
+    await page.locator('#colecao-arquivo').setInputFiles({
+      name: 'lote-ruim.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('Título;Artista;Estado\nDark Side;Pink Floyd;usado\nRuim;Foo;quebrado'),
+    })
+    await expect(page.getByText('2 linhas lidas · 1 com erro')).toBeVisible()
+    await expect(page.getByText('Nada será importado enquanto houver erro.')).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /Importar 0 itens|Importar 1 item/ }),
+    ).toBeDisabled()
+
+    await page.locator('#colecao-arquivo').setInputFiles({
+      name: 'lote-bom.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('Título;Artista;Estado\nDark Side;Pink Floyd;usado'),
+    })
+    await expect(page.getByText('0 com erro · 0 já existem')).toBeVisible()
+    await page.getByRole('button', { name: 'Importar 1 item', exact: true }).click()
+    await expect(page.getByText('1 item importado.')).toBeVisible()
+    await expect(page.getByRole('row', { name: /Dark Side/ })).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações em /colecoes').toEqual([])
+  })
+})

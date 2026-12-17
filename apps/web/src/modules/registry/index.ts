@@ -144,6 +144,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     icon: Library,
     group: 'vida',
     phase: 4,
+    loader: () => import('@/modules/collections/CollectionsPage.vue').then((m) => m.default),
   },
   {
     id: 'studies',
@@ -189,15 +190,17 @@ export const MODULES: readonly ModuleDefinition[] = [
     icon: NotebookPen,
     group: 'vida',
     phase: 4,
+    loader: () => import('@/modules/notes/NotesPage.vue').then((m) => m.default),
   },
   {
     id: 'documents',
     label: 'Documentos',
-    description: 'Documentos com vencimento e PDFs anotados.',
+    description: 'Documentos com vencimento e lembretes.',
     path: '/documentos',
     icon: FileText,
     group: 'vida',
     phase: 4,
+    loader: () => import('@/modules/documents/DocumentsPage.vue').then((m) => m.default),
   },
   {
     id: 'travel',

@@ -1,5 +1,12 @@
-import { isTaskDone, type InboxItem, type Project, type Task } from '@lifeos/contracts'
+import {
+  isTaskDone,
+  type Document,
+  type InboxItem,
+  type Project,
+  type Task,
+} from '@lifeos/contracts'
 import { addDaysTo } from '@/core/work/work.logic'
+import { documentStatus } from '@/core/organization/organization.logic'
 
 /**
  * Regras de aviso determinísticas (ADR-039). Cada regra é uma função pura sobre os dados do
@@ -15,6 +22,8 @@ export interface AlertContext {
   tasks: Task[]
   projects: Project[]
   inboxItems: InboxItem[]
+  /** Documentos privados do usuário. Ausente = sem documentos para avisar. */
+  documents?: Document[]
 }
 
 export interface AlertItem {
@@ -113,6 +122,40 @@ export const ALERT_RULES: readonly AlertRuleDefinition[] = [
           detail: `Pendente há ${daysSince(item.createdAt, now)} dias`,
           href: '/caixa-de-entrada',
         })),
+  },
+  {
+    id: 'documento-vencendo',
+    title: 'Documentos vencidos ou perto do vencimento',
+    description: 'Documentos vencidos, ou que vencem dentro do prazo de lembrete escolhido.',
+    href: '/documentos',
+    evaluate: ({ documents = [], today }) =>
+      documents
+        .filter((document) => document.state === 'active')
+        .flatMap((document) => {
+          const status = documentStatus(document, today)
+          if (status.kind === 'vencido')
+            return [
+              {
+                key: `documento-vencendo:${document.id}`,
+                title: document.title,
+                detail: `Venceu há ${status.days} ${status.days === 1 ? 'dia' : 'dias'}`,
+                href: '/documentos',
+              },
+            ]
+          if (status.kind === 'vence-em-breve')
+            return [
+              {
+                key: `documento-vencendo:${document.id}`,
+                title: document.title,
+                detail:
+                  status.days === 0
+                    ? 'Vence hoje'
+                    : `Vence em ${status.days} ${status.days === 1 ? 'dia' : 'dias'}`,
+                href: '/documentos',
+              },
+            ]
+          return []
+        }),
   },
   {
     id: 'projeto-inativo',

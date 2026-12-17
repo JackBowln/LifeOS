@@ -4,13 +4,17 @@ import { RouterLink } from 'vue-router'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
+import { useOrganizationStore } from '@/core/organization/organization.store'
+import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import { todayIn } from '@/core/work/work.logic'
 import { evaluateRules, type AlertContext } from '@/core/automations/alert-rules'
 import { env } from '@/core/config/env'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 
 useWorkspaceData()
+useOrganizationData()
 const work = useWorkStore()
+const organization = useOrganizationStore()
 const preferences = usePreferencesStore()
 
 /** Avisos são recalculados quando os dados mudam; não há envio nem registro de execução. */
@@ -21,6 +25,7 @@ const reports = computed(() => {
     tasks: work.tasks,
     projects: work.projects,
     inboxItems: work.inboxItems,
+    documents: organization.documents,
   }
   return evaluateRules(context, preferences.prefs.disabledAlertRules)
 })

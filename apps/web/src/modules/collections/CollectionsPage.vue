@@ -1,0 +1,620 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import {
+  COLLECTION_FIELDS_MAX,
+  FIELD_TYPES,
+  searchKeyOf,
+  type Collection,
+  type CollectionField,
+  type FieldType,
+  type Item,
+} from '@lifeos/contracts'
+import { useOrganizationStore } from '@/core/organization/organization.store'
+import { useOrganizationData } from '@/core/organization/useOrganizationData'
+import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
+import PageHeader from '@/shared/ui/PageHeader.vue'
+import Button from '@/shared/ui/Button.vue'
+import { fieldClass } from '@/shared/ui/field.variants'
+import CollectionIoPanel from './CollectionIoPanel.vue'
+
+/**
+ * Coleções com schema (ADR-041): cada coleção define os campos dos seus itens. Campos só são
+ * acrescentados; o schema não remove campo, para não perder valores já guardados.
+ */
+useOrganizationData()
+const organization = useOrganizationStore()
+
+const TYPE_LABEL: Record<FieldType, string> = {
+  text: 'Texto',
+  number: 'Número',
+  date: 'Data',
+  boolean: 'Sim ou não',
+  enum: 'Lista de opções',
+  url: 'Link',
+}
+
+interface FieldDraft {
+  label: string
+  type: FieldType
+  options: string
+}
+
+/** Chave estável derivada do rótulo: minúsculas, sem acento, começando por letra. */
+function keyFrom(label: string, taken: string[]): string {
+  let base = searchKeyOf(label)
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+  if (!/^[a-z]/.test(base)) base = `campo_${base}`
+  base = base.slice(0, 36) || 'campo'
+  let key = base
+  for (let n = 2; taken.includes(key); n += 1) key = `${base}_${n}`
+  return key
+}
+
+function optionsOf(text: string): string[] {
+  return text
+    .split(',')
+    .map((option) => option.trim())
+    .filter(Boolean)
+}
+
+function fieldsFrom(drafts: FieldDraft[]): CollectionField[] {
+  const keys: string[] = []
+  return drafts
+    .filter((draft) => draft.label.trim() !== '')
+    .map((draft) => {
+      const key = keyFrom(draft.label, keys)
+      keys.push(key)
+      return {
+        key,
+        label: draft.label.trim(),
+        type: draft.type,
+        options: draft.type === 'enum' ? optionsOf(draft.options) : [],
+      }
+    })
+}
+
+// Criar coleção
+const name = ref('')
+const description = ref('')
+const drafts = ref<FieldDraft[]>([{ label: '', type: 'text', options: '' }])
+const createFeedback = ref<string | null>(null)
+const createError = ref<string | null>(null)
+
+function addDraft(): void {
+  drafts.value.push({ label: '', type: 'text', options: '' })
+}
+
+function removeDraft(index: number): void {
+  drafts.value.splice(index, 1)
+}
+
+async function createCollection(): Promise<void> {
+  createFeedback.value = null
+  createError.value = null
+  const ok = await organization.createCollection({
+    name: name.value,
+    description: description.value,
+    fields: fieldsFrom(drafts.value),
+  })
+  if (ok) {
+    createFeedback.value = 'Coleção criada.'
+    name.value = ''
+    description.value = ''
+    drafts.value = [{ label: '', type: 'text', options: '' }]
+  } else createError.value = organization.actionError
+}
+
+// Coleções e itens
+const query = ref('')
+const showTrash = ref(false)
+const selected = computed<Collection | null>(
+  () =>
+    organization.collections.find(
+      (collection) => collection.id === organization.selectedCollectionId,
+    ) ?? null,
+)
+const orderedCollections = computed(() =>
+  byUpdatedDesc(organization.collections.filter((collection) => collection.state === 'active')),
+)
+
+function choose(collection: Collection): void {
+  organization.selectCollection(collection.id)
+  resetItemForm()
+  newFieldFeedback.value = null
+}
+
+const visibleItems = computed(() =>
+  organization.selectedItems.filter(
+    (item) =>
+      item.state === (showTrash.value ? 'deleted' : 'active') &&
+      matchesSearch(item.searchKey, query.value),
+  ),
+)
+const activeItems = computed(() =>
+  organization.selectedItems.filter((item) => item.state === 'active'),
+)
+
+const itemTitle = ref('')
+const itemValues = ref<Record<string, string>>({})
+const editingItemId = ref<string | null>(null)
+const itemFeedback = ref<string | null>(null)
+const itemError = ref<string | null>(null)
+
+function resetItemForm(): void {
+  editingItemId.value = null
+  itemTitle.value = ''
+  itemValues.value = {}
+  itemError.value = null
+}
+
+/** Valor de tela de um campo: booleanos viram sim/não, vazio vira texto vazio. */
+function textOf(field: CollectionField, value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (field.type === 'boolean') return value ? 'sim' : 'não'
+  return String(value)
+}
+
+function openItem(item: Item): void {
+  if (!selected.value) return
+  editingItemId.value = item.id
+  itemTitle.value = item.title
+  itemValues.value = Object.fromEntries(
+    selected.value.fields.map((field) => [field.key, textOf(field, item.values[field.key])]),
+  )
+  itemFeedback.value = null
+  itemError.value = null
+}
+
+async function saveItem(): Promise<void> {
+  if (!selected.value) return
+  itemFeedback.value = null
+  itemError.value = null
+  const input = { title: itemTitle.value, values: { ...itemValues.value } }
+  const current = organization.selectedItems.find((item) => item.id === editingItemId.value) ?? null
+  const ok = current
+    ? await organization.updateItem(current, selected.value, input)
+    : await organization.createItem(selected.value, input)
+  if (ok) {
+    itemFeedback.value = current ? 'Item salvo.' : 'Item adicionado.'
+    resetItemForm()
+  } else itemError.value = organization.actionError
+}
+
+async function changeItemState(item: Item, state: 'active' | 'deleted'): Promise<void> {
+  itemFeedback.value = null
+  const ok = await organization.setItemState(item, state)
+  if (ok) {
+    itemFeedback.value = state === 'deleted' ? 'Item enviado para a lixeira.' : 'Item restaurado.'
+    if (editingItemId.value === item.id) resetItemForm()
+  } else itemError.value = organization.actionError
+}
+
+// Acrescentar campo
+const newFieldLabel = ref('')
+const newFieldType = ref<FieldType>('text')
+const newFieldOptions = ref('')
+const newFieldFeedback = ref<string | null>(null)
+const newFieldError = ref<string | null>(null)
+
+async function addField(): Promise<void> {
+  if (!selected.value) return
+  newFieldFeedback.value = null
+  newFieldError.value = null
+  const key = keyFrom(
+    newFieldLabel.value,
+    selected.value.fields.map((field) => field.key),
+  )
+  const ok = await organization.addField(selected.value, {
+    key,
+    label: newFieldLabel.value,
+    type: newFieldType.value,
+    options: newFieldType.value === 'enum' ? optionsOf(newFieldOptions.value) : [],
+  })
+  if (ok) {
+    newFieldFeedback.value = 'Campo adicionado. Os itens existentes ficam vazios nele.'
+    newFieldLabel.value = ''
+    newFieldOptions.value = ''
+  } else newFieldError.value = organization.actionError
+}
+
+const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLECTION_FIELDS_MAX)
+</script>
+
+<template>
+  <div class="space-y-8">
+    <PageHeader
+      title="Coleções"
+      description="Inventários com campos próprios: LPs, livros, equipamentos e o que mais você quiser guardar."
+    />
+
+    <section
+      aria-labelledby="nova-colecao"
+      class="space-y-4 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="nova-colecao" class="text-base font-semibold">Nova coleção</h2>
+      <form class="grid gap-3" novalidate @submit.prevent="createCollection">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="space-y-1">
+            <label for="colecao-nome" class="text-sm font-medium">Nome</label>
+            <input
+              id="colecao-nome"
+              v-model="name"
+              type="text"
+              :class="fieldClass"
+              maxlength="200"
+              placeholder="Ex.: LPs"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="colecao-descricao" class="text-sm font-medium">Descrição (opcional)</label>
+            <input
+              id="colecao-descricao"
+              v-model="description"
+              type="text"
+              :class="fieldClass"
+              maxlength="2000"
+            />
+          </div>
+        </div>
+
+        <fieldset class="space-y-3">
+          <legend class="text-sm font-medium">Campos</legend>
+          <div
+            v-for="(draft, index) in drafts"
+            :key="index"
+            class="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-[1fr_9rem_1fr_auto] sm:items-end"
+          >
+            <div class="space-y-1">
+              <label :for="`campo-rotulo-${index}`" class="text-sm font-medium"
+                >Nome do campo</label
+              >
+              <input
+                :id="`campo-rotulo-${index}`"
+                v-model="draft.label"
+                type="text"
+                :class="fieldClass"
+                maxlength="60"
+              />
+            </div>
+            <div class="space-y-1">
+              <label :for="`campo-tipo-${index}`" class="text-sm font-medium">Tipo</label>
+              <select :id="`campo-tipo-${index}`" v-model="draft.type" :class="fieldClass">
+                <option v-for="option in FIELD_TYPES" :key="option" :value="option">
+                  {{ TYPE_LABEL[option] }}
+                </option>
+              </select>
+            </div>
+            <div v-if="draft.type === 'enum'" class="space-y-1">
+              <label :for="`campo-opcoes-${index}`" class="text-sm font-medium"
+                >Opções (separe por vírgula)</label
+              >
+              <input
+                :id="`campo-opcoes-${index}`"
+                v-model="draft.options"
+                type="text"
+                :class="fieldClass"
+              />
+            </div>
+            <div>
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="drafts.length === 1"
+                :aria-label="`Remover campo ${index + 1}`"
+                @click="removeDraft(index)"
+                >Remover</Button
+              >
+            </div>
+          </div>
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="drafts.length >= COLLECTION_FIELDS_MAX"
+              @click="addDraft"
+              >Adicionar campo</Button
+            >
+          </div>
+        </fieldset>
+
+        <p v-if="createError" role="alert" class="text-sm text-destructive">{{ createError }}</p>
+        <p v-if="createFeedback" role="status" class="text-sm text-success">{{ createFeedback }}</p>
+        <div>
+          <Button type="submit" :disabled="organization.isBusy || !organization.workspaceReady"
+            >Criar coleção</Button
+          >
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="suas-colecoes" class="space-y-3">
+      <h2 id="suas-colecoes" class="text-base font-semibold">
+        Suas coleções ({{ orderedCollections.length }})
+      </h2>
+      <p v-if="organization.error" role="alert" class="text-sm text-destructive">
+        {{ organization.error }}
+      </p>
+      <p
+        v-else-if="orderedCollections.length === 0"
+        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+      >
+        Nenhuma coleção ainda. Crie a primeira acima.
+      </p>
+      <div v-else class="flex flex-wrap gap-2">
+        <Button
+          v-for="collection in orderedCollections"
+          :key="collection.id"
+          :variant="selected?.id === collection.id ? 'default' : 'outline'"
+          size="sm"
+          :aria-pressed="selected?.id === collection.id"
+          @click="choose(collection)"
+        >
+          {{ collection.name }}
+        </Button>
+      </div>
+    </section>
+
+    <template v-if="selected">
+      <section aria-labelledby="itens-colecao" class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="itens-colecao" class="text-base font-semibold">
+            {{ selected.name }}: {{ showTrash ? 'lixeira' : 'itens' }} ({{ visibleItems.length }})
+          </h2>
+          <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
+            {{ showTrash ? 'Ver itens' : 'Ver lixeira' }}
+          </Button>
+        </div>
+        <div class="space-y-1">
+          <label for="itens-busca" class="text-sm font-medium">Buscar nesta coleção</label>
+          <input
+            id="itens-busca"
+            v-model="query"
+            type="search"
+            :class="fieldClass"
+            placeholder="Qualquer texto dos campos"
+          />
+        </div>
+
+        <p
+          v-if="visibleItems.length === 0"
+          class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+        >
+          {{
+            showTrash
+              ? 'A lixeira desta coleção está vazia.'
+              : 'Nenhum item ainda. Adicione o primeiro abaixo.'
+          }}
+        </p>
+        <div v-else class="overflow-x-auto rounded-lg border border-border">
+          <table class="w-full min-w-[32rem] text-left text-sm">
+            <caption class="sr-only">
+              Itens de
+              {{
+                selected.name
+              }}
+            </caption>
+            <thead class="bg-muted/50">
+              <tr>
+                <th scope="col" class="px-3 py-2 font-medium">Título</th>
+                <th
+                  v-for="field in selected.fields"
+                  :key="field.key"
+                  scope="col"
+                  class="px-3 py-2 font-medium"
+                >
+                  {{ field.label }}
+                </th>
+                <th scope="col" class="px-3 py-2"><span class="sr-only">Ações</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="item in visibleItems"
+                :key="item.id"
+                class="border-t border-border align-top"
+              >
+                <th scope="row" class="max-w-xs break-words px-3 py-2 font-medium">
+                  {{ item.title }}
+                </th>
+                <td v-for="field in selected.fields" :key="field.key" class="break-words px-3 py-2">
+                  {{ textOf(field, item.values[field.key]) || '—' }}
+                </td>
+                <td class="whitespace-nowrap px-3 py-2">
+                  <template v-if="!showTrash">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      :aria-label="`Editar ${item.title}`"
+                      :disabled="organization.isBusy || !organization.workspaceReady"
+                      @click="openItem(item)"
+                      >Editar</Button
+                    >
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      :aria-label="`Enviar para a lixeira: ${item.title}`"
+                      :disabled="organization.isBusy || !organization.workspaceReady"
+                      @click="changeItemState(item, 'deleted')"
+                      >Lixeira</Button
+                    >
+                  </template>
+                  <Button
+                    v-else
+                    variant="outline"
+                    size="sm"
+                    :aria-label="`Restaurar ${item.title}`"
+                    :disabled="organization.isBusy || !organization.workspaceReady"
+                    @click="changeItemState(item, 'active')"
+                    >Restaurar</Button
+                  >
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <section
+          aria-labelledby="item-formulario"
+          class="space-y-4 rounded-lg border border-border bg-card p-5"
+        >
+          <h3 id="item-formulario" class="text-sm font-semibold">
+            {{ editingItemId ? 'Editar item' : 'Adicionar item' }}
+          </h3>
+          <form class="grid gap-3" novalidate @submit.prevent="saveItem">
+            <div class="space-y-1">
+              <label for="item-titulo" class="text-sm font-medium">Título</label>
+              <input
+                id="item-titulo"
+                v-model="itemTitle"
+                type="text"
+                :class="fieldClass"
+                maxlength="200"
+              />
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div v-for="field in selected.fields" :key="field.key" class="space-y-1">
+                <label :for="`item-${field.key}`" class="text-sm font-medium">{{
+                  field.label
+                }}</label>
+                <select
+                  v-if="field.type === 'boolean'"
+                  :id="`item-${field.key}`"
+                  v-model="itemValues[field.key]"
+                  :class="fieldClass"
+                >
+                  <option value="">—</option>
+                  <option value="sim">Sim</option>
+                  <option value="não">Não</option>
+                </select>
+                <select
+                  v-else-if="field.type === 'enum'"
+                  :id="`item-${field.key}`"
+                  v-model="itemValues[field.key]"
+                  :class="fieldClass"
+                >
+                  <option value="">—</option>
+                  <option v-for="option in field.options" :key="option" :value="option">
+                    {{ option }}
+                  </option>
+                </select>
+                <input
+                  v-else-if="field.type === 'date'"
+                  :id="`item-${field.key}`"
+                  v-model="itemValues[field.key]"
+                  type="date"
+                  :class="fieldClass"
+                />
+                <input
+                  v-else-if="field.type === 'number'"
+                  :id="`item-${field.key}`"
+                  v-model="itemValues[field.key]"
+                  type="text"
+                  inputmode="decimal"
+                  :class="fieldClass"
+                />
+                <input
+                  v-else-if="field.type === 'url'"
+                  :id="`item-${field.key}`"
+                  v-model="itemValues[field.key]"
+                  type="url"
+                  inputmode="url"
+                  placeholder="https://"
+                  :class="fieldClass"
+                />
+                <input
+                  v-else
+                  :id="`item-${field.key}`"
+                  v-model="itemValues[field.key]"
+                  type="text"
+                  :class="fieldClass"
+                />
+              </div>
+            </div>
+            <p v-if="itemError" role="alert" class="text-sm text-destructive">{{ itemError }}</p>
+            <p v-if="itemFeedback" role="status" class="text-sm text-success">{{ itemFeedback }}</p>
+            <div class="flex flex-wrap gap-2">
+              <Button
+                type="submit"
+                :disabled="organization.isBusy || !organization.workspaceReady"
+                >{{ editingItemId ? 'Salvar item' : 'Adicionar item' }}</Button
+              >
+              <Button
+                v-if="editingItemId"
+                variant="ghost"
+                :disabled="organization.isBusy || !organization.workspaceReady"
+                @click="resetItemForm"
+                >Cancelar edição</Button
+              >
+            </div>
+          </form>
+        </section>
+      </section>
+
+      <CollectionIoPanel :collection="selected" :active-items="activeItems" />
+
+      <section
+        aria-labelledby="campos-colecao"
+        class="space-y-4 rounded-lg border border-border bg-card p-5"
+      >
+        <h2 id="campos-colecao" class="text-base font-semibold">Acrescentar campo</h2>
+        <p class="text-xs text-muted-foreground">
+          Campos só são acrescentados. Para não perder valores já guardados, não é possível remover
+          um campo.
+        </p>
+        <form
+          class="grid gap-3 sm:grid-cols-[1fr_12rem_1fr] sm:items-end"
+          novalidate
+          @submit.prevent="addField"
+        >
+          <div class="space-y-1">
+            <label for="novo-campo-rotulo" class="text-sm font-medium">Nome do campo</label>
+            <input
+              id="novo-campo-rotulo"
+              v-model="newFieldLabel"
+              type="text"
+              :class="fieldClass"
+              maxlength="60"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="novo-campo-tipo" class="text-sm font-medium">Tipo</label>
+            <select id="novo-campo-tipo" v-model="newFieldType" :class="fieldClass">
+              <option v-for="option in FIELD_TYPES" :key="option" :value="option">
+                {{ TYPE_LABEL[option] }}
+              </option>
+            </select>
+          </div>
+          <div v-if="newFieldType === 'enum'" class="space-y-1">
+            <label for="novo-campo-opcoes" class="text-sm font-medium"
+              >Opções (separe por vírgula)</label
+            >
+            <input
+              id="novo-campo-opcoes"
+              v-model="newFieldOptions"
+              type="text"
+              :class="fieldClass"
+            />
+          </div>
+          <div class="sm:col-span-3">
+            <Button
+              type="submit"
+              variant="outline"
+              :disabled="!canAddField || organization.isBusy || !organization.workspaceReady"
+              >Acrescentar campo</Button
+            >
+            <p v-if="!canAddField" class="pt-2 text-xs text-muted-foreground">
+              Esta coleção já tem o máximo de {{ COLLECTION_FIELDS_MAX }} campos.
+            </p>
+          </div>
+        </form>
+        <p v-if="newFieldError" role="alert" class="text-sm text-destructive">
+          {{ newFieldError }}
+        </p>
+        <p v-if="newFieldFeedback" role="status" class="text-sm text-success">
+          {{ newFieldFeedback }}
+        </p>
+      </section>
+    </template>
+  </div>
+</template>

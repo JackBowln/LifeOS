@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { InboxItem, Project, Task } from '@lifeos/contracts'
+import type { Document, InboxItem, Project, Task } from '@lifeos/contracts'
 import { ALERT_RULES, daysSince, evaluateRules, type AlertContext } from './alert-rules'
 
 const NOW = new Date('2026-12-17T12:00:00.000Z')
@@ -175,5 +175,59 @@ describe('avaliação das regras', () => {
     const keys = report.flatMap((item) => item.items.map((entry) => entry.key))
     expect(new Set(keys).size).toBe(keys.length)
     expect(keys).toEqual(['tarefa-atrasada:a', 'aguardando-parado:a'])
+  })
+})
+
+describe('documentos com vencimento', () => {
+  function documentFixture(overrides: Partial<Document>): Document {
+    return {
+      id: 'd1',
+      ownerId: 'u1',
+      state: 'active',
+      createdBy: 'u1',
+      updatedBy: 'u1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      version: 0,
+      schemaVersion: 1,
+      title: 'CNH',
+      category: 'conducao',
+      issueDate: null,
+      expiryDate: '2027-01-05',
+      reminderDays: 30,
+      holder: '',
+      notes: '',
+      searchKey: 'cnh',
+      deletedAt: null,
+      ...overrides,
+    }
+  }
+
+  it('avisa de vencido e de vencimento dentro do lembrete, e ignora o resto', () => {
+    const documents = [
+      documentFixture({ id: 'vencido', expiryDate: '2026-12-10' }),
+      documentFixture({ id: 'breve', expiryDate: '2027-01-05' }),
+      documentFixture({ id: 'longe', expiryDate: '2028-01-01' }),
+      documentFixture({
+        id: 'lixeira',
+        expiryDate: '2026-12-10',
+        state: 'deleted',
+        deletedAt: NOW.toISOString(),
+      }),
+    ]
+    const report = evaluateRules(context({ documents }), [])
+    const rule = report.find((item) => item.id === 'documento-vencendo')
+    expect(rule?.items.map((item) => item.key)).toEqual([
+      'documento-vencendo:vencido',
+      'documento-vencendo:breve',
+    ])
+    expect(rule?.items[0]?.detail).toBe('Venceu há 7 dias')
+    expect(rule?.items[1]?.detail).toBe('Vence em 19 dias')
+  })
+
+  it('o aviso de documentos pode ser desativado como os demais', () => {
+    const documents = [documentFixture({ expiryDate: '2026-12-10' })]
+    const report = evaluateRules(context({ documents }), ['documento-vencendo'])
+    expect(report.find((item) => item.id === 'documento-vencendo')?.enabled).toBe(false)
   })
 })

@@ -1,0 +1,121 @@
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  setDoc,
+  where,
+  writeBatch,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore'
+import type { z } from 'zod'
+import { getFirebase } from '@/core/firebase/firebase'
+import { ConflictError, LIST_LIMIT, type Subscription } from '@/core/work/work.repo'
+
+/**
+ * Acesso ao Firestore da organização pessoal (ADR-041 a ADR-043). Notas, coleções e itens ficam
+ * no espaço (workspaces/{id}/...). Diário e documentos são do usuário (users/{uid}/...).
+ * Os nomes espelham firestore.rules.
+ */
+
+export type OrgName = 'notes' | 'collections' | 'items' | 'journalEntries' | 'documents'
+
+/** Onde o registro vive: um espaço, ou a conta do usuário (registros privados). */
+export type Owner = { workspaceId: string } | { uid: string }
+
+function pathOf(owner: Owner, name: OrgName): string {
+  return 'workspaceId' in owner
+    ? `workspaces/${owner.workspaceId}/${name}`
+    : `users/${owner.uid}/${name}`
+}
+
+/**
+ * Assina uma coleção em tempo real. Documentos que não passam no contrato são descartados e
+ * contados (ADR-027). Itens são lidos por coleção (filtro de igualdade, sem índice composto).
+ */
+export function subscribeOrg<S extends z.ZodType>(
+  owner: Owner,
+  name: OrgName,
+  schema: S,
+  handlers: {
+    onData(items: z.infer<S>[], invalid: number): void
+    onError(message: string): void
+  },
+  byField?: { field: string; value: string },
+): Subscription {
+  const { db } = getFirebase()
+  const base = collection(db, pathOf(owner, name))
+  const ref = byField
+    ? query(base, where(byField.field, '==', byField.value), limit(LIST_LIMIT))
+    : query(base, orderBy('updatedAt', 'desc'), limit(LIST_LIMIT))
+  return onSnapshot(
+    ref,
+    (snapshot) => {
+      const items: z.infer<S>[] = []
+      let invalid = 0
+      snapshot.docs.forEach((document: QueryDocumentSnapshot) => {
+        const parsed = schema.safeParse(document.data())
+        if (parsed.success) items.push(parsed.data as z.infer<S>)
+        else invalid += 1
+      })
+      handlers.onData(items, invalid)
+    },
+    () => handlers.onError('Não foi possível carregar agora. Verifique sua conexão.'),
+  )
+}
+
+export async function createOrg(
+  owner: Owner,
+  name: OrgName,
+  id: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  const { db } = getFirebase()
+  await setDoc(doc(db, pathOf(owner, name), id), data)
+}
+
+/**
+ * Atualiza com controle de concorrência otimista: só grava se a versão ainda for a esperada.
+ * Mesmo contrato de updateRecord (work.repo), sem histórico nesta fase.
+ */
+export async function updateOrg(
+  owner: Owner,
+  name: OrgName,
+  id: string,
+  expectedVersion: number,
+  changes: Record<string, unknown>,
+  uid: string,
+  now: string,
+): Promise<void> {
+  const { db } = getFirebase()
+  const ref = doc(db, pathOf(owner, name), id)
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref)
+    if (!snapshot.exists()) throw new Error('Item não encontrado.')
+    const current = snapshot.data() as { version?: unknown }
+    if (current.version !== expectedVersion) throw new ConflictError()
+    transaction.update(ref, {
+      ...changes,
+      version: expectedVersion + 1,
+      updatedBy: uid,
+      updatedAt: now,
+    })
+  })
+}
+
+/** Grava vários registros da mesma coleção num lote: tudo ou nada. Limite do Firestore: 500. */
+export async function createOrgBatch(
+  owner: Owner,
+  name: OrgName,
+  records: { id: string; data: Record<string, unknown> }[],
+): Promise<void> {
+  const { db } = getFirebase()
+  const batch = writeBatch(db)
+  for (const record of records) {
+    batch.set(doc(db, pathOf(owner, name), record.id), record.data)
+  }
+  await batch.commit()
+}
