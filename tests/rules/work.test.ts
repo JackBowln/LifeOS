@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { doc, deleteDoc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
+import { doc, deleteDoc, getDoc, setDoc, updateDoc, type Firestore } from 'firebase/firestore'
 
 const rules = readFileSync(join(import.meta.dirname, '../../firestore.rules'), 'utf8')
 const NOW = '2026-12-17T10:00:00.000Z'
@@ -392,5 +392,42 @@ describe('tarefas: dependências (blockedBy)', () => {
         updatedAt: LATER,
       }),
     )
+  })
+})
+
+describe('tarefas: repetição (recurrence)', () => {
+  function edit(db: Firestore, changes: Record<string, unknown>) {
+    return updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+      version: 1,
+      updatedBy: 'bob',
+      updatedAt: LATER,
+      ...changes,
+    })
+  }
+
+  it('editor repete tarefa com prazo', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(
+      edit(db, { dueDate: '2026-12-20', recurrence: { unit: 'week', interval: 1 } }),
+    )
+  })
+
+  it('repetição sem prazo é recusada', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(edit(db, { recurrence: { unit: 'week', interval: 1 } }))
+  })
+
+  it('unidade desconhecida, chave extra e intervalo fora de 1 a 365 são recusados', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    const dueDate = '2026-12-20'
+    await assertFails(edit(db, { dueDate, recurrence: { unit: 'year', interval: 1 } }))
+    await assertFails(edit(db, { dueDate, recurrence: { unit: 'day', interval: 1, extra: true } }))
+    await assertFails(edit(db, { dueDate, recurrence: { unit: 'day', interval: 0 } }))
+    await assertFails(edit(db, { dueDate, recurrence: { unit: 'day', interval: 366 } }))
+  })
+
+  it('remover repetição (null) continua permitido', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(edit(db, { recurrence: null }))
   })
 })

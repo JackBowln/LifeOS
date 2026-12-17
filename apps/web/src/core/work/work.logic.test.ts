@@ -3,7 +3,9 @@ import type { Task } from '@lifeos/contracts'
 import {
   blockersOf,
   createsCycle,
+  describeRecurrence,
   dueStateOf,
+  nextDueDate,
   filterTasks,
   groupByStatus,
   projectProgress,
@@ -30,6 +32,7 @@ function task(overrides: Partial<Task> & { id: string; title: string }): Task {
     completedAt: null,
     origin: 'manual',
     blockedBy: [],
+    recurrence: null,
     searchKey: overrides.title.toLowerCase(),
     deletedAt: null,
     ...overrides,
@@ -174,5 +177,26 @@ describe('dependências entre tarefas', () => {
   it('considera dependências na lixeira ao detectar ciclo', () => {
     const trashed = task({ id: 'b', title: 'B', state: 'deleted', blockedBy: ['a'] })
     expect(createsCycle('a', ['b'], [trashed])).toBe(true)
+  })
+})
+
+describe('repetição de tarefas', () => {
+  it('avança um dia, uma semana ou N semanas, atravessando meses e anos', () => {
+    expect(nextDueDate('2026-12-31', { unit: 'day', interval: 1 })).toBe('2027-01-01')
+    expect(nextDueDate('2026-12-17', { unit: 'week', interval: 2 })).toBe('2026-12-31')
+    expect(nextDueDate('2026-12-25', { unit: 'week', interval: 2 })).toBe('2027-01-08')
+  })
+
+  it('avança meses limitando o dia ao fim do mês de destino', () => {
+    expect(nextDueDate('2027-01-31', { unit: 'month', interval: 1 })).toBe('2027-02-28')
+    expect(nextDueDate('2027-12-31', { unit: 'month', interval: 1 })).toBe('2028-01-31')
+    expect(nextDueDate('2027-01-31', { unit: 'month', interval: 13 })).toBe('2028-02-29')
+    expect(nextDueDate('2026-12-05', { unit: 'month', interval: 3 })).toBe('2027-03-05')
+  })
+
+  it('descreve a repetição em português', () => {
+    expect(describeRecurrence({ unit: 'day', interval: 1 })).toBe('Todo dia')
+    expect(describeRecurrence({ unit: 'week', interval: 1 })).toBe('Toda semana')
+    expect(describeRecurrence({ unit: 'month', interval: 2 })).toBe('A cada 2 meses')
   })
 })

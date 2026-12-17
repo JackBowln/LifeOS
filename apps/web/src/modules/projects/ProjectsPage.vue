@@ -10,6 +10,7 @@ import {
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { PRIORITY_LABEL, PROJECT_STATUS_LABEL, projectProgress } from '@/core/work/work.logic'
+import { PROJECT_TEMPLATES, findProjectTemplate } from '@/core/work/project-templates'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass, areaClass } from '@/shared/ui/field.variants'
@@ -23,6 +24,7 @@ const status = ref<ProjectStatus>('planned')
 const priority = ref<Priority>('none')
 const startDate = ref('')
 const dueDate = ref('')
+const templateId = ref('')
 const formError = ref<string | null>(null)
 const feedback = ref<string | null>(null)
 const listError = ref<string | null>(null)
@@ -30,17 +32,22 @@ const listError = ref<string | null>(null)
 const active = computed(() => work.projects.filter((project) => project.state === 'active'))
 const PRIORITY_OPTIONS: Priority[] = ['none', 'low', 'medium', 'high']
 
+const selectedTemplate = computed(() => findProjectTemplate(templateId.value))
+
 async function addProject(): Promise<void> {
   feedback.value = null
   formError.value = null
-  const ok = await work.createProject({
-    title: title.value,
-    description: description.value,
-    status: status.value,
-    priority: priority.value,
-    startDate: startDate.value || null,
-    dueDate: dueDate.value || null,
-  })
+  const template = selectedTemplate.value
+  const ok = template
+    ? await work.createProjectFromTemplate(template, title.value)
+    : await work.createProject({
+        title: title.value,
+        description: description.value,
+        status: status.value,
+        priority: priority.value,
+        startDate: startDate.value || null,
+        dueDate: dueDate.value || null,
+      })
   if (ok) {
     title.value = ''
     description.value = ''
@@ -48,7 +55,10 @@ async function addProject(): Promise<void> {
     priority.value = 'none'
     startDate.value = ''
     dueDate.value = ''
-    feedback.value = 'Projeto criado.'
+    templateId.value = ''
+    feedback.value = template
+      ? `Projeto criado com ${template.tasks.length} tarefas.`
+      : 'Projeto criado.'
   } else {
     formError.value = work.actionError
   }
@@ -129,6 +139,27 @@ function progressOf(project: Project) {
         <div class="space-y-1 sm:col-span-2 lg:col-span-4">
           <label for="projeto-descricao" class="text-sm font-medium">Descrição</label>
           <textarea id="projeto-descricao" v-model="description" :class="areaClass" />
+        </div>
+        <div class="space-y-1 sm:col-span-2 lg:col-span-4">
+          <label for="projeto-modelo" class="text-sm font-medium">Começar com um modelo</label>
+          <select
+            id="projeto-modelo"
+            v-model="templateId"
+            :class="fieldClass"
+            aria-describedby="projeto-modelo-ajuda"
+          >
+            <option value="">Sem modelo</option>
+            <option v-for="template in PROJECT_TEMPLATES" :key="template.id" :value="template.id">
+              {{ template.name }}
+            </option>
+          </select>
+          <p id="projeto-modelo-ajuda" class="text-xs text-muted-foreground">
+            <template v-if="selectedTemplate">
+              Cria as tarefas: {{ selectedTemplate.tasks.join(', ') }}. Os campos de status, prazo e
+              descrição acima não são usados com modelo.
+            </template>
+            <template v-else>Escolha um modelo para criar o projeto com tarefas prontas.</template>
+          </p>
         </div>
         <div class="sm:col-span-2 lg:col-span-4">
           <Button type="submit" :disabled="work.isBusy || !work.ready">Criar projeto</Button>

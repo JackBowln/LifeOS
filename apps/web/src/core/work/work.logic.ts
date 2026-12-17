@@ -2,6 +2,7 @@ import {
   PRIORITIES,
   TASK_STATUSES,
   isTaskDone,
+  type Recurrence,
   searchKeyOf,
   type Priority,
   type Project,
@@ -177,4 +178,31 @@ export function createsCycle(taskId: string, blockedBy: string[], tasks: Task[])
     if (next) pending.push(...next.blockedBy)
   }
   return false
+}
+
+/**
+ * Próxima data de uma tarefa repetida: um passo (dias, semanas ou meses) a partir do prazo atual.
+ * Em meses, o dia é limitado ao último dia do mês de destino (31/jan + 1 mês = 28 ou 29/fev).
+ */
+export function nextDueDate(dueDate: string, recurrence: Recurrence): string {
+  const [year, month, day] = dueDate.split('-').map(Number)
+  if (year === undefined || month === undefined || day === undefined) return dueDate
+  if (recurrence.unit === 'month') {
+    const targetIndex = month - 1 + recurrence.interval
+    const lastDay = new Date(Date.UTC(year, targetIndex + 1, 0)).getUTCDate()
+    return new Date(Date.UTC(year, targetIndex, Math.min(day, lastDay))).toISOString().slice(0, 10)
+  }
+  const days = recurrence.unit === 'week' ? 7 * recurrence.interval : recurrence.interval
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+}
+
+/** Texto curto da repetição, para cartões e formulários. */
+export function describeRecurrence(recurrence: Recurrence): string {
+  const { unit, interval } = recurrence
+  if (interval === 1) return { day: 'Todo dia', week: 'Toda semana', month: 'Todo mês' }[unit]
+  return {
+    day: `A cada ${interval} dias`,
+    week: `A cada ${interval} semanas`,
+    month: `A cada ${interval} meses`,
+  }[unit]
 }

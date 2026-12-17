@@ -5,6 +5,7 @@ import {
   TASK_STATUSES,
   TITLE_MAX,
   type Priority,
+  type Recurrence,
   type Task,
   type TaskStatus,
 } from '@lifeos/contracts'
@@ -14,9 +15,11 @@ import {
   PRIORITY_LABEL,
   STATUS_LABEL,
   blockersOf,
+  describeRecurrence,
   dueStateOf,
   filterTasks,
   groupByStatus,
+  nextDueDate,
   todayIn,
 } from '@/core/work/work.logic'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
@@ -42,6 +45,7 @@ const draftPriority = ref<Priority>('none')
 const draftProject = ref<string>('')
 const draftDue = ref<string>('')
 const draftEstimate = ref<string>('')
+const draftRepeat = ref<'' | Recurrence['unit']>('')
 const formError = ref<string | null>(null)
 const feedback = ref<string | null>(null)
 const listError = ref<string | null>(null)
@@ -68,6 +72,7 @@ function resetDraft(): void {
   draftProject.value = ''
   draftDue.value = ''
   draftEstimate.value = ''
+  draftRepeat.value = ''
 }
 
 async function addTask(): Promise<void> {
@@ -82,6 +87,7 @@ async function addTask(): Promise<void> {
     dueDate: draftDue.value || null,
     estimateMinutes: estimate ? Number(estimate) : null,
     description: '',
+    recurrence: draftRepeat.value ? { unit: draftRepeat.value, interval: 1 } : null,
   })
   if (ok) {
     resetDraft()
@@ -98,15 +104,38 @@ async function run(action: () => Promise<boolean>, success: string): Promise<voi
   else listError.value = work.actionError
 }
 
+/** Data civil AAAA-MM-DD em DD/MM/AAAA, para mensagens. */
+function brDate(value: string): string {
+  const [year, month, day] = value.split('-')
+  return `${day}/${month}/${year}`
+}
+
+/** Mensagem ao concluir: tarefa repetida volta a "A fazer" com o próximo prazo. */
+function completionMessage(task: Task): string {
+  if (task.recurrence && task.dueDate) {
+    return `Concluída. Próxima ocorrência em ${brDate(nextDueDate(task.dueDate, task.recurrence))}.`
+  }
+  return 'Tarefa concluída.'
+}
+
 function move(task: Task, status: TaskStatus): Promise<void> {
-  return run(() => work.moveTask(task, status), `Movida para "${STATUS_LABEL[status]}".`)
+  const success =
+    status === 'done' && task.status !== 'done' && task.recurrence
+      ? completionMessage(task)
+      : `Movida para "${STATUS_LABEL[status]}".`
+  return run(() => work.moveTask(task, status), success)
 }
 
 function toggle(task: Task): Promise<void> {
   return run(
     () => work.toggleDone(task),
-    task.status === 'done' ? 'Tarefa reaberta.' : 'Tarefa concluída.',
+    task.status === 'done' ? 'Tarefa reaberta.' : completionMessage(task),
   )
+}
+
+function setRepeat(task: Task, value: '' | Recurrence['unit']): Promise<void> {
+  const recurrence = value ? { unit: value, interval: 1 } : null
+  return run(() => work.setRecurrence(task, recurrence), 'Repetição atualizada.')
 }
 
 /** Rótulo do botão de lixeira: inclui o título entre aspas, para leitores de tela e testes. */
@@ -194,7 +223,7 @@ const PRIORITY_OPTIONS = PRIORITIES
         class="space-y-3 rounded-lg border border-border bg-card p-5"
       >
         <h2 id="nova-tarefa" class="text-base font-semibold">Nova tarefa</h2>
-        <form class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6" novalidate @submit.prevent="addTask">
+        <form class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" novalidate @submit.prevent="addTask">
           <div class="space-y-1 sm:col-span-2 lg:col-span-2">
             <label for="tarefa-titulo" class="text-sm font-medium">Título</label>
             <input
@@ -245,7 +274,18 @@ const PRIORITY_OPTIONS = PRIORITIES
               :class="fieldClass"
             />
           </div>
-          <div class="flex items-end sm:col-span-2 lg:col-span-6">
+          <div class="space-y-1">
+            <label for="tarefa-repeticao" class="text-sm font-medium">Repetir</label>
+            <select id="tarefa-repeticao" v-model="draftRepeat" :class="fieldClass">
+              <option value="">Não repete</option>
+              <option value="day">{{ describeRecurrence({ unit: 'day', interval: 1 }) }}</option>
+              <option value="week">{{ describeRecurrence({ unit: 'week', interval: 1 }) }}</option>
+              <option value="month">
+                {{ describeRecurrence({ unit: 'month', interval: 1 }) }}
+              </option>
+            </select>
+          </div>
+          <div class="flex items-end sm:col-span-2 lg:col-span-4">
             <Button type="submit" :disabled="work.isBusy || !work.ready">Adicionar tarefa</Button>
           </div>
         </form>
@@ -335,6 +375,7 @@ const PRIORITY_OPTIONS = PRIORITIES
               <span v-if="dueLabel(task)" :class="dueLabel(task)?.tone"
                 >· {{ dueLabel(task)?.text }}</span
               >
+              <span v-if="task.recurrence">· {{ describeRecurrence(task.recurrence) }}</span>
             </p>
             <div class="flex flex-wrap items-center gap-2">
               <label class="sr-only" :for="`mover-${task.id}`">Mover "{{ task.title }}"</label>
@@ -362,6 +403,27 @@ const PRIORITY_OPTIONS = PRIORITIES
               >
                 {{ task.status === 'done' ? 'Reabrir' : 'Concluir' }}
               </Button>
+              <label class="sr-only" :for="`repetir-${task.id}`">
+                Repetição de "{{ task.title }}"
+              </label>
+              <select
+                :id="`repetir-${task.id}`"
+                :value="task.recurrence?.unit ?? ''"
+                :class="fieldClass"
+                class="h-8 w-auto text-xs"
+                :disabled="work.isBusy || !work.ready"
+                @change="
+                  setRepeat(
+                    task,
+                    ($event.target as HTMLSelectElement).value as '' | Recurrence['unit'],
+                  )
+                "
+              >
+                <option value="">Não repete</option>
+                <option value="day">Todo dia</option>
+                <option value="week">Toda semana</option>
+                <option value="month">Todo mês</option>
+              </select>
               <Button
                 variant="ghost"
                 size="sm"

@@ -11,6 +11,14 @@ export const PRIORITIES = ['none', 'low', 'medium', 'high'] as const
 export const PrioritySchema = z.enum(PRIORITIES)
 export type Priority = z.infer<typeof PrioritySchema>
 
+/** Repetição de uma tarefa: ao concluir, a próxima ocorrência fica para `interval` dias/semanas/meses depois do prazo. */
+export const RECURRENCE_UNITS = ['day', 'week', 'month'] as const
+export const RecurrenceSchema = z.object({
+  unit: z.enum(RECURRENCE_UNITS),
+  interval: z.number().int().min(1).max(365),
+})
+export type Recurrence = z.infer<typeof RecurrenceSchema>
+
 export const TASK_ORIGINS = ['manual', 'inbox'] as const
 export const TaskOriginSchema = z.enum(TASK_ORIGINS)
 
@@ -57,15 +65,25 @@ export const TaskDependenciesSchema = z
   .max(MAX_DEPENDENCIES, `Use até ${MAX_DEPENDENCIES} dependências por tarefa`)
 
 /** Dados editáveis de uma tarefa, vindos do formulário. Campos de autoria não entram aqui. */
-export const TaskDraftSchema = z.object({
-  title: TitleSchema,
-  description: DescriptionSchema.default(''),
-  status: TaskStatusSchema.default('todo'),
-  priority: PrioritySchema.default('none'),
-  projectId: OptionalId.default(null),
-  dueDate: CivilDateSchema.nullable().default(null),
-  estimateMinutes: z.number().int().min(0).max(ESTIMATE_MAX_MINUTES).nullable().default(null),
-})
+export const TaskDraftSchema = z
+  .object({
+    title: TitleSchema,
+    description: DescriptionSchema.default(''),
+    status: TaskStatusSchema.default('todo'),
+    priority: PrioritySchema.default('none'),
+    projectId: OptionalId.default(null),
+    dueDate: CivilDateSchema.nullable().default(null),
+    estimateMinutes: z.number().int().min(0).max(ESTIMATE_MAX_MINUTES).nullable().default(null),
+    recurrence: RecurrenceSchema.nullable().default(null),
+  })
+  .superRefine((draft, ctx) => {
+    if (draft.recurrence && !draft.dueDate)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['recurrence'],
+        message: 'Defina um prazo para repetir a tarefa',
+      })
+  })
 export type TaskDraft = z.infer<typeof TaskDraftSchema>
 
 export const TaskSchema = RecordBaseSchema.extend({
@@ -83,6 +101,7 @@ export const TaskSchema = RecordBaseSchema.extend({
    * Não entra em TaskDraftSchema: só setDependencies altera o campo, para edições comuns não o apagarem.
    */
   blockedBy: TaskDependenciesSchema.default([]),
+  recurrence: RecurrenceSchema.nullable().default(null),
   searchKey: z.string(),
   deletedAt: UtcInstantSchema.nullable(),
 })

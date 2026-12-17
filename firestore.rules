@@ -53,11 +53,12 @@ service cloud.firestore {
     function validTask(ws, taskId) {
       let d = request.resource.data;
       return commonOk(ws, taskId)
-        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'blockedBy', 'searchKey', 'deletedAt'])
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'blockedBy', 'recurrence', 'searchKey', 'deletedAt'])
         && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'searchKey', 'deletedAt'])
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
         && d.description is string && d.description.size() <= 5000
         && (!('blockedBy' in d) || (d.blockedBy is list && d.blockedBy.size() <= 50 && !d.blockedBy.hasAny([taskId])))
+        && (!('recurrence' in d) || d.recurrence == null || (d.recurrence is map && d.recurrence.keys().hasOnly(['unit', 'interval']) && d.recurrence.unit in ['day', 'week', 'month'] && d.recurrence.interval is int && d.recurrence.interval >= 1 && d.recurrence.interval <= 365 && d.dueDate != null))
         && d.status in ['todo', 'planned', 'doing', 'waiting', 'done']
         && d.priority in ['none', 'low', 'medium', 'high']
         && d.origin in ['manual', 'inbox']

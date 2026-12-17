@@ -80,6 +80,44 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(firstBlock).toHaveAttribute('data-testid', 'widget-atrasadas')
   })
 
+  test('tarefa repetida volta a "A fazer" com a próxima ocorrência ao concluir', async ({
+    page,
+  }) => {
+    await page.goto('/tarefas')
+    await page.locator('#tarefa-titulo').fill('Pagar aluguel')
+    await page.locator('#tarefa-prazo').fill(todayLisbon())
+    await page.locator('#tarefa-repeticao').selectOption('month')
+    await page.getByRole('button', { name: 'Adicionar tarefa', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Tarefa criada/)
+
+    const todo = page.locator('section[aria-labelledby="coluna-todo"]')
+    const card = page.locator('article', {
+      has: page.getByRole('heading', { name: 'Pagar aluguel' }),
+    })
+    await expect(card.getByText('· Todo mês')).toBeVisible()
+
+    await card.getByRole('button', { name: 'Concluir', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(
+      /Concluída\. Próxima ocorrência em \d{2}\/\d{2}\/\d{4}\./,
+    )
+    await expect(todo.getByRole('heading', { name: 'Pagar aluguel' })).toBeVisible()
+    const done = page.locator('section[aria-labelledby="coluna-done"]')
+    await expect(done.getByRole('heading', { name: 'Pagar aluguel' })).toHaveCount(0)
+  })
+
+  test('projeto a partir de modelo cria as tarefas em "A fazer"', async ({ page }) => {
+    await page.goto('/projetos')
+    await page.locator('#projeto-titulo').fill('Férias de julho')
+    await page.locator('#projeto-modelo').selectOption('viagem')
+    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Projeto criado com 5 tarefas/)
+
+    await page.goto('/tarefas')
+    const todo = page.locator('section[aria-labelledby="coluna-todo"]')
+    await expect(todo.getByRole('heading', { name: 'Reservar hospedagem' })).toBeVisible()
+    await expect(todo.getByText('· Férias de julho')).toHaveCount(5)
+  })
+
   test('dependência bloqueia a conclusão até a tarefa anterior ser concluída', async ({ page }) => {
     await createTask(page, 'Pagar o seguro')
     await createTask(page, 'Juntar documentos')

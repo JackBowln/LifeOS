@@ -12,7 +12,48 @@ describe('rascunho de tarefa', () => {
       projectId: null,
       dueDate: null,
       estimateMinutes: null,
+      recurrence: null,
     })
+  })
+
+  it('aceita repetição com prazo e recusa repetição sem prazo', () => {
+    const repeating = {
+      title: 'Pagar aluguel',
+      dueDate: '2026-12-05',
+      recurrence: { unit: 'month', interval: 1 },
+    }
+    expect(TaskDraftSchema.safeParse(repeating).success).toBe(true)
+    const noDue = TaskDraftSchema.safeParse({
+      title: 'Pagar aluguel',
+      recurrence: { unit: 'month', interval: 1 },
+    })
+    expect(noDue.success).toBe(false)
+    expect(noDue.success === false && noDue.error.issues[0]?.path).toEqual(['recurrence'])
+  })
+
+  it('recusa unidade desconhecida e intervalo fora de 1 a 365', () => {
+    const due = '2026-12-05'
+    expect(
+      TaskDraftSchema.safeParse({
+        title: 'x',
+        dueDate: due,
+        recurrence: { unit: 'year', interval: 1 },
+      }).success,
+    ).toBe(false)
+    expect(
+      TaskDraftSchema.safeParse({
+        title: 'x',
+        dueDate: due,
+        recurrence: { unit: 'day', interval: 0 },
+      }).success,
+    ).toBe(false)
+    expect(
+      TaskDraftSchema.safeParse({
+        title: 'x',
+        dueDate: due,
+        recurrence: { unit: 'day', interval: 366 },
+      }).success,
+    ).toBe(false)
   })
 
   it('rejeita título vazio e datas inexistentes', () => {

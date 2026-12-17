@@ -1,14 +1,16 @@
 import {
   collection,
+  deleteField,
   doc,
-  type DocumentReference,
   limit,
   onSnapshot,
   orderBy,
   query,
   runTransaction,
   setDoc,
+  type DocumentReference,
   type QueryDocumentSnapshot,
+  writeBatch,
 } from 'firebase/firestore'
 import type { z } from 'zod'
 import { getFirebase } from '@/core/firebase/firebase'
@@ -84,10 +86,29 @@ export async function createRecord(
   await setDoc(doc(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name], id), data)
 }
 
+/** Sentinela que remove um campo do documento num update (usado para retirar a repetição). */
+export function removeField(): unknown {
+  return deleteField()
+}
+
 /**
  * Atualiza com controle de concorrência otimista: só grava se a versão ainda for a esperada.
  * A versão sobe em 1 e o autor da alteração é registrado.
  */
+/** Cria vários registros da mesma coleção num único lote (tudo ou nada). Limite do Firestore: 500 por lote. */
+export async function createRecordsBatch(
+  workspaceId: string,
+  name: WorkCollection,
+  records: { id: string; data: Record<string, unknown> }[],
+): Promise<void> {
+  const { db } = getFirebase()
+  const batch = writeBatch(db)
+  for (const record of records) {
+    batch.set(doc(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name], record.id), record.data)
+  }
+  await batch.commit()
+}
+
 export async function updateRecord(
   workspaceId: string,
   name: WorkCollection,

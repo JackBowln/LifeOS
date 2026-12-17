@@ -13,6 +13,7 @@ import {
   type InboxCapture,
   type InboxItem,
   type Project,
+  type Recurrence,
   type ProjectDraft,
   type Task,
   type TaskDraft,
@@ -23,18 +24,82 @@ import {
   ConflictError,
   createRecord,
   newRecordId,
+  createRecordsBatch,
   processInboxItemRecord,
+  removeField,
   subscribeCollection,
   updateRecord,
   type Subscription,
 } from './work.repo'
-import { blockersOf, createsCycle, titleFromText } from './work.logic'
+import { blockersOf, createsCycle, nextDueDate, titleFromText } from './work.logic'
+import type { ProjectTemplate } from './project-templates'
 
 /** Erro de validação do contrato: a mensagem já vem em PT-BR e pode ser exibida ao usuário. */
 export class ValidationError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'ValidationError'
+  }
+}
+
+/**
+ * Campos do rascunho prontos para gravar. A chave de repetição só entra quando há repetição:
+ * regras que ainda não a conhecem recusam `recurrence: null` em tarefas novas.
+ */
+function persistableDraft(
+  draft: TaskDraft,
+): Omit<TaskDraft, 'recurrence'> & { recurrence?: Recurrence } {
+  const { recurrence, ...rest } = draft
+  return recurrence ? { ...rest, recurrence } : rest
+}
+
+/** Registro completo de uma tarefa nova, com autoria e campos de controle. */
+function newTaskRecord(
+  workspaceId: string,
+  id: string,
+  draft: TaskDraft,
+  uid: string,
+  now: string,
+) {
+  return {
+    ...persistableDraft(draft),
+    id,
+    workspaceId,
+    state: 'active',
+    createdBy: uid,
+    updatedBy: uid,
+    createdAt: now,
+    updatedAt: now,
+    version: 0,
+    schemaVersion: 1,
+    completedAt: draft.status === 'done' ? now : null,
+    origin: 'manual',
+    searchKey: searchKeyOf(draft.title, draft.description),
+    deletedAt: null,
+  }
+}
+
+/** Registro completo de um projeto novo. */
+function newProjectRecord(
+  workspaceId: string,
+  id: string,
+  draft: ProjectDraft,
+  uid: string,
+  now: string,
+) {
+  return {
+    ...draft,
+    id,
+    workspaceId,
+    state: 'active',
+    createdBy: uid,
+    updatedBy: uid,
+    createdAt: now,
+    updatedAt: now,
+    version: 0,
+    schemaVersion: 1,
+    searchKey: searchKeyOf(draft.title, draft.description),
+    deletedAt: null,
   }
 }
 
@@ -155,22 +220,8 @@ export const useWorkStore = defineStore('work', () => {
       const uid = currentUid()
       const now = new Date().toISOString()
       const id = newRecordId()
-      await createRecord(currentWorkspace(), 'tasks', id, {
-        ...draft,
-        id,
-        workspaceId: currentWorkspace(),
-        state: 'active',
-        createdBy: uid,
-        updatedBy: uid,
-        createdAt: now,
-        updatedAt: now,
-        version: 0,
-        schemaVersion: 1,
-        completedAt: draft.status === 'done' ? now : null,
-        origin: 'manual',
-        searchKey: searchKeyOf(draft.title, draft.description),
-        deletedAt: null,
-      })
+      const workspaceId = currentWorkspace()
+      await createRecord(workspaceId, 'tasks', id, newTaskRecord(workspaceId, id, draft, uid, now))
     }, 'Não foi possível criar a tarefa agora.')
   }
 
@@ -186,6 +237,7 @@ export const useWorkStore = defineStore('work', () => {
           projectId: task.projectId,
           dueDate: task.dueDate,
           estimateMinutes: task.estimateMinutes,
+          recurrence: task.recurrence,
           ...changes,
         }),
       )
@@ -200,9 +252,21 @@ export const useWorkStore = defineStore('work', () => {
       const patch: Record<string, unknown> = {
         ...merged,
         searchKey: searchKeyOf(merged.title, merged.description),
+        recurrence: merged.recurrence ?? removeField(),
       }
       if (changes.status !== undefined) {
         patch.completedAt = merged.status === 'done' ? (task.completedAt ?? now) : null
+      }
+      // Tarefa repetida que é concluída volta a "A fazer" com o próximo prazo, em vez de ficar concluída.
+      if (
+        merged.status === 'done' &&
+        task.status !== 'done' &&
+        merged.recurrence &&
+        merged.dueDate
+      ) {
+        patch.status = 'todo'
+        patch.dueDate = nextDueDate(merged.dueDate, merged.recurrence)
+        patch.completedAt = null
       }
       await updateRecord(
         currentWorkspace(),
@@ -214,6 +278,11 @@ export const useWorkStore = defineStore('work', () => {
         now,
       )
     }, 'Não foi possível salvar a tarefa agora.')
+  }
+
+  /** Define ou remove a repetição. Repetir exige prazo: a validação do contrato informa o erro. */
+  function setRecurrence(task: Task, recurrence: Recurrence | null): Promise<boolean> {
+    return updateTask(task, { recurrence })
   }
 
   function moveTask(task: Task, status: TaskStatus): Promise<boolean> {
@@ -275,21 +344,69 @@ export const useWorkStore = defineStore('work', () => {
       const uid = currentUid()
       const now = new Date().toISOString()
       const id = newRecordId()
-      await createRecord(currentWorkspace(), 'projects', id, {
-        ...draft,
+      const workspaceId = currentWorkspace()
+      await createRecord(
+        workspaceId,
+        'projects',
         id,
-        workspaceId: currentWorkspace(),
-        state: 'active',
-        createdBy: uid,
-        updatedBy: uid,
-        createdAt: now,
-        updatedAt: now,
-        version: 0,
-        schemaVersion: 1,
-        searchKey: searchKeyOf(draft.title, draft.description),
-        deletedAt: null,
-      })
+        newProjectRecord(workspaceId, id, draft, uid, now),
+      )
     }, 'Não foi possível criar o projeto agora.')
+  }
+
+  /**
+   * Cria um projeto a partir de um modelo, com as tarefas listadas em "A fazer".
+   * Tudo é validado antes de gravar. O projeto vai primeiro, porque as regras exigem que ele exista
+   * para aceitar as tarefas; se o lote de tarefas falhar, o projeto permanece e a mensagem avisa.
+   */
+  async function createProjectFromTemplate(
+    template: ProjectTemplate,
+    name: string,
+  ): Promise<boolean> {
+    isBusy.value = true
+    actionError.value = null
+    try {
+      const projectDraft = parseOrThrow(
+        ProjectDraftSchema.safeParse({
+          title: name.trim() || template.name,
+          description: template.description,
+        }),
+      )
+      const uid = currentUid()
+      const workspaceId = currentWorkspace()
+      const now = new Date().toISOString()
+      const projectId = newRecordId()
+      const taskDrafts = template.tasks.map((title) =>
+        parseOrThrow(TaskDraftSchema.safeParse({ title, projectId })),
+      )
+      await createRecord(
+        workspaceId,
+        'projects',
+        projectId,
+        newProjectRecord(workspaceId, projectId, projectDraft, uid, now),
+      )
+      try {
+        await createRecordsBatch(
+          workspaceId,
+          'tasks',
+          taskDrafts.map((draft) => {
+            const id = newRecordId()
+            return { id, data: newTaskRecord(workspaceId, id, draft, uid, now) }
+          }),
+        )
+      } catch {
+        actionError.value =
+          'O projeto foi criado, mas as tarefas do modelo não. Crie-as manualmente.'
+        return false
+      }
+      return true
+    } catch (cause) {
+      actionError.value =
+        cause instanceof ValidationError ? cause.message : 'Não foi possível criar o projeto agora.'
+      return false
+    } finally {
+      isBusy.value = false
+    }
   }
 
   async function updateProject(project: Project, changes: Partial<ProjectDraft>): Promise<boolean> {
@@ -380,7 +497,7 @@ export const useWorkStore = defineStore('work', () => {
         item.version,
         taskId,
         {
-          ...draft,
+          ...persistableDraft(draft),
           id: taskId,
           workspaceId: currentWorkspace(),
           state: 'active',
@@ -434,12 +551,14 @@ export const useWorkStore = defineStore('work', () => {
     stop,
     createTask,
     updateTask,
+    setRecurrence,
     moveTask,
     toggleDone,
     trashTask,
     restoreTask,
     setDependencies,
     createProject,
+    createProjectFromTemplate,
     updateProject,
     setProjectState,
     captureInbox,

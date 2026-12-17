@@ -31,6 +31,7 @@ function task(id: string, dueDate: string | null, state: Task['state'] = 'active
     completedAt: null,
     origin: 'manual',
     blockedBy: [],
+    recurrence: null,
     searchKey: id,
     deletedAt: null,
   }
