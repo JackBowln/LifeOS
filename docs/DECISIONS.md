@@ -226,4 +226,5 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Os modelos prontos continuam no código e não são editáveis. Eles e os modelos próprios criam projetos do mesmo jeito (ADR-032).
 - A regra segue o padrão das demais coleções: versão com concorrência otimista, exclusão lógica, sem exclusão física e autoria registrada. Só quem pode escrever no espaço cria ou edita.
 - O modelo não guarda vínculo com os projetos que criou. Editar ou enviar um modelo para a lixeira não altera projetos nem tarefas já criados.
+- As regras foram publicadas no projeto real em 2026-12-17.
 - A regra valida o número de tarefas e o tipo de cada campo, mas não o tamanho de cada tarefa da lista. Esse limite fica com o contrato no cliente.
