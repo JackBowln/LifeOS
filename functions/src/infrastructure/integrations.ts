@@ -9,6 +9,9 @@ import { defineSecret } from 'firebase-functions/params'
  * integração como "aguardando configuração" (ver core/integrations/status.ts).
  */
 export const DISCOGS_TOKEN = defineSecret('DISCOGS_TOKEN')
+/** Chave e segredo do aplicativo no Discogs (OAuth 1.0a), para a conexão por conta. */
+export const DISCOGS_CONSUMER_KEY = defineSecret('DISCOGS_CONSUMER_KEY')
+export const DISCOGS_CONSUMER_SECRET = defineSecret('DISCOGS_CONSUMER_SECRET')
 export const LASTFM_API_KEY = defineSecret('LASTFM_API_KEY')
 export const LASTFM_SHARED_SECRET = defineSecret('LASTFM_SHARED_SECRET')
 export const SPOTIFY_CLIENT_ID = defineSecret('SPOTIFY_CLIENT_ID')
@@ -18,6 +21,8 @@ export const RESEND_API_KEY = defineSecret('RESEND_API_KEY')
 /** Nomes dos segredos, iguais aos de apps/web/.env.example. Um teste confere essa correspondência. */
 export const INTEGRATION_SECRET_NAMES = [
   'DISCOGS_TOKEN',
+  'DISCOGS_CONSUMER_KEY',
+  'DISCOGS_CONSUMER_SECRET',
   'LASTFM_API_KEY',
   'LASTFM_SHARED_SECRET',
   'SPOTIFY_CLIENT_ID',

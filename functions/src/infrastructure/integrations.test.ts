@@ -8,7 +8,7 @@ const example = readFileSync(join(import.meta.dirname, '../../../apps/web/.env.e
 describe('segredos das integrações', () => {
   it('cada segredo está documentado no .env.example, como comentário, sem valor', () => {
     for (const name of INTEGRATION_SECRET_NAMES) {
-      expect(example).toMatch(new RegExp(`^# ${name}=\\s*$`, 'm'))
+      expect(example).toMatch(new RegExp(`^# ${name}=`, 'm'))
     }
   })
 

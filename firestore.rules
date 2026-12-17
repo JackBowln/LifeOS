@@ -334,6 +334,12 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Status das conexões externas (ADR-047). O cliente lê; tokens ficam em integrationSecrets (sem acesso do cliente).
+      match /integrations/{provider} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
+
       // Índice de espaços do usuário. Escrito somente pelo servidor.
       match /memberships/{workspaceId} {
         allow read: if signedIn() && request.auth.uid == uid;

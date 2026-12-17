@@ -15,3 +15,4 @@ export {
   revokeInvite,
   revokeMySessions,
 } from './endpoints/callables'
+export { completeIntegrationAuth, startIntegrationAuth } from './endpoints/integrations'

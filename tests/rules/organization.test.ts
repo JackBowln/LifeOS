@@ -530,3 +530,36 @@ describe('foco e pausas privados (ADR-046)', () => {
     await assertFails(deleteDoc(doc(alice, 'users/alice/focusSessions/f1')))
   })
 })
+
+describe('conexões externas (ADR-047)', () => {
+  it('dono lê o status da própria conexão; ninguém grava e os tokens ficam fora do alcance do cliente', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'users/alice/integrations/spotify'), {
+        provider: 'spotify',
+        connected: true,
+        connectedAt: NOW,
+        account: null,
+      })
+      await setDoc(doc(ctx.firestore(), 'integrationSecrets/alice_spotify'), {
+        uid: 'alice',
+        provider: 'spotify',
+        accessToken: 'AT',
+      })
+    })
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(getDoc(doc(alice, 'users/alice/integrations/spotify')))
+    await assertFails(getDoc(doc(bob, 'users/alice/integrations/spotify')))
+    await assertFails(
+      setDoc(doc(alice, 'users/alice/integrations/lastfm'), {
+        provider: 'lastfm',
+        connected: true,
+        connectedAt: NOW,
+        account: 'x',
+      }),
+    )
+    await assertFails(getDoc(doc(alice, 'integrationSecrets/alice_spotify')))
+    await assertFails(setDoc(doc(alice, 'integrationSecrets/alice_lastfm'), { sessionKey: 'k' }))
+    await assertFails(getDoc(doc(alice, 'integrationPending/spotify_x')))
+  })
+})
