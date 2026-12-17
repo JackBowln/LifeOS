@@ -1,0 +1,211 @@
+import { randomBytes } from 'node:crypto'
+import type { z } from 'zod'
+import { getAuth } from 'firebase-admin/auth'
+import { getFirestore } from 'firebase-admin/firestore'
+import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https'
+import { logger } from 'firebase-functions'
+import {
+  AcceptInviteInputSchema,
+  ChangeMemberRoleInputSchema,
+  CreateInviteInputSchema,
+  CreateSharedSpaceInputSchema,
+  LeaveSpaceInputSchema,
+  RemoveMemberInputSchema,
+  RevokeInviteInputSchema,
+  SCHEMA_VERSION,
+  type SpaceErrorCode,
+} from '@lifeos/contracts'
+import { DomainError } from '../domain/errors'
+import { generateInviteToken } from '../domain/invites'
+import { createSpaceService, type SpaceService } from '../application/spaces.service'
+import { createFirestoreStore } from '../infrastructure/firestore-store'
+
+/** Região europeia: alinhada aos dados (ver docs/DECISIONS.md, ADR-017). */
+export const REGION = 'europe-west1'
+
+type CallableCode =
+  | 'not-found'
+  | 'permission-denied'
+  | 'failed-precondition'
+  | 'invalid-argument'
+  | 'resource-exhausted'
+  | 'unauthenticated'
+  | 'internal'
+
+/** Traduz códigos de domínio para códigos de erro do Firebase Functions. */
+const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
+  'space.not_found': 'not-found',
+  'space.forbidden': 'permission-denied',
+  'space.personal_locked': 'failed-precondition',
+  'space.last_owner': 'failed-precondition',
+  'space.invalid_target': 'invalid-argument',
+  'space.quota_exceeded': 'resource-exhausted',
+  'invite.invalid': 'not-found',
+  'invite.expired': 'failed-precondition',
+  'invite.already_used': 'failed-precondition',
+  'invite.email_mismatch': 'permission-denied',
+  'invite.email_unverified': 'permission-denied',
+  'invite.revoked': 'failed-precondition',
+  'validation.failed': 'invalid-argument',
+}
+
+let service: SpaceService | undefined
+
+/** Serviço criado sob demanda, para que importar o módulo não toque no banco. */
+function spaces(): SpaceService {
+  service ??= createSpaceService({
+    store: createFirestoreStore(getFirestore()),
+    now: () => new Date(),
+    newWorkspaceId: () => randomBytes(12).toString('base64url'),
+    newToken: generateInviteToken,
+  })
+  return service
+}
+
+interface Caller {
+  uid: string
+  email: string | undefined
+  emailVerified: boolean
+}
+
+function requireCaller(request: CallableRequest<unknown>): Caller {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Entre na sua conta para continuar.')
+  }
+  const email = request.auth.token.email
+  return {
+    uid: request.auth.uid,
+    email: typeof email === 'string' ? email : undefined,
+    emailVerified: request.auth.token.email_verified === true,
+  }
+}
+
+function parseInput<T>(schema: z.ZodType<T>, data: unknown): T {
+  const result = schema.safeParse(data)
+  if (!result.success) throw new HttpsError('invalid-argument', 'Dados inválidos.')
+  return result.data
+}
+
+/** Executa um caso de uso convertendo erros de domínio. Logs nunca incluem dados pessoais. */
+async function run<T>(operation: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof HttpsError) throw error
+    if (error instanceof DomainError) {
+      throw new HttpsError(CODE_MAP[error.code], error.message, { code: error.code })
+    }
+    logger.error('spaces.internal_error', {
+      operation,
+      errorName: error instanceof Error ? error.name : 'unknown',
+      schemaVersion: SCHEMA_VERSION,
+    })
+    throw new HttpsError('internal', 'Não foi possível concluir agora. Tente novamente.')
+  }
+}
+
+const callableOptions = { region: REGION } as const
+
+export const ensurePersonalSpace = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  return run('ensurePersonalSpace', () => spaces().ensurePersonalSpace({ uid: caller.uid }))
+})
+
+export const createSharedSpace = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(CreateSharedSpaceInputSchema, request.data)
+  return run('createSharedSpace', () =>
+    spaces().createSharedSpace({ uid: caller.uid, name: input.name }),
+  )
+})
+
+export const createInvite = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(CreateInviteInputSchema, request.data)
+  return run('createInvite', () =>
+    spaces().createInvite({
+      actorUid: caller.uid,
+      workspaceId: input.workspaceId,
+      email: input.email,
+      role: input.role,
+    }),
+  )
+})
+
+export const acceptInvite = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(AcceptInviteInputSchema, request.data)
+  return run('acceptInvite', () =>
+    spaces().acceptInvite({
+      uid: caller.uid,
+      authEmail: caller.email,
+      emailVerified: caller.emailVerified,
+      token: input.token,
+    }),
+  )
+})
+
+export const revokeInvite = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(RevokeInviteInputSchema, request.data)
+  return run('revokeInvite', () =>
+    spaces().revokeInvite({
+      actorUid: caller.uid,
+      workspaceId: input.workspaceId,
+      inviteId: input.inviteId,
+    }),
+  )
+})
+
+export const changeMemberRole = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(ChangeMemberRoleInputSchema, request.data)
+  return run('changeMemberRole', () =>
+    spaces().changeMemberRole({
+      actorUid: caller.uid,
+      workspaceId: input.workspaceId,
+      targetUid: input.targetUid,
+      role: input.role,
+    }),
+  )
+})
+
+export const removeMember = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(RemoveMemberInputSchema, request.data)
+  return run('removeMember', () =>
+    spaces().removeMember({
+      actorUid: caller.uid,
+      workspaceId: input.workspaceId,
+      targetUid: input.targetUid,
+    }),
+  )
+})
+
+export const leaveSpace = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(LeaveSpaceInputSchema, request.data)
+  return run('leaveSpace', () =>
+    spaces().leaveSpace({ uid: caller.uid, workspaceId: input.workspaceId }),
+  )
+})
+
+/**
+ * Encerra todas as sessões do usuário (remoção de dispositivos). O cliente recebe
+ * o encerramento na próxima renovação do token.
+ */
+export const revokeMySessions = onCall(callableOptions, async (request) => {
+  const caller = requireCaller(request)
+  return run('revokeMySessions', async () => {
+    await getAuth().revokeRefreshTokens(caller.uid)
+    await getFirestore().collection('securityAudit').add({
+      action: 'session.revoked_all',
+      actorUid: caller.uid,
+      workspaceId: null,
+      targetUid: null,
+      at: new Date().toISOString(),
+      metadata: {},
+    })
+    return { revoked: true }
+  })
+})

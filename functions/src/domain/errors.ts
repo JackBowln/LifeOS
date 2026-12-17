@@ -1,0 +1,26 @@
+import type { SpaceErrorCode } from '@lifeos/contracts'
+
+/** Mensagens em PT-BR exibidas ao usuário. Não incluem dados pessoais. */
+const MESSAGES: Record<SpaceErrorCode, string> = {
+  'space.not_found': 'Espaço não encontrado.',
+  'space.forbidden': 'Você não tem permissão para fazer isso neste espaço.',
+  'space.personal_locked': 'Espaços pessoais não aceitam essa ação.',
+  'space.last_owner': 'Transfira a propriedade do espaço antes de sair.',
+  'space.invalid_target': 'Esta ação não pode ser feita com esse membro.',
+  'space.quota_exceeded': 'Você atingiu o limite de espaços compartilhados.',
+  'invite.invalid': 'Convite inválido ou inexistente.',
+  'invite.expired': 'Este convite expirou. Peça um novo convite.',
+  'invite.already_used': 'Este convite já foi usado.',
+  'invite.email_mismatch': 'Este convite foi enviado para outro e-mail.',
+  'invite.email_unverified': 'Confirme seu e-mail antes de aceitar um convite.',
+  'invite.revoked': 'Este convite foi revogado.',
+  'validation.failed': 'Dados inválidos.',
+}
+
+/** Erro de regra de negócio. O código é estável; a mensagem é segura para exibir. */
+export class DomainError extends Error {
+  constructor(readonly code: SpaceErrorCode) {
+    super(MESSAGES[code])
+    this.name = 'DomainError'
+  }
+}

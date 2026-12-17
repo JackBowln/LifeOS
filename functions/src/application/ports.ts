@@ -1,0 +1,33 @@
+import type { Invite, Member, Membership, Workspace } from '@lifeos/contracts'
+
+/** Registro de auditoria. Nunca contém e-mail, token ou conteúdo de registro. */
+export interface AuditEntry {
+  action: string
+  actorUid: string
+  workspaceId: string | null
+  targetUid: string | null
+  at: string
+  metadata: Record<string, string>
+}
+
+/** Operações disponíveis dentro de uma transação. Leituras devem vir antes das escritas. */
+export interface SpaceTx {
+  getWorkspace(id: string): Promise<Workspace | null>
+  getMember(workspaceId: string, uid: string): Promise<Member | null>
+  listMembers(workspaceId: string): Promise<Member[]>
+  listMemberships(uid: string): Promise<Membership[]>
+  getInvite(inviteId: string): Promise<Invite | null>
+
+  setWorkspace(workspace: Workspace): void
+  setMember(workspaceId: string, member: Member): void
+  deleteMember(workspaceId: string, uid: string): void
+  setMembership(uid: string, membership: Membership): void
+  deleteMembership(uid: string, workspaceId: string): void
+  setInvite(inviteId: string, invite: Invite): void
+  addAudit(entry: AuditEntry): void
+}
+
+/** Porta de persistência dos espaços. Implementada pelo Firestore e por memória (testes). */
+export interface SpaceStore {
+  transaction<T>(work: (tx: SpaceTx) => Promise<T>): Promise<T>
+}

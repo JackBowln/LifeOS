@@ -1,0 +1,78 @@
+import type { Invite, Member, Membership, Workspace } from '@lifeos/contracts'
+import type { AuditEntry, SpaceStore, SpaceTx } from '../application/ports'
+
+/** Estado em memória, usado pelos testes de unidade e pelo modo de desenvolvimento sem emuladores. */
+export interface MemoryState {
+  workspaces: Map<string, Workspace>
+  members: Map<string, Member>
+  memberships: Map<string, Membership>
+  invites: Map<string, Invite>
+  audit: AuditEntry[]
+}
+
+export function createMemoryState(): MemoryState {
+  return {
+    workspaces: new Map(),
+    members: new Map(),
+    memberships: new Map(),
+    invites: new Map(),
+    audit: [],
+  }
+}
+
+const memberKey = (workspaceId: string, uid: string) => `${workspaceId}/${uid}`
+const membershipKey = (uid: string, workspaceId: string) => `${uid}/${workspaceId}`
+
+/** Implementação de SpaceStore sobre um Map. Não há concorrência real: serve para testes e regras puras. */
+export function createMemoryStore(
+  state: MemoryState = createMemoryState(),
+): SpaceStore & { state: MemoryState } {
+  return {
+    state,
+    async transaction<T>(work: (tx: SpaceTx) => Promise<T>): Promise<T> {
+      const tx: SpaceTx = {
+        async getWorkspace(id) {
+          return state.workspaces.get(id) ?? null
+        },
+        async getMember(workspaceId, uid) {
+          return state.members.get(memberKey(workspaceId, uid)) ?? null
+        },
+        async listMembers(workspaceId) {
+          return [...state.members.entries()]
+            .filter(([key]) => key.startsWith(`${workspaceId}/`))
+            .map(([, member]) => member)
+        },
+        async listMemberships(uid) {
+          return [...state.memberships.entries()]
+            .filter(([key]) => key.startsWith(`${uid}/`))
+            .map(([, membership]) => membership)
+        },
+        async getInvite(inviteId) {
+          return state.invites.get(inviteId) ?? null
+        },
+        setWorkspace(workspace) {
+          state.workspaces.set(workspace.id, workspace)
+        },
+        setMember(workspaceId, member) {
+          state.members.set(memberKey(workspaceId, member.uid), member)
+        },
+        deleteMember(workspaceId, uid) {
+          state.members.delete(memberKey(workspaceId, uid))
+        },
+        setMembership(uid, membership) {
+          state.memberships.set(membershipKey(uid, membership.workspaceId), membership)
+        },
+        deleteMembership(uid, workspaceId) {
+          state.memberships.delete(membershipKey(uid, workspaceId))
+        },
+        setInvite(inviteId, invite) {
+          state.invites.set(inviteId, invite)
+        },
+        addAudit(entry) {
+          state.audit.push(entry)
+        },
+      }
+      return work(tx)
+    },
+  }
+}
