@@ -2,7 +2,7 @@
 
 Documento para retomar o trabalho sem refazer nada. Atualize a cada entrega.
 
-**Última atualização:** 2026-12-17 · **Fase atual:** 2 (núcleo), entregue no código e testada nos emuladores; histórico da caixa sem painel (ADR-035) · **Próximo passo:** validar com login real no servidor de desenvolvimento apontando para o projeto. Publicar o site e enviar o commit ao remoto dependem de autorização.
+**Última atualização:** 2026-12-17 · **Fase atual:** 3 (agenda e automações), parcial (ADR-039, ADR-040) · **Próximo passo:** validar com login real no servidor de desenvolvimento apontando para o projeto. Enviar os commits ao remoto e publicar o site dependem de autorização.
 
 ## O que existe hoje
 
@@ -30,7 +30,17 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento), com ordem, largura e ocultação salvas na conta (ADR-036).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Atenção:** as regras publicadas no projeto real (`firebase deploy --only firestore:rules`, 2026-12-17) são as de `firestore.rules` do repositório: `blockedBy` (ADR-029), `recurrence` (ADR-031), o histórico de tarefas, de projetos e da caixa (ADR-033 e ADR-035), os modelos próprios de projeto (ADR-034) e `todayLayout` nas preferências (ADR-036) e `savedTaskFilters` (ADR-038). O site público (Hosting) ainda serve o build anterior; o código novo roda pelo servidor de desenvolvimento apontando para o projeto real. Publicar a aplicação depende de autorização.
+**Atenção:** as regras publicadas no projeto real (`firebase deploy --only firestore:rules`, 2026-12-17) são as de `firestore.rules` do repositório: `blockedBy` (ADR-029), `recurrence` (ADR-031), o histórico de tarefas, de projetos e da caixa (ADR-033 e ADR-035), os modelos próprios de projeto (ADR-034) e `todayLayout` nas preferências (ADR-036) `savedTaskFilters` (ADR-038) e `disabledAlertRules` (ADR-040). O site público (Hosting) ainda serve o build anterior; o código novo roda pelo servidor de desenvolvimento apontando para o projeto real. Publicar a aplicação depende de autorização.
+
+## Fase 3 — o que existe agora
+
+- **Avisos** (`/automacoes`): central com tarefas atrasadas, prazo amanhã, tarefas aguardando há 7 dias, caixa parada há 7 dias e projeto sem atividade há 14 dias. Calculados na hora; nada é gravado. Cada regra pode ser desativada e a escolha fica salva na conta (ADR-039, ADR-040).
+- **Planejador** (Calendário, "Planejar o dia"): sugere blocos de trabalho para um dia dentro de 09:00 a 18:00, com pausa de 10 minutos e até 6 horas por dia, sem gravar nada. O usuário aceita os blocos e baixa um arquivo `.ics`.
+- **ICS**: exporta os blocos aceitos ou os prazos. Importa um arquivo escolhido pelo usuário, com pré-visualização. O horário ocupado importado é descontado do planejador.
+- **Integrações** (Configurações): lista o estado real de cada integração. Só o ICS está disponível. As demais aparecem como "Aguardando configuração", com o que falta.
+- Não existe Google Calendar, iCloud, mapas, ETA, e-mail nem push. Nenhum serviço pago foi ativado.
+
+**Atenção (Fase 3):** a regra publicada no projeto real em 2026-12-17 inclui `disabledAlertRules` (ADR-040), além das regras da Fase 2 já listadas abaixo. Os commits da Fase 3 estão locais, sem envio ao remoto.
 
 ## Arquivos principais
 
@@ -49,22 +59,13 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 com Chromium.
 
-| Comando           | Resultado                                                                                                                                                                                                       |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                  |
-| `pnpm test:unit`  | **192 testes passaram**: contratos 39, functions 34, web 119                                                                                                                                                    |
-| `pnpm test:rules` | **65 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão, lixeira, histórico, modelos e disposição do Hoje)                           |
-| `pnpm test:e2e`   | **80 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, repetição, modelos de projeto, histórico, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
-| `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                                                                                          |
-
-Como rodar localmente:
-
-```sh
-pnpm install
-pnpm check
-pnpm test:e2e                       # após uma vez: pnpm --filter @lifeos/web exec playwright install chromium
-pnpm emulators                      # para usar o app em dev: outro terminal, depois pnpm dev
-```
+| Comando           | Resultado                                                                                                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                              |
+| `pnpm test:unit`  | **220 testes passaram**: contratos 40, functions 34, web 146                                                                                                                                                |
+| `pnpm test:rules` | **66 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa, versão, lixeira, histórico, modelos, disposição do Hoje, filtros salvos e regras de aviso) |
+| `pnpm test:e2e`   | **86 testes passaram** (Chromium desktop e Pixel 5; inclui visões de tarefas e projetos, filtros salvos, avisos, planejador com ICS e integrações; axe nas telas de trabalho)                               |
+| `pnpm build`      | Gera `apps/web/dist` com PWA                                                                                                                                                                                |
 
 Problemas encontrados e corrigidos (para não repetir):
 
@@ -76,6 +77,7 @@ Problemas encontrados e corrigidos (para não repetir):
 - Aceite de convite falhava com token antigo: o backend lê `email_verified` do token, que só mudava depois de `getIdToken(true)`. A confirmação agora força um token novo, e o código de domínio chega ao cliente em `details`.
 - `apps/web/.env` com `VITE_USE_FIREBASE_EMULATORS=false` faria o E2E usar o projeto real. Os servidores de teste agora forçam o emulador (ADR-024).
 - O deploy das funções falhou: `functions/package.json` tinha `workspace:*` (ADR-025). Ao mesmo tempo, o pnpm 12 bloqueava a instalação por scripts de build não decididos; agora estão decididos em `pnpm-workspace.yaml`.
+- E2E do planejador: o campo de estimativa (`type="number"`) entrega número ao `v-model`, e a criação de tarefa com estimativa falhava em silêncio por causa de `.trim()`. Corrigido na tela de tarefas.
 - Um servidor Vite de outro terminal, para este mesmo projeto, bloqueava o servidor do E2E (trava de comando do Vite). O E2E usa `--bypass-lock`; o servidor do desenvolvedor não foi encerrado.
 
 ## Decisões
@@ -100,7 +102,7 @@ Veja `docs/DECISIONS.md` (ADR-001 a ADR-023). Destaques da Fase 1:
 - [ ] **Firebase real**: projeto criado pelo usuário e configurado em `apps/web/.env`. Ainda não validado com login real (Google nem e-mail).
 - [x] **Região**: `europe-west1`, confirmada pelo usuário (ADR-017).
 - [ ] **CI** executa `pnpm test:e2e` com os emuladores, mas **nunca rodou no GitHub** (sem push, por instrução).
-- [ ] **Commits**: não foram feitos. Todo o trabalho está na árvore de trabalho (ver `git status`).
+- [ ] **Commits**: os da Fase 3 são locais e ainda não foram enviados ao remoto (envio depende de autorização).
 - Pendências da Fase 0 seguem válidas: PWA offline não testado em aparelho; Lighthouse não medido; CSP não configurada; Firefox e WebKit entram na Fase 8.
 
 ## Decisões pendentes do usuário

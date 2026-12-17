@@ -1,6 +1,6 @@
 # Integrações: matriz de estado
 
-Nenhuma integração externa está implementada ainda. Esta matriz é o contrato de honestidade do projeto: o app nunca deve afirmar que uma integração funciona sem teste real.
+Só o arquivo ICS (Fase 3) está implementado, e ele não depende de conta externa. Todas as outras integrações estão como "aguardando configuração" e aparecem assim em Configurações. Esta matriz é o contrato de honestidade do projeto: o app nunca deve afirmar que uma integração funciona sem teste real.
 
 Colunas da matriz (conforme a especificação, seção 16):
 
@@ -15,7 +15,8 @@ Colunas da matriz (conforme a especificação, seção 16):
 | Firebase Auth (Google, e-mail)       | 1     | Sim (cliente e backend)     | Sim (emulador)            | Não  | Projeto criado; provedores e domínio autorizado a confirmar        | Google sem teste real; Blaze só com autorização                      |
 | Sign in with Apple                   | 1     | Não (botão desativado)      | Não                       | Não  | Apple Developer Program (pago) e configuração no console           | Indisponível até configuração real; exibido como desativado          |
 | Firestore e Storage                  | 1 / 4 | Regras e backend de espaços | Sim (emulador, 25 testes) | Não  | Projeto Firebase e região europeia escolhida                       | Região é difícil de alterar depois                                   |
-| Google Calendar                      | 3     | Não                         | Não                       | Não  | OAuth client, escopos mínimos, consentimento                       | Escopos restritos e fluxo de verificação de app                      |
+| Arquivo ICS (exportar e importar)    | 3     | Sim (`core/calendar/ics`)   | Sim (unitário, 7 testes)  | Não  | Nenhuma                                                            | Importação só pré-visualiza, não grava; sem sincronização            |
+| Google Calendar                      | 3     | Não                         | Não                       | Não  | OAuth client, escopos mínimos, consentimento (aguardando)          | Escopos restritos e fluxo de verificação de app                      |
 | iCloud Calendar (CalDAV)             | 3     | Não                         | Não                       | Não  | Senha específica de app, fornecida pelo usuário e guardada cifrada | Depende de compatibilidade real do iCloud; ICS como alternativa      |
 | Gmail (leitura e rascunhos)          | 7     | Não                         | Não                       | Não  | OAuth com `gmail.readonly` e `gmail.compose`, consentimento        | Escopos restritos; uso de IA sobre e-mail exige checagem de política |
 | GitHub                               | 7     | Não                         | Não                       | Não  | GitHub App ou OAuth com permissões mínimas                         | Sem escrita automática nesta versão                                  |
@@ -29,6 +30,8 @@ Colunas da matriz (conforme a especificação, seção 16):
 | Roteamento (ETA)                     | 3     | Não                         | Não                       | Não  | Provedor escolhido pelo usuário                                    | Só mostra ETA se o provedor fornecer                                 |
 | E-mail transacional (Resend ou SMTP) | 3     | Não                         | Não                       | Não  | Chave e domínio verificado                                         | Limite de envio; custo potencial                                     |
 | Firebase Cloud Messaging (push)      | 3     | Não                         | Não                       | Não  | VAPID key e permissão do navegador                                 | iOS exige PWA instalado; fallback in-app e e-mail                    |
+
+Nota (Fase 3): o planejador e os avisos rodam no navegador, sobre os dados já carregados. Não chamam serviço externo.
 
 Nota: Cloud Functions (`functions/`) de espaços e convites estão implementadas e testadas no emulador. Não estão implantadas no projeto real (exige plano Blaze, decisão do usuário).
 

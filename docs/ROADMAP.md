@@ -58,12 +58,14 @@ Estado: **entregue no código e testada nos emuladores** (ADR-026 a ADR-038). Re
 
 ## Fase 3 — Agenda e automações
 
-- [ ] Google Calendar (OAuth, sync incremental, conflitos)
-- [ ] iCloud via CalDAV, com ICS como alternativa
-- [ ] Time blocking e planejador
-- [ ] Mapas, rotas e tempo de deslocamento (ETA quando disponível)
-- [ ] Motor de automações (idempotente, com ledger)
-- [ ] Central de notificações, FCM e e-mail transacional
+Estado: **parcial** (ADR-039 e ADR-040). Entregue no código e testada em unidade e E2E: avisos derivados, planejador, ICS e página de integrações. Não feito, porque depende de credenciais ou de serviço pago: Google Calendar, iCloud, mapas/ETA, e-mail e push. Essas aparecem como "aguardando configuração".
+
+- [~] Google Calendar (OAuth, sync incremental, conflitos): aguardando configuração (OAuth client e escopos). Não implementado
+- [~] iCloud via CalDAV, com ICS como alternativa: ICS exportar e importar feitos (pré-visualização, nada gravado). CalDAV aguardando configuração
+- [~] Time blocking e planejador: sugestões de blocos por dia (janela, pausa, limite diário, horário ocupado do ICS). Sugestões não são gravadas; o usuário baixa o ICS
+- [ ] Mapas, rotas e tempo de deslocamento (ETA quando disponível): aguardando configuração de provedor
+- [~] Motor de automações: avisos derivados e desativáveis (ADR-039, ADR-040). Sem ledger, porque ainda não há automação que escreve. Idempotência entra com a primeira escrita automática
+- [~] Central de notificações, FCM e e-mail transacional: central de avisos dentro do app feita. FCM e e-mail aguardando configuração
 
 ## Fase 4 — Organização pessoal
 

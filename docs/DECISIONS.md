@@ -262,3 +262,21 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Tradeoff: o filtro é pessoal. Outros membros do espaço não veem os filtros salvos de quem os criou. Se for preciso compartilhar, a coleção por espaço entra depois, com a regra correspondente.
 - Remover manda o filtro embora, sem lixeira. Filtro não é dado de trabalho, então não segue o padrão de lixeira das tarefas.
 - As regras com `savedTaskFilters` foram publicadas no projeto real em 2026-12-17. Sem elas, todo salvamento de preferências seria recusado, porque o payload sempre inclui a chave.
+
+## ADR-039 — Agenda e automações na Fase 3: avisos derivados, ICS explícito, sem integrações falsas
+
+- Os avisos (Central de avisos, `/automacoes`) são calculados na hora a partir das tarefas, projetos e caixa já carregados. Não gravam nada e não têm ledger. Um ledger só entra quando houver automação que escreve, porque sem escrita não há o que deduplicar. Quando isso acontecer, a regra de idempotência entra junto.
+- Regras atuais, todas determinísticas e em português: tarefa atrasada, prazo amanhã, tarefa aguardando há 7 dias ou mais, caixa parada há 7 dias ou mais e projeto sem atividade há 14 dias ou mais. Cada regra tem um identificador estável (`ALERT_RULES`).
+- Uma regra pode ser desativada pelo usuário. A lista de regras desativadas fica em `disabledAlertRules` nas preferências da conta (ADR-040). Não há aviso por e-mail nem push nesta fase.
+- ICS é o caminho de calendário externo desta fase. Exportar gera um arquivo com os blocos aceitos do dia ou com os prazos. Importar lê um arquivo escolhido pelo usuário e mostra uma pré-visualização; nada é gravado. Não há sincronização automática, e o arquivo importado não vira tarefa nem evento do app.
+- O planejador sugere blocos de trabalho dentro de uma janela (09:00 a 18:00, pausa de 10 minutos, até 360 minutos por dia). Ele considera tarefas abertas, com estimativa e sem bloqueio, e desconta o horário ocupado do ICS importado. As sugestões são calculadas na tela e não são gravadas. O usuário aceita os blocos e baixa o ICS para levar ao calendário dele.
+- Integrações sem credencial (Google Calendar, iCloud CalDAV, mapas e ETA, e-mail transacional, FCM) aparecem em Configurações como "Aguardando configuração", com o que falta descrito. Nenhuma delas tem código de conexão nesta fase, e nenhum serviço pago foi ativado.
+- Tradeoff: sem sincronização, o usuário precisa baixar e importar o ICS para ver o calendário externo. É menos automático, mas não exige OAuth, senha de app nem conta paga.
+
+## ADR-040 — Regras de aviso desativadas nas preferências da conta
+
+- A lista `disabledAlertRules` fica nas preferências da conta (`users/{uid}/preferences/current`), no mesmo padrão de `todayLayout` (ADR-036) e `savedTaskFilters` (ADR-038). Não há coleção nova.
+- Contém até 20 identificadores de regra, únicos, com no máximo 64 caracteres cada. Entradas inválidas ou repetidas são descartadas na leitura. Sem a chave, vale o padrão: todas as regras ativas.
+- A regra do Firestore aceita a chave na lista exata de campos e limita o tamanho a 20 itens. Sem essa chave na regra, o projeto real recusaria todo salvamento de preferências.
+- As regras com `disabledAlertRules` foram publicadas no projeto real em 2026-12-17.
+- Desativar um aviso não apaga dados. A tarefa atrasada continua atrasada; só o aviso sai da central.
