@@ -316,3 +316,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Leitura pela câmera usa `BarcodeDetector` quando o navegador tem esse recurso. A câmera só abre por pedido explícito, fecha ao achar o código e ao sair da tela. Sem suporte, aparece a mensagem e a digitação manual continua. A leitura por câmera não foi testada em aparelho real.
 - Discogs exige token pessoal e fica "aguardando configuração". Não foi implementado.
 - Tradeoff: o Open Library tem cobertura irregular; livro sem ISBN ou não catalogado precisa ser preenchido à mão.
+
+## ADR-045 — Hábitos e check-ins pessoais
+
+- Hábitos ficam em `users/{uid}/habits` e os check-ins em `users/{uid}/habitCheckins`, fora de qualquer espaço, como diário e documentos. Rotina pessoal não aparece para outros membros do espaço.
+- Três tipos: binário (meta fixa em 1), numérico e por duração (unidade livre, meta maior que zero). Cada hábito vale em dias da semana escolhidos; dias fora deles são folga.
+- Um check-in por hábito e dia, com id `hábito_AAAA-MM-DD`. Repetir no mesmo dia troca o registro. Pausa planejada é check-in com status `pausa` e valor 0. "Desfazer" apaga o check-in do dia; hábitos nunca são apagados fisicamente (vão para a lixeira).
+- Sequência e taxa são calculadas no cliente com o histórico recente (120 dias). Hoje ainda não concluído não quebra a sequência; folga e pausa não contam nem quebram; a taxa não inclui pausas, folgas, hoje pendente nem dias anteriores à criação do hábito.
+- Datas civis no fuso de preferência. Ao abrir o app de um dia para o outro, a janela de histórico só é recalculada quando a página recarrega.
+- Regras: `validHabit` e `validCheckin` (id determinístico, hábito existente, pausa sem valor). Publicadas no projeto real com `firebase deploy --only firestore:rules --project life-os-c856a`.
+- Tradeoffs: sem lembretes nem notificações (dependem do motor de automações); a tela registra só o dia de hoje; gráficos ficam na grade de 14 dias; histórico anterior a 120 dias não entra na sequência.

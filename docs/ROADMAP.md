@@ -83,7 +83,7 @@ Estado: **parcial** (ADR-041 a ADR-044). Entregue no código e testada em unidad
 - [ ] Candidaturas com pipeline e follow-ups por regra
 - [ ] Estudos, faculdade e carta de condução
 - [ ] Violão e leitura com sessões e progresso
-- [ ] Hábitos e rotinas
+- [~] Hábitos e rotinas: hábitos binários, numéricos e por duração, dias da semana, check-in diário, pausa planejada, sequência e taxa (ADR-045). Pendentes: lembretes, rotinas matinal e noturna, calendário e gráficos
 - [ ] Foco (Pomodoro) com timestamps resilientes
 - [ ] Música: Last.fm e Spotify, quando disponíveis
 - [ ] Gráficos de progresso

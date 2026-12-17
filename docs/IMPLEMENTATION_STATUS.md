@@ -2,7 +2,7 @@
 
 Documento para retomar o trabalho sem refazer nada. Atualize a cada entrega.
 
-**Última atualização:** 2026-12-17 · **Fase atual:** 4 (organização pessoal), parcial (ADR-041 a ADR-044) · **Próximo passo:** XLSX e Storage (decisões do usuário) e validar com login real no servidor de desenvolvimento. Publicar o site depende de autorização.
+**Última atualização:** 2026-12-17 · **Fase atual:** 5 (evolução e carreira), parcial: hábitos (ADR-045). Fase 4 parcial (ADR-041 a ADR-044) · **Próximo passo:** foco (Pomodoro), candidaturas e estudos. XLSX e Storage dependem de decisão do usuário. Publicar o site depende de autorização.
 
 ## O que existe hoje
 
@@ -54,6 +54,13 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 **Atenção (Fase 4):** o tipo de campo código de barras não mudou as regras. As regras de `notes`, `collections`, `items`, `users/{uid}/journalEntries` e `users/{uid}/documents` foram publicadas no projeto real em 2026-12-17. O site público (Hosting) continua com o build anterior.
 
+## Fase 5 — o que existe agora
+
+- **Hábitos e check-ins** (ADR-045): hábitos binários, numéricos e por duração, com dias da semana, check-in do dia, pausa planejada, desfazer, arquivar e lixeira. Sequência e taxa de 14 dias sem penalizar folga nem pausa.
+- Código: `packages/contracts/src/habits.ts`, `apps/web/src/core/habits/` (lógica pura, store e composable), `apps/web/src/modules/habits/HabitsPage.vue`, testes em `habits.test.ts`, `habits.logic.test.ts`, `tests/rules/organization.test.ts` e `e2e/habitos.spec.ts`.
+- **Atenção (Fase 5):** as regras de `users/{uid}/habits` e `users/{uid}/habitCheckins` foram publicadas no projeto real em 2026-12-17 (só regras, sem Hosting).
+- Pendente: lembretes, rotinas matinal e noturna, calendário, gráficos, Pomodoro, candidaturas, estudos, leitura, violão, música (Last.fm e Spotify aguardam credenciais).
+
 ## Arquivos principais
 
 - `apps/web/src/core/auth/` — sessão (`auth.store.ts`), guarda de rotas (`guard.ts`), erros em pt-BR
@@ -71,13 +78,13 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 com Chromium.
 
-| Comando           | Resultado                                                                                                                                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                                        |
-| `pnpm test:unit`  | **283 testes passaram**: contratos 63, functions 34, web 186                                                                                                                                                                          |
-| `pnpm test:rules` | **81 testes passaram** nos emuladores (isolamento, papéis, versões, lixeira, histórico, modelos, Hoje, filtros, avisos, notas, coleções, itens, diário e documentos)                                                                  |
-| `pnpm test:e2e`   | **96 testes passaram** (Chromium desktop e Pixel 5; inclui avisos, planejador com ICS, integrações, notas, diário, documentos, coleções com importação e catálogo de livros com Open Library interceptado; axe nas telas de trabalho) |
-| `pnpm build`      | Gera `apps/web/dist` com PWA                                                                                                                                                                                                          |
+| Comando           | Resultado                                                                                                                                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                                                  |
+| `pnpm test:unit`  | **306 testes passaram**: contratos 73, functions 34, web 199                                                                                                                                                                                    |
+| `pnpm test:rules` | **86 testes passaram** nos emuladores (isolamento, papéis, versões, lixeira, histórico, modelos, Hoje, filtros, avisos, notas, coleções, itens, diário, documentos e hábitos)                                                                   |
+| `pnpm test:e2e`   | **100 testes passaram** (Chromium desktop e Pixel 5; inclui hábitos, avisos, planejador com ICS, integrações, notas, diário, documentos, coleções com importação e catálogo de livros com Open Library interceptado; axe nas telas de trabalho) |
+| `pnpm build`      | Gera `apps/web/dist` com PWA                                                                                                                                                                                                                    |
 
 Problemas encontrados e corrigidos (para não repetir):
 
