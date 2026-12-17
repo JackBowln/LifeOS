@@ -28,7 +28,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Atenção:** as regras publicadas no projeto real incluem `blockedBy` (ADR-029). A repetição de tarefas (ADR-031) está no repositório e depende de publicação de `firestore.rules`. Modelos de projeto (ADR-032) não dependem de regra nova.
+**Atenção:** as regras publicadas no projeto real incluem `blockedBy` (ADR-029) e `recurrence` (ADR-031), publicadas em 2026-12-17. O site público (Hosting) ainda serve o build anterior; o código novo roda pelo servidor de desenvolvimento apontando para o projeto real. Publicar a aplicação depende de autorização.
 
 ## Arquivos principais
 
@@ -114,7 +114,7 @@ Não preciso de nenhum segredo no chat. Quando for o momento, descrevo os passos
 
 ## Próximos passos (em ordem)
 
-0. Publicar `firestore.rules` (com `recurrence`) somente com autorização e validar com login real: criar tarefa, mover, dependências, repetição, lixeira e a personalização do Hoje.
+0. Validar com login real (servidor de desenvolvimento apontando para o projeto): criar tarefa, mover, dependências, repetição, modelos de projeto, lixeira e a personalização do Hoje. Publicar o site depende de autorização.
 1. Conferir que as regras publicadas no projeto real são as de `firestore.rules`. Depois validar o login real com e-mail (criar conta, espaço pessoal e preferências aparecem).
 2. Teste de integração das preferências e da auditoria no emulador.
 3. Fluxo de popup do Google e de vinculação validado no emulador (ou com teste manual no projeto real).

@@ -200,7 +200,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - A chave `recurrence` só é gravada quando há repetição. Retirar a repetição remove o campo (sentinela `deleteField`), para que tarefas antigas e regras anteriores continuem aceitando as escritas.
 - As regras validam formato, unidade (dia, semana ou mês), intervalo de 1 a 365 e a presença do prazo. Os modelos de repetição também exigem prazo no contrato.
 - A interface oferece só a repetição de um passo (todo dia, toda semana, todo mês). Intervalos maiores existem no contrato e nas regras, mas sem tela ainda.
-- As regras novas precisam ser publicadas no projeto real. Até lá, criar ou repetir tarefas no projeto real é recusado quando a repetição está definida, e o restante segue funcionando.
+- As regras com `recurrence` foram publicadas no projeto real em 2026-12-17. Antes disso, criar ou repetir tarefas com repetição era recusado lá.
 
 ## ADR-032 — Modelos de projeto prontos
 
