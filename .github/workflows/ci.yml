@@ -1,0 +1,71 @@
+# CI de validação. Não publica, não faz deploy e não usa segredos.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar pnpm (versão fixada em packageManager)
+        uses: pnpm/action-setup@v4
+
+      - name: Instalar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Instalar Java (necessário para o Firestore Emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Instalar dependências (lockfile congelado)
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Formatação
+        run: pnpm format:check
+
+      - name: Tipos
+        run: pnpm typecheck
+
+      - name: Testes unitários
+        run: pnpm test:unit
+
+      - name: Testes de regras (emuladores Firebase)
+        run: pnpm test:rules
+
+      - name: Build de produção
+        run: pnpm build
+
+      - name: Instalar navegador do Playwright
+        run: pnpm --filter @lifeos/web exec playwright install --with-deps chromium
+
+      - name: Testes E2E e acessibilidade
+        run: pnpm test:e2e
+
+      - name: Relatório do Playwright (em falhas)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report
+          retention-days: 7

@@ -6,37 +6,48 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
 
+# Dependências e builds
 node_modules
-.DS_Store
 dist
 dist-ssr
 coverage
 *.local
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
+# Segredos: nunca versionar; use .env.example como modelo
+.env
+.env.*
+!.env.example
+!apps/web/.env.example
+*.pem
+*.p12
+service-account*.json
+
+# Emuladores Firebase
+.firebase/
+
+# Editor e sistema
+.DS_Store
 .idea
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+.vscode/*
+!.vscode/extensions.json
 
 *.tsbuildinfo
-
 .eslintcache
 
-# Cypress
-/cypress/videos/
-/cypress/screenshots/
-
-# Vitest
+# Testes
 __screenshots__/
-
-# Vite
-*.timestamp-*-*.mjs
-
 test-results/
 playwright-report/
+blob-report/
+
+# Build das funções (gerado por pnpm --filter @lifeos/functions build)
+functions/lib/

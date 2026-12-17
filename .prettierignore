@@ -1,0 +1,11 @@
+dist
+node_modules
+coverage
+playwright-report
+test-results
+pnpm-lock.yaml
+*.tsbuildinfo
+apps/web/public
+LifeOS_Prompt_Mestre.md
+.vscode
+functions/lib
