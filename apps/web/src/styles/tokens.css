@@ -1,0 +1,84 @@
+/*
+ * Tokens semânticos do LifeOS (claro e escuro).
+ * Valores em hexadecimal para que o teste de contraste (tokens.test.ts) possa validá-los.
+ * Componentes usam sempre o nome semântico (bg-primary), nunca a cor crua.
+ */
+:root {
+  color-scheme: light;
+
+  --background: #f7f8fa;
+  --foreground: #161a23;
+  --card: #ffffff;
+  --card-foreground: #161a23;
+  --popover: #ffffff;
+  --popover-foreground: #161a23;
+  --muted: #eceff4;
+  --muted-foreground: #4f5868;
+  --primary: #0f6b64;
+  --primary-foreground: #ffffff;
+  --secondary: #e4ebef;
+  --secondary-foreground: #1e2a32;
+  --accent: #dff3ef;
+  --accent-foreground: #0b4a45;
+  --border: #d9dee6;
+  --input: #c5cdd8;
+  --ring: #0f6b64;
+
+  /* Estados de feedback: texto/ícone e cor de preenchimento têm contraste próprio. */
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --success: #056b4a;
+  --success-foreground: #ffffff;
+  --warning: #b45309;
+  --warning-foreground: #ffffff;
+  --info: #1d4ed8;
+  --info-foreground: #ffffff;
+
+  /* Cores de módulos e projetos (identificação, não estado). */
+  --hue-teal: #0f766e;
+  --hue-indigo: #4338ca;
+  --hue-amber: #b45309;
+  --hue-rose: #be123c;
+  --hue-sky: #0369a1;
+  --hue-violet: #6d28d9;
+
+  --radius: 0.75rem;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #0e1116;
+  --foreground: #e6e9ef;
+  --card: #161b22;
+  --card-foreground: #e6e9ef;
+  --popover: #1a2029;
+  --popover-foreground: #e6e9ef;
+  --muted: #1f2630;
+  --muted-foreground: #aab3c1;
+  --primary: #5eead4;
+  --primary-foreground: #0b1f1d;
+  --secondary: #242d39;
+  --secondary-foreground: #dde4ee;
+  --accent: #13332f;
+  --accent-foreground: #99f6e4;
+  --border: #2b3441;
+  --input: #3a4555;
+  --ring: #5eead4;
+
+  --destructive: #f87171;
+  --destructive-foreground: #1a0a0a;
+  --success: #34d399;
+  --success-foreground: #04241a;
+  --warning: #fbbf24;
+  --warning-foreground: #241a00;
+  --info: #93c5fd;
+  --info-foreground: #0a1a33;
+
+  --hue-teal: #5eead4;
+  --hue-indigo: #a5b4fc;
+  --hue-amber: #fbbf24;
+  --hue-rose: #fda4af;
+  --hue-sky: #7dd3fc;
+  --hue-violet: #c4b5fd;
+}

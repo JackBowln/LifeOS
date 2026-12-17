@@ -1,0 +1,158 @@
+import {
+  collection,
+  doc,
+  type DocumentReference,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  setDoc,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore'
+import type { z } from 'zod'
+import { getFirebase } from '@/core/firebase/firebase'
+
+/** Coleções de trabalho por espaço. Nomes espelham as regras (firestore.rules). */
+export const WORK_COLLECTIONS = {
+  tasks: 'tasks',
+  projects: 'projects',
+  inboxItems: 'inboxItems',
+} as const
+export type WorkCollection = keyof typeof WORK_COLLECTIONS
+
+/** Limite de leitura inicial por coleção. Paginação entra quando houver volume real (ADR-027). */
+export const LIST_LIMIT = 500
+
+export class ConflictError extends Error {
+  constructor() {
+    super('Este item foi alterado em outro lugar. Atualize a tela e tente de novo.')
+    this.name = 'ConflictError'
+  }
+}
+
+/** Função que cancela a assinatura em tempo real. */
+export type Subscription = () => void
+
+/**
+ * Assina uma coleção do espaço em tempo real. Documentos que não passam no contrato
+ * são descartados e contados (nunca exibidos com dados inventados).
+ */
+export function subscribeCollection<S extends z.ZodType>(
+  workspaceId: string,
+  name: WorkCollection,
+  schema: S,
+  handlers: {
+    onData(items: z.infer<S>[], invalid: number): void
+    onError(message: string): void
+  },
+): Subscription {
+  const { db } = getFirebase()
+  const ref = query(
+    collection(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name]),
+    orderBy('updatedAt', 'desc'),
+    limit(LIST_LIMIT),
+  )
+  return onSnapshot(
+    ref,
+    (snapshot) => {
+      const items: z.infer<S>[] = []
+      let invalid = 0
+      snapshot.docs.forEach((document: QueryDocumentSnapshot) => {
+        const parsed = schema.safeParse(document.data())
+        if (parsed.success) items.push(parsed.data as z.infer<S>)
+        else invalid += 1
+      })
+      handlers.onData(items, invalid)
+    },
+    () => handlers.onError('Não foi possível carregar agora. Verifique sua conexão.'),
+  )
+}
+
+export function newRecordId(): string {
+  return crypto.randomUUID()
+}
+
+/** Cria um documento com id escolhido pelo cliente (UUID). O servidor de regras valida o conteúdo. */
+export async function createRecord(
+  workspaceId: string,
+  name: WorkCollection,
+  id: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  const { db } = getFirebase()
+  await setDoc(doc(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name], id), data)
+}
+
+/**
+ * Atualiza com controle de concorrência otimista: só grava se a versão ainda for a esperada.
+ * A versão sobe em 1 e o autor da alteração é registrado.
+ */
+export async function updateRecord(
+  workspaceId: string,
+  name: WorkCollection,
+  id: string,
+  expectedVersion: number,
+  changes: Record<string, unknown>,
+  uid: string,
+  now: string,
+): Promise<void> {
+  const { db } = getFirebase()
+  const ref = doc(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name], id)
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref)
+    if (!snapshot.exists()) throw new Error('Item não encontrado.')
+    const current = snapshot.data() as { version?: unknown }
+    if (current.version !== expectedVersion) throw new ConflictError()
+    transaction.update(ref, {
+      ...changes,
+      version: expectedVersion + 1,
+      updatedBy: uid,
+      updatedAt: now,
+    })
+  })
+}
+
+/**
+ * Transforma um item da caixa de entrada em tarefa, de forma atômica: cria a tarefa e arquiva o
+ * item com o vínculo (processedTaskId). Se qualquer parte falhar, nada é gravado.
+ */
+export async function processInboxItemRecord(
+  workspaceId: string,
+  itemId: string,
+  expectedVersion: number,
+  taskId: string,
+  taskData: Record<string, unknown>,
+  uid: string,
+  now: string,
+): Promise<void> {
+  const { db } = getFirebase()
+  const itemRef: DocumentReference = doc(
+    db,
+    'workspaces',
+    workspaceId,
+    WORK_COLLECTIONS.inboxItems,
+    itemId,
+  )
+  const taskRef: DocumentReference = doc(
+    db,
+    'workspaces',
+    workspaceId,
+    WORK_COLLECTIONS.tasks,
+    taskId,
+  )
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(itemRef)
+    if (!snapshot.exists()) throw new Error('Item não encontrado.')
+    const current = snapshot.data() as { version?: unknown; state?: unknown }
+    if (current.version !== expectedVersion || current.state !== 'active') throw new ConflictError()
+    transaction.set(taskRef, taskData)
+    transaction.update(itemRef, {
+      state: 'archived',
+      processedTaskId: taskId,
+      version: expectedVersion + 1,
+      updatedBy: uid,
+      updatedAt: now,
+    })
+  })
+}

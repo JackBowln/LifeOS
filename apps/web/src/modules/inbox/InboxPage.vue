@@ -1,0 +1,195 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import { INBOX_KINDS, INBOX_TEXT_MAX, type InboxKind } from '@lifeos/contracts'
+import { useWorkStore } from '@/core/work/work.store'
+import { useWorkspaceData } from '@/core/work/useWorkspaceData'
+import PageHeader from '@/shared/ui/PageHeader.vue'
+import Button from '@/shared/ui/Button.vue'
+import { fieldClass, areaClass } from '@/shared/ui/field.variants'
+import { buttonVariants } from '@/shared/ui/button.variants'
+
+useWorkspaceData()
+const work = useWorkStore()
+
+const KIND_LABEL: Record<InboxKind, string> = {
+  note: 'Nota',
+  link: 'Link',
+  idea: 'Ideia',
+  task: 'Tarefa',
+}
+
+const text = ref('')
+const url = ref('')
+const kind = ref<InboxKind>('note')
+const feedback = ref<string | null>(null)
+const formError = ref<string | null>(null)
+
+const pending = computed(() => work.inboxItems.filter((item) => item.state === 'active'))
+
+async function capture(): Promise<void> {
+  feedback.value = null
+  formError.value = null
+  const ok = await work.captureInbox({
+    text: text.value,
+    url: url.value.trim() || null,
+    kind: kind.value,
+  })
+  if (ok) {
+    text.value = ''
+    url.value = ''
+    feedback.value = 'Capturado. Processe quando quiser.'
+  } else {
+    formError.value = work.actionError
+  }
+}
+
+function itemById(id: string) {
+  return work.inboxItems.find((entry) => entry.id === id)
+}
+
+function toTask(id: string): Promise<void> {
+  const item = itemById(id)
+  if (!item) return Promise.resolve()
+  return listAction(() => work.processInbox(item), 'Item transformado em tarefa.')
+}
+
+function archive(id: string): Promise<void> {
+  const item = itemById(id)
+  if (!item) return Promise.resolve()
+  return listAction(() => work.setInboxState(item, 'archived'), 'Item arquivado.')
+}
+
+function trash(id: string): Promise<void> {
+  const item = itemById(id)
+  if (!item) return Promise.resolve()
+  return listAction(() => work.setInboxState(item, 'deleted'), 'Item enviado para a lixeira.')
+}
+
+const listError = ref<string | null>(null)
+
+/** Ações da lista: mostram o erro da última tentativa, sem repetir erros do formulário. */
+async function listAction(action: () => Promise<boolean>, success: string): Promise<void> {
+  feedback.value = null
+  listError.value = null
+  if (await action()) feedback.value = success
+  else listError.value = work.actionError
+}
+</script>
+
+<template>
+  <div class="space-y-8">
+    <PageHeader
+      title="Caixa de entrada"
+      description="Capture rápido e decida depois: vire tarefa, arquive ou descarte."
+    />
+
+    <section
+      aria-labelledby="capturar"
+      class="space-y-3 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="capturar" class="text-base font-semibold">Capturar</h2>
+      <form class="grid gap-3" novalidate @submit.prevent="capture">
+        <div class="space-y-1">
+          <label for="captura-texto" class="text-sm font-medium">O que você quer guardar?</label>
+          <textarea
+            id="captura-texto"
+            v-model="text"
+            :class="areaClass"
+            :maxlength="INBOX_TEXT_MAX"
+            placeholder="Ex.: Renovar o seguro do carro até março"
+          />
+        </div>
+        <div class="grid gap-3 sm:grid-cols-[1fr_10rem]">
+          <div class="space-y-1">
+            <label for="captura-link" class="text-sm font-medium">Link (opcional)</label>
+            <input
+              id="captura-link"
+              v-model="url"
+              type="url"
+              inputmode="url"
+              :class="fieldClass"
+              placeholder="https://"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="captura-tipo" class="text-sm font-medium">Tipo</label>
+            <select id="captura-tipo" v-model="kind" :class="fieldClass">
+              <option v-for="option in INBOX_KINDS" :key="option" :value="option">
+                {{ KIND_LABEL[option] }}
+              </option>
+            </select>
+          </div>
+        </div>
+        <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
+        <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
+        <div>
+          <Button type="submit" :disabled="work.isBusy || !work.ready">Capturar</Button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="pendentes" class="space-y-3">
+      <h2 id="pendentes" class="text-base font-semibold">Pendentes ({{ pending.length }})</h2>
+      <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">Carregando…</p>
+      <p v-else-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
+      <p v-else-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
+      <p
+        v-else-if="pending.length === 0"
+        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+      >
+        Nada pendente. Quando você capturar algo, aparece aqui.
+      </p>
+
+      <ul v-else class="space-y-3">
+        <li
+          v-for="item in pending"
+          :key="item.id"
+          class="space-y-3 rounded-lg border border-border bg-card p-4"
+        >
+          <div class="min-w-0 space-y-1">
+            <p class="whitespace-pre-line break-words text-sm">{{ item.text }}</p>
+            <p class="text-xs text-muted-foreground">
+              {{ KIND_LABEL[item.kind] }}
+              <template v-if="item.url">
+                ·
+                <a
+                  :href="item.url"
+                  rel="noopener noreferrer"
+                  target="_blank"
+                  class="underline-offset-4 hover:underline"
+                  >{{ item.url }}</a
+                >
+              </template>
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <Button size="sm" :disabled="work.isBusy || !work.ready" @click="toTask(item.id)"
+              >Virar tarefa</Button
+            >
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="work.isBusy || !work.ready"
+              @click="archive(item.id)"
+              >Arquivar</Button
+            >
+            <Button
+              variant="ghost"
+              size="sm"
+              :disabled="work.isBusy || !work.ready"
+              @click="trash(item.id)"
+              >Lixeira</Button
+            >
+          </div>
+        </li>
+      </ul>
+
+      <p class="text-sm text-muted-foreground">
+        <RouterLink to="/tarefas" :class="buttonVariants({ variant: 'ghost', size: 'sm' })"
+          >Ir para tarefas</RouterLink
+        >
+      </p>
+    </section>
+  </div>
+</template>

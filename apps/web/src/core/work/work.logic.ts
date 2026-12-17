@@ -1,0 +1,146 @@
+import {
+  PRIORITIES,
+  TASK_STATUSES,
+  searchKeyOf,
+  type Priority,
+  type Project,
+  type ProjectStatus,
+  type Task,
+  type TaskStatus,
+} from '@lifeos/contracts'
+
+export const STATUS_LABEL: Record<TaskStatus, string> = {
+  todo: 'A fazer',
+  planned: 'Planejado',
+  doing: 'Em andamento',
+  waiting: 'Aguardando',
+  done: 'Concluído',
+}
+
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  none: 'Sem prioridade',
+  low: 'Baixa',
+  medium: 'Média',
+  high: 'Alta',
+}
+
+export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
+  planned: 'Planejado',
+  active: 'Em andamento',
+  paused: 'Pausado',
+  done: 'Concluído',
+}
+
+const PRIORITY_RANK: Record<Priority, number> = { high: 3, medium: 2, low: 1, none: 0 }
+
+/** Data civil de hoje no fuso informado (ex.: Europe/Lisbon), no formato AAAA-MM-DD. */
+export function todayIn(timeZone: string, now: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
+export type DueState = 'done' | 'overdue' | 'today' | 'upcoming' | 'none'
+
+/** Situação do prazo em relação a hoje. Tarefas concluídas não ficam atrasadas. */
+export function dueStateOf(task: Pick<Task, 'status' | 'dueDate'>, today: string): DueState {
+  if (task.status === 'done') return 'done'
+  if (!task.dueDate) return 'none'
+  if (task.dueDate < today) return 'overdue'
+  if (task.dueDate === today) return 'today'
+  return 'upcoming'
+}
+
+/** Ordem do Kanban: prioridade mais alta primeiro, depois prazo mais próximo, depois título. */
+export function compareTasks(a: Task, b: Task): number {
+  const priority = PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority]
+  if (priority !== 0) return priority
+  const due = (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31')
+  if (due !== 0) return due
+  return a.title.localeCompare(b.title, 'pt-BR')
+}
+
+/** Agrupa tarefas ativas por coluna do Kanban, já ordenadas. */
+export function groupByStatus(tasks: Task[]): Record<TaskStatus, Task[]> {
+  const groups = Object.fromEntries(
+    TASK_STATUSES.map((status) => [status, [] as Task[]]),
+  ) as Record<TaskStatus, Task[]>
+  for (const task of tasks) {
+    if (task.state !== 'active') continue
+    groups[task.status].push(task)
+  }
+  for (const status of TASK_STATUSES) groups[status].sort(compareTasks)
+  return groups
+}
+
+export interface TaskFilter {
+  query?: string
+  priority?: Priority | 'all'
+  projectId?: string | 'all'
+}
+
+/** Busca textual sobre a chave normalizada (sem acentos e sem diferença de maiúsculas). */
+export function filterTasks(tasks: Task[], filter: TaskFilter): Task[] {
+  const terms = searchKeyOf(filter.query ?? '')
+    .split(' ')
+    .filter(Boolean)
+  return tasks.filter((task) => {
+    if (filter.priority && filter.priority !== 'all' && task.priority !== filter.priority)
+      return false
+    if (filter.projectId && filter.projectId !== 'all' && task.projectId !== filter.projectId)
+      return false
+    return terms.every((term) => task.searchKey.includes(term))
+  })
+}
+
+export interface ProjectProgress {
+  done: number
+  total: number
+  /** Percentual de tarefas concluídas. null quando não há tarefas (sem número inventado). */
+  percent: number | null
+}
+
+/** Definição: progresso = tarefas concluídas / tarefas ativas do projeto. */
+export function projectProgress(projectId: string, tasks: Task[]): ProjectProgress {
+  const linked = tasks.filter((task) => task.state === 'active' && task.projectId === projectId)
+  const done = linked.filter((task) => task.status === 'done').length
+  const total = linked.length
+  return { done, total, percent: total === 0 ? null : Math.round((done / total) * 100) }
+}
+
+export interface TodaySummary {
+  overdue: number
+  dueToday: number
+  inboxPending: number
+  projectsActive: number
+}
+
+export function todaySummary(
+  tasks: Task[],
+  inboxPending: number,
+  projects: Project[],
+  today: string,
+): TodaySummary {
+  const active = tasks.filter((task) => task.state === 'active')
+  return {
+    overdue: active.filter((task) => dueStateOf(task, today) === 'overdue').length,
+    dueToday: active.filter((task) => dueStateOf(task, today) === 'today').length,
+    inboxPending,
+    projectsActive: projects.filter(
+      (project) => project.state === 'active' && project.status === 'active',
+    ).length,
+  }
+}
+
+export function isPriority(value: string): value is Priority {
+  return (PRIORITIES as readonly string[]).includes(value)
+}
+
+/** Título sugerido ao transformar uma captura em tarefa: primeira linha, até 200 caracteres. */
+export function titleFromText(text: string): string {
+  const firstLine = text.split('\n').find((line) => line.trim().length > 0) ?? ''
+  return firstLine.trim().slice(0, 200) || 'Tarefa sem título'
+}

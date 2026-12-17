@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import type { Task } from '@lifeos/contracts'
+import {
+  dueStateOf,
+  filterTasks,
+  groupByStatus,
+  projectProgress,
+  titleFromText,
+  todayIn,
+} from './work.logic'
+
+function task(overrides: Partial<Task> & { id: string; title: string }): Task {
+  return {
+    workspaceId: 'ws1',
+    state: 'active',
+    createdBy: 'alice',
+    updatedBy: 'alice',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    version: 0,
+    schemaVersion: 1,
+    description: '',
+    status: 'todo',
+    priority: 'none',
+    projectId: null,
+    dueDate: null,
+    estimateMinutes: null,
+    completedAt: null,
+    origin: 'manual',
+    searchKey: overrides.title.toLowerCase(),
+    deletedAt: null,
+    ...overrides,
+  }
+}
+
+describe('data de hoje no fuso do usuário', () => {
+  it('respeita o fuso: 23:30 UTC já é 00:30 do dia seguinte em Lisboa (horário de verão)', () => {
+    const instant = new Date('2026-06-30T23:30:00.000Z')
+    expect(todayIn('Europe/Lisbon', instant)).toBe('2026-07-01')
+    expect(todayIn('UTC', instant)).toBe('2026-06-30')
+  })
+})
+
+describe('situação do prazo', () => {
+  const today = '2026-12-17'
+
+  it('classifica atrasada, para hoje, futura e sem prazo', () => {
+    expect(dueStateOf({ status: 'todo', dueDate: '2026-12-16' }, today)).toBe('overdue')
+    expect(dueStateOf({ status: 'todo', dueDate: today }, today)).toBe('today')
+    expect(dueStateOf({ status: 'todo', dueDate: '2026-12-20' }, today)).toBe('upcoming')
+    expect(dueStateOf({ status: 'todo', dueDate: null }, today)).toBe('none')
+  })
+
+  it('tarefa concluída nunca fica atrasada', () => {
+    expect(dueStateOf({ status: 'done', dueDate: '2026-01-01' }, today)).toBe('done')
+  })
+})
+
+describe('Kanban', () => {
+  it('agrupa por coluna, ordena por prioridade e ignora itens na lixeira', () => {
+    const tasks = [
+      task({ id: 'a', title: 'Baixa', priority: 'low' }),
+      task({ id: 'b', title: 'Alta', priority: 'high' }),
+      task({
+        id: 'c',
+        title: 'Na lixeira',
+        state: 'deleted',
+        deletedAt: '2026-12-02T10:00:00.000Z',
+      }),
+      task({ id: 'd', title: 'Concluída', status: 'done' }),
+    ]
+    const groups = groupByStatus(tasks)
+    expect(groups.todo.map((t) => t.id)).toEqual(['b', 'a'])
+    expect(groups.done.map((t) => t.id)).toEqual(['d'])
+    expect(
+      Object.values(groups)
+        .flat()
+        .some((t) => t.id === 'c'),
+    ).toBe(false)
+  })
+})
+
+describe('busca e filtros', () => {
+  const tasks = [
+    task({
+      id: '1',
+      title: 'Renovação do passaporte',
+      searchKey: 'renovacao do passaporte',
+      priority: 'high',
+    }),
+    task({ id: '2', title: 'Comprar pão', searchKey: 'comprar pao', projectId: 'p1' }),
+  ]
+
+  it('encontra sem acento e sem diferença de maiúsculas', () => {
+    expect(filterTasks(tasks, { query: 'RENOVACAO' }).map((t) => t.id)).toEqual(['1'])
+    expect(filterTasks(tasks, { query: 'pão' }).map((t) => t.id)).toEqual(['2'])
+  })
+
+  it('exige todos os termos digitados', () => {
+    expect(filterTasks(tasks, { query: 'comprar passaporte' })).toEqual([])
+  })
+
+  it('filtra por prioridade e projeto', () => {
+    expect(filterTasks(tasks, { priority: 'high' }).map((t) => t.id)).toEqual(['1'])
+    expect(filterTasks(tasks, { projectId: 'p1' }).map((t) => t.id)).toEqual(['2'])
+  })
+})
+
+describe('progresso de projeto', () => {
+  it('é concluídas / ativas, sem contar a lixeira', () => {
+    const tasks = [
+      task({ id: '1', title: 'a', projectId: 'p', status: 'done' }),
+      task({ id: '2', title: 'b', projectId: 'p' }),
+      task({
+        id: '3',
+        title: 'c',
+        projectId: 'p',
+        state: 'deleted',
+        deletedAt: '2026-12-02T10:00:00.000Z',
+      }),
+    ]
+    expect(projectProgress('p', tasks)).toEqual({ done: 1, total: 2, percent: 50 })
+  })
+
+  it('sem tarefas não inventa percentual', () => {
+    expect(projectProgress('p', [])).toEqual({ done: 0, total: 0, percent: null })
+  })
+})
+
+describe('título a partir da captura', () => {
+  it('usa a primeira linha não vazia, limitada a 200 caracteres', () => {
+    expect(titleFromText('\n  Ligar para a escola  \nDetalhes')).toBe('Ligar para a escola')
+    expect(titleFromText('x'.repeat(300))).toHaveLength(200)
+    expect(titleFromText('   ')).toBe('Tarefa sem título')
+  })
+})

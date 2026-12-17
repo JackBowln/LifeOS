@@ -1,0 +1,246 @@
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import {
+  createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  linkWithCredential,
+  linkWithPopup,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut as firebaseSignOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth'
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
+import { firebaseMode, getFirebase } from '@/core/firebase/firebase'
+import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { useSpacesStore } from '@/core/spaces/spaces.store'
+import { spacesApi } from '@/core/spaces/spaces.api'
+import type { AuthGate } from './guard'
+import { authErrorMessage } from './auth.errors'
+
+export interface AuthUser {
+  uid: string
+  email: string | null
+  emailVerified: boolean
+  displayName: string | null
+  providerIds: string[]
+}
+
+function toAuthUser(user: User): AuthUser {
+  return {
+    uid: user.uid,
+    email: user.email,
+    emailVerified: user.emailVerified,
+    displayName: user.displayName,
+    providerIds: user.providerData.map((provider) => provider.providerId),
+  }
+}
+
+/**
+ * Sessão do usuário. Em modo "unavailable" (sem Firebase), o app segue sem contas.
+ * Ao entrar: garante perfil, espaço pessoal, preferências da conta e a lista de espaços.
+ */
+export const useAuthStore = defineStore('auth', () => {
+  const gate = ref<AuthGate>(firebaseMode === 'unavailable' ? 'unavailable' : 'loading')
+  const user = ref<AuthUser | null>(null)
+  const actionError = ref<string | null>(null)
+  const isBusy = ref(false)
+  const emailVerified = computed(() => user.value?.emailVerified ?? false)
+
+  let ready: Promise<void> | null = null
+
+  /** Assina o estado de autenticação uma única vez. Resolve na primeira resposta do Firebase. */
+  function init(): Promise<void> {
+    if (ready) return ready
+    if (firebaseMode === 'unavailable') {
+      ready = Promise.resolve()
+      return ready
+    }
+    const { auth } = getFirebase()
+    ready = new Promise<void>((resolve) => {
+      let first = true
+      onAuthStateChanged(auth, (firebaseUser) => {
+        if (firebaseUser) {
+          user.value = toAuthUser(firebaseUser)
+          gate.value = 'signed-in'
+          void onSignedIn(firebaseUser.uid, firebaseUser.displayName)
+        } else {
+          user.value = null
+          gate.value = 'signed-out'
+          onSignedOut()
+        }
+        if (first) {
+          first = false
+          resolve()
+        }
+      })
+    })
+    return ready
+  }
+
+  async function onSignedIn(uid: string, displayName: string | null): Promise<void> {
+    const preferences = usePreferencesStore()
+    const spaces = useSpacesStore()
+    try {
+      await ensureProfile(uid, displayName)
+      await spacesApi.ensurePersonalSpace()
+      await preferences.bindRemote(uid)
+      spaces.start(uid)
+    } catch {
+      actionError.value = 'Não foi possível carregar sua conta agora. Tente novamente.'
+    }
+  }
+
+  function onSignedOut(): void {
+    usePreferencesStore().unbindRemote()
+    useSpacesStore().stop()
+  }
+
+  /** Perfil mínimo (sem e-mail): users/{uid}. Criado na primeira entrada. */
+  async function ensureProfile(uid: string, displayName: string | null): Promise<void> {
+    const { db } = getFirebase()
+    const ref = doc(db, 'users', uid)
+    const snap = await getDoc(ref)
+    const now = new Date().toISOString()
+    if (snap.exists()) {
+      if (displayName) await updateDoc(ref, { displayName, updatedAt: now })
+      return
+    }
+    await setDoc(ref, {
+      displayName: displayName ?? '',
+      createdAt: now,
+      updatedAt: now,
+      schemaVersion: 1,
+    })
+  }
+
+  /** Executa uma ação de conta com estado de carregamento e mensagem de erro padronizada. */
+  async function run(action: () => Promise<void | boolean>, fallback: string): Promise<boolean> {
+    isBusy.value = true
+    actionError.value = null
+    try {
+      await action()
+      return true
+    } catch (error) {
+      actionError.value =
+        error instanceof Error && 'code' in error ? authErrorMessage(error) : fallback
+      return false
+    } finally {
+      isBusy.value = false
+    }
+  }
+
+  function signInWithEmail(email: string, password: string) {
+    return run(async () => {
+      await signInWithEmailAndPassword(getFirebase().auth, email, password)
+    }, 'Não foi possível entrar agora.')
+  }
+
+  function signUpWithEmail(name: string, email: string, password: string) {
+    return run(async () => {
+      const { auth } = getFirebase()
+      const credential = await createUserWithEmailAndPassword(auth, email, password)
+      await updateProfile(credential.user, { displayName: name })
+      await sendEmailVerification(credential.user)
+    }, 'Não foi possível criar sua conta agora.')
+  }
+
+  /** Liga o Google à conta atual. Não funde contas: se o Google já pertence a outra, o Firebase recusa. */
+  function linkGoogle() {
+    return run(async () => {
+      const current = getFirebase().auth.currentUser
+      if (!current) throw new Error('no-user')
+      await linkWithPopup(current, new GoogleAuthProvider())
+      user.value = toAuthUser(current)
+    }, 'Não foi possível ligar o Google agora.')
+  }
+
+  /** Define uma senha para também entrar com e-mail (conta criada só com Google). */
+  function addPassword(password: string) {
+    return run(async () => {
+      const current = getFirebase().auth.currentUser
+      if (!current?.email) throw new Error('no-user')
+      await linkWithCredential(current, EmailAuthProvider.credential(current.email, password))
+      user.value = toAuthUser(current)
+    }, 'Não foi possível definir a senha agora.')
+  }
+
+  function signInWithGoogle() {
+    return run(async () => {
+      await signInWithPopup(getFirebase().auth, new GoogleAuthProvider())
+    }, 'Não foi possível entrar com Google agora.')
+  }
+
+  /**
+   * Envia o link de redefinição. A resposta é sempre neutra, para não revelar
+   * se existe conta com aquele e-mail.
+   */
+  function requestPasswordReset(email: string) {
+    return run(async () => {
+      try {
+        await sendPasswordResetEmail(getFirebase().auth, email)
+      } catch (error) {
+        // Erros de existência são ignorados de propósito (resposta neutra).
+        if (!(
+          error instanceof Error &&
+          'code' in error &&
+          (error as { code: string }).code === 'auth/user-not-found'
+        )) {
+          throw error
+        }
+      }
+      return true
+    }, 'Não foi possível enviar o e-mail agora.')
+  }
+
+  function resendVerification() {
+    return run(async () => {
+      const current = getFirebase().auth.currentUser
+      if (current) await sendEmailVerification(current)
+      return true
+    }, 'Não foi possível reenviar o e-mail agora.')
+  }
+
+  /** Recarrega o usuário para ler o estado de verificação após o clique no e-mail. */
+  function refreshVerification() {
+    return run(async () => {
+      const current = getFirebase().auth.currentUser
+      if (current) {
+        await current.reload()
+        // Força um token novo: o backend lê email_verified do token, que pode estar antigo.
+        await current.getIdToken(true)
+        user.value = toAuthUser(current)
+      }
+      return true
+    }, 'Não foi possível atualizar agora.')
+  }
+
+  function signOut() {
+    return run(async () => {
+      await firebaseSignOut(getFirebase().auth)
+    }, 'Não foi possível sair agora.')
+  }
+
+  return {
+    gate,
+    user,
+    emailVerified,
+    actionError,
+    isBusy,
+    init,
+    signInWithEmail,
+    signUpWithEmail,
+    signInWithGoogle,
+    linkGoogle,
+    addPassword,
+    requestPasswordReset,
+    resendVerification,
+    refreshVerification,
+    signOut,
+  }
+})

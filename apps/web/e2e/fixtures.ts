@@ -1,0 +1,36 @@
+import { expect, type Page } from '@playwright/test'
+
+/** Gera um e-mail único por teste, para que cada cenário tenha a própria conta no emulador. */
+export function uniqueEmail(label: string): string {
+  const random = Math.random().toString(36).slice(2, 8)
+  return `${label}-${Date.now()}-${random}@example.test`
+}
+
+export const TEST_PASSWORD = 'senha-forte-123'
+
+/** Preenche o formulário de criação de conta, sem navegar (preserva a query de retorno). */
+export async function fillSignUpForm(page: Page, email: string): Promise<void> {
+  await page.getByRole('button', { name: 'Criar uma conta', exact: true }).click()
+  await page.getByLabel('Nome').fill('Pessoa de teste')
+  await page.getByLabel('E-mail').fill(email)
+  await page.getByLabel('Senha').fill(TEST_PASSWORD)
+  await page.getByRole('button', { name: 'Criar conta', exact: true }).click()
+}
+
+/** Cria uma conta pela própria tela de entrada e termina em /hoje. */
+export async function signUpAndEnter(page: Page, email: string): Promise<void> {
+  await page.goto('/entrar')
+  await fillSignUpForm(page, email)
+  await expect(page).toHaveURL(/\/hoje$/)
+}
+
+/** Data civil de hoje, mais `offsetDays`, em Europe/Lisbon (fuso padrão do app). */
+export function todayLisbon(offsetDays = 0): string {
+  const date = new Date(Date.now() + offsetDays * 86_400_000)
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Lisbon',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date)
+}

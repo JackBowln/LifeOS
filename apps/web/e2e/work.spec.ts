@@ -1,0 +1,99 @@
+import { expect, test, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+
+async function createTask(
+  page: Page,
+  title: string,
+  options: { due?: string; project?: string } = {},
+) {
+  await page.goto('/tarefas')
+  await page.locator('#tarefa-titulo').fill(title)
+  if (options.due) await page.locator('#tarefa-prazo').fill(options.due)
+  if (options.project)
+    await page.locator('#tarefa-projeto').selectOption({ label: options.project })
+  await page.getByRole('button', { name: 'Adicionar tarefa', exact: true }).click()
+  await expect(page.getByRole('status')).toHaveText(/Tarefa criada/)
+}
+
+test.describe('Caixa de entrada, tarefas e lixeira', () => {
+  test.beforeEach(async ({ page }) => {
+    await signUpAndEnter(page, uniqueEmail('trabalho'))
+  })
+
+  test('captura, vira tarefa, muda de coluna e vai e volta da lixeira', async ({ page }) => {
+    await page.goto('/caixa-de-entrada')
+    await page.getByLabel('O que você quer guardar?').fill('Ligar para a escola')
+    await page.getByRole('button', { name: 'Capturar', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Capturado/)
+
+    await page.getByRole('button', { name: 'Virar tarefa', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/transformado em tarefa/)
+    await expect(page.getByText('Pendentes (0)')).toBeVisible()
+
+    await page.goto('/tarefas')
+    const todo = page.locator('section[aria-labelledby="coluna-todo"]')
+    await expect(todo.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
+
+    await page.getByLabel('Mover "Ligar para a escola"').selectOption('done')
+    await expect(page.getByRole('status')).toHaveText(/Movida para "Concluído"/)
+    const done = page.locator('section[aria-labelledby="coluna-done"]')
+    await expect(done.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Enviar "Ligar para a escola" para a lixeira' }).click()
+    await expect(page.getByRole('status')).toHaveText(/enviada para a lixeira/)
+    await page.getByRole('tab', { name: /Lixeira \(1\)/ }).click()
+    await expect(page.getByText('Ligar para a escola')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Restaurar', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/restaurada/)
+    await page.getByRole('tab', { name: 'Kanban' }).click()
+    await expect(done.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
+  })
+
+  test('busca encontra tarefas sem diferenciar acento', async ({ page }) => {
+    await createTask(page, 'Renovação do passaporte')
+    await createTask(page, 'Comprar pão')
+    await page.getByLabel('Buscar', { exact: true }).fill('renovacao')
+    await expect(page.getByRole('heading', { name: 'Renovação do passaporte' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Comprar pão' })).toHaveCount(0)
+  })
+
+  test('Hoje mostra prazos de hoje e atrasados com dados reais', async ({ page }) => {
+    await createTask(page, 'Pagar a conta', { due: todayLisbon() })
+    await createTask(page, 'Entregar relatório', { due: todayLisbon(-2) })
+
+    await page.goto('/hoje')
+    await expect(page.getByTestId('widget-hoje')).toHaveText('1')
+    await expect(page.getByTestId('widget-atrasadas')).toHaveText('1')
+    await expect(page.getByText('Entregar relatório')).toBeVisible()
+  })
+
+  test('projeto mostra progresso a partir das tarefas concluídas', async ({ page }) => {
+    await page.goto('/projetos')
+    await page.getByLabel('Nome', { exact: true }).fill('Carta de condução')
+    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
+
+    await createTask(page, 'Aula teórica 1', { project: 'Carta de condução' })
+    await createTask(page, 'Aula teórica 2', { project: 'Carta de condução' })
+    await page.getByLabel('Mover "Aula teórica 1"').selectOption('done')
+    await expect(page.getByRole('status')).toHaveText(/Movida/)
+
+    await page.goto('/projetos')
+    const bar = page.getByRole('progressbar', { name: 'Progresso de Carta de condução' })
+    await expect(bar).toHaveAttribute('aria-valuenow', '50')
+    await expect(page.getByText('1 de 2 tarefas concluídas')).toBeVisible()
+  })
+
+  test('acessibilidade (axe) nas telas de trabalho', async ({ page }) => {
+    for (const path of ['/caixa-de-entrada', '/tarefas', '/projetos', '/hoje']) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze()
+      expect(results.violations, `violações em ${path}`).toEqual([])
+    }
+  })
+})

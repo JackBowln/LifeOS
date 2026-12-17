@@ -1,0 +1,377 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import {
+  WorkspaceNameSchema,
+  EmailSchema,
+  type InvitableRole,
+  type Member,
+} from '@lifeos/contracts'
+import { useAuthStore } from '@/core/auth/auth.store'
+import { useSpacesStore, type SpaceSummary } from '@/core/spaces/spaces.store'
+import { SpaceApiError, spacesApi, type CreatedInvite } from '@/core/spaces/spaces.api'
+import PageHeader from '@/shared/ui/PageHeader.vue'
+import Button from '@/shared/ui/Button.vue'
+
+const auth = useAuthStore()
+const spaces = useSpacesStore()
+
+const ROLE_LABEL: Record<string, string> = { owner: 'Dono', editor: 'Editor', viewer: 'Leitor' }
+const INVITE_ROLE_OPTIONS: { value: InvitableRole; label: string; hint: string }[] = [
+  { value: 'editor', label: 'Editor', hint: 'Cria e altera registros.' },
+  { value: 'viewer', label: 'Leitor', hint: 'Apenas visualiza.' },
+]
+
+const feedback = ref<string | null>(null)
+const error = ref<string | null>(null)
+const busy = ref(false)
+
+const newName = ref('')
+const inviteEmail = ref('')
+const inviteRole = ref<InvitableRole>('viewer')
+const invite = ref<(CreatedInvite & { link: string }) | null>(null)
+
+const members = ref<Member[]>([])
+const membersError = ref<string | null>(null)
+
+const active = computed<SpaceSummary | null>(() => spaces.activeSpace)
+const isSharedActive = computed(() => active.value?.type === 'shared')
+const isOwnerOfActive = computed(() => isSharedActive.value && active.value?.role === 'owner')
+
+function roleLabel(role: string): string {
+  return ROLE_LABEL[role] ?? role
+}
+
+async function loadMembers(): Promise<void> {
+  members.value = []
+  membersError.value = null
+  if (!active.value || !isSharedActive.value) return
+  try {
+    members.value = await spaces.loadMembers(active.value.id)
+  } catch {
+    membersError.value = 'Não foi possível carregar os membros agora.'
+  }
+}
+
+watch(
+  () => active.value?.id,
+  () => {
+    invite.value = null
+    void loadMembers()
+  },
+  { immediate: true },
+)
+
+/** Executa uma ação de espaço com feedback padronizado. */
+async function perform(action: () => Promise<unknown>, success: string): Promise<boolean> {
+  busy.value = true
+  feedback.value = null
+  error.value = null
+  try {
+    await action()
+    feedback.value = success
+    return true
+  } catch (cause) {
+    error.value =
+      cause instanceof SpaceApiError ? cause.message : 'Não foi possível concluir agora.'
+    return false
+  } finally {
+    busy.value = false
+  }
+}
+
+async function createSpace(): Promise<void> {
+  const parsed = WorkspaceNameSchema.safeParse(newName.value)
+  if (!parsed.success) {
+    error.value = parsed.error.issues[0]?.message ?? 'Nome inválido.'
+    return
+  }
+  let createdId: string | null = null
+  const ok = await perform(async () => {
+    const result = await spacesApi.createSharedSpace(parsed.data)
+    createdId = result.workspaceId
+  }, 'Espaço criado e selecionado.')
+  if (ok && createdId) {
+    spaces.setActive(createdId)
+    newName.value = ''
+  }
+}
+
+async function createInvite(): Promise<void> {
+  if (!active.value) return
+  const parsed = EmailSchema.safeParse(inviteEmail.value)
+  if (!parsed.success) {
+    error.value = 'Confira o formato do e-mail do convite.'
+    return
+  }
+  let created: CreatedInvite | null = null
+  const ok = await perform(async () => {
+    created = await spacesApi.createInvite({
+      workspaceId: active.value!.id,
+      email: parsed.data,
+      role: inviteRole.value,
+    })
+  }, 'Convite criado. Copie o link agora: ele só é mostrado uma vez.')
+  if (ok && created) {
+    const result = created as CreatedInvite
+    invite.value = { ...result, link: `${window.location.origin}/convite/${result.token}` }
+    inviteEmail.value = ''
+  }
+}
+
+async function copyInviteLink(): Promise<void> {
+  if (!invite.value) return
+  try {
+    await navigator.clipboard.writeText(invite.value.link)
+    feedback.value = 'Link copiado.'
+  } catch {
+    feedback.value = 'Copie o link manualmente, selecionando o campo.'
+  }
+}
+
+async function revokeInvite(): Promise<void> {
+  if (!active.value || !invite.value) return
+  const current = invite.value
+  const ok = await perform(
+    () => spacesApi.revokeInvite({ workspaceId: active.value!.id, inviteId: current.inviteId }),
+    'Convite revogado. O link não funciona mais.',
+  )
+  if (ok) invite.value = null
+}
+
+async function changeRole(member: Member, role: InvitableRole): Promise<void> {
+  if (!active.value || member.role === role) return
+  await perform(
+    () =>
+      spacesApi.changeMemberRole({ workspaceId: active.value!.id, targetUid: member.uid, role }),
+    'Papel atualizado.',
+  )
+  await loadMembers()
+}
+
+async function removeMember(member: Member): Promise<void> {
+  if (!active.value) return
+  if (!window.confirm('Remover esta pessoa do espaço? Ela perde o acesso imediatamente.')) return
+  await perform(
+    () => spacesApi.removeMember({ workspaceId: active.value!.id, targetUid: member.uid }),
+    'Pessoa removida do espaço.',
+  )
+  await loadMembers()
+}
+
+async function leaveSpace(space: SpaceSummary): Promise<void> {
+  if (!window.confirm(`Sair de "${space.name}"? Você perde o acesso aos registros dele.`)) return
+  await perform(() => spacesApi.leaveSpace(space.id), 'Você saiu do espaço.')
+}
+
+function selectSpace(space: SpaceSummary): void {
+  spaces.setActive(space.id)
+  feedback.value = `Espaço "${space.name}" selecionado.`
+}
+
+function expiryLabel(iso: string): string {
+  return new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'long',
+    timeStyle: 'short',
+    timeZone: 'Europe/Lisbon',
+  }).format(new Date(iso))
+}
+
+const inputClass =
+  'h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none'
+</script>
+
+<template>
+  <div class="space-y-8">
+    <PageHeader
+      title="Espaços"
+      description="Espaços separam o que é seu do que você compartilha. Espaços pessoais nunca são compartilhados."
+    />
+
+    <p v-if="spaces.error" role="alert" class="text-sm text-destructive">{{ spaces.error }}</p>
+    <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
+    <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
+
+    <section
+      aria-labelledby="meus-espacos"
+      class="space-y-3 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="meus-espacos" class="text-base font-semibold">Seus espaços</h2>
+      <p v-if="!auth.user" class="text-sm text-muted-foreground">
+        Entre na sua conta para ver seus espaços.
+      </p>
+      <ul v-else-if="spaces.spaces.length" class="divide-y divide-border">
+        <li
+          v-for="space in spaces.spaces"
+          :key="space.id"
+          class="flex flex-wrap items-center justify-between gap-3 py-3"
+        >
+          <div class="min-w-0">
+            <p class="truncate text-sm font-medium">
+              {{ space.name }}
+              <span
+                v-if="space.id === active?.id"
+                class="ml-1 rounded-sm bg-accent px-1.5 text-xs text-accent-foreground"
+              >
+                Ativo
+              </span>
+            </p>
+            <p class="text-xs text-muted-foreground">
+              {{ space.type === 'personal' ? 'Pessoal' : 'Compartilhado' }} ·
+              {{ roleLabel(space.role) }}
+            </p>
+          </div>
+          <div class="flex gap-2">
+            <Button
+              v-if="space.id !== active?.id"
+              variant="outline"
+              size="sm"
+              @click="selectSpace(space)"
+            >
+              Usar este espaço
+            </Button>
+            <Button
+              v-if="space.type === 'shared' && space.role !== 'owner'"
+              variant="ghost"
+              size="sm"
+              :disabled="busy"
+              @click="leaveSpace(space)"
+            >
+              Sair
+            </Button>
+          </div>
+        </li>
+      </ul>
+      <p v-else class="text-sm text-muted-foreground">
+        Seu espaço pessoal está sendo preparado. Ele aparece aqui em instantes.
+      </p>
+    </section>
+
+    <section
+      aria-labelledby="novo-espaco"
+      class="space-y-3 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="novo-espaco" class="text-base font-semibold">Novo espaço compartilhado</h2>
+      <form class="flex flex-col gap-3 sm:flex-row" @submit.prevent="createSpace">
+        <label for="nome-espaco" class="sr-only">Nome do espaço</label>
+        <input
+          id="nome-espaco"
+          v-model="newName"
+          type="text"
+          placeholder="Ex.: Família Vinicius & Rodrigo"
+          maxlength="60"
+          :class="inputClass"
+        />
+        <Button type="submit" :disabled="busy || !auth.user">Criar espaço</Button>
+      </form>
+    </section>
+
+    <section
+      v-if="active"
+      aria-labelledby="membros"
+      class="space-y-4 rounded-lg border border-border bg-card p-5"
+    >
+      <div class="space-y-1">
+        <h2 id="membros" class="text-base font-semibold">Pessoas em "{{ active.name }}"</h2>
+        <p v-if="!isSharedActive" class="text-sm text-muted-foreground">
+          Espaços pessoais são só seus. Crie um espaço compartilhado para convidar alguém.
+        </p>
+      </div>
+
+      <template v-if="isSharedActive">
+        <p v-if="membersError" role="alert" class="text-sm text-destructive">{{ membersError }}</p>
+        <ul v-else class="divide-y divide-border">
+          <li
+            v-for="member in members"
+            :key="member.uid"
+            class="flex flex-wrap items-center justify-between gap-3 py-3"
+          >
+            <p class="text-sm">
+              {{ member.uid === auth.user?.uid ? 'Você' : 'Outra pessoa' }}
+              <span class="text-muted-foreground">· {{ roleLabel(member.role) }}</span>
+            </p>
+            <div v-if="isOwnerOfActive && member.role !== 'owner'" class="flex items-center gap-2">
+              <label class="sr-only" :for="`papel-${member.uid}`">Papel</label>
+              <select
+                :id="`papel-${member.uid}`"
+                :value="member.role"
+                class="h-8 rounded-md border border-input bg-card px-2 text-sm"
+                :disabled="busy"
+                @change="
+                  changeRole(member, ($event.target as HTMLSelectElement).value as InvitableRole)
+                "
+              >
+                <option
+                  v-for="option in INVITE_ROLE_OPTIONS"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+              <Button variant="ghost" size="sm" :disabled="busy" @click="removeMember(member)"
+                >Remover</Button
+              >
+            </div>
+          </li>
+        </ul>
+
+        <div v-if="isOwnerOfActive" class="space-y-4 border-t border-border pt-4">
+          <h3 class="text-sm font-semibold">Convidar alguém</h3>
+          <form class="grid gap-3 sm:grid-cols-[1fr_auto_auto]" @submit.prevent="createInvite">
+            <div class="space-y-1">
+              <label for="convite-email" class="text-sm font-medium">E-mail da pessoa</label>
+              <input
+                id="convite-email"
+                v-model="inviteEmail"
+                type="email"
+                autocomplete="off"
+                :class="inputClass"
+              />
+            </div>
+            <div class="space-y-1">
+              <label for="convite-papel" class="text-sm font-medium">Papel</label>
+              <select id="convite-papel" v-model="inviteRole" :class="inputClass">
+                <option
+                  v-for="option in INVITE_ROLE_OPTIONS"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+            </div>
+            <div class="flex items-end">
+              <Button type="submit" class="w-full sm:w-auto" :disabled="busy">Criar convite</Button>
+            </div>
+          </form>
+          <p class="text-xs text-muted-foreground">
+            O convite vale por 7 dias, funciona uma única vez e só é aceito pelo e-mail informado,
+            com e-mail confirmado. Envio automático por e-mail chega na Fase 3; por enquanto, copie
+            o link e envie você mesmo.
+          </p>
+
+          <div v-if="invite" class="space-y-3 rounded-md border border-border bg-muted p-4">
+            <p class="text-sm font-medium">Link do convite</p>
+            <div class="flex flex-col gap-2 sm:flex-row">
+              <label for="link-convite" class="sr-only">Link do convite</label>
+              <input
+                id="link-convite"
+                :value="invite.link"
+                readonly
+                :class="inputClass"
+                @focus="($event.target as HTMLInputElement).select()"
+              />
+              <div class="flex gap-2">
+                <Button variant="outline" @click="copyInviteLink">Copiar</Button>
+                <Button variant="ghost" :disabled="busy" @click="revokeInvite">Revogar</Button>
+              </div>
+            </div>
+            <p class="text-xs text-muted-foreground">
+              Válido até {{ expiryLabel(invite.expiresAt) }}.
+            </p>
+          </div>
+        </div>
+      </template>
+    </section>
+  </div>
+</template>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="LifeOS: sistema pessoal e familiar para projetos, tarefas, agenda e rotinas."
+    />
+    <meta name="theme-color" content="#0f6b64" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <title>LifeOS</title>
+    <!-- Aplica o tema antes da primeira pintura (evita flash). Lê apenas a preferência local. -->
+    <script>
+      ;(function () {
+        try {
+          var raw = localStorage.getItem('lifeos.preferences.v1')
+          var theme = raw ? JSON.parse(raw).theme : 'system'
+          var dark =
+            theme === 'dark' ||
+            (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          document.documentElement.classList.toggle('dark', dark)
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        } catch (e) {
+          /* preferências corrompidas: segue com o padrão do sistema */
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <a href="#conteudo" class="skip-link">Ir para o conteúdo</a>
+    <div id="app"></div>
+    <noscript>Para usar o LifeOS, ative o JavaScript no navegador.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

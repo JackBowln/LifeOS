@@ -1,0 +1,73 @@
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import AppShell from './AppShell.vue'
+import PlannedModulePage from './PlannedModulePage.vue'
+import { MODULES } from '@/modules/registry'
+import { useAuthStore } from '@/core/auth/auth.store'
+import { resolveAuthRedirect } from '@/core/auth/guard'
+
+/** Rotas derivadas do registro de módulos. Módulos sem página usam a página "em construção". */
+export function buildRoutes(): RouteRecordRaw[] {
+  return [
+    {
+      path: '/entrar',
+      name: 'login',
+      component: () => import('@/modules/auth/LoginPage.vue'),
+      meta: { title: 'Entrar', guestOnly: true },
+    },
+    {
+      path: '/',
+      component: AppShell,
+      meta: { requiresAuth: true },
+      children: [
+        { path: '', redirect: '/hoje' },
+        {
+          path: 'convite/:token',
+          name: 'accept-invite',
+          component: () => import('@/modules/spaces/AcceptInvitePage.vue'),
+          meta: { title: 'Convite' },
+        },
+        ...MODULES.map<RouteRecordRaw>((module) => ({
+          path: module.path.slice(1),
+          name: module.id,
+          component: module.loader ?? PlannedModulePage,
+          props: module.loader ? undefined : { moduleId: module.id },
+          meta: { title: module.label },
+        })),
+        {
+          path: ':pathMatch(.*)*',
+          name: 'not-found',
+          component: () => import('./NotFoundPage.vue'),
+          meta: { title: 'Página não encontrada' },
+        },
+      ],
+    },
+  ]
+}
+
+export const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: buildRoutes(),
+  scrollBehavior(to, from, saved) {
+    if (saved) return saved
+    if (to.path !== from.path) return { top: 0 }
+    return undefined
+  },
+})
+
+// Guarda de autenticação: aguarda a primeira resposta do Firebase antes de decidir.
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+  await auth.init()
+  const redirect = resolveAuthRedirect({
+    requiresAuth: to.matched.some((record) => record.meta.requiresAuth === true),
+    guestOnly: to.meta.guestOnly === true,
+    gate: auth.gate,
+    fullPath: to.fullPath,
+  })
+  return redirect ?? true
+})
+
+router.afterEach((to) => {
+  const title = typeof to.meta.title === 'string' ? to.meta.title : undefined
+  document.title = title ? `${title} · LifeOS` : 'LifeOS'
+})

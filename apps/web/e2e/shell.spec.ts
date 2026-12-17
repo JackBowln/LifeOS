@@ -1,0 +1,126 @@
+import { expect, test } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { signUpAndEnter, uniqueEmail } from './fixtures'
+
+test.describe('Shell e navegação', () => {
+  test.beforeEach(async ({ page }) => {
+    await signUpAndEnter(page, uniqueEmail('shell'))
+  })
+
+  test('abre em Hoje com saudação em PT-BR', async ({ page }) => {
+    await page.goto('/')
+    await expect(page).toHaveURL(/\/hoje$/)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      /^(Bom dia|Boa tarde|Boa noite)!$/,
+    )
+    await expect(page).toHaveTitle('Hoje · LifeOS')
+  })
+
+  test('alterna o tema e mantém a escolha após recarregar', async ({ page }) => {
+    await page.goto('/hoje')
+    await page.getByRole('button', { name: 'Mudar para tema escuro' }).click()
+    await expect(page.locator('html')).toHaveClass(/dark/)
+
+    await page.reload()
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await expect(page.getByRole('button', { name: 'Mudar para tema claro' })).toBeVisible()
+  })
+
+  test('Ctrl/Cmd+K abre a busca e navega para um módulo', async ({ page }) => {
+    await page.goto('/hoje')
+    await page.keyboard.press('Control+K')
+
+    const dialog = page.getByRole('dialog', { name: 'Buscar ou executar ação' })
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('combobox').fill('financas')
+    await page.keyboard.press('Enter')
+
+    await expect(page).toHaveURL(/\/financas$/)
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Ainda não disponível' }),
+    ).toBeVisible()
+  })
+
+  test('módulos em construção mostram a fase, sem dados de exemplo', async ({ page }) => {
+    await page.goto('/financas')
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Ainda não disponível' }),
+    ).toBeVisible()
+    await expect(page.getByText('Fase 6')).toBeVisible()
+  })
+
+  test('página inexistente mostra erro amigável com retorno', async ({ page }) => {
+    await page.goto('/nao-existe')
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Página não encontrada' }),
+    ).toBeVisible()
+    await page.getByRole('link', { name: 'Ir para Hoje' }).click()
+    await expect(page).toHaveURL(/\/hoje$/)
+  })
+
+  test('layout responsivo: barra inferior no celular e sidebar no desktop', async ({ page }) => {
+    const sidebar = page.getByRole('navigation', { name: 'Módulos' })
+    const bottomNav = page.getByRole('navigation', { name: 'Navegação principal' })
+
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.goto('/hoje')
+    await expect(bottomNav).toBeVisible()
+    await expect(sidebar).toBeHidden()
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(sidebar).toBeVisible()
+    await expect(bottomNav).toBeHidden()
+  })
+
+  test('menu "Mais" no celular lista todos os módulos', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.goto('/hoje')
+    await page.getByRole('button', { name: 'Mais' }).click()
+    await expect(page.getByRole('dialog', { name: 'Todos os módulos' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Finanças/ })).toBeVisible()
+  })
+})
+
+test.describe('Configurações', () => {
+  test.beforeEach(async ({ page }) => {
+    await signUpAndEnter(page, uniqueEmail('shell'))
+  })
+
+  test('desativar atalhos impede a abertura da busca', async ({ page }) => {
+    await page.goto('/configuracoes')
+    const toggle = page.getByRole('switch', { name: /Ativar atalhos/ })
+    await toggle.uncheck()
+    await expect(toggle).not.toBeChecked()
+
+    await page.keyboard.press('Control+K')
+    await expect(page.getByRole('dialog', { name: 'Buscar ou executar ação' })).toBeHidden()
+  })
+
+  test('fuso horário escolhido persiste após recarregar', async ({ page }) => {
+    await page.goto('/configuracoes')
+    await page.getByLabel('Fuso horário').selectOption('America/Sao_Paulo')
+    await page.reload()
+    await expect(page.getByLabel('Fuso horário')).toHaveValue('America/Sao_Paulo')
+  })
+})
+
+test.describe('Acessibilidade (WCAG 2.2 AA via axe)', () => {
+  test.beforeEach(async ({ page }) => {
+    await signUpAndEnter(page, uniqueEmail('shell'))
+  })
+
+  for (const path of ['/hoje', '/configuracoes', '/financas']) {
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`sem violações em ${path} (${scheme})`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme })
+        await page.goto(path)
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+        const results = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+          .analyze()
+        expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
+      })
+    }
+  }
+})

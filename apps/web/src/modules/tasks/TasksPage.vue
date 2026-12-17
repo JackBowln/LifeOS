@@ -1,0 +1,387 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import {
+  PRIORITIES,
+  TASK_STATUSES,
+  TITLE_MAX,
+  type Priority,
+  type Task,
+  type TaskStatus,
+} from '@lifeos/contracts'
+import { useWorkStore } from '@/core/work/work.store'
+import { useWorkspaceData } from '@/core/work/useWorkspaceData'
+import {
+  PRIORITY_LABEL,
+  STATUS_LABEL,
+  dueStateOf,
+  filterTasks,
+  groupByStatus,
+  todayIn,
+} from '@/core/work/work.logic'
+import { useSpacesStore } from '@/core/spaces/spaces.store'
+import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import PageHeader from '@/shared/ui/PageHeader.vue'
+import Button from '@/shared/ui/Button.vue'
+import { fieldClass } from '@/shared/ui/field.variants'
+
+useWorkspaceData()
+const work = useWorkStore()
+const spaces = useSpacesStore()
+const preferences = usePreferencesStore()
+
+type View = 'board' | 'trash'
+const view = ref<View>('board')
+const query = ref('')
+const priorityFilter = ref<Priority | 'all'>('all')
+const projectFilter = ref<string | 'all'>('all')
+
+const draftTitle = ref('')
+const draftStatus = ref<TaskStatus>('todo')
+const draftPriority = ref<Priority>('none')
+const draftProject = ref<string>('')
+const draftDue = ref<string>('')
+const draftEstimate = ref<string>('')
+const formError = ref<string | null>(null)
+const feedback = ref<string | null>(null)
+const listError = ref<string | null>(null)
+
+const today = computed(() => todayIn(preferences.prefs.timeZone || 'Europe/Lisbon'))
+const projectNames = computed(
+  () => new Map(work.projects.map((project) => [project.id, project.title])),
+)
+const activeProjects = computed(() => work.projects.filter((project) => project.state === 'active'))
+
+const visible = computed(() =>
+  filterTasks(
+    work.tasks.filter((task) => task.state === 'active'),
+    { query: query.value, priority: priorityFilter.value, projectId: projectFilter.value },
+  ),
+)
+const columns = computed(() => groupByStatus(visible.value))
+const trashed = computed(() => work.tasks.filter((task) => task.state === 'deleted'))
+
+function resetDraft(): void {
+  draftTitle.value = ''
+  draftStatus.value = 'todo'
+  draftPriority.value = 'none'
+  draftProject.value = ''
+  draftDue.value = ''
+  draftEstimate.value = ''
+}
+
+async function addTask(): Promise<void> {
+  feedback.value = null
+  formError.value = null
+  const estimate = draftEstimate.value.trim()
+  const ok = await work.createTask({
+    title: draftTitle.value,
+    status: draftStatus.value,
+    priority: draftPriority.value,
+    projectId: draftProject.value || null,
+    dueDate: draftDue.value || null,
+    estimateMinutes: estimate ? Number(estimate) : null,
+    description: '',
+  })
+  if (ok) {
+    resetDraft()
+    feedback.value = 'Tarefa criada.'
+  } else {
+    formError.value = work.actionError
+  }
+}
+
+async function run(action: () => Promise<boolean>, success: string): Promise<void> {
+  feedback.value = null
+  listError.value = null
+  if (await action()) feedback.value = success
+  else listError.value = work.actionError
+}
+
+function move(task: Task, status: TaskStatus): Promise<void> {
+  return run(() => work.moveTask(task, status), `Movida para "${STATUS_LABEL[status]}".`)
+}
+
+function toggle(task: Task): Promise<void> {
+  return run(
+    () => work.toggleDone(task),
+    task.status === 'done' ? 'Tarefa reaberta.' : 'Tarefa concluída.',
+  )
+}
+
+/** Rótulo do botão de lixeira: inclui o título entre aspas, para leitores de tela e testes. */
+function trashLabel(task: Task): string {
+  return `Enviar "${task.title}" para a lixeira`
+}
+
+function trash(task: Task): Promise<void> {
+  return run(() => work.trashTask(task), 'Tarefa enviada para a lixeira.')
+}
+
+function restore(task: Task): Promise<void> {
+  return run(() => work.restoreTask(task), 'Tarefa restaurada.')
+}
+
+function dueLabel(task: Task): { text: string; tone: string } | null {
+  const state = dueStateOf(task, today.value)
+  if (state === 'overdue') return { text: `Atrasada · ${task.dueDate}`, tone: 'text-destructive' }
+  if (state === 'today') return { text: 'Vence hoje', tone: 'text-foreground' }
+  if (state === 'upcoming' && task.dueDate)
+    return { text: `Prazo ${task.dueDate}`, tone: 'text-muted-foreground' }
+  return null
+}
+
+const STATUS_OPTIONS = TASK_STATUSES
+const PRIORITY_OPTIONS = PRIORITIES
+</script>
+
+<template>
+  <div class="space-y-6">
+    <PageHeader
+      title="Tarefas"
+      description="Kanban por status, prazos e lixeira. Tudo fica salvo no seu espaço."
+    />
+
+    <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Visões de tarefas">
+      <Button
+        role="tab"
+        :aria-selected="view === 'board'"
+        :variant="view === 'board' ? 'default' : 'outline'"
+        size="sm"
+        @click="view = 'board'"
+      >
+        Kanban
+      </Button>
+      <Button
+        role="tab"
+        :aria-selected="view === 'trash'"
+        :variant="view === 'trash' ? 'default' : 'outline'"
+        size="sm"
+        @click="view = 'trash'"
+      >
+        Lixeira ({{ trashed.length }})
+      </Button>
+      <span class="text-xs text-muted-foreground">Espaço: {{ spaces.activeSpace?.name }}</span>
+    </div>
+
+    <p v-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
+    <p v-else-if="!work.ready" role="status" class="text-sm text-muted-foreground">
+      Preparando seu espaço…
+    </p>
+    <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
+    <p v-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
+
+    <template v-if="view === 'board'">
+      <section
+        aria-labelledby="nova-tarefa"
+        class="space-y-3 rounded-lg border border-border bg-card p-5"
+      >
+        <h2 id="nova-tarefa" class="text-base font-semibold">Nova tarefa</h2>
+        <form class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6" novalidate @submit.prevent="addTask">
+          <div class="space-y-1 sm:col-span-2 lg:col-span-2">
+            <label for="tarefa-titulo" class="text-sm font-medium">Título</label>
+            <input
+              id="tarefa-titulo"
+              v-model="draftTitle"
+              :maxlength="TITLE_MAX"
+              :class="fieldClass"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-status" class="text-sm font-medium">Coluna</label>
+            <select id="tarefa-status" v-model="draftStatus" :class="fieldClass">
+              <option v-for="status in STATUS_OPTIONS" :key="status" :value="status">
+                {{ STATUS_LABEL[status] }}
+              </option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-prioridade" class="text-sm font-medium">Prioridade</label>
+            <select id="tarefa-prioridade" v-model="draftPriority" :class="fieldClass">
+              <option v-for="priority in PRIORITY_OPTIONS" :key="priority" :value="priority">
+                {{ PRIORITY_LABEL[priority] }}
+              </option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-projeto" class="text-sm font-medium">Projeto</label>
+            <select id="tarefa-projeto" v-model="draftProject" :class="fieldClass">
+              <option value="">Nenhum</option>
+              <option v-for="project in activeProjects" :key="project.id" :value="project.id">
+                {{ project.title }}
+              </option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-prazo" class="text-sm font-medium">Prazo</label>
+            <input id="tarefa-prazo" v-model="draftDue" type="date" :class="fieldClass" />
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-estimativa" class="text-sm font-medium">Minutos estimados</label>
+            <input
+              id="tarefa-estimativa"
+              v-model="draftEstimate"
+              type="number"
+              min="0"
+              max="100000"
+              inputmode="numeric"
+              :class="fieldClass"
+            />
+          </div>
+          <div class="flex items-end sm:col-span-2 lg:col-span-6">
+            <Button type="submit" :disabled="work.isBusy || !work.ready">Adicionar tarefa</Button>
+          </div>
+        </form>
+        <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
+      </section>
+
+      <section aria-labelledby="filtros" class="grid gap-3 sm:grid-cols-3">
+        <h2 id="filtros" class="sr-only">Filtros</h2>
+        <div class="space-y-1">
+          <label for="busca-tarefas" class="text-sm font-medium">Buscar</label>
+          <input
+            id="busca-tarefas"
+            v-model="query"
+            type="search"
+            placeholder="Título ou descrição"
+            :class="fieldClass"
+          />
+        </div>
+        <div class="space-y-1">
+          <label for="filtro-prioridade" class="text-sm font-medium">Prioridade</label>
+          <select id="filtro-prioridade" v-model="priorityFilter" :class="fieldClass">
+            <option value="all">Todas</option>
+            <option v-for="priority in PRIORITY_OPTIONS" :key="priority" :value="priority">
+              {{ PRIORITY_LABEL[priority] }}
+            </option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label for="filtro-projeto" class="text-sm font-medium">Projeto</label>
+          <select id="filtro-projeto" v-model="projectFilter" :class="fieldClass">
+            <option value="all">Todos</option>
+            <option v-for="project in activeProjects" :key="project.id" :value="project.id">
+              {{ project.title }}
+            </option>
+          </select>
+        </div>
+      </section>
+
+      <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
+        Carregando tarefas…
+      </p>
+
+      <div
+        v-else
+        role="region"
+        aria-label="Colunas do Kanban"
+        tabindex="0"
+        class="grid gap-3 overflow-x-auto md:grid-cols-5"
+      >
+        <section
+          v-for="status in STATUS_OPTIONS"
+          :key="status"
+          :aria-labelledby="`coluna-${status}`"
+          class="flex min-w-56 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3"
+        >
+          <h2
+            :id="`coluna-${status}`"
+            class="flex items-center justify-between text-sm font-semibold"
+          >
+            {{ STATUS_LABEL[status] }}
+            <span class="text-xs font-normal text-muted-foreground">{{
+              columns[status].length
+            }}</span>
+          </h2>
+          <p
+            v-if="columns[status].length === 0"
+            class="py-4 text-center text-xs text-muted-foreground"
+          >
+            Vazia
+          </p>
+          <article
+            v-for="task in columns[status]"
+            :key="task.id"
+            class="space-y-2 rounded-md border border-border bg-card p-3 text-sm"
+          >
+            <h3
+              class="break-words font-medium"
+              :class="task.status === 'done' ? 'line-through opacity-70' : ''"
+            >
+              {{ task.title }}
+            </h3>
+            <p class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+              <span>{{ PRIORITY_LABEL[task.priority] }}</span>
+              <span v-if="task.projectId && projectNames.get(task.projectId)"
+                >· {{ projectNames.get(task.projectId) }}</span
+              >
+              <span v-if="dueLabel(task)" :class="dueLabel(task)?.tone"
+                >· {{ dueLabel(task)?.text }}</span
+              >
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="sr-only" :for="`mover-${task.id}`">Mover "{{ task.title }}"</label>
+              <select
+                :id="`mover-${task.id}`"
+                :value="task.status"
+                :class="fieldClass"
+                class="h-8 w-auto text-xs"
+                :disabled="work.isBusy || !work.ready"
+                @change="move(task, ($event.target as HTMLSelectElement).value as TaskStatus)"
+              >
+                <option v-for="option in STATUS_OPTIONS" :key="option" :value="option">
+                  {{ STATUS_LABEL[option] }}
+                </option>
+              </select>
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="work.isBusy || !work.ready"
+                @click="toggle(task)"
+              >
+                {{ task.status === 'done' ? 'Reabrir' : 'Concluir' }}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                :aria-label="trashLabel(task)"
+                :disabled="work.isBusy || !work.ready"
+                @click="trash(task)"
+              >
+                Lixeira
+              </Button>
+            </div>
+          </article>
+        </section>
+      </div>
+    </template>
+
+    <section v-else aria-labelledby="lixeira" class="space-y-3">
+      <h2 id="lixeira" class="text-base font-semibold">Lixeira</h2>
+      <p class="text-sm text-muted-foreground">
+        Itens enviados para a lixeira podem ser restaurados.
+      </p>
+      <p
+        v-if="trashed.length === 0"
+        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+      >
+        A lixeira está vazia.
+      </p>
+      <ul v-else class="divide-y divide-border rounded-lg border border-border bg-card">
+        <li
+          v-for="item in trashed"
+          :key="item.id"
+          class="flex flex-wrap items-center justify-between gap-3 p-4"
+        >
+          <span class="min-w-0 truncate text-sm">{{ item.title }}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="work.isBusy || !work.ready"
+            @click="restore(item)"
+            >Restaurar</Button
+          >
+        </li>
+      </ul>
+    </section>
+  </div>
+</template>
