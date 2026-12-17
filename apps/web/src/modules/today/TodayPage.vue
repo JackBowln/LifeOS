@@ -1,15 +1,26 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThemePreference } from '@lifeos/contracts'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
-import { dueStateOf, todaySummary, todayIn } from '@/core/work/work.logic'
+import { dueStateOf, todaySummary, todayIn, type TodaySummary } from '@/core/work/work.logic'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
+import {
+  DEFAULT_TODAY_LAYOUT,
+  TODAY_WIDGET_LABEL,
+  moveWidget,
+  readTodayLayout,
+  setWidgetVisible,
+  writeTodayLayout,
+  type TodayLayout,
+  type TodayWidgetId,
+} from '@/core/today/today-layout'
 import { env } from '@/core/config/env'
 import { formatLongDate, greetingFor, hourInTimeZone } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import Button from '@/shared/ui/Button.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
 
 const spaces = useSpacesStore()
@@ -54,6 +65,54 @@ const urgent = computed(() =>
     .slice(0, 5),
 )
 
+// ---------- Disposição dos blocos (guardada neste dispositivo) ----------
+
+const layout = ref<TodayLayout>(readTodayLayout(window.localStorage))
+watch(layout, (value) => writeTodayLayout(window.localStorage, value), { deep: true })
+
+type TileId = 'atrasadas' | 'hoje' | 'caixa' | 'projetos'
+
+/** Indicadores: valor, destino e texto do link. Os blocos "urgentes" e "preferencias" são tratados à parte. */
+const TILE_ITEMS: Record<TileId, { to: string; cta: string; value: (s: TodaySummary) => number }> =
+  {
+    atrasadas: { to: '/tarefas', cta: 'Ver tarefas', value: (s) => s.overdue },
+    hoje: { to: '/tarefas', cta: 'Ver tarefas', value: (s) => s.dueToday },
+    caixa: { to: '/caixa-de-entrada', cta: 'Processar', value: (s) => s.inboxPending },
+    projetos: { to: '/projetos', cta: 'Ver projetos', value: (s) => s.projectsActive },
+  }
+
+function isTileId(id: TodayWidgetId): id is TileId {
+  return id in TILE_ITEMS
+}
+
+/** Blocos visíveis, na ordem escolhida pelo usuário. */
+const blocks = computed(() =>
+  layout.value
+    .filter((item) => item.visible)
+    .map((item) => {
+      const tile = isTileId(item.id) ? TILE_ITEMS[item.id] : null
+      return {
+        id: item.id,
+        tile: tile ? { ...tile, value: tile.value(summary.value) } : null,
+      }
+    }),
+)
+
+/** Com carregamento ou erro, só os blocos sem dados (preferências) continuam aparecendo. */
+const showData = computed(() => !work.loading && !work.error)
+
+function move(id: TodayWidgetId, delta: -1 | 1): void {
+  layout.value = moveWidget(layout.value, id, delta)
+}
+
+function setVisible(id: TodayWidgetId, visible: boolean): void {
+  layout.value = setWidgetVisible(layout.value, id, visible)
+}
+
+function restoreDefault(): void {
+  layout.value = DEFAULT_TODAY_LAYOUT.map((item) => ({ ...item }))
+}
+
 const preferenceRows = computed(() => [
   { label: 'Fuso horário', value: timeZone.value },
   { label: 'Moeda', value: preferences.prefs.currency },
@@ -77,117 +136,137 @@ const preferenceRows = computed(() => [
       <span class="font-medium text-foreground">{{ spaces.activeSpace?.name ?? 'Pessoal' }}</span>
     </p>
 
-    <div class="grid gap-4 md:grid-cols-2">
-      <section
-        aria-labelledby="hoje-titulo"
-        class="space-y-4 rounded-lg border border-border bg-card p-5 text-card-foreground md:col-span-2"
-      >
-        <h2 id="hoje-titulo" class="text-base font-semibold">Resumo de hoje</h2>
-
-        <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
-          Carregando seus dados…
+    <details class="rounded-lg border border-border bg-card p-4 text-sm">
+      <summary class="cursor-pointer font-medium">Personalizar o Hoje</summary>
+      <div class="mt-4 space-y-3">
+        <p class="text-xs text-muted-foreground">
+          Escolha os blocos e a ordem. A disposição fica salva neste dispositivo.
         </p>
-        <p v-else-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
+        <ol class="space-y-2" aria-label="Blocos do Hoje">
+          <li
+            v-for="(item, index) in layout"
+            :key="item.id"
+            class="flex flex-wrap items-center justify-between gap-2"
+          >
+            <label class="flex items-center gap-2">
+              <input
+                type="checkbox"
+                :checked="item.visible"
+                @change="setVisible(item.id, ($event.target as HTMLInputElement).checked)"
+              />
+              <span>{{ TODAY_WIDGET_LABEL[item.id] }}</span>
+            </label>
+            <div class="flex gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="index === 0"
+                :aria-label="`Subir ${TODAY_WIDGET_LABEL[item.id]}`"
+                @click="move(item.id, -1)"
+              >
+                Subir
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="index === layout.length - 1"
+                :aria-label="`Descer ${TODAY_WIDGET_LABEL[item.id]}`"
+                @click="move(item.id, 1)"
+              >
+                Descer
+              </Button>
+            </div>
+          </li>
+        </ol>
+        <Button variant="outline" size="sm" @click="restoreDefault">Restaurar padrão</Button>
+      </div>
+    </details>
 
-        <template v-else>
-          <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <div class="rounded-md border border-border p-3">
-              <p class="text-xs text-muted-foreground">Atrasadas</p>
-              <p class="text-2xl font-semibold" data-testid="widget-atrasadas">
-                {{ summary.overdue }}
-              </p>
-              <RouterLink
-                to="/tarefas"
-                class="text-xs font-medium text-primary underline-offset-4 hover:underline"
-              >
-                Ver tarefas
-              </RouterLink>
-            </div>
-            <div class="rounded-md border border-border p-3">
-              <p class="text-xs text-muted-foreground">Para hoje</p>
-              <p class="text-2xl font-semibold" data-testid="widget-hoje">
-                {{ summary.dueToday }}
-              </p>
-              <RouterLink
-                to="/tarefas"
-                class="text-xs font-medium text-primary underline-offset-4 hover:underline"
-              >
-                Ver tarefas
-              </RouterLink>
-            </div>
-            <div class="rounded-md border border-border p-3">
-              <p class="text-xs text-muted-foreground">Caixa de entrada</p>
-              <p class="text-2xl font-semibold" data-testid="widget-caixa">
-                {{ summary.inboxPending }}
-              </p>
-              <RouterLink
-                to="/caixa-de-entrada"
-                class="text-xs font-medium text-primary underline-offset-4 hover:underline"
-              >
-                Processar
-              </RouterLink>
-            </div>
-            <div class="rounded-md border border-border p-3">
-              <p class="text-xs text-muted-foreground">Projetos em andamento</p>
-              <p class="text-2xl font-semibold" data-testid="widget-projetos">
-                {{ summary.projectsActive }}
-              </p>
-              <RouterLink
-                to="/projetos"
-                class="text-xs font-medium text-primary underline-offset-4 hover:underline"
-              >
-                Ver projetos
-              </RouterLink>
-            </div>
-          </div>
+    <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
+      Carregando seus dados…
+    </p>
+    <p v-else-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
 
-          <div class="space-y-2">
-            <h3 class="text-sm font-medium">Atrasadas e para hoje</h3>
-            <ul v-if="urgent.length" class="divide-y divide-border text-sm">
-              <li
-                v-for="task in urgent"
-                :key="task.id"
-                class="flex items-center justify-between gap-3 py-2"
-              >
-                <span class="min-w-0 truncate">{{ task.title }}</span>
-                <span
-                  class="shrink-0 rounded-sm px-2 text-xs"
-                  :class="
-                    dueStateOf(task, today) === 'overdue'
-                      ? 'bg-destructive/10 text-destructive'
-                      : 'bg-accent text-accent-foreground'
-                  "
-                >
-                  {{ dueStateOf(task, today) === 'overdue' ? 'Atrasada' : 'Hoje' }}
-                </span>
-              </li>
-            </ul>
-            <p v-else class="text-sm text-muted-foreground">Nada atrasado nem para hoje.</p>
-          </div>
+    <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <template v-for="block in blocks" :key="block.id">
+        <section
+          v-if="block.tile && showData"
+          :aria-labelledby="`hoje-${block.id}`"
+          class="space-y-1 rounded-lg border border-border bg-card p-4 text-card-foreground"
+        >
+          <h2 :id="`hoje-${block.id}`" class="text-xs font-normal text-muted-foreground">
+            {{ TODAY_WIDGET_LABEL[block.id] }}
+          </h2>
+          <p class="text-2xl font-semibold" :data-testid="`widget-${block.id}`">
+            {{ block.tile.value }}
+          </p>
+          <RouterLink
+            :to="block.tile.to"
+            class="text-xs font-medium text-primary underline-offset-4 hover:underline"
+          >
+            {{ block.tile.cta }}
+          </RouterLink>
+        </section>
 
+        <section
+          v-else-if="block.id === 'urgentes' && showData"
+          aria-labelledby="hoje-urgentes"
+          class="col-span-2 space-y-3 rounded-lg border border-border bg-card p-5 text-card-foreground"
+          data-testid="widget-urgentes"
+        >
+          <h2 id="hoje-urgentes" class="text-base font-semibold">
+            {{ TODAY_WIDGET_LABEL.urgentes }}
+          </h2>
+          <ul v-if="urgent.length" class="divide-y divide-border text-sm">
+            <li
+              v-for="task in urgent"
+              :key="task.id"
+              class="flex items-center justify-between gap-3 py-2"
+            >
+              <span class="min-w-0 truncate">{{ task.title }}</span>
+              <span
+                class="shrink-0 rounded-sm px-2 text-xs"
+                :class="
+                  dueStateOf(task, today) === 'overdue'
+                    ? 'bg-destructive/10 text-destructive'
+                    : 'bg-accent text-accent-foreground'
+                "
+              >
+                {{ dueStateOf(task, today) === 'overdue' ? 'Atrasada' : 'Hoje' }}
+              </span>
+            </li>
+          </ul>
+          <p v-else class="text-sm text-muted-foreground">Nada atrasado nem para hoje.</p>
           <p v-if="work.invalidCount > 0" class="text-xs text-muted-foreground">
             {{ work.invalidCount }} item(ns) não puderam ser lidos e foram ignorados.
           </p>
-        </template>
-      </section>
+        </section>
 
-      <section
-        aria-labelledby="prefs-titulo"
-        class="space-y-4 rounded-lg border border-border bg-card p-5 text-card-foreground"
-      >
-        <div class="flex items-center justify-between gap-4">
-          <h2 id="prefs-titulo" class="text-base font-semibold">Preferências ativas</h2>
-          <RouterLink to="/configuracoes" :class="buttonVariants({ variant: 'ghost', size: 'sm' })">
-            Alterar
-          </RouterLink>
-        </div>
-        <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-          <template v-for="row in preferenceRows" :key="row.label">
-            <dt class="text-muted-foreground">{{ row.label }}</dt>
-            <dd class="font-medium">{{ row.value }}</dd>
-          </template>
-        </dl>
-      </section>
+        <section
+          v-else-if="block.id === 'preferencias'"
+          aria-labelledby="prefs-titulo"
+          class="col-span-2 space-y-4 rounded-lg border border-border bg-card p-5 text-card-foreground"
+          data-testid="widget-preferencias"
+        >
+          <div class="flex items-center justify-between gap-4">
+            <h2 id="prefs-titulo" class="text-base font-semibold">
+              {{ TODAY_WIDGET_LABEL.preferencias }}
+            </h2>
+            <RouterLink
+              to="/configuracoes"
+              :class="buttonVariants({ variant: 'ghost', size: 'sm' })"
+            >
+              Alterar
+            </RouterLink>
+          </div>
+          <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+            <template v-for="row in preferenceRows" :key="row.label">
+              <dt class="text-muted-foreground">{{ row.label }}</dt>
+              <dd class="font-medium">{{ row.value }}</dd>
+            </template>
+          </dl>
+        </section>
+      </template>
     </div>
   </div>
 </template>

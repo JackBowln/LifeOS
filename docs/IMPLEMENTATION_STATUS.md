@@ -2,7 +2,7 @@
 
 Documento para retomar o trabalho sem refazer nada. Atualize a cada entrega.
 
-**Última atualização:** 2026-12-17 · **Fase atual:** 2 (núcleo), primeira fatia entregue · **Próximo passo:** publicar as regras atualizadas no projeto real (somente com autorização) e validar tarefas com login real.
+**Última atualização:** 2026-12-17 · **Fase atual:** 2 (núcleo), primeira fatia entregue · **Próximo passo:** validar dependências e o Hoje configurável com login real no projeto publicado.
 
 ## O que existe hoje
 
@@ -28,7 +28,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Atenção:** `firestore.rules` foi alterado (coleções `tasks`, `projects`, `inboxItems`). As regras publicadas no projeto real ainda são as antigas. Para usar essas telas com o projeto real, é preciso publicar as regras do repositório, o que depende de autorização.
+**Atenção:** `firestore.rules` foi alterado depois da última publicação. O campo `blockedBy` (dependências, ADR-029) só é aceito pelas regras novas. Sem publicar, criar, mover e concluir tarefas continuam funcionando no projeto real, mas salvar dependências é recusado. Publicar depende de autorização.
 
 ## Arquivos principais
 
@@ -47,13 +47,13 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 com Chromium.
 
-| Comando           | Resultado                                                                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                             |
-| `pnpm test:unit`  | **148 testes passaram**: contratos 26, functions 34, web 88                                                                                |
-| `pnpm test:rules` | **44 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, projetos, caixa de entrada, versão e lixeira)            |
-| `pnpm test:e2e`   | **56 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, lixeira, Hoje, projeto, calendário; axe nas telas de trabalho) |
-| `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                     |
+| Comando           | Resultado                                                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                        |
+| `pnpm test:unit`  | **159 testes passaram**: contratos 26, functions 34, web 99                                                                                                           |
+| `pnpm test:rules` | **48 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão e lixeira)                         |
+| `pnpm test:e2e`   | **60 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
+| `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                                                |
 
 Como rodar localmente:
 
@@ -114,7 +114,7 @@ Não preciso de nenhum segredo no chat. Quando for o momento, descrevo os passos
 
 ## Próximos passos (em ordem)
 
-0. Publicar `firestore.rules` no projeto real, somente com autorização (Spark, gratuito), e validar criar tarefa, mover e lixeira com login real.
+0. Validar com login real no projeto publicado: criar tarefa, mover, dependências, lixeira e a personalização do Hoje.
 1. Conferir que as regras publicadas no projeto real são as de `firestore.rules`. Depois validar o login real com e-mail (criar conta, espaço pessoal e preferências aparecem).
 2. Teste de integração das preferências e da auditoria no emulador.
 3. Fluxo de popup do Google e de vinculação validado no emulador (ou com teste manual no projeto real).

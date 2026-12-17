@@ -172,3 +172,21 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - O calendário lê as tarefas por `dueDate` e não tem coleção própria. Eventos com horário, fuso por evento e recorrência ficam para a Fase 3.
 - A grade é calculada em datas civis (sem horário), com a primeira coluna segundo `firstDayOfWeek`. "Hoje" usa o fuso do usuário.
 - Tarefas sem prazo aparecem à parte, para não sumirem.
+
+## ADR-029 — Dependências entre tarefas (bloqueio e prevenção de ciclo)
+
+- Uma tarefa guarda `blockedBy`, a lista de ids das tarefas que precisam estar concluídas antes dela. O limite é 50 por tarefa.
+- O campo é opcional nas regras e no contrato (padrão `[]`), para que documentos criados antes continuem editáveis. A criação não o grava; só `setDependencies` altera o campo, então edições de título ou status nunca o apagam.
+- Só tarefas ativas do próprio espaço podem ser dependências. Dependências na lixeira ou inexistentes não bloqueiam.
+- Uma tarefa bloqueada não pode ser concluída pelo cliente. A regra do Firestore não percorre o grafo, então a recusa de ciclos e de auto-referência é garantia do cliente. As regras recusam apenas auto-referência, lista acima do limite e tipo errado.
+- Ciclos são checados sobre as dependências já carregadas, incluindo tarefas na lixeira, para que restaurar uma tarefa não reabra um ciclo.
+- Limitação conhecida: duas pessoas editando dependências ao mesmo tempo podem, em tese, gravar ciclos. A versão do documento impede a sobrescrita, mas não a checagem entre documentos. Isso fica para uma função de backend se o uso mostrar necessidade.
+
+## ADR-030 — Disposição do Hoje guardada neste dispositivo
+
+- Os blocos do Hoje podem ser ocultados e reordenados. A escolha vai para o localStorage (`lifeos.today-layout.v1`), não para a conta.
+- Motivo: as preferências da conta são validadas por regras com lista exata de campos. Incluir a disposição ali exigiria nova publicação das regras e, sem ela, o salvamento das preferências seria recusado inteiro no projeto real.
+- A leitura é tolerante: valores inválidos, ids desconhecidos ou repetidos são descartados, e blocos faltantes entram no fim, visíveis.
+- A ordem é aplicada à sequência do DOM, não só com CSS. Assim leitores de tela e navegação por teclado seguem a ordem visual.
+- Reordenar é feito com botões Subir e Descer, que funcionam por teclado. Arrastar e soltar fica para depois.
+- Quando a disposição for para a conta, a mudança é na regra de preferências e na migração do valor local. Isso exige nova publicação das regras.

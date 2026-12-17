@@ -59,6 +59,27 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.getByRole('heading', { name: 'Comprar pão' })).toHaveCount(0)
   })
 
+  test('Hoje: oculta e reordena blocos, lembra a escolha ao recarregar e restaura o padrão', async ({
+    page,
+  }) => {
+    const firstBlock = page.locator('[data-testid^="widget-"]').first()
+    await page.goto('/hoje')
+    await page.getByText('Personalizar o Hoje').click()
+    await page.getByRole('checkbox', { name: 'Preferências ativas' }).uncheck()
+    await expect(page.getByTestId('widget-preferencias')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Subir Para hoje' }).click()
+    await expect(firstBlock).toHaveAttribute('data-testid', 'widget-hoje')
+
+    await page.reload()
+    await expect(page.getByTestId('widget-preferencias')).toHaveCount(0)
+    await expect(firstBlock).toHaveAttribute('data-testid', 'widget-hoje')
+
+    await page.getByText('Personalizar o Hoje').click()
+    await page.getByRole('button', { name: 'Restaurar padrão' }).click()
+    await expect(page.getByTestId('widget-preferencias')).toHaveCount(1)
+    await expect(firstBlock).toHaveAttribute('data-testid', 'widget-atrasadas')
+  })
+
   test('dependência bloqueia a conclusão até a tarefa anterior ser concluída', async ({ page }) => {
     await createTask(page, 'Pagar o seguro')
     await createTask(page, 'Juntar documentos')

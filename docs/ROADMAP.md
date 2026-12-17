@@ -47,10 +47,10 @@ Estado: **em andamento, quase concluída**. Testada nos emuladores; não testada
 
 Estado: **primeira fatia entregue** (ADR-026 e ADR-027). Testada nos emuladores; não publicada no projeto real.
 
-- [~] Dashboard Hoje configurável: widgets reais com carregamento e erro; sem reordenar/redimensionar ainda
+- [~] Dashboard Hoje configurável: widgets reais com carregamento e erro; blocos ocultáveis e reordenáveis, salvos neste dispositivo (ADR-030). Redimensionar e salvar a disposição na conta não feitos
 - [x] Caixa de entrada e captura rápida: texto e link, processar em tarefa, arquivar ou lixeira. Extensão, compartilhamento PWA e voz não feitos
 - [~] Projetos com templates editáveis: CRUD, status, prazo e progresso. Templates não feitos
-- [~] Tarefas com Kanban, filtros, dependências e recorrência: Kanban por seletor, busca e filtros, lixeira. Dependências e recorrência não feitas
+- [~] Tarefas com Kanban, filtros, dependências e recorrência: Kanban por seletor, busca e filtros, lixeira, dependências com bloqueio e prevenção de ciclo (ADR-029). Recorrência não feita
 - [x] Calendário interno: grade mensal por prazo, dia selecionado, criação de tarefa no dia e tarefas sem prazo
 - [x] Busca textual (chave normalizada gravada no documento, sem acento e sem maiúsculas) nas tarefas
 - [~] Histórico, lixeira e restauração: lixeira e restauração de tarefas, projetos e itens. Histórico de versões não feito
