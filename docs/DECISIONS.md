@@ -190,3 +190,22 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - A ordem é aplicada à sequência do DOM, não só com CSS. Assim leitores de tela e navegação por teclado seguem a ordem visual.
 - Reordenar é feito com botões Subir e Descer, que funcionam por teclado. Arrastar e soltar fica para depois.
 - Quando a disposição for para a conta, a mudança é na regra de preferências e na migração do valor local. Isso exige nova publicação das regras.
+
+## ADR-031 — Repetição de tarefas por rolagem ao concluir
+
+- Uma tarefa pode repetir todo dia, toda semana ou todo mês. A repetição exige prazo (`dueDate`).
+- Concluir uma tarefa repetida não cria outra: o prazo avança um passo e a tarefa volta a "A fazer", com `completedAt` nulo. Não há histórico de ocorrências; isso fica para o histórico de versões.
+- O avanço é a partir do prazo atual, não de hoje. Uma tarefa atrasada continua atrasada depois de concluída, o que deixa o atraso visível.
+- Em meses, o dia é limitado ao último dia do mês de destino (31/jan + 1 mês = 28 ou 29/fev).
+- A chave `recurrence` só é gravada quando há repetição. Retirar a repetição remove o campo (sentinela `deleteField`), para que tarefas antigas e regras anteriores continuem aceitando as escritas.
+- As regras validam formato, unidade (dia, semana ou mês), intervalo de 1 a 365 e a presença do prazo. Os modelos de repetição também exigem prazo no contrato.
+- A interface oferece só a repetição de um passo (todo dia, toda semana, todo mês). Intervalos maiores existem no contrato e nas regras, mas sem tela ainda.
+- As regras novas precisam ser publicadas no projeto real. Até lá, criar ou repetir tarefas no projeto real é recusado quando a repetição está definida, e o restante segue funcionando.
+
+## ADR-032 — Modelos de projeto prontos
+
+- Os modelos são fixos no código (três nesta versão). Criar a partir de um modelo grava o projeto e as tarefas listadas, todas em "A fazer".
+- O projeto é gravado antes das tarefas, porque as regras exigem que ele exista para aceitar cada tarefa. A regra usa o estado do banco, então um lote que cria projeto e tarefas juntos seria recusado.
+- As tarefas do modelo são gravadas em um lote. Se o lote falhar, o projeto permanece e a mensagem avisa para criar as tarefas manualmente. Não há nova regra nem mudança de modelo de dados.
+- Os dados de cada tarefa são validados antes de qualquer gravação, para que erro de validação não deixe projeto parcial.
+- Modelos editáveis pelo usuário exigem coleção própria e, portanto, nova regra. Ficam para depois.

@@ -28,7 +28,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Atenção:** `firestore.rules` foi alterado depois da última publicação. O campo `blockedBy` (dependências, ADR-029) só é aceito pelas regras novas. Sem publicar, criar, mover e concluir tarefas continuam funcionando no projeto real, mas salvar dependências é recusado. Publicar depende de autorização.
+**Atenção:** as regras publicadas no projeto real incluem `blockedBy` (ADR-029). A repetição de tarefas (ADR-031) está no repositório e depende de publicação de `firestore.rules`. Modelos de projeto (ADR-032) não dependem de regra nova.
 
 ## Arquivos principais
 
@@ -47,13 +47,13 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 com Chromium.
 
-| Comando           | Resultado                                                                                                                                                             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                        |
-| `pnpm test:unit`  | **159 testes passaram**: contratos 26, functions 34, web 99                                                                                                           |
-| `pnpm test:rules` | **48 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão e lixeira)                         |
-| `pnpm test:e2e`   | **60 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
-| `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                                                |
+| Comando           | Resultado                                                                                                                                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                       |
+| `pnpm test:unit`  | **167 testes passaram**: contratos 28, functions 34, web 105                                                                                                                                         |
+| `pnpm test:rules` | **52 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão e lixeira)                                                        |
+| `pnpm test:e2e`   | **64 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, repetição, modelos de projeto, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
+| `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                                                                               |
 
 Como rodar localmente:
 
@@ -114,7 +114,7 @@ Não preciso de nenhum segredo no chat. Quando for o momento, descrevo os passos
 
 ## Próximos passos (em ordem)
 
-0. Validar com login real no projeto publicado: criar tarefa, mover, dependências, lixeira e a personalização do Hoje.
+0. Publicar `firestore.rules` (com `recurrence`) somente com autorização e validar com login real: criar tarefa, mover, dependências, repetição, lixeira e a personalização do Hoje.
 1. Conferir que as regras publicadas no projeto real são as de `firestore.rules`. Depois validar o login real com e-mail (criar conta, espaço pessoal e preferências aparecem).
 2. Teste de integração das preferências e da auditoria no emulador.
 3. Fluxo de popup do Google e de vinculação validado no emulador (ou com teste manual no projeto real).
