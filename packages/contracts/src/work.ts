@@ -26,6 +26,7 @@ export const TITLE_MAX = 200
 export const DESCRIPTION_MAX = 5000
 export const INBOX_TEXT_MAX = 2000
 export const ESTIMATE_MAX_MINUTES = 100_000
+export const MAX_DEPENDENCIES = 50
 
 const TitleSchema = z
   .string()
@@ -50,6 +51,11 @@ export function searchKeyOf(...parts: (string | null | undefined)[]): string {
     .trim()
 }
 
+/** Lista de ids de tarefas que bloqueiam outra. Sem duplicatas e sem exceder o limite. */
+export const TaskDependenciesSchema = z
+  .array(z.string().min(1))
+  .max(MAX_DEPENDENCIES, `Use até ${MAX_DEPENDENCIES} dependências por tarefa`)
+
 /** Dados editáveis de uma tarefa, vindos do formulário. Campos de autoria não entram aqui. */
 export const TaskDraftSchema = z.object({
   title: TitleSchema,
@@ -72,6 +78,11 @@ export const TaskSchema = RecordBaseSchema.extend({
   estimateMinutes: z.number().int().min(0).max(ESTIMATE_MAX_MINUTES).nullable(),
   completedAt: UtcInstantSchema.nullable(),
   origin: TaskOriginSchema,
+  /**
+   * Tarefas que precisam estar concluídas antes desta. Opcional em documentos antigos (padrão []).
+   * Não entra em TaskDraftSchema: só setDependencies altera o campo, para edições comuns não o apagarem.
+   */
+  blockedBy: TaskDependenciesSchema.default([]),
   searchKey: z.string(),
   deletedAt: UtcInstantSchema.nullable(),
 })

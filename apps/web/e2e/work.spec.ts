@@ -59,6 +59,28 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.getByRole('heading', { name: 'Comprar pão' })).toHaveCount(0)
   })
 
+  test('dependência bloqueia a conclusão até a tarefa anterior ser concluída', async ({ page }) => {
+    await createTask(page, 'Pagar o seguro')
+    await createTask(page, 'Juntar documentos')
+
+    const blocked = page.locator('article', {
+      has: page.getByRole('heading', { name: 'Pagar o seguro' }),
+    })
+    await blocked.getByText('Dependências (0)').click()
+    await blocked.getByLabel('Juntar documentos').check()
+    await expect(page.getByRole('status')).toHaveText(/Dependências salvas/)
+    await expect(blocked.getByText('Bloqueada por: Juntar documentos')).toBeVisible()
+    await expect(blocked.getByRole('button', { name: 'Concluir', exact: true })).toBeDisabled()
+
+    const blocker = page.locator('article', {
+      has: page.getByRole('heading', { name: 'Juntar documentos' }),
+    })
+    await blocker.getByRole('button', { name: 'Concluir', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Tarefa concluída/)
+    await expect(blocked.getByText(/Bloqueada por/)).toHaveCount(0)
+    await expect(blocked.getByRole('button', { name: 'Concluir', exact: true })).toBeEnabled()
+  })
+
   test('Hoje mostra prazos de hoje e atrasados com dados reais', async ({ page }) => {
     await createTask(page, 'Pagar a conta', { due: todayLisbon() })
     await createTask(page, 'Entregar relatório', { due: todayLisbon(-2) })

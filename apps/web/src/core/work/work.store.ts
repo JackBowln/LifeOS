@@ -6,6 +6,7 @@ import {
   InboxItemSchema,
   ProjectDraftSchema,
   ProjectSchema,
+  TaskDependenciesSchema,
   TaskDraftSchema,
   TaskSchema,
   searchKeyOf,
@@ -27,7 +28,7 @@ import {
   updateRecord,
   type Subscription,
 } from './work.repo'
-import { titleFromText } from './work.logic'
+import { blockersOf, createsCycle, titleFromText } from './work.logic'
 
 /** Erro de validação do contrato: a mensagem já vem em PT-BR e pode ser exibida ao usuário. */
 export class ValidationError extends Error {
@@ -188,6 +189,13 @@ export const useWorkStore = defineStore('work', () => {
           ...changes,
         }),
       )
+      if (merged.status === 'done' && task.status !== 'done') {
+        const open = blockersOf(task, tasks.value)
+        if (open.length > 0) {
+          const titles = open.map((blocker) => `"${blocker.title}"`).join(', ')
+          throw new ValidationError(`Conclua antes: ${titles}.`)
+        }
+      }
       const now = new Date().toISOString()
       const patch: Record<string, unknown> = {
         ...merged,
@@ -233,6 +241,31 @@ export const useWorkStore = defineStore('work', () => {
 
   const trashTask = (task: Task) => setTaskState(task, 'deleted')
   const restoreTask = (task: Task) => setTaskState(task, 'active')
+
+  /**
+   * Define quais tarefas bloqueiam esta. Só aceita tarefas ativas do espaço e recusa ciclos.
+   * A checagem de ciclo usa a lista carregada; as regras não percorrem o grafo, então é uma garantia do cliente.
+   */
+  function setDependencies(task: Task, blockedBy: string[]): Promise<boolean> {
+    return run(async () => {
+      const ids = parseOrThrow(TaskDependenciesSchema.safeParse([...new Set(blockedBy)]))
+      const active = new Set(tasks.value.filter((item) => item.state === 'active').map((i) => i.id))
+      if (ids.some((id) => !active.has(id)))
+        throw new ValidationError('Escolha só tarefas ativas do seu espaço.')
+      if (createsCycle(task.id, ids, tasks.value))
+        throw new ValidationError('Essa dependência criaria um ciclo entre tarefas.')
+      const now = new Date().toISOString()
+      await updateRecord(
+        currentWorkspace(),
+        'tasks',
+        task.id,
+        task.version,
+        { blockedBy: ids },
+        currentUid(),
+        now,
+      )
+    }, 'Não foi possível salvar as dependências agora.')
+  }
 
   // ---------- Projetos ----------
 
@@ -405,6 +438,7 @@ export const useWorkStore = defineStore('work', () => {
     toggleDone,
     trashTask,
     restoreTask,
+    setDependencies,
     createProject,
     updateProject,
     setProjectState,

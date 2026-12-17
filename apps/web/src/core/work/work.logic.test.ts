@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Task } from '@lifeos/contracts'
 import {
+  blockersOf,
+  createsCycle,
   dueStateOf,
   filterTasks,
   groupByStatus,
@@ -27,6 +29,7 @@ function task(overrides: Partial<Task> & { id: string; title: string }): Task {
     estimateMinutes: null,
     completedAt: null,
     origin: 'manual',
+    blockedBy: [],
     searchKey: overrides.title.toLowerCase(),
     deletedAt: null,
     ...overrides,
@@ -132,5 +135,44 @@ describe('título a partir da captura', () => {
     expect(titleFromText('\n  Ligar para a escola  \nDetalhes')).toBe('Ligar para a escola')
     expect(titleFromText('x'.repeat(300))).toHaveLength(200)
     expect(titleFromText('   ')).toBe('Tarefa sem título')
+  })
+})
+
+describe('dependências entre tarefas', () => {
+  it('bloqueadores são só dependências ativas e não concluídas', () => {
+    const open = task({ id: 'a', title: 'Abrir', status: 'doing' })
+    const done = task({ id: 'b', title: 'Pronta', status: 'done' })
+    const trashed = task({ id: 'c', title: 'Lixo', state: 'deleted' })
+    const me = task({ id: 'me', title: 'Eu', blockedBy: ['a', 'b', 'c', 'ausente'] })
+    const blockers = blockersOf(me, [open, done, trashed, me])
+    expect(blockers.map((item) => item.id)).toEqual(['a'])
+  })
+
+  it('sem dependências não há bloqueio', () => {
+    expect(blockersOf(task({ id: 'x', title: 'X' }), [])).toEqual([])
+  })
+
+  it('detecta auto-referência e ciclos indiretos', () => {
+    const b = task({ id: 'b', title: 'B', blockedBy: ['c'] })
+    const c = task({ id: 'c', title: 'C', blockedBy: [] })
+    expect(createsCycle('a', ['a'], [])).toBe(true)
+    // a bloqueada por b; b bloqueada por c. Fazer c bloqueada por a fecharia o ciclo.
+    expect(createsCycle('c', ['a'], [b, c, task({ id: 'a', title: 'A', blockedBy: ['b'] })])).toBe(
+      true,
+    )
+  })
+
+  it('aceita dependências que não fecham ciclo, mesmo com grafo profundo', () => {
+    const tasks = [
+      task({ id: 'b', title: 'B', blockedBy: ['c'] }),
+      task({ id: 'c', title: 'C', blockedBy: ['d'] }),
+      task({ id: 'd', title: 'D' }),
+    ]
+    expect(createsCycle('a', ['b', 'd'], tasks)).toBe(false)
+  })
+
+  it('considera dependências na lixeira ao detectar ciclo', () => {
+    const trashed = task({ id: 'b', title: 'B', state: 'deleted', blockedBy: ['a'] })
+    expect(createsCycle('a', ['b'], [trashed])).toBe(true)
   })
 })

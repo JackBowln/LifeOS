@@ -30,6 +30,7 @@ function task(id: string, dueDate: string | null, state: Task['state'] = 'active
     estimateMinutes: null,
     completedAt: null,
     origin: 'manual',
+    blockedBy: [],
     searchKey: id,
     deletedAt: null,
   }

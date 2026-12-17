@@ -1,6 +1,7 @@
 import {
   PRIORITIES,
   TASK_STATUSES,
+  isTaskDone,
   searchKeyOf,
   type Priority,
   type Project,
@@ -143,4 +144,37 @@ export function isPriority(value: string): value is Priority {
 export function titleFromText(text: string): string {
   const firstLine = text.split('\n').find((line) => line.trim().length > 0) ?? ''
   return firstLine.trim().slice(0, 200) || 'Tarefa sem título'
+}
+
+/**
+ * Bloqueadores abertos de uma tarefa: dependências ativas que ainda não foram concluídas.
+ * Dependências na lixeira ou inexistentes não bloqueiam.
+ */
+export function blockersOf(task: Pick<Task, 'blockedBy'>, tasks: Task[]): Task[] {
+  const byId = new Map(tasks.map((item) => [item.id, item]))
+  const blockers: Task[] = []
+  for (const id of task.blockedBy) {
+    const blocker = byId.get(id)
+    if (blocker && blocker.state === 'active' && !isTaskDone(blocker)) blockers.push(blocker)
+  }
+  return blockers
+}
+
+/**
+ * Verdadeiro se usar `blockedBy` em `taskId` fecharia um ciclo de dependências (inclusive auto-referência).
+ * Percorre as dependências já gravadas, incluindo tarefas na lixeira, para não deixar ciclos voltarem ao restaurar.
+ */
+export function createsCycle(taskId: string, blockedBy: string[], tasks: Task[]): boolean {
+  if (blockedBy.includes(taskId)) return true
+  const byId = new Map(tasks.map((item) => [item.id, item]))
+  const seen = new Set<string>()
+  const pending = [...blockedBy]
+  for (let id = pending.pop(); id !== undefined; id = pending.pop()) {
+    if (id === taskId) return true
+    if (seen.has(id)) continue
+    seen.add(id)
+    const next = byId.get(id)
+    if (next) pending.push(...next.blockedBy)
+  }
+  return false
 }

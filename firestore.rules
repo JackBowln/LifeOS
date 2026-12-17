@@ -53,10 +53,11 @@ service cloud.firestore {
     function validTask(ws, taskId) {
       let d = request.resource.data;
       return commonOk(ws, taskId)
-        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'searchKey', 'deletedAt'])
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'blockedBy', 'searchKey', 'deletedAt'])
         && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'searchKey', 'deletedAt'])
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
         && d.description is string && d.description.size() <= 5000
+        && (!('blockedBy' in d) || (d.blockedBy is list && d.blockedBy.size() <= 50 && !d.blockedBy.hasAny([taskId])))
         && d.status in ['todo', 'planned', 'doing', 'waiting', 'done']
         && d.priority in ['none', 'low', 'medium', 'high']
         && d.origin in ['manual', 'inbox']

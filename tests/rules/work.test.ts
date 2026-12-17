@@ -326,3 +326,71 @@ describe('projetos e caixa de entrada', () => {
     await assertFails(getDoc(doc(outsider, 'workspaces/ws1/tasks/t1')))
   })
 })
+
+describe('tarefas: dependências (blockedBy)', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(
+        doc(ctx.firestore(), 'workspaces/ws1/tasks/t2'),
+        taskDoc('ws1', 't2', 'alice', 'Outra'),
+      )
+    })
+  })
+
+  it('editor define dependências válidas de outra tarefa do espaço', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        blockedBy: ['t2'],
+        version: 1,
+        updatedBy: 'bob',
+        updatedAt: LATER,
+      }),
+    )
+  })
+
+  it('tarefa não pode bloquear a si mesma', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        blockedBy: ['t1'],
+        version: 1,
+        updatedBy: 'bob',
+        updatedAt: LATER,
+      }),
+    )
+  })
+
+  it('lista acima de 50 dependências e tipo que não é lista são recusados', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    const many = Array.from({ length: 51 }, (_, index) => `x${index}`)
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        blockedBy: many,
+        version: 1,
+        updatedBy: 'bob',
+        updatedAt: LATER,
+      }),
+    )
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        blockedBy: 't2',
+        version: 1,
+        updatedBy: 'bob',
+        updatedAt: LATER,
+      }),
+    )
+  })
+
+  it('viewer não altera dependências', async () => {
+    const db = env.authenticatedContext('carol').firestore()
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        blockedBy: ['t2'],
+        version: 1,
+        updatedBy: 'carol',
+        updatedAt: LATER,
+      }),
+    )
+  })
+})

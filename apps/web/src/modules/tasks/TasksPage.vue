@@ -13,6 +13,7 @@ import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import {
   PRIORITY_LABEL,
   STATUS_LABEL,
+  blockersOf,
   dueStateOf,
   filterTasks,
   groupByStatus,
@@ -119,6 +120,23 @@ function trash(task: Task): Promise<void> {
 
 function restore(task: Task): Promise<void> {
   return run(() => work.restoreTask(task), 'Tarefa restaurada.')
+}
+
+/** Tarefas que ainda bloqueiam esta (dependências ativas e não concluídas). */
+function openBlockers(task: Task): Task[] {
+  return blockersOf(task, work.tasks)
+}
+
+/** Outras tarefas ativas que podem ser marcadas como dependência. */
+function dependencyOptions(task: Task): Task[] {
+  return work.tasks.filter((item) => item.state === 'active' && item.id !== task.id)
+}
+
+function toggleDependency(task: Task, otherId: string, checked: boolean): Promise<void> {
+  const next = checked
+    ? [...task.blockedBy, otherId]
+    : task.blockedBy.filter((id) => id !== otherId)
+  return run(() => work.setDependencies(task, next), 'Dependências salvas.')
 }
 
 function dueLabel(task: Task): { text: string; tone: string } | null {
@@ -335,7 +353,11 @@ const PRIORITY_OPTIONS = PRIORITIES
               <Button
                 variant="ghost"
                 size="sm"
-                :disabled="work.isBusy || !work.ready"
+                :disabled="
+                  work.isBusy ||
+                  !work.ready ||
+                  (task.status !== 'done' && openBlockers(task).length > 0)
+                "
                 @click="toggle(task)"
               >
                 {{ task.status === 'done' ? 'Reabrir' : 'Concluir' }}
@@ -350,6 +372,40 @@ const PRIORITY_OPTIONS = PRIORITIES
                 Lixeira
               </Button>
             </div>
+            <p v-if="openBlockers(task).length > 0" class="text-xs text-destructive">
+              Bloqueada por:
+              {{
+                openBlockers(task)
+                  .map((blocker) => blocker.title)
+                  .join(', ')
+              }}
+            </p>
+            <details class="text-xs">
+              <summary class="cursor-pointer text-muted-foreground">
+                Dependências ({{ task.blockedBy.length }})
+              </summary>
+              <fieldset class="mt-2 space-y-1">
+                <legend class="sr-only">Tarefas que vêm antes de "{{ task.title }}"</legend>
+                <p v-if="dependencyOptions(task).length === 0" class="text-muted-foreground">
+                  Não há outras tarefas ativas.
+                </p>
+                <label
+                  v-for="other in dependencyOptions(task)"
+                  :key="other.id"
+                  class="flex items-center gap-2"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="task.blockedBy.includes(other.id)"
+                    :disabled="work.isBusy || !work.ready"
+                    @change="
+                      toggleDependency(task, other.id, ($event.target as HTMLInputElement).checked)
+                    "
+                  />
+                  <span class="truncate">{{ other.title }}</span>
+                </label>
+              </fieldset>
+            </details>
           </article>
         </section>
       </div>
