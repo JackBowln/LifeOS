@@ -26,6 +26,12 @@ export function buildRoutes(): RouteRecordRaw[] {
           component: () => import('@/modules/spaces/AcceptInvitePage.vue'),
           meta: { title: 'Convite' },
         },
+        {
+          path: 'integracoes/:provider/callback',
+          name: 'integration-callback',
+          component: () => import('@/modules/integrations/IntegrationCallbackPage.vue'),
+          meta: { title: 'Conexão' },
+        },
         ...MODULES.map<RouteRecordRaw>((module) => ({
           path: module.path.slice(1),
           name: module.id,
