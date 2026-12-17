@@ -336,3 +336,15 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Aviso ao terminar: sempre na tela; pelo sistema só se a pessoa permitir e o navegador suportar. Em Android, a notificação pode exigir service worker, e nesse caso a mensagem na tela continua.
 - **Segredos das integrações**: definidos com `defineSecret` em `functions/src/infrastructure/integrations.ts`. Ficam no Secret Manager, nunca no repositório nem no bundle. Só variáveis `VITE_` vão para o navegador, então nenhum segredo usa esse prefixo. Uma função só recebe um segredo se listá-lo na opção `secrets`. Nenhuma função usa segredos ainda, porque nenhum token foi entregue.
 - Tradeoffs: sem vínculo com tarefa ou projeto nesta etapa; sem aviso com o app fechado (depende de push, Fase 7); o cronômetro só avança com a página aberta, mas o fim é registrado pelo horário previsto.
+
+## ADR-047 — Rotas de retorno das conexões (Spotify, Last.fm e Discogs)
+
+- Fluxo em duas chamadas: `startIntegrationAuth` devolve a URL do serviço e `completeIntegrationAuth` conclui com os parâmetros da rota de retorno `/integracoes/{provider}/callback`. Ambas exigem usuário autenticado.
+- Tokens e chaves de sessão ficam em `integrationSecrets/{uid}_{provider}`, sem acesso do cliente (regra padrão de negação). O cliente lê só o status em `users/{uid}/integrations/{provider}`, que tem `account` quando o serviço informa.
+- Origem da rota de retorno: o cliente envia a própria origem e o backend só aceita as da lista `ALLOWED_APP_ORIGINS`. Sem isso, o código de autorização poderia ir para um site de terceiros.
+- Spotify (Authorization Code): `state` aleatório de 24 bytes, ligado ao usuário e ao `redirect_uri` usado, válido por 10 minutos e de uso único. Escopo mínimo: `user-read-recently-played`.
+- Last.fm (autenticação web): o token volta na rota de retorno e a sessão é trocada com `api_sig` (MD5 sobre os parâmetros em ordem alfabética e o segredo compartilhado).
+- Discogs (OAuth 1.0a com assinatura PLAINTEXT, sobre HTTPS): o token de requisição e seu segredo ficam pendentes por 10 minutos, de uso único. Requisições com User-Agent identificando o app, sem dados pessoais.
+- Erros de troca não incluem código, token nem a resposta do provedor. Mensagens são fixas em PT-BR.
+- Todos os segredos de integração são declarados nas duas funções. Por isso o deploy delas exige que os seis valores já existam no Secret Manager.
+- Tradeoffs: tokens guardados em texto dentro do Firestore, protegidos pelas regras e pelo acesso do backend. Criptografia própria (KMS) fica para depois. Autorizações pendentes não expiradas não são limpas automaticamente ainda. Nada foi testado contra os serviços reais, porque não há credenciais.

@@ -49,3 +49,11 @@ Nota: a integração de Firebase Hosting está configurada em `firebase.json` ap
 - Uma função só recebe um segredo se listá-lo na opção `secrets`. Enquanto o valor não existir, a função que o usa não é implantada.
 - Os nomes ficam documentados como comentário em `apps/web/.env.example`. Um teste confere que a lista e o arquivo batem e que nenhum nome começa com `VITE_`.
 - Nenhuma integração chama o serviço ainda. Discogs, Last.fm, Spotify e e-mail seguem "aguardando configuração" até o token ser entregue e a função ser escrita e testada.
+
+## Conexões por conta: rotas de retorno (ADR-047)
+
+- Spotify, Last.fm e Discogs têm rota de retorno em `/integracoes/{provider}/callback`. A conexão começa em Configurações, em "Conectar conta".
+- Retornos cobertos por teste: origem fora da lista (recusada), estado de outro usuário, autorização expirada, reutilização, troca que falha, retorno incompleto e recusa do usuário.
+- **Estado real:** nada foi testado contra os serviços, porque não há credenciais. Antes de liberar, é preciso criar os apps nos três serviços, cadastrar as rotas de retorno, criar os segredos e fazer uma conexão real em cada um.
+- Enquanto os segredos não existirem, o botão responde que a integração não está configurada, e nada é gravado.
+- Rotas de retorno cadastradas: `http://127.0.0.1:5173/integracoes/{provider}/callback` (desenvolvimento) e `https://life-os-c856a.web.app/integracoes/{provider}/callback` (produção). Spotify não aceita `localhost`.
