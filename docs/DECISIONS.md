@@ -307,3 +307,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Arquivos (PDF, foto, digitalização) ficam para depois. Exigem Storage com links autenticados e de acesso limitado, validação de tipo e tamanho, e a decisão de plano (Blaze). Sem arquivo, também não há leitor de PDF nem anotações.
 - Tradeoff: o registro guarda a data e o lembrete, não o documento. Ele não substitui o original.
 - As regras das coleções, itens, notas, diário e documentos foram publicadas no projeto real em 2026-12-17.
+
+## ADR-044 — Código de barras e consulta de livros por ISBN
+
+- Tipo de campo `barcode` aceita EAN-8, UPC-A e EAN-13 (ISBN-13). A validação confere o dígito verificador GS1 antes de qualquer consulta ou gravação. Espaços e hífens são ignorados.
+- Consulta de livro pelo Open Library (`api/books`, sem chave). Só o ISBN sai do app. A resposta vira sugestão: título, autores, editora, ano e páginas. Respostas, inclusive "não encontrado", ficam em cache de memória da sessão. Falha de rede não entra no cache, para a próxima tentativa valer.
+- Nada é gravado a partir da consulta. "Usar sugestão" só preenche o formulário, e o item entra quando a pessoa clica em "Adicionar item". Campos sem fonte conhecida (ex.: "Minha nota") ficam em branco. Os nomes reconhecidos são autor, editora, ano, páginas e código de barras.
+- Leitura pela câmera usa `BarcodeDetector` quando o navegador tem esse recurso. A câmera só abre por pedido explícito, fecha ao achar o código e ao sair da tela. Sem suporte, aparece a mensagem e a digitação manual continua. A leitura por câmera não foi testada em aparelho real.
+- Discogs exige token pessoal e fica "aguardando configuração". Não foi implementado.
+- Tradeoff: o Open Library tem cobertura irregular; livro sem ISBN ou não catalogado precisa ser preenchido à mão.

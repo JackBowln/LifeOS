@@ -1,6 +1,6 @@
 # Integrações: matriz de estado
 
-Só o arquivo ICS (Fase 3) está implementado, e ele não depende de conta externa. Todas as outras integrações estão como "aguardando configuração" e aparecem assim em Configurações. Esta matriz é o contrato de honestidade do projeto: o app nunca deve afirmar que uma integração funciona sem teste real.
+Implementados sem conta externa: arquivo ICS (Fase 3) e consulta de livros pelo Open Library por ISBN (Fase 4). Esta consulta é a única chamada a um serviço externo que o app faz sem credencial. Todas as outras integrações estão como "aguardando configuração" e aparecem assim em Configurações. Esta matriz é o contrato de honestidade do projeto: o app nunca deve afirmar que uma integração funciona sem teste real.
 
 Colunas da matriz (conforme a especificação, seção 16):
 
@@ -24,6 +24,8 @@ Colunas da matriz (conforme a especificação, seção 16):
 | Servidor MCP                         | 7     | Não                         | Não                           | Não  | URL pública HTTPS e autenticação por usuário                       | Depende do plano e da disponibilidade de conectores no cliente       |
 | Importação/exportação de coleções    | 4     | Sim (`core/organization`)   | Sim (unitário: CSV, JSON, MD) | N/A  | Nenhuma                                                            | CSV, JSON e Markdown; XLSX pendente (biblioteca não escolhida)       |
 | Discogs                              | 4     | Não                         | Não                           | Não  | Token pessoal (aguardando configuração)                            | Atribuição e limites de taxa                                         |
+| Open Library (ISBN)                  | 4     | Sim (`core/catalog`)        | Sim (unitário e E2E)          | Não  | Nenhuma                                                            | Cobertura irregular; sem teste contra o serviço real nesta versão    |
+| Leitor de código de barras (câmera)  | 4     | Sim (`BarcodeScanner`)      | Sim (validação GS1)           | Não  | Nenhuma; depende de `BarcodeDetector` no navegador                 | Não testada com câmera real; digitação manual sempre disponível      |
 | Open Library                         | 4     | Não                         | Não                           | Não  | Nenhuma                                                            | Cobertura variável                                                   |
 | Spotify                              | 5     | Não                         | Não                           | Não  | Elegibilidade e app em modo de desenvolvimento                     | Endpoints e cotas limitados; sem IA em dados Spotify                 |
 | Last.fm                              | 5     | Não                         | Não                           | Não  | Chave de API                                                       | Histórico depende do próprio usuário                                 |

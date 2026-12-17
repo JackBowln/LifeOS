@@ -2,7 +2,7 @@
 
 Documento para retomar o trabalho sem refazer nada. Atualize a cada entrega.
 
-**Última atualização:** 2026-12-17 · **Fase atual:** 4 (organização pessoal), parcial (ADR-041 a ADR-043) · **Próximo passo:** validar com login real no servidor de desenvolvimento apontando para o projeto. Fase 3 e 4 enviadas ao remoto só após autorização.
+**Última atualização:** 2026-12-17 · **Fase atual:** 4 (organização pessoal), parcial (ADR-041 a ADR-044) · **Próximo passo:** XLSX e Storage (decisões do usuário) e validar com login real no servidor de desenvolvimento. Publicar o site depende de autorização.
 
 ## O que existe hoje
 
@@ -49,9 +49,10 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Documentos** (`/documentos`): categoria, emissão, vencimento, responsável e lembrete em dias. A situação é vencido, vence em breve, em dia ou sem vencimento. Avisos na central, como a regra `documento-vencendo`. Sem arquivo anexado (ADR-043).
 - **Coleções** (`/colecoes`): campos de 6 tipos (texto, número, data, sim/não, lista, link), até 20 por coleção. Itens editáveis, lixeira, busca e acréscimo de campo (ADR-041).
 - **Importação e exportação** de coleções: CSV, JSON e Markdown. Prévia com erros por linha; se houver erro, nada é gravado. Exportação com proteção contra fórmulas (ADR-042).
-- Não existe ainda: XLSX, código de barras, catálogos (Discogs, Open Library), arquivos e leitor de PDF, backlinks entre notas.
+- **Código de barras e livros** (ADR-044): campo do tipo código de barras (EAN-8, UPC-A, EAN-13) com validação GS1; consulta por ISBN no Open Library, com sugestão que só entra ao clicar em Adicionar item; leitura pela câmera quando o navegador suporta.
+- Não existe ainda: XLSX, Discogs, arquivos e leitor de PDF, backlinks entre notas.
 
-**Atenção (Fase 4):** as regras de `notes`, `collections`, `items`, `users/{uid}/journalEntries` e `users/{uid}/documents` foram publicadas no projeto real em 2026-12-17. O site público (Hosting) continua com o build anterior.
+**Atenção (Fase 4):** o tipo de campo código de barras não mudou as regras. As regras de `notes`, `collections`, `items`, `users/{uid}/journalEntries` e `users/{uid}/documents` foram publicadas no projeto real em 2026-12-17. O site público (Hosting) continua com o build anterior.
 
 ## Arquivos principais
 
@@ -70,13 +71,13 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 com Chromium.
 
-| Comando           | Resultado                                                                                                                                                                                                                                 |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                                            |
-| `pnpm test:unit`  | **267 testes passaram**: contratos 57, functions 34, web 176                                                                                                                                                                              |
-| `pnpm test:rules` | **81 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa, versão, lixeira, histórico, modelos, Hoje, filtros salvos, regras de aviso, notas, coleções, itens, diário e documentos) |
-| `pnpm test:e2e`   | **94 testes passaram** (Chromium desktop e Pixel 5; inclui avisos, planejador com ICS, integrações, notas, diário, documentos e coleções com importação; axe nas telas de trabalho)                                                       |
-| `pnpm build`      | Gera `apps/web/dist` com PWA                                                                                                                                                                                                              |
+| Comando           | Resultado                                                                                                                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                                        |
+| `pnpm test:unit`  | **283 testes passaram**: contratos 63, functions 34, web 186                                                                                                                                                                          |
+| `pnpm test:rules` | **81 testes passaram** nos emuladores (isolamento, papéis, versões, lixeira, histórico, modelos, Hoje, filtros, avisos, notas, coleções, itens, diário e documentos)                                                                  |
+| `pnpm test:e2e`   | **96 testes passaram** (Chromium desktop e Pixel 5; inclui avisos, planejador com ICS, integrações, notas, diário, documentos, coleções com importação e catálogo de livros com Open Library interceptado; axe nas telas de trabalho) |
+| `pnpm build`      | Gera `apps/web/dist` com PWA                                                                                                                                                                                                          |
 
 Problemas encontrados e corrigidos (para não repetir):
 
