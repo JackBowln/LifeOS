@@ -1,0 +1,134 @@
+import { z } from 'zod'
+import { CivilDateSchema, UtcInstantSchema } from './primitives'
+import { RecordBaseSchema } from './records'
+
+/** Status padrão do Kanban (Caixa de entrada é um módulo próprio, com itens em inboxItems). */
+export const TASK_STATUSES = ['todo', 'planned', 'doing', 'waiting', 'done'] as const
+export const TaskStatusSchema = z.enum(TASK_STATUSES)
+export type TaskStatus = z.infer<typeof TaskStatusSchema>
+
+export const PRIORITIES = ['none', 'low', 'medium', 'high'] as const
+export const PrioritySchema = z.enum(PRIORITIES)
+export type Priority = z.infer<typeof PrioritySchema>
+
+export const TASK_ORIGINS = ['manual', 'inbox'] as const
+export const TaskOriginSchema = z.enum(TASK_ORIGINS)
+
+export const PROJECT_STATUSES = ['planned', 'active', 'paused', 'done'] as const
+export const ProjectStatusSchema = z.enum(PROJECT_STATUSES)
+export type ProjectStatus = z.infer<typeof ProjectStatusSchema>
+
+export const INBOX_KINDS = ['note', 'link', 'idea', 'task'] as const
+export const InboxKindSchema = z.enum(INBOX_KINDS)
+export type InboxKind = z.infer<typeof InboxKindSchema>
+
+export const TITLE_MAX = 200
+export const DESCRIPTION_MAX = 5000
+export const INBOX_TEXT_MAX = 2000
+export const ESTIMATE_MAX_MINUTES = 100_000
+
+const TitleSchema = z
+  .string()
+  .trim()
+  .min(1, 'Informe um título')
+  .max(TITLE_MAX, `Use até ${TITLE_MAX} caracteres`)
+const DescriptionSchema = z.string().max(DESCRIPTION_MAX, `Use até ${DESCRIPTION_MAX} caracteres`)
+const OptionalId = z.string().min(1).nullable()
+
+/**
+ * Chave de busca normalizada: sem acentos, minúscula, espaços simples.
+ * Gravada no próprio documento para buscas sem índice externo (Fase 2).
+ */
+export function searchKeyOf(...parts: (string | null | undefined)[]): string {
+  return parts
+    .filter((part): part is string => typeof part === 'string' && part.length > 0)
+    .join(' ')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Dados editáveis de uma tarefa, vindos do formulário. Campos de autoria não entram aqui. */
+export const TaskDraftSchema = z.object({
+  title: TitleSchema,
+  description: DescriptionSchema.default(''),
+  status: TaskStatusSchema.default('todo'),
+  priority: PrioritySchema.default('none'),
+  projectId: OptionalId.default(null),
+  dueDate: CivilDateSchema.nullable().default(null),
+  estimateMinutes: z.number().int().min(0).max(ESTIMATE_MAX_MINUTES).nullable().default(null),
+})
+export type TaskDraft = z.infer<typeof TaskDraftSchema>
+
+export const TaskSchema = RecordBaseSchema.extend({
+  title: TitleSchema,
+  description: DescriptionSchema,
+  status: TaskStatusSchema,
+  priority: PrioritySchema,
+  projectId: OptionalId,
+  dueDate: CivilDateSchema.nullable(),
+  estimateMinutes: z.number().int().min(0).max(ESTIMATE_MAX_MINUTES).nullable(),
+  completedAt: UtcInstantSchema.nullable(),
+  origin: TaskOriginSchema,
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type Task = z.infer<typeof TaskSchema>
+
+export const ProjectDraftSchema = z.object({
+  title: TitleSchema,
+  description: DescriptionSchema.default(''),
+  status: ProjectStatusSchema.default('planned'),
+  priority: PrioritySchema.default('none'),
+  startDate: CivilDateSchema.nullable().default(null),
+  dueDate: CivilDateSchema.nullable().default(null),
+})
+export type ProjectDraft = z.infer<typeof ProjectDraftSchema>
+
+export const ProjectSchema = RecordBaseSchema.extend({
+  title: TitleSchema,
+  description: DescriptionSchema,
+  status: ProjectStatusSchema,
+  priority: PrioritySchema,
+  startDate: CivilDateSchema.nullable(),
+  dueDate: CivilDateSchema.nullable(),
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type Project = z.infer<typeof ProjectSchema>
+
+const OptionalHttpUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .regex(/^https?:\/\/[^\s/?#]+\S*$/i, 'Use um link que comece com http:// ou https://')
+
+/** Captura rápida: texto livre, com link opcional. */
+export const InboxCaptureSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, 'Escreva algo para capturar')
+    .max(INBOX_TEXT_MAX, `Use até ${INBOX_TEXT_MAX} caracteres`),
+  url: OptionalHttpUrl.nullable().default(null),
+  kind: InboxKindSchema.default('note'),
+})
+export type InboxCapture = z.infer<typeof InboxCaptureSchema>
+
+export const InboxItemSchema = RecordBaseSchema.extend({
+  text: z.string().min(1).max(INBOX_TEXT_MAX),
+  url: z.string().nullable(),
+  kind: InboxKindSchema,
+  /** Tarefa criada a partir deste item (processamento). */
+  processedTaskId: z.string().min(1).nullable(),
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type InboxItem = z.infer<typeof InboxItemSchema>
+
+/** Mapa de categorias: o que conta como "em aberto", "concluído" ou "atrasado" nas telas. */
+export function isTaskDone(task: Pick<Task, 'status'>): boolean {
+  return task.status === 'done'
+}
