@@ -1,0 +1,203 @@
+rules_version = '2';
+
+// Regras por espaço (Fase 1). Princípios:
+// - deny-by-default: qualquer caminho não listado é negado;
+// - membership e papel vêm do documento workspaces/{id}/members/{uid}, nunca do cliente;
+// - coleções de controle (espaços, membros, convites, auditoria) são server-only.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function memberDoc(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+    }
+
+    function isMember(workspaceId) {
+      return signedIn() && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+    }
+
+    function roleOf(workspaceId) {
+      return memberDoc(workspaceId).data.role;
+    }
+
+    function canWrite(workspaceId) {
+      return isMember(workspaceId) && roleOf(workspaceId) in ['owner', 'editor'];
+    }
+
+    // Formatos de cada entidade de trabalho. Listas espelham packages/contracts/src/work.ts.
+    function timestampSet(value) {
+      return value == null || value is string;
+    }
+
+    function commonOk(ws, docId) {
+      let d = request.resource.data;
+      return d.id == docId
+        && d.workspaceId == ws
+        && d.schemaVersion == 1
+        && d.state in ['active', 'archived', 'deleted']
+        && d.createdBy is string && d.updatedBy is string
+        && d.createdAt is string && d.updatedAt is string
+        && d.version is int && d.version >= 0
+        && d.searchKey is string && d.searchKey.size() <= 5000
+        && timestampSet(d.deletedAt)
+        && ((d.state == 'deleted') == (d.deletedAt != null));
+    }
+
+    function validDue(value) {
+      return value == null || (value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function validTask(ws, taskId) {
+      let d = request.resource.data;
+      return commonOk(ws, taskId)
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'searchKey', 'deletedAt'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.description is string && d.description.size() <= 5000
+        && d.status in ['todo', 'planned', 'doing', 'waiting', 'done']
+        && d.priority in ['none', 'low', 'medium', 'high']
+        && d.origin in ['manual', 'inbox']
+        && (d.projectId == null || exists(/databases/$(database)/documents/workspaces/$(ws)/projects/$(d.projectId)))
+        && validDue(d.dueDate)
+        && (d.estimateMinutes == null || (d.estimateMinutes is int && d.estimateMinutes >= 0 && d.estimateMinutes <= 100000))
+        && timestampSet(d.completedAt);
+    }
+
+    function validProject(ws, projectId) {
+      let d = request.resource.data;
+      return commonOk(ws, projectId)
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'startDate', 'dueDate', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'startDate', 'dueDate', 'searchKey', 'deletedAt'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.description is string && d.description.size() <= 5000
+        && d.status in ['planned', 'active', 'paused', 'done']
+        && d.priority in ['none', 'low', 'medium', 'high']
+        && validDue(d.startDate)
+        && validDue(d.dueDate);
+    }
+
+    function validInboxItem(ws, itemId) {
+      let d = request.resource.data;
+      return commonOk(ws, itemId)
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'text', 'url', 'kind', 'processedTaskId', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'text', 'url', 'kind', 'processedTaskId', 'searchKey', 'deletedAt'])
+        && d.text is string && d.text.size() >= 1 && d.text.size() <= 2000
+        && d.kind in ['note', 'link', 'idea', 'task']
+        && (d.url == null || (d.url is string && d.url.size() <= 2000 && d.url.matches('^https?://[^ /?#]+[^ ]*$')))
+        && (d.processedTaskId == null || d.processedTaskId is string);
+    }
+
+    // Perfil do próprio usuário. Campos de segurança não são editáveis pelo cliente.
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['displayName', 'createdAt', 'updatedAt', 'schemaVersion'])
+        && request.resource.data.schemaVersion == 1;
+      allow delete: if false;
+
+      // Preferências por conta (mesmo contrato de UserPreferencesSchema).
+      match /preferences/{docId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid && docId == 'current'
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.keys().hasOnly([
+            'schemaVersion', 'locale', 'timeZone', 'currency', 'theme',
+            'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed'
+          ]);
+        allow delete: if false;
+      }
+
+      // Índice de espaços do usuário. Escrito somente pelo servidor.
+      match /memberships/{workspaceId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
+    }
+
+    match /workspaces/{workspaceId} {
+      allow read: if isMember(workspaceId);
+      allow write: if false;
+
+      match /members/{memberUid} {
+        allow read: if isMember(workspaceId);
+        allow write: if false;
+      }
+
+      // Trabalho do espaço (Fase 2). Regras por entidade:
+      // - leitura para qualquer membro; escrita para owner e editor;
+      // - workspaceId fixo no caminho; autoria (createdBy/createdAt) imutável;
+      // - updatedBy = usuário autenticado; version sobe exatamente 1 a cada escrita (concorrência otimista);
+      // - exclusão física negada: remover é mudar state para "deleted" (lixeira, com deletedAt).
+      match /tasks/{taskId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validTask(workspaceId, taskId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validTask(workspaceId, taskId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.origin == resource.data.origin
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      match /projects/{projectId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validProject(workspaceId, projectId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validProject(workspaceId, projectId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      // Itens da caixa de entrada. state "active" = pendente; "archived" = processado ou arquivado.
+      match /inboxItems/{itemId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validInboxItem(workspaceId, itemId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.processedTaskId == null
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validInboxItem(workspaceId, itemId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+    }
+
+    // Convites e auditoria: nunca legíveis pelo cliente.
+    match /invites/{inviteId} {
+      allow read, write: if false;
+    }
+
+    match /securityAudit/{auditId} {
+      allow read, write: if false;
+    }
+
+    // Todo o resto: negado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

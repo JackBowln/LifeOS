@@ -1,0 +1,64 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing'
+import { doc, getDoc, setDoc } from 'firebase/firestore'
+
+const rules = readFileSync(join(import.meta.dirname, '../../firestore.rules'), 'utf8')
+
+let env: RulesTestEnvironment
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-lifeos-deny',
+    firestore: { rules },
+  })
+})
+
+afterAll(async () => {
+  await env.cleanup()
+})
+
+beforeEach(async () => {
+  await env.clearFirestore()
+})
+
+describe('Firestore — deny-by-default', () => {
+  it('nega leitura a visitante anônimo, mesmo do perfil', async () => {
+    const db = env.unauthenticatedContext().firestore()
+    await assertFails(getDoc(doc(db, 'users/alice')))
+  })
+
+  it('permite escrever o próprio perfil com campos básicos', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(db, 'users/alice'), {
+        displayName: 'Alice',
+        schemaVersion: 1,
+        createdAt: '2026-12-17T10:00:00.000Z',
+      }),
+    )
+  })
+
+  it('nega campos de segurança no próprio perfil (ex.: papel)', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    await assertFails(
+      setDoc(doc(db, 'users/alice'), { displayName: 'Alice', role: 'admin', schemaVersion: 1 }),
+    )
+  })
+
+  it('nega escrita em coleções server-only', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    await assertFails(setDoc(doc(db, 'integrationCredentials/x'), { token: 'x' }))
+  })
+
+  it('nega caminhos que ainda não têm regra (ex.: tarefas soltas)', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    await assertFails(setDoc(doc(db, 'tasks/x'), { title: 'x' }))
+  })
+})

@@ -1,0 +1,328 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing'
+import { doc, deleteDoc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
+
+const rules = readFileSync(join(import.meta.dirname, '../../firestore.rules'), 'utf8')
+const NOW = '2026-12-17T10:00:00.000Z'
+const LATER = '2026-12-17T11:00:00.000Z'
+
+let env: RulesTestEnvironment
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({ projectId: 'demo-lifeos-work', firestore: { rules } })
+})
+
+afterAll(async () => {
+  await env.cleanup()
+})
+
+beforeEach(async () => {
+  await env.clearFirestore()
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore()
+    await setDoc(doc(db, 'workspaces/ws1'), {
+      id: 'ws1',
+      type: 'shared',
+      name: 'Casa',
+      ownerUid: 'alice',
+    })
+    await setDoc(doc(db, 'workspaces/ws1/members/alice'), { uid: 'alice', role: 'owner' })
+    await setDoc(doc(db, 'workspaces/ws1/members/bob'), { uid: 'bob', role: 'editor' })
+    await setDoc(doc(db, 'workspaces/ws1/members/carol'), { uid: 'carol', role: 'viewer' })
+    await setDoc(doc(db, 'workspaces/ws2'), {
+      id: 'ws2',
+      type: 'shared',
+      name: 'Outra',
+      ownerUid: 'dave',
+    })
+    await setDoc(doc(db, 'workspaces/ws2/members/dave'), { uid: 'dave', role: 'owner' })
+    await setDoc(doc(db, 'workspaces/ws1/projects/p1'), projectDoc('ws1', 'p1', 'alice'))
+    await setDoc(doc(db, 'workspaces/ws1/tasks/t1'), taskDoc('ws1', 't1', 'alice'))
+  })
+})
+
+function base(workspaceId: string, id: string, by: string) {
+  return {
+    id,
+    workspaceId,
+    state: 'active',
+    createdBy: by,
+    updatedBy: by,
+    createdAt: NOW,
+    updatedAt: NOW,
+    version: 0,
+    schemaVersion: 1,
+    deletedAt: null,
+    searchKey: 'x',
+  }
+}
+
+function taskDoc(workspaceId: string, id: string, by: string, title = 'Compras') {
+  return {
+    ...base(workspaceId, id, by),
+    title,
+    description: '',
+    status: 'todo',
+    priority: 'none',
+    projectId: null,
+    dueDate: null,
+    estimateMinutes: null,
+    completedAt: null,
+    origin: 'manual',
+    searchKey: title.toLowerCase(),
+  }
+}
+
+function projectDoc(workspaceId: string, id: string, by: string) {
+  return {
+    ...base(workspaceId, id, by),
+    title: 'Carta de condução',
+    description: '',
+    status: 'planned',
+    priority: 'none',
+    startDate: null,
+    dueDate: null,
+  }
+}
+
+function inboxDoc(workspaceId: string, id: string, by: string, url: string | null = null) {
+  return {
+    ...base(workspaceId, id, by),
+    text: 'Vaga interessante',
+    url,
+    kind: 'note',
+    processedTaskId: null,
+  }
+}
+
+describe('tarefas: criação', () => {
+  it('editor cria tarefa válida com autoria própria', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(setDoc(doc(db, 'workspaces/ws1/tasks/t2'), taskDoc('ws1', 't2', 'bob')))
+  })
+
+  it('viewer não cria tarefa', async () => {
+    const db = env.authenticatedContext('carol').firestore()
+    await assertFails(setDoc(doc(db, 'workspaces/ws1/tasks/t2'), taskDoc('ws1', 't2', 'carol')))
+  })
+
+  it('não é possível se passar por outra pessoa como autora', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(setDoc(doc(db, 'workspaces/ws1/tasks/t2'), taskDoc('ws1', 't2', 'alice')))
+  })
+
+  it('título vazio ou longo demais é recusado', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(setDoc(doc(db, 'workspaces/ws1/tasks/t2'), taskDoc('ws1', 't2', 'bob', '')))
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/tasks/t3'), taskDoc('ws1', 't3', 'bob', 'x'.repeat(201))),
+    )
+  })
+
+  it('status fora do Kanban padrão é recusado', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/tasks/t2'), {
+        ...taskDoc('ws1', 't2', 'bob'),
+        status: 'inbox',
+      }),
+    )
+  })
+
+  it('campo fora do contrato é recusado', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/tasks/t2'), { ...taskDoc('ws1', 't2', 'bob'), owner: 'bob' }),
+    )
+  })
+
+  it('data de prazo precisa ser civil AAAA-MM-DD', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(
+      setDoc(doc(db, 'workspaces/ws1/tasks/t2'), {
+        ...taskDoc('ws1', 't2', 'bob'),
+        dueDate: '2026-12-31',
+      }),
+    )
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/tasks/t3'), {
+        ...taskDoc('ws1', 't3', 'bob'),
+        dueDate: '31/12/2026',
+      }),
+    )
+  })
+
+  it('projeto vinculado precisa existir no mesmo espaço', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(
+      setDoc(doc(db, 'workspaces/ws1/tasks/t2'), {
+        ...taskDoc('ws1', 't2', 'bob'),
+        projectId: 'p1',
+      }),
+    )
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/tasks/t3'), {
+        ...taskDoc('ws1', 't3', 'bob'),
+        projectId: 'inexistente',
+      }),
+    )
+  })
+
+  it('não cria tarefa já com versão ou lixeira preenchidas', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/tasks/t2'), { ...taskDoc('ws1', 't2', 'bob'), version: 3 }),
+    )
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/tasks/t3'), {
+        ...taskDoc('ws1', 't3', 'bob'),
+        state: 'deleted',
+        deletedAt: NOW,
+      }),
+    )
+  })
+})
+
+describe('tarefas: atualização e concorrência', () => {
+  it('atualização incrementa a versão exatamente em 1', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        status: 'doing',
+        version: 1,
+        updatedBy: 'bob',
+        updatedAt: LATER,
+      }),
+    )
+  })
+
+  it('pular versões é recusado (escrita concorrente sem checagem)', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        status: 'doing',
+        version: 5,
+        updatedBy: 'bob',
+      }),
+    )
+  })
+
+  it('não se pode trocar autoria nem a origem', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        createdBy: 'bob',
+        version: 1,
+        updatedBy: 'bob',
+      }),
+    )
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        origin: 'inbox',
+        version: 1,
+        updatedBy: 'bob',
+      }),
+    )
+  })
+
+  it('não se pode mudar a tarefa de espaço', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        workspaceId: 'ws2',
+        version: 1,
+        updatedBy: 'bob',
+      }),
+    )
+  })
+
+  it('updatedBy precisa ser quem escreveu', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        status: 'doing',
+        version: 1,
+        updatedBy: 'alice',
+      }),
+    )
+  })
+})
+
+describe('lixeira e restauração', () => {
+  it('enviar para a lixeira exige deletedAt; restaurar limpa deletedAt', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        state: 'deleted',
+        version: 1,
+        updatedBy: 'bob',
+      }),
+    )
+    await assertSucceeds(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        state: 'deleted',
+        deletedAt: LATER,
+        version: 1,
+        updatedBy: 'bob',
+      }),
+    )
+    await assertSucceeds(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        state: 'active',
+        deletedAt: null,
+        version: 2,
+        updatedBy: 'bob',
+      }),
+    )
+  })
+
+  it('exclusão física continua negada, inclusive para o dono', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    await assertFails(deleteDoc(doc(db, 'workspaces/ws1/tasks/t1')))
+  })
+})
+
+describe('projetos e caixa de entrada', () => {
+  it('editor cria projeto; viewer só lê', async () => {
+    const editor = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(
+      setDoc(doc(editor, 'workspaces/ws1/projects/p2'), projectDoc('ws1', 'p2', 'bob')),
+    )
+    const viewer = env.authenticatedContext('carol').firestore()
+    await assertSucceeds(getDoc(doc(viewer, 'workspaces/ws1/projects/p1')))
+    await assertFails(
+      setDoc(doc(viewer, 'workspaces/ws1/projects/p3'), projectDoc('ws1', 'p3', 'carol')),
+    )
+  })
+
+  it('captura só aceita links http(s)', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(
+      setDoc(
+        doc(db, 'workspaces/ws1/inboxItems/i1'),
+        inboxDoc('ws1', 'i1', 'bob', 'https://exemplo.com/vaga'),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(db, 'workspaces/ws1/inboxItems/i2'),
+        inboxDoc('ws1', 'i2', 'bob', 'javascript:alert(1)'),
+      ),
+    )
+  })
+
+  it('item de outro espaço ou de pessoa sem vínculo é negado', async () => {
+    const outsider = env.authenticatedContext('dave').firestore()
+    await assertFails(
+      setDoc(doc(outsider, 'workspaces/ws1/inboxItems/i3'), inboxDoc('ws1', 'i3', 'dave')),
+    )
+    await assertFails(getDoc(doc(outsider, 'workspaces/ws1/tasks/t1')))
+  })
+})
