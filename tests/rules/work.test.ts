@@ -539,3 +539,62 @@ describe('modelos de projeto do usuário', () => {
     )
   })
 })
+
+describe('histórico de projetos e de itens da caixa', () => {
+  it('editor grava versão de projeto só quando ela é a atual', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    const project = {
+      version: 0,
+      title: 'Projeto antigo',
+      description: '',
+      status: 'planned',
+      priority: 'none',
+      startDate: null,
+      dueDate: null,
+      state: 'active',
+      deletedAt: null,
+      updatedBy: 'alice',
+      updatedAt: NOW,
+    }
+    await assertSucceeds(setDoc(doc(db, 'workspaces/ws1/projects/p1/history/0'), project))
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/projects/p1/history/4'), { ...project, version: 4 }),
+    )
+    await assertFails(
+      setDoc(
+        doc(env.authenticatedContext('carol').firestore(), 'workspaces/ws1/projects/p1/history/0'),
+        project,
+      ),
+    )
+  })
+
+  it('editor grava versão de item da caixa; viewer não lê nem grava', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(
+        doc(ctx.firestore(), 'workspaces/ws1/inboxItems/i1'),
+        inboxDoc('ws1', 'i1', 'alice'),
+      )
+    })
+    const item = {
+      version: 0,
+      text: 'Ideia',
+      url: null,
+      kind: 'note',
+      processedTaskId: null,
+      state: 'active',
+      deletedAt: null,
+      updatedBy: 'alice',
+      updatedAt: NOW,
+    }
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(setDoc(doc(bob, 'workspaces/ws1/inboxItems/i1/history/0'), item))
+    await assertFails(
+      setDoc(doc(bob, 'workspaces/ws1/inboxItems/i1/history/9'), { ...item, version: 9 }),
+    )
+    await assertFails(
+      getDoc(
+        doc(env.authenticatedContext('eve').firestore(), 'workspaces/ws1/inboxItems/i1/history/0'),
+      ),
+    )
+  })
+})

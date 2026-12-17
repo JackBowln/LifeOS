@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThemePreference } from '@lifeos/contracts'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
@@ -11,10 +11,8 @@ import {
   DEFAULT_TODAY_LAYOUT,
   TODAY_WIDGET_LABEL,
   moveWidget,
-  readTodayLayout,
   setWidgetVisible,
   setWidgetWidth,
-  writeTodayLayout,
   type TodayLayout,
   type TodayWidgetId,
   type TodayWidth,
@@ -67,10 +65,13 @@ const urgent = computed(() =>
     .slice(0, 5),
 )
 
-// ---------- Disposição dos blocos (guardada neste dispositivo) ----------
+// ---------- Disposição dos blocos (guardada na conta, ADR-036) ----------
 
-const layout = ref<TodayLayout>(readTodayLayout(window.localStorage))
-watch(layout, (value) => writeTodayLayout(window.localStorage, value), { deep: true })
+const layout = computed<TodayLayout>(() => preferences.prefs.todayLayout)
+
+function commitLayout(next: TodayLayout): void {
+  preferences.update({ todayLayout: next })
+}
 
 type TileId = 'atrasadas' | 'hoje' | 'caixa' | 'projetos'
 
@@ -105,20 +106,20 @@ const blocks = computed(() =>
 const showData = computed(() => !work.loading && !work.error)
 
 function move(id: TodayWidgetId, delta: -1 | 1): void {
-  layout.value = moveWidget(layout.value, id, delta)
+  commitLayout(moveWidget(layout.value, id, delta))
 }
 
 function setVisible(id: TodayWidgetId, visible: boolean): void {
-  layout.value = setWidgetVisible(layout.value, id, visible)
+  commitLayout(setWidgetVisible(layout.value, id, visible))
 }
 
 function setWidth(id: TodayWidgetId, checked: boolean): void {
   const width: TodayWidth = checked ? 2 : 1
-  layout.value = setWidgetWidth(layout.value, id, width)
+  commitLayout(setWidgetWidth(layout.value, id, width))
 }
 
 function restoreDefault(): void {
-  layout.value = DEFAULT_TODAY_LAYOUT.map((item) => ({ ...item }))
+  commitLayout(DEFAULT_TODAY_LAYOUT.map((item) => ({ ...item })))
 }
 
 const preferenceRows = computed(() => [
@@ -148,7 +149,7 @@ const preferenceRows = computed(() => [
       <summary class="cursor-pointer font-medium">Personalizar o Hoje</summary>
       <div class="mt-4 space-y-3">
         <p class="text-xs text-muted-foreground">
-          Escolha os blocos e a ordem. A disposição fica salva neste dispositivo.
+          Escolha os blocos e a ordem. A disposição fica salva na sua conta.
         </p>
         <ol class="space-y-2" aria-label="Blocos do Hoje">
           <li

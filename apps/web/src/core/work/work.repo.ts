@@ -111,33 +111,58 @@ export async function createRecordsBatch(
   await batch.commit()
 }
 
-/** Campos de uma tarefa que entram no histórico: o conteúdo da versão substituída. */
-function historyEntryOf(data: Record<string, unknown>, version: number): Record<string, unknown> {
-  return {
-    version,
-    title: data.title,
-    description: data.description,
-    status: data.status,
-    priority: data.priority,
-    projectId: data.projectId ?? null,
-    dueDate: data.dueDate ?? null,
-    estimateMinutes: data.estimateMinutes ?? null,
-    state: data.state,
-    deletedAt: data.deletedAt ?? null,
-    updatedBy: data.updatedBy,
-    updatedAt: data.updatedAt,
-  }
+/**
+ * Campos de conteúdo que entram no histórico de cada coleção (ADR-033 e ADR-035).
+ * Controle (autoria, versão, ids) fica de fora; a entrada guarda só o que o usuário edita.
+ */
+export const HISTORY_FIELDS: Partial<Record<WorkCollection, readonly string[]>> = {
+  tasks: [
+    'title',
+    'description',
+    'status',
+    'priority',
+    'projectId',
+    'dueDate',
+    'estimateMinutes',
+    'state',
+    'deletedAt',
+  ],
+  projects: [
+    'title',
+    'description',
+    'status',
+    'priority',
+    'startDate',
+    'dueDate',
+    'state',
+    'deletedAt',
+  ],
+  inboxItems: ['text', 'url', 'kind', 'processedTaskId', 'state', 'deletedAt'],
 }
 
-/** Lê as versões anteriores de uma tarefa, da mais recente para a mais antiga. */
-export async function fetchTaskHistory(
+/** Versão anterior de um registro: o conteúdo editável que estava gravado antes da alteração. */
+function historyEntryOf(
+  name: WorkCollection,
+  data: Record<string, unknown>,
+  version: number,
+): Record<string, unknown> {
+  const entry: Record<string, unknown> = { version }
+  for (const field of HISTORY_FIELDS[name] ?? []) entry[field] = data[field] ?? null
+  entry.updatedBy = data.updatedBy
+  entry.updatedAt = data.updatedAt
+  return entry
+}
+
+/** Lê as versões anteriores de um registro, da mais recente para a mais antiga. */
+export async function fetchHistory(
   workspaceId: string,
-  taskId: string,
+  name: WorkCollection,
+  id: string,
 ): Promise<Record<string, unknown>[]> {
   const { db } = getFirebase()
   const snapshot = await getDocs(
     query(
-      collection(db, 'workspaces', workspaceId, WORK_COLLECTIONS.tasks, taskId, 'history'),
+      collection(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name], id, 'history'),
       orderBy('version', 'desc'),
       limit(50),
     ),
@@ -161,7 +186,7 @@ export async function updateRecord(
     if (!snapshot.exists()) throw new Error('Item não encontrado.')
     const current = snapshot.data() as { version?: unknown }
     if (current.version !== expectedVersion) throw new ConflictError()
-    if (name === 'tasks') {
+    if (HISTORY_FIELDS[name]) {
       // A versão anterior é gravada na mesma transação: sem alteração sem histórico.
       transaction.set(
         doc(
@@ -173,7 +198,7 @@ export async function updateRecord(
           'history',
           String(expectedVersion),
         ),
-        historyEntryOf(snapshot.data(), expectedVersion),
+        historyEntryOf(name, snapshot.data(), expectedVersion),
       )
     }
     transaction.update(ref, {

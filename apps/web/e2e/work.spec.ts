@@ -163,6 +163,22 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(todo.getByText('· Aniversário')).toHaveCount(3)
   })
 
+  test('histórico de projeto restaura o status anterior', async ({ page }) => {
+    await page.goto('/projetos')
+    await page.getByLabel('Nome', { exact: true }).fill('Reforma da cozinha')
+    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
+
+    await page.getByLabel('Status de Reforma da cozinha').selectOption('active')
+    await expect(page.getByRole('status')).toHaveText(/Status do projeto atualizado/)
+
+    const card = page.locator('li', { has: page.getByLabel('Status de Reforma da cozinha') })
+    await card.getByText('Histórico', { exact: true }).click()
+    await expect(card.getByText('Versão 0 · Reforma da cozinha · Planejado')).toBeVisible()
+    await card.getByRole('button', { name: 'Restaurar versão 0 de "Reforma da cozinha"' }).click()
+    await expect(page.getByLabel('Status de Reforma da cozinha')).toHaveValue('planned')
+  })
+
   test('dependência bloqueia a conclusão até a tarefa anterior ser concluída', async ({ page }) => {
     await createTask(page, 'Pagar o seguro')
     await createTask(page, 'Juntar documentos')

@@ -117,8 +117,10 @@ service cloud.firestore {
           && request.resource.data.schemaVersion == 1
           && request.resource.data.keys().hasOnly([
             'schemaVersion', 'locale', 'timeZone', 'currency', 'theme',
-            'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed'
-          ]);
+            'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed', 'todayLayout'
+          ])
+          && (!('todayLayout' in request.resource.data)
+            || (request.resource.data.todayLayout is list && request.resource.data.todayLayout.size() <= 6));
         allow delete: if false;
       }
 
@@ -189,6 +191,19 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
+
+        // Histórico (ADR-035): cria só na versão atual; nunca altera nem apaga.
+        match /history/{version} {
+          allow read: if isMember(workspaceId);
+          allow create: if canWrite(workspaceId)
+            && get(/databases/$(database)/documents/workspaces/$(workspaceId)/projects/$(projectId)).data.version == request.resource.data.version
+            && request.resource.data.keys().hasOnly(['version', 'title', 'description', 'status', 'priority', 'startDate', 'dueDate', 'state', 'deletedAt', 'updatedBy', 'updatedAt'])
+            && request.resource.data.keys().hasAll(['version', 'title', 'description', 'status', 'priority', 'startDate', 'dueDate', 'state', 'deletedAt', 'updatedBy', 'updatedAt'])
+            && request.resource.data.version is int
+            && request.resource.data.title is string
+            && request.resource.data.updatedBy is string;
+          allow update, delete: if false;
+        }
       }
 
       // Modelos de projeto criados pelo usuário (os modelos prontos ficam no código).
@@ -226,6 +241,19 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
+
+        // Histórico (ADR-035): cria só na versão atual; nunca altera nem apaga.
+        match /history/{version} {
+          allow read: if isMember(workspaceId);
+          allow create: if canWrite(workspaceId)
+            && get(/databases/$(database)/documents/workspaces/$(workspaceId)/inboxItems/$(itemId)).data.version == request.resource.data.version
+            && request.resource.data.keys().hasOnly(['version', 'text', 'url', 'kind', 'processedTaskId', 'state', 'deletedAt', 'updatedBy', 'updatedAt'])
+            && request.resource.data.keys().hasAll(['version', 'text', 'url', 'kind', 'processedTaskId', 'state', 'deletedAt', 'updatedBy', 'updatedAt'])
+            && request.resource.data.version is int
+            && request.resource.data.text is string
+            && request.resource.data.updatedBy is string;
+          allow update, delete: if false;
+        }
       }
     }
 

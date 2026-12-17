@@ -36,3 +36,12 @@ export function formatMoney(
 ): string {
   return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amountMinor / 100)
 }
+
+/** Data e hora curtas (ex.: 17/12/26, 10:30) de um instante ISO, no fuso informado. */
+export function formatDateTime(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone,
+  }).format(new Date(iso))
+}

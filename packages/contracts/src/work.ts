@@ -149,6 +149,36 @@ export const TaskVersionSchema = z.object({
 })
 export type TaskVersion = z.infer<typeof TaskVersionSchema>
 
+/** Versão anterior de um projeto (histórico, ADR-035). */
+export const ProjectVersionSchema = z.object({
+  version: z.number().int().min(0),
+  title: TitleSchema,
+  description: DescriptionSchema,
+  status: ProjectStatusSchema,
+  priority: PrioritySchema,
+  startDate: CivilDateSchema.nullable(),
+  dueDate: CivilDateSchema.nullable(),
+  state: z.enum(['active', 'archived', 'deleted']),
+  deletedAt: UtcInstantSchema.nullable(),
+  updatedBy: z.string().min(1),
+  updatedAt: UtcInstantSchema,
+})
+export type ProjectVersion = z.infer<typeof ProjectVersionSchema>
+
+/** Versão anterior de um item da caixa de entrada (histórico, ADR-035). */
+export const InboxVersionSchema = z.object({
+  version: z.number().int().min(0),
+  text: z.string().min(1).max(INBOX_TEXT_MAX),
+  url: z.string().nullable(),
+  kind: InboxKindSchema,
+  processedTaskId: z.string().min(1).nullable(),
+  state: z.enum(['active', 'archived', 'deleted']),
+  deletedAt: UtcInstantSchema.nullable(),
+  updatedBy: z.string().min(1),
+  updatedAt: UtcInstantSchema,
+})
+export type InboxVersion = z.infer<typeof InboxVersionSchema>
+
 export const ProjectDraftSchema = z.object({
   title: TitleSchema,
   description: DescriptionSchema.default(''),

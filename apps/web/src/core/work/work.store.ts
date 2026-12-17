@@ -13,12 +13,14 @@ import {
   TaskDependenciesSchema,
   TaskDraftSchema,
   TaskSchema,
+  ProjectVersionSchema,
   TaskVersionSchema,
   searchKeyOf,
   type InboxCapture,
   type InboxItem,
   type Project,
   type Recurrence,
+  type ProjectVersion,
   type TaskVersion,
   type ProjectDraft,
   type Task,
@@ -31,7 +33,7 @@ import {
   createRecord,
   newRecordId,
   createRecordsBatch,
-  fetchTaskHistory,
+  fetchHistory,
   processInboxItemRecord,
   removeField,
   subscribeCollection,
@@ -300,7 +302,7 @@ export const useWorkStore = defineStore('work', () => {
   /** Versões anteriores da tarefa, mais recente primeiro. Entradas que não passam no contrato são ignoradas. */
   async function loadTaskHistory(task: Task): Promise<TaskVersion[] | null> {
     try {
-      const raw = await fetchTaskHistory(currentWorkspace(), task.id)
+      const raw = await fetchHistory(currentWorkspace(), 'tasks', task.id)
       return raw.flatMap((item) => {
         const parsed = TaskVersionSchema.safeParse(item)
         return parsed.success ? [parsed.data] : []
@@ -520,6 +522,31 @@ export const useWorkStore = defineStore('work', () => {
     }, 'Não foi possível atualizar o modelo agora.')
   }
 
+  /** Versões anteriores de um projeto, mais recente primeiro. null se a leitura falhar. */
+  async function loadProjectHistory(project: Project): Promise<ProjectVersion[] | null> {
+    try {
+      const raw = await fetchHistory(currentWorkspace(), 'projects', project.id)
+      return raw.flatMap((item) => {
+        const parsed = ProjectVersionSchema.safeParse(item)
+        return parsed.success ? [parsed.data] : []
+      })
+    } catch {
+      return null
+    }
+  }
+
+  /** Reaplica o conteúdo de uma versão de projeto como nova alteração. */
+  function restoreProjectVersion(project: Project, version: ProjectVersion): Promise<boolean> {
+    return updateProject(project, {
+      title: version.title,
+      description: version.description,
+      status: version.status,
+      priority: version.priority,
+      startDate: version.startDate,
+      dueDate: version.dueDate,
+    })
+  }
+
   async function updateProject(project: Project, changes: Partial<ProjectDraft>): Promise<boolean> {
     return run(async () => {
       const merged = parseOrThrow(
@@ -681,5 +708,7 @@ export const useWorkStore = defineStore('work', () => {
     captureInbox,
     processInbox,
     setInboxState,
+    loadProjectHistory,
+    restoreProjectVersion,
   }
 })

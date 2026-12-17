@@ -255,6 +255,31 @@ describe('perfil e preferências do usuário', () => {
     )
   })
 
+  it('disposição do Hoje é uma lista de até 6 blocos', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    const layout = ['atrasadas', 'hoje', 'caixa', 'projetos', 'urgentes', 'preferencias'].map(
+      (id) => ({ id, visible: true, width: 1 }),
+    )
+    await assertSucceeds(
+      setDoc(doc(db, 'users/alice/preferences/current'), {
+        schemaVersion: 1,
+        todayLayout: layout,
+      }),
+    )
+    await assertFails(
+      setDoc(doc(db, 'users/alice/preferences/current'), {
+        schemaVersion: 1,
+        todayLayout: [...layout, { id: 'extra', visible: true, width: 1 }],
+      }),
+    )
+    await assertFails(
+      setDoc(doc(db, 'users/alice/preferences/current'), {
+        schemaVersion: 1,
+        todayLayout: 'quebrado',
+      }),
+    )
+  })
+
   it('preferências só existem no documento "current"', async () => {
     const db = env.authenticatedContext('alice').firestore()
     await assertFails(

@@ -6,10 +6,15 @@ import {
   type Priority,
   type Project,
   type ProjectStatus,
+  type ProjectVersion,
   type SavedProjectTemplate,
 } from '@lifeos/contracts'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
+import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { env } from '@/core/config/env'
+import { formatDateTime } from '@/shared/lib/format'
+import HistoryPanel from '@/shared/ui/HistoryPanel.vue'
 import { PRIORITY_LABEL, PROJECT_STATUS_LABEL, projectProgress } from '@/core/work/work.logic'
 import { PROJECT_TEMPLATES, findProjectTemplate } from '@/core/work/project-templates'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -18,6 +23,12 @@ import { fieldClass, areaClass } from '@/shared/ui/field.variants'
 
 useWorkspaceData()
 const work = useWorkStore()
+const preferences = usePreferencesStore()
+
+function describeVersion(entry: ProjectVersion): string {
+  const when = formatDateTime(entry.updatedAt, preferences.prefs.timeZone || env.defaultTimeZone)
+  return `Versão ${entry.version} · ${entry.title} · ${PROJECT_STATUS_LABEL[entry.status]} · ${when}`
+}
 
 const title = ref('')
 const description = ref('')
@@ -392,6 +403,13 @@ function progressOf(project: Project) {
             Lixeira
           </Button>
         </div>
+        <HistoryPanel
+          :title="project.title"
+          :load="() => work.loadProjectHistory(project)"
+          :describe="describeVersion"
+          :restore="(entry) => work.restoreProjectVersion(project, entry)"
+          :disabled="work.isBusy || !work.ready"
+        />
       </li>
     </ul>
   </div>
