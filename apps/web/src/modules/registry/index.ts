@@ -172,6 +172,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     icon: Repeat,
     group: 'vida',
     phase: 5,
+    loader: () => import('@/modules/habits/HabitsPage.vue').then((m) => m.default),
   },
   {
     id: 'focus',

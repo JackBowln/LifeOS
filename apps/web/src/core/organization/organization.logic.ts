@@ -47,3 +47,27 @@ export function byUpdatedDesc<T extends { updatedAt: string }>(items: T[]): T[] 
     a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0,
   )
 }
+
+/**
+ * Campos de controle de um registro novo. Autoria vem do usuário autenticado, nunca do formulário.
+ * O escopo diz se o registro é de um espaço (workspaceId) ou pessoal (ownerId).
+ */
+export function controlFieldsFor(
+  scope: { workspaceId: string } | { ownerId: string },
+  id: string,
+  by: string,
+  now: string,
+): Record<string, unknown> {
+  return {
+    id,
+    ...scope,
+    state: 'active',
+    createdBy: by,
+    updatedBy: by,
+    createdAt: now,
+    updatedAt: now,
+    version: 0,
+    schemaVersion: 1,
+    deletedAt: null,
+  }
+}

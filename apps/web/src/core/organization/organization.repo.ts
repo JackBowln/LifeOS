@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   limit,
   onSnapshot,
@@ -21,7 +22,8 @@ import { ConflictError, LIST_LIMIT, type Subscription } from '@/core/work/work.r
  * Os nomes espelham firestore.rules.
  */
 
-export type OrgName = 'notes' | 'collections' | 'items' | 'journalEntries' | 'documents'
+export type OrgName =
+  'notes' | 'collections' | 'items' | 'journalEntries' | 'documents' | 'habits' | 'habitCheckins'
 
 /** Onde o registro vive: um espaço, ou a conta do usuário (registros privados). */
 export type Owner = { workspaceId: string } | { uid: string }
@@ -45,12 +47,20 @@ export function subscribeOrg<S extends z.ZodType>(
     onError(message: string): void
   },
   byField?: { field: string; value: string },
+  range?: { field: string; from: string },
 ): Subscription {
   const { db } = getFirebase()
   const base = collection(db, pathOf(owner, name))
   const ref = byField
     ? query(base, where(byField.field, '==', byField.value), limit(LIST_LIMIT))
-    : query(base, orderBy('updatedAt', 'desc'), limit(LIST_LIMIT))
+    : range
+      ? query(
+          base,
+          where(range.field, '>=', range.from),
+          orderBy(range.field, 'desc'),
+          limit(LIST_LIMIT),
+        )
+      : query(base, orderBy('updatedAt', 'desc'), limit(LIST_LIMIT))
   return onSnapshot(
     ref,
     (snapshot) => {
@@ -104,6 +114,26 @@ export async function updateOrg(
       updatedAt: now,
     })
   })
+}
+
+/**
+ * Grava (cria ou substitui) um registro com id conhecido. Usado por check-ins de hábito, que têm
+ * um registro por hábito e dia: repetir a ação no mesmo dia só troca o valor.
+ */
+export async function upsertOrg(
+  owner: Owner,
+  name: OrgName,
+  id: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  const { db } = getFirebase()
+  await setDoc(doc(db, pathOf(owner, name), id), data)
+}
+
+/** Apaga um registro de forma definitiva. Só para dados sem histórico, como check-ins desfeitos. */
+export async function deleteOrg(owner: Owner, name: OrgName, id: string): Promise<void> {
+  const { db } = getFirebase()
+  await deleteDoc(doc(db, pathOf(owner, name), id))
 }
 
 /** Grava vários registros da mesma coleção num lote: tudo ou nada. Limite do Firestore: 500. */

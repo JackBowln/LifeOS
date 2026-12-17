@@ -104,6 +104,38 @@ function journalDoc(owner: string, id: string, overrides: Record<string, unknown
   }
 }
 
+function habitDoc(owner: string, id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    ...personalControl(owner, id),
+    name: 'Ler',
+    kind: 'numeric',
+    unit: 'páginas',
+    target: 10,
+    weekdays: [1, 2, 3, 4, 5],
+    ...overrides,
+  }
+}
+
+function checkinDoc(
+  owner: string,
+  habitId: string,
+  date: string,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    id: `${habitId}_${date}`,
+    ownerId: owner,
+    habitId,
+    date,
+    status: 'feito',
+    value: 10,
+    schemaVersion: 1,
+    updatedAt: NOW,
+    updatedBy: owner,
+    ...overrides,
+  }
+}
+
 function documentDoc(owner: string, id: string, overrides: Record<string, unknown> = {}) {
   return {
     ...personalControl(owner, id),
@@ -136,6 +168,11 @@ beforeEach(async () => {
     await setDoc(doc(db, 'workspaces/ws1/items/i1'), itemDoc('ws1', 'i1', 'alice'))
     await setDoc(doc(db, 'users/alice/journalEntries/j1'), journalDoc('alice', 'j1'))
     await setDoc(doc(db, 'users/alice/documents/d1'), documentDoc('alice', 'd1'))
+    await setDoc(doc(db, 'users/alice/habits/h1'), habitDoc('alice', 'h1'))
+    await setDoc(
+      doc(db, 'users/alice/habitCheckins/h1_2026-12-16'),
+      checkinDoc('alice', 'h1', '2026-12-16'),
+    )
   })
 })
 
@@ -297,5 +334,89 @@ describe('documentos privados', () => {
         version: 1,
       }),
     )
+  })
+})
+
+describe('hábitos privados (ADR-045)', () => {
+  it('dono cria hábito válido; outro usuário não lê nem grava', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/habits/h2'), habitDoc('alice', 'h2')))
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertFails(getDoc(doc(bob, 'users/alice/habits/h1')))
+    await assertFails(setDoc(doc(bob, 'users/alice/habits/h3'), habitDoc('bob', 'h3')))
+  })
+
+  it('recusa binário com meta diferente de 1, dias fora de 0 a 6 e tipo desconhecido', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/habits/h4'),
+        habitDoc('alice', 'h4', { kind: 'binary', target: 5 }),
+      ),
+    )
+    await assertFails(
+      setDoc(doc(alice, 'users/alice/habits/h5'), habitDoc('alice', 'h5', { weekdays: [1, 7] })),
+    )
+    await assertFails(
+      setDoc(doc(alice, 'users/alice/habits/h6'), habitDoc('alice', 'h6', { kind: 'semanal' })),
+    )
+  })
+
+  it('não troca o tipo do dono do hábito nem a data de criação', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      updateDoc(doc(alice, 'users/alice/habits/h1'), {
+        ...habitDoc('alice', 'h1', { name: 'Ler mais', updatedBy: 'alice' }),
+        version: 1,
+      }),
+    )
+    await assertFails(
+      updateDoc(doc(alice, 'users/alice/habits/h1'), {
+        ...habitDoc('alice', 'h1', { createdAt: LATER, updatedBy: 'alice' }),
+        version: 2,
+      }),
+    )
+  })
+
+  it('check-in exige id determinístico, hábito existente e pausa sem valor', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(
+        doc(alice, 'users/alice/habitCheckins/h1_2026-12-17'),
+        checkinDoc('alice', 'h1', '2026-12-17'),
+      ),
+    )
+    await assertSucceeds(
+      setDoc(
+        doc(alice, 'users/alice/habitCheckins/h1_2026-12-18'),
+        checkinDoc('alice', 'h1', '2026-12-18', { status: 'pausa', value: 0 }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/habitCheckins/outro_2026-12-17'),
+        checkinDoc('alice', 'h1', '2026-12-17'),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/habitCheckins/h9_2026-12-17'),
+        checkinDoc('alice', 'h9', '2026-12-17'),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/habitCheckins/h1_2026-12-19'),
+        checkinDoc('alice', 'h1', '2026-12-19', { status: 'pausa', value: 3 }),
+      ),
+    )
+  })
+
+  it('outro usuário não lê nem apaga check-ins de alice', async () => {
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertFails(getDoc(doc(bob, 'users/alice/habitCheckins/h1_2026-12-16')))
+    await assertFails(deleteDoc(doc(bob, 'users/alice/habitCheckins/h1_2026-12-16')))
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(deleteDoc(doc(alice, 'users/alice/habitCheckins/h1_2026-12-16')))
   })
 })

@@ -36,7 +36,7 @@ import {
   type Owner,
 } from './organization.repo'
 import { rowsToWrite, type DuplicatePolicy, type ImportRow } from './collection-io'
-import { byUpdatedDesc } from './organization.logic'
+import { byUpdatedDesc, controlFieldsFor } from './organization.logic'
 
 type RecordState = 'active' | 'deleted'
 
@@ -220,18 +220,7 @@ export const useOrganizationStore = defineStore('organization', () => {
   ): Record<string, unknown> {
     const scope =
       'workspaceId' in owner ? { workspaceId: owner.workspaceId } : { ownerId: owner.uid }
-    return {
-      id,
-      ...scope,
-      state: 'active',
-      createdBy: by,
-      updatedBy: by,
-      createdAt: now,
-      updatedAt: now,
-      version: 0,
-      schemaVersion: 1,
-      deletedAt: null,
-    }
+    return controlFieldsFor(scope, id, by, now)
   }
 
   async function setState(
