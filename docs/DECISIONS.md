@@ -247,7 +247,8 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 ## ADR-037 — Visões de tarefas e projetos sem nova coleção
 
 - Tarefas ganham as visões Lista, Próximas (hoje e os 7 dias seguintes), Atrasadas, Aguardando e Backlog (abertas sem prazo). São recortes dos mesmos dados, feitos por funções puras (`tasksForView`), sem coleção nova e sem mudança de regra.
-- Projetos ganham as visões Lista (tabela, com troca de status) e Kanban por status. O padrão continua sendo cards.
+- Projetos ganham as visões Lista (tabela, com troca de status), Kanban por status e Linha do tempo. O padrão continua sendo cards.
+- A linha do tempo põe cada projeto com datas numa faixa entre início e prazo, em um intervalo que cobre todos eles e hoje. Um marcador vermelho mostra hoje. Projeto com uma data só vira marcador estreito. Projetos sem datas ficam listados abaixo.
 - Concluídas ficam fora das visões de prazo e de backlog. A lixeira não aparece em nenhuma visão.
 - Filtros de busca, prioridade e projeto valem para todas as visões de lista.
-- Ficam para depois, com nova regra ou desenho próprio: filtros salvos (precisam de coleção por usuário), tabela editável de tarefas, linha do tempo de projetos e visão de agenda.
+- Ficam para depois, com nova regra ou desenho próprio: filtros salvos (precisam de coleção por usuário), tabela editável de tarefas e visão de agenda.
