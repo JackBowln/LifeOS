@@ -6,6 +6,10 @@ import {
   InboxItemSchema,
   ProjectDraftSchema,
   ProjectSchema,
+  ProjectTemplateDraftSchema,
+  ProjectTemplateSchema,
+  type ProjectTemplateDraft,
+  type SavedProjectTemplate,
   TaskDependenciesSchema,
   TaskDraftSchema,
   TaskSchema,
@@ -35,7 +39,6 @@ import {
   type Subscription,
 } from './work.repo'
 import { blockersOf, createsCycle, nextDueDate, titleFromText } from './work.logic'
-import type { ProjectTemplate } from './project-templates'
 
 /** Erro de validação do contrato: a mensagem já vem em PT-BR e pode ser exibida ao usuário. */
 export class ValidationError extends Error {
@@ -114,6 +117,7 @@ export const useWorkStore = defineStore('work', () => {
   const tasks = ref<Task[]>([])
   const projects = ref<Project[]>([])
   const inboxItems = ref<InboxItem[]>([])
+  const templates = ref<SavedProjectTemplate[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
   const invalidCount = ref(0)
@@ -124,7 +128,7 @@ export const useWorkStore = defineStore('work', () => {
   const ready = computed(() => workspaceId.value !== null && !loading.value)
 
   let subscriptions: Subscription[] = []
-  let loaded = { tasks: false, projects: false, inbox: false }
+  let loaded = { tasks: false, projects: false, inbox: false, templates: false }
 
   /** Passa a ouvir o espaço informado. Chamar de novo com o mesmo espaço não faz nada. */
   function start(id: string): void {
@@ -132,14 +136,14 @@ export const useWorkStore = defineStore('work', () => {
     stop()
     workspaceId.value = id
     loading.value = true
-    loaded = { tasks: false, projects: false, inbox: false }
+    loaded = { tasks: false, projects: false, inbox: false, templates: false }
     const fail = (message: string) => {
       error.value = message
       loading.value = false
     }
     const settle = (name: keyof typeof loaded) => {
       loaded[name] = true
-      if (loaded.tasks && loaded.projects && loaded.inbox) loading.value = false
+      if (loaded.tasks && loaded.projects && loaded.inbox && loaded.templates) loading.value = false
     }
     subscriptions = [
       subscribeCollection(id, 'tasks', TaskSchema, {
@@ -167,6 +171,14 @@ export const useWorkStore = defineStore('work', () => {
         },
         onError: fail,
       }),
+      subscribeCollection(id, 'projectTemplates', ProjectTemplateSchema, {
+        onData(items, invalid) {
+          templates.value = items
+          invalidCount.value += invalid
+          settle('templates')
+        },
+        onError: fail,
+      }),
     ]
   }
 
@@ -177,6 +189,7 @@ export const useWorkStore = defineStore('work', () => {
     tasks.value = []
     projects.value = []
     inboxItems.value = []
+    templates.value = []
     loading.value = false
     error.value = null
     invalidCount.value = 0
@@ -389,7 +402,7 @@ export const useWorkStore = defineStore('work', () => {
    * para aceitar as tarefas; se o lote de tarefas falhar, o projeto permanece e a mensagem avisa.
    */
   async function createProjectFromTemplate(
-    template: ProjectTemplate,
+    template: Pick<SavedProjectTemplate, 'name' | 'description' | 'tasks'>,
     name: string,
   ): Promise<boolean> {
     isBusy.value = true
@@ -436,6 +449,75 @@ export const useWorkStore = defineStore('work', () => {
     } finally {
       isBusy.value = false
     }
+  }
+
+  // ---------- Modelos de projeto do usuário ----------
+
+  async function createTemplate(input: ProjectTemplateDraft): Promise<boolean> {
+    return run(async () => {
+      const draft = parseOrThrow(ProjectTemplateDraftSchema.safeParse(input))
+      const uid = currentUid()
+      const now = new Date().toISOString()
+      const id = newRecordId()
+      const workspaceId = currentWorkspace()
+      await createRecord(workspaceId, 'projectTemplates', id, {
+        ...draft,
+        description: draft.description ?? '',
+        id,
+        workspaceId,
+        state: 'active',
+        createdBy: uid,
+        updatedBy: uid,
+        createdAt: now,
+        updatedAt: now,
+        version: 0,
+        schemaVersion: 1,
+        searchKey: searchKeyOf(draft.name, draft.description),
+        deletedAt: null,
+      })
+    }, 'Não foi possível salvar o modelo agora.')
+  }
+
+  async function updateTemplate(
+    template: SavedProjectTemplate,
+    input: ProjectTemplateDraft,
+  ): Promise<boolean> {
+    return run(async () => {
+      const draft = parseOrThrow(ProjectTemplateDraftSchema.safeParse(input))
+      const now = new Date().toISOString()
+      await updateRecord(
+        currentWorkspace(),
+        'projectTemplates',
+        template.id,
+        template.version,
+        {
+          name: draft.name,
+          description: draft.description ?? '',
+          tasks: draft.tasks,
+          searchKey: searchKeyOf(draft.name, draft.description),
+        },
+        currentUid(),
+        now,
+      )
+    }, 'Não foi possível salvar o modelo agora.')
+  }
+
+  async function setTemplateState(
+    template: SavedProjectTemplate,
+    state: 'active' | 'deleted',
+  ): Promise<boolean> {
+    return run(async () => {
+      const now = new Date().toISOString()
+      await updateRecord(
+        currentWorkspace(),
+        'projectTemplates',
+        template.id,
+        template.version,
+        { state, deletedAt: state === 'deleted' ? now : null },
+        currentUid(),
+        now,
+      )
+    }, 'Não foi possível atualizar o modelo agora.')
   }
 
   async function updateProject(project: Project, changes: Partial<ProjectDraft>): Promise<boolean> {
@@ -571,6 +653,7 @@ export const useWorkStore = defineStore('work', () => {
     tasks,
     projects,
     inboxItems,
+    templates,
     loading,
     error,
     invalidCount,
@@ -590,6 +673,9 @@ export const useWorkStore = defineStore('work', () => {
     setDependencies,
     createProject,
     createProjectFromTemplate,
+    createTemplate,
+    updateTemplate,
+    setTemplateState,
     updateProject,
     setProjectState,
     captureInbox,

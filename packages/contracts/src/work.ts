@@ -107,6 +107,28 @@ export const TaskSchema = RecordBaseSchema.extend({
 })
 export type Task = z.infer<typeof TaskSchema>
 
+export const TEMPLATE_TASKS_MAX = 50
+
+/** Modelo de projeto criado pelo usuário: nome, descrição e as tarefas que ele cria. */
+export const ProjectTemplateDraftSchema = z.object({
+  name: TitleSchema,
+  description: DescriptionSchema.default(''),
+  tasks: z
+    .array(TitleSchema)
+    .min(1, 'Inclua ao menos uma tarefa no modelo')
+    .max(TEMPLATE_TASKS_MAX, `Use até ${TEMPLATE_TASKS_MAX} tarefas por modelo`),
+})
+export type ProjectTemplateDraft = z.infer<typeof ProjectTemplateDraftSchema>
+
+export const ProjectTemplateSchema = RecordBaseSchema.extend({
+  name: TitleSchema,
+  description: DescriptionSchema,
+  tasks: z.array(TitleSchema).max(TEMPLATE_TASKS_MAX),
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type SavedProjectTemplate = z.infer<typeof ProjectTemplateSchema>
+
 /**
  * Versão anterior de uma tarefa, guardada em tasks/{id}/history a cada alteração.
  * `version` é a versão que foi substituída (0 = criação); a entrada é imutável.

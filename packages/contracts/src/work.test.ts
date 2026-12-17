@@ -3,6 +3,7 @@ import {
   InboxCaptureSchema,
   ProjectDraftSchema,
   TaskDraftSchema,
+  ProjectTemplateDraftSchema,
   TaskVersionSchema,
   searchKeyOf,
 } from './work'
@@ -132,5 +133,17 @@ describe('versão anterior de tarefa', () => {
   it('aceita uma versão válida e recusa número de versão negativo', () => {
     expect(TaskVersionSchema.safeParse(base).success).toBe(true)
     expect(TaskVersionSchema.safeParse({ ...base, version: -1 }).success).toBe(false)
+  })
+})
+
+describe('modelo de projeto do usuário', () => {
+  it('exige nome e ao menos uma tarefa; limite de 50 tarefas', () => {
+    expect(
+      ProjectTemplateDraftSchema.safeParse({ name: 'Festa', tasks: ['Convites'] }).success,
+    ).toBe(true)
+    expect(ProjectTemplateDraftSchema.safeParse({ name: 'Festa', tasks: [] }).success).toBe(false)
+    expect(ProjectTemplateDraftSchema.safeParse({ name: '  ', tasks: ['x'] }).success).toBe(false)
+    const many = Array.from({ length: 51 }, (_, i) => `Tarefa ${i}`)
+    expect(ProjectTemplateDraftSchema.safeParse({ name: 'Festa', tasks: many }).success).toBe(false)
   })
 })

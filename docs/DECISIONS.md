@@ -219,3 +219,11 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - O histórico é carregado ao abrir o bloco, até 50 versões, da mais recente para a mais antiga.
 - A regra com o histórico foi publicada no projeto real em 2026-12-17, antes do código. Sem ela, toda alteração de tarefa no projeto real seria recusada, porque a gravação do histórico faz parte da mesma transação.
 - Projetos e itens da caixa ainda não têm histórico.
+
+## ADR-034 — Modelos de projeto editáveis
+
+- O usuário cria, edita e envia para a lixeira os próprios modelos, na coleção `projectTemplates` do espaço. Cada modelo tem nome, descrição e de 1 a 50 tarefas, escritas uma por linha.
+- Os modelos prontos continuam no código e não são editáveis. Eles e os modelos próprios criam projetos do mesmo jeito (ADR-032).
+- A regra segue o padrão das demais coleções: versão com concorrência otimista, exclusão lógica, sem exclusão física e autoria registrada. Só quem pode escrever no espaço cria ou edita.
+- O modelo não guarda vínculo com os projetos que criou. Editar ou enviar um modelo para a lixeira não altera projetos nem tarefas já criados.
+- A regra valida o número de tarefas e o tipo de cada campo, mas não o tamanho de cada tarefa da lista. Esse limite fica com o contrato no cliente.

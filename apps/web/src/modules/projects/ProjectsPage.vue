@@ -6,6 +6,7 @@ import {
   type Priority,
   type Project,
   type ProjectStatus,
+  type SavedProjectTemplate,
 } from '@lifeos/contracts'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
@@ -32,7 +33,65 @@ const listError = ref<string | null>(null)
 const active = computed(() => work.projects.filter((project) => project.state === 'active'))
 const PRIORITY_OPTIONS: Priority[] = ['none', 'low', 'medium', 'high']
 
-const selectedTemplate = computed(() => findProjectTemplate(templateId.value))
+const userTemplates = computed(() =>
+  work.templates.filter((template) => template.state === 'active'),
+)
+const selectedTemplate = computed(
+  () =>
+    findProjectTemplate(templateId.value) ??
+    userTemplates.value.find((template) => template.id === templateId.value) ??
+    null,
+)
+
+// ---------- Meus modelos ----------
+
+const editingTemplateId = ref<string | null>(null)
+const templateName = ref('')
+const templateDescription = ref('')
+const templateTasks = ref('')
+const templateError = ref<string | null>(null)
+
+function resetTemplateForm(): void {
+  editingTemplateId.value = null
+  templateName.value = ''
+  templateDescription.value = ''
+  templateTasks.value = ''
+  templateError.value = null
+}
+
+function startEditTemplate(template: SavedProjectTemplate): void {
+  editingTemplateId.value = template.id
+  templateName.value = template.name
+  templateDescription.value = template.description
+  templateTasks.value = template.tasks.join('\n')
+  templateError.value = null
+}
+
+async function saveTemplate(): Promise<void> {
+  feedback.value = null
+  templateError.value = null
+  const input = {
+    name: templateName.value,
+    description: templateDescription.value,
+    tasks: templateTasks.value
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0),
+  }
+  const editing = work.templates.find((template) => template.id === editingTemplateId.value)
+  const ok = editing ? await work.updateTemplate(editing, input) : await work.createTemplate(input)
+  if (ok) {
+    feedback.value = editing ? 'Modelo atualizado.' : 'Modelo criado.'
+    resetTemplateForm()
+  } else {
+    templateError.value = work.actionError
+  }
+}
+
+function removeTemplate(template: SavedProjectTemplate): Promise<void> {
+  if (editingTemplateId.value === template.id) resetTemplateForm()
+  return run(() => work.setTemplateState(template, 'deleted'), 'Modelo enviado para a lixeira.')
+}
 
 async function addProject(): Promise<void> {
   feedback.value = null
@@ -149,9 +208,16 @@ function progressOf(project: Project) {
             aria-describedby="projeto-modelo-ajuda"
           >
             <option value="">Sem modelo</option>
-            <option v-for="template in PROJECT_TEMPLATES" :key="template.id" :value="template.id">
-              {{ template.name }}
-            </option>
+            <optgroup label="Prontos">
+              <option v-for="template in PROJECT_TEMPLATES" :key="template.id" :value="template.id">
+                {{ template.name }}
+              </option>
+            </optgroup>
+            <optgroup v-if="userTemplates.length" label="Meus modelos">
+              <option v-for="template in userTemplates" :key="template.id" :value="template.id">
+                {{ template.name }}
+              </option>
+            </optgroup>
           </select>
           <p id="projeto-modelo-ajuda" class="text-xs text-muted-foreground">
             <template v-if="selectedTemplate">
@@ -166,6 +232,77 @@ function progressOf(project: Project) {
         </div>
       </form>
       <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
+    </section>
+
+    <section
+      aria-labelledby="meus-modelos"
+      class="space-y-3 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="meus-modelos" class="text-base font-semibold">Meus modelos</h2>
+      <p class="text-sm text-muted-foreground">
+        Um modelo cria um projeto com as tarefas listadas, todas em "A fazer". Escreva uma tarefa
+        por linha.
+      </p>
+      <form class="grid gap-3 sm:grid-cols-2" novalidate @submit.prevent="saveTemplate">
+        <div class="space-y-1">
+          <label for="modelo-nome" class="text-sm font-medium">Nome do modelo</label>
+          <input
+            id="modelo-nome"
+            v-model="templateName"
+            :maxlength="TITLE_MAX"
+            :class="fieldClass"
+          />
+        </div>
+        <div class="space-y-1">
+          <label for="modelo-descricao" class="text-sm font-medium">Descrição</label>
+          <input id="modelo-descricao" v-model="templateDescription" :class="fieldClass" />
+        </div>
+        <div class="space-y-1 sm:col-span-2">
+          <label for="modelo-tarefas" class="text-sm font-medium">Tarefas</label>
+          <textarea id="modelo-tarefas" v-model="templateTasks" rows="5" :class="areaClass" />
+        </div>
+        <div class="flex flex-wrap gap-2 sm:col-span-2">
+          <Button type="submit" :disabled="work.isBusy || !work.ready">
+            {{ editingTemplateId ? 'Salvar modelo' : 'Criar modelo' }}
+          </Button>
+          <Button v-if="editingTemplateId" variant="ghost" @click="resetTemplateForm">
+            Cancelar edição
+          </Button>
+        </div>
+      </form>
+      <p v-if="templateError" role="alert" class="text-sm text-destructive">{{ templateError }}</p>
+      <ul v-if="userTemplates.length" class="divide-y divide-border text-sm">
+        <li
+          v-for="template in userTemplates"
+          :key="template.id"
+          class="flex flex-wrap items-center justify-between gap-3 py-3"
+        >
+          <span class="min-w-0 truncate"
+            >{{ template.name }} · {{ template.tasks.length }} tarefas</span
+          >
+          <div class="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="work.isBusy || !work.ready"
+              :aria-label="`Editar modelo ${template.name}`"
+              @click="startEditTemplate(template)"
+            >
+              Editar
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              :disabled="work.isBusy || !work.ready"
+              :aria-label="`Enviar modelo ${template.name} para a lixeira`"
+              @click="removeTemplate(template)"
+            >
+              Lixeira
+            </Button>
+          </div>
+        </li>
+      </ul>
+      <p v-else class="text-sm text-muted-foreground">Você ainda não criou modelos.</p>
     </section>
 
     <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">

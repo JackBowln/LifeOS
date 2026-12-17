@@ -21,6 +21,7 @@ export const WORK_COLLECTIONS = {
   tasks: 'tasks',
   projects: 'projects',
   inboxItems: 'inboxItems',
+  projectTemplates: 'projectTemplates',
 } as const
 export type WorkCollection = keyof typeof WORK_COLLECTIONS
 

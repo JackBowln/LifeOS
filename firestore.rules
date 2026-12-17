@@ -68,6 +68,16 @@ service cloud.firestore {
         && timestampSet(d.completedAt);
     }
 
+    function validTemplate(ws, templateId) {
+      let d = request.resource.data;
+      return commonOk(ws, templateId)
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'name', 'description', 'tasks', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'name', 'description', 'tasks', 'searchKey', 'deletedAt'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 200
+        && d.description is string && d.description.size() <= 5000
+        && d.tasks is list && d.tasks.size() >= 1 && d.tasks.size() <= 50;
+    }
+
     function validProject(ws, projectId) {
       let d = request.resource.data;
       return commonOk(ws, projectId)
@@ -173,6 +183,24 @@ service cloud.firestore {
           && request.resource.data.state == 'active'
           && request.resource.data.deletedAt == null;
         allow update: if canWrite(workspaceId) && validProject(workspaceId, projectId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      // Modelos de projeto criados pelo usuário (os modelos prontos ficam no código).
+      match /projectTemplates/{templateId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validTemplate(workspaceId, templateId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validTemplate(workspaceId, templateId)
           && resource.data.workspaceId == workspaceId
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt

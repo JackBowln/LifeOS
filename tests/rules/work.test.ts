@@ -488,3 +488,54 @@ describe('tarefas: histórico de versões', () => {
     await assertFails(deleteDoc(doc(db, 'workspaces/ws1/tasks/t1/history/0')))
   })
 })
+
+describe('modelos de projeto do usuário', () => {
+  function template(overrides: Record<string, unknown> = {}) {
+    return {
+      ...base('ws1', 'm1', 'bob'),
+      name: 'Festa',
+      description: '',
+      tasks: ['Convites', 'Bolo'],
+      searchKey: 'festa',
+      ...overrides,
+    }
+  }
+
+  it('editor cria modelo válido', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(setDoc(doc(db, 'workspaces/ws1/projectTemplates/m1'), template()))
+  })
+
+  it('viewer não cria modelo', async () => {
+    const db = env.authenticatedContext('carol').firestore()
+    await assertFails(setDoc(doc(db, 'workspaces/ws1/projectTemplates/m1'), template()))
+  })
+
+  it('modelo sem tarefas, com tarefas demais ou sem nome é recusado', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/projectTemplates/m1'), template({ tasks: [] })),
+    )
+    const many = Array.from({ length: 51 }, (_, i) => `T${i}`)
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/projectTemplates/m2'), template({ tasks: many })),
+    )
+    await assertFails(setDoc(doc(db, 'workspaces/ws1/projectTemplates/m3'), template({ name: '' })))
+  })
+
+  it('exclusão física é negada; atualização incrementa a versão', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'workspaces/ws1/projectTemplates/m1'), template())
+    })
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(deleteDoc(doc(db, 'workspaces/ws1/projectTemplates/m1')))
+    await assertSucceeds(
+      updateDoc(doc(db, 'workspaces/ws1/projectTemplates/m1'), {
+        name: 'Festa de aniversário',
+        version: 1,
+        updatedBy: 'bob',
+        updatedAt: LATER,
+      }),
+    )
+  })
+})

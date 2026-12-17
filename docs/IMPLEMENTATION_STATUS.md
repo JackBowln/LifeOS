@@ -28,7 +28,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Atenção:** as regras publicadas no projeto real incluem `blockedBy` (ADR-029), `recurrence` (ADR-031) e o histórico de tarefas (ADR-033), publicadas em 2026-12-17. O site público (Hosting) ainda serve o build anterior; o código novo roda pelo servidor de desenvolvimento apontando para o projeto real. Publicar a aplicação depende de autorização.
+**Atenção:** as regras do repositório incluem modelos de projeto próprios (`projectTemplates`, ADR-034). Ainda não foram publicadas no projeto real. Até publicar, criar, editar ou enviar modelos próprios para a lixeira é recusado lá; o restante segue funcionando. Publicar depende de autorização.
 
 ## Arquivos principais
 
@@ -50,9 +50,9 @@ Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 c
 | Comando           | Resultado                                                                                                                                                                                            |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                       |
-| `pnpm test:unit`  | **170 testes passaram**: contratos 29, functions 34, web 107                                                                                                                                         |
-| `pnpm test:rules` | **57 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão e lixeira)                                                        |
-| `pnpm test:e2e`   | **66 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, repetição, modelos de projeto, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
+| `pnpm test:unit`  | **171 testes passaram**: contratos 30, functions 34, web 107                                                                                                                                         |
+| `pnpm test:rules` | **61 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão e lixeira)                                                        |
+| `pnpm test:e2e`   | **68 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, repetição, modelos de projeto, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
 | `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                                                                               |
 
 Como rodar localmente:

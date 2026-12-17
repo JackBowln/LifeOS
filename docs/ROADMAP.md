@@ -49,7 +49,7 @@ Estado: **primeira fatia entregue** (ADR-026 e ADR-027). Testada nos emuladores;
 
 - [~] Dashboard Hoje configurável: widgets reais com carregamento e erro; blocos ocultáveis, reordenáveis e com largura, salvos neste dispositivo (ADR-030). Salvar a disposição na conta não feito
 - [x] Caixa de entrada e captura rápida: texto e link, processar em tarefa, arquivar ou lixeira. Extensão, compartilhamento PWA e voz não feitos
-- [~] Projetos com templates editáveis: CRUD, status, prazo e progresso. Três modelos prontos criam tarefas (ADR-032). Modelos editáveis pelo usuário não feitos
+- [x] Projetos com templates editáveis: CRUD, status, prazo e progresso. Modelos próprios são editáveis e ficam na lixeira (ADR-034). Os três modelos prontos são fixos no código (ADR-032)
 - [x] Tarefas com Kanban, filtros, dependências (bloqueio, ADR-029) e recorrência por rolagem ao concluir (ADR-031): Kanban por seletor, busca, filtros e lixeira
 - [x] Calendário interno: grade mensal por prazo, dia selecionado, criação de tarefa no dia e tarefas sem prazo
 - [x] Busca textual (chave normalizada gravada no documento, sem acento e sem maiúsculas) nas tarefas

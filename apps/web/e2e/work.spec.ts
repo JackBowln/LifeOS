@@ -142,6 +142,27 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(todo.getByRole('heading', { name: 'Versão teste' })).toBeVisible()
   })
 
+  test('modelo próprio cria um projeto com as tarefas listadas', async ({ page }) => {
+    await page.goto('/projetos')
+    await page.locator('#modelo-nome').fill('Festa em casa')
+    await page
+      .locator('#modelo-tarefas')
+      .fill('Convidar amigos\nComprar bebidas\nMontar a playlist')
+    await page.getByRole('button', { name: 'Criar modelo', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Modelo criado/)
+    await expect(page.getByText('Festa em casa · 3 tarefas')).toBeVisible()
+
+    await page.locator('#projeto-titulo').fill('Aniversário')
+    await page.locator('#projeto-modelo').selectOption({ label: 'Festa em casa' })
+    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Projeto criado com 3 tarefas/)
+
+    await page.goto('/tarefas')
+    const todo = page.locator('section[aria-labelledby="coluna-todo"]')
+    await expect(todo.getByRole('heading', { name: 'Comprar bebidas' })).toBeVisible()
+    await expect(todo.getByText('· Aniversário')).toHaveCount(3)
+  })
+
   test('dependência bloqueia a conclusão até a tarefa anterior ser concluída', async ({ page }) => {
     await createTask(page, 'Pagar o seguro')
     await createTask(page, 'Juntar documentos')
