@@ -11,6 +11,9 @@ import {
   projectProgress,
   addDaysTo,
   tasksForView,
+  timelineBarOf,
+  timelinePositionOf,
+  timelineRangeOf,
   titleFromText,
   todayIn,
 } from './work.logic'
@@ -260,5 +263,37 @@ describe('visões de lista de tarefas', () => {
     for (const view of ['list', 'upcoming', 'overdue', 'waiting', 'backlog'] as const) {
       expect(titles(tasksForView(view, tasks, TODAY))).not.toContain('Na lixeira')
     }
+  })
+})
+
+describe('linha do tempo de projetos', () => {
+  const range = { start: '2026-12-01', end: '2026-12-31' }
+
+  it('posiciona datas proporcionalmente e limita o intervalo', () => {
+    expect(timelinePositionOf('2026-12-01', range)).toBe(0)
+    expect(timelinePositionOf('2026-12-31', range)).toBe(100)
+    expect(timelinePositionOf('2026-12-16', range)).toBe(50)
+    expect(timelinePositionOf('2026-11-20', range)).toBe(0)
+  })
+
+  it('barra vai do início ao prazo; projeto com uma data vira marcador; sem datas não tem barra', () => {
+    const bar = timelineBarOf({ startDate: '2026-12-11', dueDate: '2026-12-21' }, range)
+    expect(bar?.left).toBeCloseTo(33.33, 1)
+    expect(bar?.width).toBeCloseTo(33.33, 1)
+    expect(timelineBarOf({ startDate: null, dueDate: '2026-12-21' }, range)?.width).toBe(1.5)
+    expect(timelineBarOf({ startDate: null, dueDate: null }, range)).toBeNull()
+  })
+
+  it('intervalo cobre todos os projetos e hoje; sem datas usa hoje ± 7 dias', () => {
+    expect(
+      timelineRangeOf(
+        [
+          { startDate: '2026-12-05', dueDate: '2027-01-10' },
+          { startDate: null, dueDate: null },
+        ],
+        '2026-12-17',
+      ),
+    ).toEqual({ start: '2026-12-05', end: '2027-01-10' })
+    expect(timelineRangeOf([], '2026-12-17')).toEqual({ start: '2026-12-10', end: '2026-12-24' })
   })
 })

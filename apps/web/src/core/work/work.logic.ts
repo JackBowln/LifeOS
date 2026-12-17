@@ -270,3 +270,59 @@ export function tasksForView(
   }
   return [...selected].sort(byDueThenRank)
 }
+
+/** Linha do tempo de projetos: posições em porcentagem sobre um intervalo de datas civis. */
+export interface TimelineRange {
+  start: string
+  end: string
+}
+
+export interface TimelineBar {
+  /** Posição inicial, em % do intervalo. */
+  left: number
+  /** Largura, em % do intervalo. Projetos com uma data só aparecem como marcador estreito. */
+  width: number
+}
+
+function dayNumberOf(date: string): number {
+  const [year, month, day] = date.split('-').map(Number)
+  return Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1) / 86_400_000
+}
+
+/** Intervalo que cobre todos os projetos com data e também hoje. Sem datas, usa hoje ± 7 dias. */
+export function timelineRangeOf(
+  projects: Pick<Project, 'startDate' | 'dueDate'>[],
+  today: string,
+): TimelineRange {
+  const dates = [today, ...projects.flatMap((project) => [project.startDate, project.dueDate])]
+  const known = dates.filter((date): date is string => typeof date === 'string')
+  let start = known.reduce((a, b) => (a < b ? a : b))
+  let end = known.reduce((a, b) => (a > b ? a : b))
+  if (start === end) {
+    start = addDaysTo(start, -7)
+    end = addDaysTo(end, 7)
+  }
+  return { start, end }
+}
+
+/** Posição de uma data dentro do intervalo, limitada entre 0% e 100%. */
+export function timelinePositionOf(date: string, range: TimelineRange): number {
+  const total = dayNumberOf(range.end) - dayNumberOf(range.start)
+  const offset = dayNumberOf(date) - dayNumberOf(range.start)
+  return Math.min(100, Math.max(0, (offset / total) * 100))
+}
+
+/** Barra do projeto no intervalo. Null quando o projeto não tem nenhuma data. */
+export function timelineBarOf(
+  project: Pick<Project, 'startDate' | 'dueDate'>,
+  range: TimelineRange,
+): TimelineBar | null {
+  const first = project.startDate ?? project.dueDate
+  const last = project.dueDate ?? project.startDate
+  if (!first || !last) return null
+  const from = first <= last ? first : last
+  const to = first <= last ? last : first
+  const left = timelinePositionOf(from, range)
+  const right = timelinePositionOf(to, range)
+  return { left, width: Math.max(right - left, 1.5) }
+}

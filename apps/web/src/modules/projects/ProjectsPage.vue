@@ -15,7 +15,15 @@ import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { formatDateTime } from '@/shared/lib/format'
 import HistoryPanel from '@/shared/ui/HistoryPanel.vue'
-import { PRIORITY_LABEL, PROJECT_STATUS_LABEL, projectProgress } from '@/core/work/work.logic'
+import {
+  PRIORITY_LABEL,
+  PROJECT_STATUS_LABEL,
+  projectProgress,
+  timelineBarOf,
+  timelinePositionOf,
+  timelineRangeOf,
+  todayIn,
+} from '@/core/work/work.logic'
 import { PROJECT_TEMPLATES, findProjectTemplate } from '@/core/work/project-templates'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
@@ -165,9 +173,33 @@ const PROJECT_VIEWS = [
   { id: 'cards', label: 'Cards' },
   { id: 'list', label: 'Lista' },
   { id: 'kanban', label: 'Kanban' },
+  { id: 'timeline', label: 'Linha do tempo' },
 ] as const
 type ProjectView = (typeof PROJECT_VIEWS)[number]['id']
 const projectView = ref<ProjectView>('cards')
+
+const today = computed(() => todayIn(preferences.prefs.timeZone || env.defaultTimeZone))
+const timelineProjects = computed(() =>
+  active.value.filter((project) => project.startDate || project.dueDate),
+)
+const undatedProjects = computed(() =>
+  active.value.filter((project) => !project.startDate && !project.dueDate),
+)
+const timelineRange = computed(() => timelineRangeOf(timelineProjects.value, today.value))
+const timelineRows = computed(() =>
+  timelineProjects.value.map((project) => ({
+    project,
+    bar: timelineBarOf(project, timelineRange.value),
+  })),
+)
+const todayMarker = computed(() => timelinePositionOf(today.value, timelineRange.value))
+
+function datesLabel(project: Project): string {
+  const parts: string[] = []
+  if (project.startDate) parts.push(`Início ${project.startDate}`)
+  if (project.dueDate) parts.push(`Prazo ${project.dueDate}`)
+  return parts.join(' · ')
+}
 
 const projectsByStatus = computed(
   () =>
@@ -510,6 +542,44 @@ const projectsByStatus = computed(
           </select>
         </article>
       </section>
+    </div>
+
+    <div
+      v-else-if="projectView === 'timeline'"
+      class="space-y-4 rounded-lg border border-border bg-card p-5"
+    >
+      <p class="text-xs text-muted-foreground">
+        De {{ timelineRange.start }} até {{ timelineRange.end }}. A linha vermelha marca hoje.
+      </p>
+      <ol v-if="timelineRows.length > 0" aria-label="Linha do tempo dos projetos" class="space-y-4">
+        <li v-for="row in timelineRows" :key="row.project.id" class="space-y-1">
+          <div class="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+            <span class="min-w-0 break-words font-medium">{{ row.project.title }}</span>
+            <span class="shrink-0 text-xs text-muted-foreground">{{
+              datesLabel(row.project)
+            }}</span>
+          </div>
+          <div class="relative h-6 overflow-hidden rounded bg-muted">
+            <div
+              v-if="row.bar"
+              class="absolute inset-y-1 rounded bg-primary"
+              aria-hidden="true"
+              :style="{ left: `${row.bar.left}%`, width: `${row.bar.width}%` }"
+            />
+            <div
+              class="absolute inset-y-0 w-px bg-destructive"
+              aria-hidden="true"
+              :style="{ left: `${todayMarker}%` }"
+            />
+          </div>
+        </li>
+      </ol>
+      <p v-else class="text-sm text-muted-foreground">
+        Nenhum projeto com datas. Informe início ou prazo para ver a linha do tempo.
+      </p>
+      <p v-if="undatedProjects.length > 0" class="text-xs text-muted-foreground">
+        Sem datas: {{ undatedProjects.map((project) => project.title).join(', ') }}
+      </p>
     </div>
 
     <div v-else class="overflow-x-auto rounded-lg border border-border bg-card">

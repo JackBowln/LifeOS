@@ -298,6 +298,33 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     }
   })
 
+  test('linha do tempo mostra projetos com datas e lista os que não têm datas', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/projetos')
+    await page.getByLabel('Nome', { exact: true }).fill('Viagem ao norte')
+    await page.locator('#projeto-inicio').fill(todayLisbon(-3))
+    await page.locator('#projeto-prazo').fill(todayLisbon(10))
+    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
+
+    await page.getByLabel('Nome', { exact: true }).fill('Ideia sem data')
+    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
+
+    await page.getByRole('tab', { name: 'Linha do tempo' }).click()
+    const timeline = page.getByRole('list', { name: 'Linha do tempo dos projetos' })
+    await expect(timeline.getByText('Viagem ao norte', { exact: true })).toBeVisible()
+    await expect(timeline.getByText('Ideia sem data', { exact: true })).toHaveCount(0)
+    await expect(page.getByText('Sem datas: Ideia sem data')).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações na linha do tempo de projetos').toEqual([])
+  })
+
   test('acessibilidade (axe) nas telas de trabalho', async ({ page }) => {
     for (const path of ['/caixa-de-entrada', '/tarefas', '/projetos', '/hoje']) {
       await page.goto(path)
