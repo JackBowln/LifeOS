@@ -45,7 +45,7 @@ Estado: **em andamento, quase concluída**. Testada nos emuladores; não testada
 
 ## Fase 2 — Núcleo
 
-Estado: **primeira fatia entregue** (ADR-026 e ADR-027). Testada nos emuladores; não publicada no projeto real.
+Estado: **entregue no código e testada nos emuladores** (ADR-026 a ADR-038). Regras publicadas no projeto real; o site público (Hosting) ainda serve o build anterior. Pendente por decisão: painel de histórico da caixa (ADR-035).
 
 - [x] Dashboard Hoje configurável: widgets reais com carregamento e erro; blocos ocultáveis, reordenáveis e com largura, salvos na conta (ADR-036). A disposição que estava só neste navegador (ADR-030) não é migrada
 - [x] Caixa de entrada e captura rápida: texto e link, processar em tarefa, arquivar ou lixeira. Extensão, compartilhamento PWA e voz não feitos

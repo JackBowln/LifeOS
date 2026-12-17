@@ -2,7 +2,7 @@
 
 Documento para retomar o trabalho sem refazer nada. Atualize a cada entrega.
 
-**Última atualização:** 2026-12-17 · **Fase atual:** 2 (núcleo), primeira fatia entregue · **Próximo passo:** validar dependências e o Hoje configurável com login real no projeto publicado.
+**Última atualização:** 2026-12-17 · **Fase atual:** 2 (núcleo), entregue no código e testada nos emuladores; histórico da caixa sem painel (ADR-035) · **Próximo passo:** validar com login real no servidor de desenvolvimento apontando para o projeto. Publicar o site e enviar o commit ao remoto dependem de autorização.
 
 ## O que existe hoje
 
