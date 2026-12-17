@@ -136,6 +136,22 @@ function checkinDoc(
   }
 }
 
+function focusDoc(owner: string, id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    ...personalControl(owner, id),
+    kind: 'focus',
+    status: 'running',
+    subject: 'Relatório',
+    plannedMinutes: 25,
+    startedAt: NOW,
+    runningSince: NOW,
+    elapsedSeconds: 0,
+    endedAt: null,
+    adjustments: [],
+    ...overrides,
+  }
+}
+
 function documentDoc(owner: string, id: string, overrides: Record<string, unknown> = {}) {
   return {
     ...personalControl(owner, id),
@@ -172,6 +188,17 @@ beforeEach(async () => {
     await setDoc(
       doc(db, 'users/alice/habitCheckins/h1_2026-12-16'),
       checkinDoc('alice', 'h1', '2026-12-16'),
+    )
+    await setDoc(doc(db, 'users/alice/focusSessions/f1'), focusDoc('alice', 'f1'))
+    await setDoc(
+      doc(db, 'users/alice/focusSessions/f2'),
+      focusDoc('alice', 'f2', {
+        status: 'completed',
+        runningSince: null,
+        elapsedSeconds: 1500,
+        endedAt: NOW,
+        adjustments: [{ at: NOW, seconds: 60, reason: 'Ajuste' }],
+      }),
     )
   })
 })
@@ -418,5 +445,88 @@ describe('hábitos privados (ADR-045)', () => {
     await assertFails(deleteDoc(doc(bob, 'users/alice/habitCheckins/h1_2026-12-16')))
     const alice = env.authenticatedContext('alice').firestore()
     await assertSucceeds(deleteDoc(doc(alice, 'users/alice/habitCheckins/h1_2026-12-16')))
+  })
+})
+
+describe('foco e pausas privados (ADR-046)', () => {
+  it('dono inicia uma sessão correndo; não começa com tempo já acumulado', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/focusSessions/f3'), focusDoc('alice', 'f3')),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/focusSessions/f4'),
+        focusDoc('alice', 'f4', { elapsedSeconds: 60 }),
+      ),
+    )
+  })
+
+  it('recusa corrida sem instante, minutos fora do limite e status desconhecido', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/focusSessions/f5'),
+        focusDoc('alice', 'f5', { runningSince: null }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/focusSessions/f6'),
+        focusDoc('alice', 'f6', { plannedMinutes: 0 }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/focusSessions/f7'),
+        focusDoc('alice', 'f7', { plannedMinutes: 241 }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/focusSessions/f8'),
+        focusDoc('alice', 'f8', { status: 'pendente' }),
+      ),
+    )
+  })
+
+  it('outro usuário não lê nem grava sessões de alice', async () => {
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertFails(getDoc(doc(bob, 'users/alice/focusSessions/f1')))
+    await assertFails(setDoc(doc(bob, 'users/alice/focusSessions/f9'), focusDoc('bob', 'f9')))
+  })
+
+  it('pausar é uma atualização válida: corrida encerrada e tempo acumulado', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      updateDoc(doc(alice, 'users/alice/focusSessions/f1'), {
+        ...focusDoc('alice', 'f1', {
+          status: 'paused',
+          runningSince: null,
+          elapsedSeconds: 600,
+          updatedBy: 'alice',
+          updatedAt: LATER,
+        }),
+        version: 1,
+      }),
+    )
+  })
+
+  it('não apaga ajustes já registrados (trilha de auditoria) nem exclui a sessão', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertFails(
+      updateDoc(doc(alice, 'users/alice/focusSessions/f2'), {
+        ...focusDoc('alice', 'f2', {
+          status: 'completed',
+          runningSince: null,
+          elapsedSeconds: 1500,
+          endedAt: NOW,
+          adjustments: [],
+          updatedBy: 'alice',
+        }),
+        version: 1,
+      }),
+    )
+    await assertFails(deleteDoc(doc(alice, 'users/alice/focusSessions/f1')))
   })
 })

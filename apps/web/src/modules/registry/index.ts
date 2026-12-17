@@ -182,6 +182,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     icon: Timer,
     group: 'vida',
     phase: 5,
+    loader: () => import('@/modules/focus/FocusPage.vue').then((m) => m.default),
   },
   {
     id: 'notes',

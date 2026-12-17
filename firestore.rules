@@ -206,6 +206,26 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(uid)/habits/$(d.habitId));
     }
 
+    // Sessões de foco e pausas (ADR-046): tempo por instantes; ajustes só se acumulam (trilha).
+    function validFocus(uid, sessionId) {
+      let d = request.resource.data;
+      return personalOk(uid, sessionId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'status', 'subject', 'plannedMinutes', 'startedAt', 'runningSince', 'elapsedSeconds', 'endedAt', 'adjustments', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'status', 'subject', 'plannedMinutes', 'startedAt', 'runningSince', 'elapsedSeconds', 'endedAt', 'adjustments', 'searchKey', 'deletedAt'])
+        && d.kind in ['focus', 'break']
+        && d.status in ['running', 'paused', 'completed', 'cancelled']
+        && d.subject is string && d.subject.size() <= 120
+        && d.plannedMinutes is int && d.plannedMinutes >= 1 && d.plannedMinutes <= 240
+        && d.startedAt is string
+        && (d.runningSince == null || d.runningSince is string)
+        && ((d.status == 'running') == (d.runningSince != null))
+        && d.elapsedSeconds is int && d.elapsedSeconds >= 0 && d.elapsedSeconds <= 14400
+        && (d.endedAt == null || d.endedAt is string)
+        && ((d.status == 'completed' || d.status == 'cancelled') == (d.endedAt != null))
+        && d.adjustments is list && d.adjustments.size() <= 20
+        && d.searchKey is string;
+    }
+
     // Perfil do próprio usuário. Campos de segurança não são editáveis pelo cliente.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -290,6 +310,28 @@ service cloud.firestore {
         allow read: if signedIn() && request.auth.uid == uid;
         allow create, update: if signedIn() && request.auth.uid == uid && validCheckin(uid, checkinId);
         allow delete: if signedIn() && request.auth.uid == uid && resource.data.ownerId == uid;
+      }
+
+      // Foco e pausas (ADR-046): privados. A lista de ajustes não pode diminuir (trilha de auditoria).
+      match /focusSessions/{sessionId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validFocus(uid, sessionId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.status == 'running'
+          && request.resource.data.elapsedSeconds == 0
+          && request.resource.data.adjustments.size() == 0
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validFocus(uid, sessionId)
+          && resource.data.ownerId == uid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.adjustments.size() >= resource.data.adjustments.size()
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
       }
 
       // Índice de espaços do usuário. Escrito somente pelo servidor.

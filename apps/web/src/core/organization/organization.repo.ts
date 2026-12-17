@@ -23,7 +23,14 @@ import { ConflictError, LIST_LIMIT, type Subscription } from '@/core/work/work.r
  */
 
 export type OrgName =
-  'notes' | 'collections' | 'items' | 'journalEntries' | 'documents' | 'habits' | 'habitCheckins'
+  | 'notes'
+  | 'collections'
+  | 'items'
+  | 'journalEntries'
+  | 'documents'
+  | 'habits'
+  | 'habitCheckins'
+  | 'focusSessions'
 
 /** Onde o registro vive: um espaço, ou a conta do usuário (registros privados). */
 export type Owner = { workspaceId: string } | { uid: string }
