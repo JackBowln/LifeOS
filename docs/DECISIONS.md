@@ -1,0 +1,174 @@
+# Decisões técnicas (ADRs)
+
+Formato curto: **contexto → decisão → consequências**. Ao mudar uma decisão, adicione uma nova ADR que substitui a anterior, em vez de reescrever o histórico.
+
+---
+
+## ADR-001 — Monorepo com pnpm workspaces
+
+**Contexto.** A especificação pede um monorepo leve com `web`, `functions`, `extension` e contratos compartilhados. O scaffold inicial usava npm e um único pacote.
+**Decisão.** pnpm 12 com `apps/*` e `packages/*`. Pacotes criados até agora: `apps/web` e `packages/contracts`. `functions/` e `extension/` entram nas fases 1 e 7.
+**Consequências.** `pnpm-lock.yaml` é a fonte de verdade (o CI usa `--frozen-lockfile`). O `package-lock.json` do scaffold foi removido. Build scripts de dependências nativas opcionais (`re2`, `protobufjs`, `@firebase/util`) ficam bloqueados por padrão do pnpm; nada depende deles nesta fase.
+
+## ADR-002 — SPA Vue 3 com Vite, sem SSR
+
+**Contexto.** O app roda offline, é instalável (PWA) e não precisa de SEO.
+**Decisão.** Vue 3 (Composition API, `script setup`), TypeScript em modo estrito, Vite 8, Vue Router 5 com carregamento preguiçoso por rota, Pinia 4 por feature. Nuxt e SSR não são usados (a especificação proíbe sem mudança de escopo).
+**Consequências.** Hospedagem em Firebase Hosting com rewrite para `index.html` (configurado em `firebase.json`, sem deploy).
+
+## ADR-003 — UI: Tailwind CSS v4 + Reka UI + componentes no estilo shadcn-vue
+
+**Contexto.** Precisamos de acessibilidade (foco, teclado, ARIA) sem reinventar popovers e diálogos. O CLI do shadcn-vue é interativo e gera código que passa a ser nosso.
+**Decisão.** Tailwind v4 via `@tailwindcss/vite`. Primitivos de comportamento vêm do Reka UI (sucessor do Radix Vue). Os componentes visuais (`Button`, `PageHeader`) são mantidos à mão em `apps/web/src/shared/ui`, seguindo a convenção cva + tokens do shadcn-vue. Ícones: Lucide.
+**Consequências.** Sem dependência de CLI para os componentes. Ao adicionar um componente do shadcn-vue, copie-o para `shared/ui` e ajuste os tokens.
+
+## ADR-004 — Tokens semânticos em CSS, validados por teste
+
+**Contexto.** Tema claro, escuro e automático; WCAG 2.2 AA é meta.
+**Decisão.** `apps/web/src/styles/tokens.css` define variáveis semânticas (`--primary`, `--muted-foreground`, `--destructive`…) em `:root` e `.dark`, com valores em hexadecimal. Componentes usam apenas os nomes semânticos. `tokens.test.ts` calcula o contraste de cada par texto/fundo e exige ≥ 4,5:1 nos dois temas.
+**Consequências.** Mudar uma cor exige que o teste de contraste continue passando. Cores de módulos (`--hue-*`) são de identificação, não de estado.
+
+## ADR-005 — Registro de módulos como fonte única
+
+**Contexto.** Navegação, rotas, menu "Mais", paleta de comandos e widgets futuros precisam da mesma lista para não divergir.
+**Decisão.** `apps/web/src/modules/registry/index.ts` declara cada módulo (id, rótulo, caminho, ícone, grupo, fase, carregador). `app/router.ts` gera as rotas a partir dele. Módulos sem `loader` usam a página "em construção", que mostra a fase prevista e nenhum dado de exemplo.
+**Consequências.** Para adicionar um módulo: pasta em `modules/`, entrada no registro e testes atualizados. `registry.test.ts` falha se houver ID ou caminho duplicado.
+
+## ADR-006 — Atalhos registrados na raiz do app
+
+**Contexto.** O atalho Ctrl/Cmd+K estava registrado no shell, que só monta após a primeira navegação assíncrona. Teclas pressionadas logo após o carregamento eram perdidas (detectado pelo E2E).
+**Decisão.** `App.vue` registra `useGlobalShortcuts` e o estado da paleta fica no store `ui`. O shell apenas renderiza a paleta. O usuário pode desativar os atalhos em Configurações (acessibilidade com leitores de tela).
+**Consequências.** Qualquer novo atalho global deve ser registrado em `App.vue`.
+
+## ADR-007 — Preferências locais agora, mesmo contrato depois
+
+**Contexto.** Antes da Fase 1 não há conta. Mesmo assim, preferências precisam ser validadas e persistidas.
+**Decisão.** `packages/contracts` define `UserPreferencesSchema` (Zod, com `schemaVersion`). O store lê e grava `localStorage` na chave versionada `lifeos.preferences.v1`. Valores corrompidos voltam ao padrão sem quebrar a tela. Na Fase 1, a mesma forma será salva por usuário no Firestore.
+**Consequências.** O script inline em `index.html` lê a mesma chave para evitar flash de tema. Qualquer mudança de formato exige nova versão e migração.
+
+## ADR-008 — Tipos de dados: dinheiro, datas e fusos
+
+**Decisão.** Dinheiro é sempre inteiro em unidades menores (`amountMinor`) com moeda ISO 4217; nunca ponto flutuante. Instantes são UTC em ISO 8601. Datas civil sem horário são `YYYY-MM-DD` e validadas (inclui 29/02). Fusos são IANA e validados com `Intl`. Formatação usa o fuso do usuário (`formatLongDate`, `hourInTimeZone`).
+**Consequências.** Testes em `packages/contracts` cobrem os casos de borda (datas inexistentes, formatos errados).
+
+## ADR-009 — Firebase em modo emulador primeiro; regras deny-by-default
+
+**Contexto.** O custo precisa ficar perto de zero e nenhum serviço pode ser ativado sem autorização.
+**Decisão.** `firebase.json` configura emuladores (Auth 9099, Firestore 8080, Storage 9199, Hosting 5000, UI 4000). `firestore.rules` e `storage.rules` negam tudo. `tests/rules` prova a negação com `@firebase/rules-unit-testing` contra os emuladores reais. `firebase-tools` fica na versão 15.x; a 16 exigirá Java 25, então não atualizamos sem revisar.
+**Consequências.** Nenhum projeto Firebase real foi criado. Criar o projeto e escolher a região europeia (decisão de custo e dados) depende do usuário.
+
+## ADR-010 — PWA com atualização automática e sem cache de dados privados
+
+**Decisão.** `vite-plugin-pwa` (`registerType: 'autoUpdate'`). Pré-cache apenas de assets e HTML públicos. `runtimeCaching` vazio. Ícones PNG são gerados pelo script `apps/web/scripts/generate-icons.mjs` a partir da mesma geometria do SVG, sem assets de terceiros.
+**Consequências.** Quando houver dados autenticados (Fase 1), é obrigatório excluí-los explicitamente do service worker. A checagem de instalabilidade em Chrome/Android ainda não foi feita em aparelho real (ver status).
+
+## ADR-011 — Sem overlay de devtools no app
+
+**Contexto.** `vite-plugin-vue-devtools` injetava um `div` com `aria-label` sem papel, reprovado pelo axe em modo dev.
+**Decisão.** Removido. Para depurar, use a extensão Vue DevTools do navegador.
+
+## ADR-012 — TypeScript 6.0.x
+
+**Decisão.** Fixado em `~6.0` (versão do scaffold), compatível com `vue-tsc` e `typescript-eslint` usados aqui. Na primeira instalação foi adicionada a TypeScript 7 (`latest`); foi revertida para 6.x antes de qualquer uso. Reavaliar quando as ferramentas declararem suporte.
+
+## ADR-013 — Testes E2E em portas próprias, sem reaproveitar servidores
+
+**Contexto.** Durante a implementação, outro projeto já estava na 5173. Com `reuseExistingServer`, os testes validaram o app errado.
+**Decisão.** Dev E2E na 4273, preview de CI na 4173, `reuseExistingServer: false`. Não encerramos processos de terceiros.
+
+## ADR-014 — Qualidade: ESLint 10 (flat) + Prettier 3
+
+**Decisão.** ESLint com `typescript-eslint` e `eslint-plugin-vue`; `eslint-config-prettier` desliga regras de estilo. `no-explicit-any` é erro. `.prettierignore` exclui `LifeOS_Prompt_Mestre.md` (documento do usuário, não deve ser reformatado) e `.vscode`.
+
+## ADR-015 — Escopo da Fase 0 e o que não foi feito
+
+- Sem commits, push ou deploy (pedido explícito do usuário).
+- Sem autenticação, backend (Cloud Functions) ou persistência em nuvem; entram na Fase 1.
+- Sem criação de projeto Firebase, sem cartão de crédito, sem conta Apple/Google Cloud.
+
+## ADR-016 — Timestamps como texto ISO em UTC (não `serverTimestamp`)
+
+- Motivo: contratos Zod validam `UtcInstantSchema` no cliente e no backend com o mesmo formato. `serverTimestamp` devolve `Timestamp` do Firestore, que exige conversão em cada leitura e complica testes.
+- Consequência: a ordenação temporal de convites e auditoria usa o relógio do servidor (`now()` injetado no serviço), gravado como texto ISO. Para regras de segurança, o tempo de decisão (expiração, por exemplo) é sempre o do backend.
+
+## ADR-017 — Região `europe-west1` (confirmada pelo usuário)
+
+- Cloud Functions usam `europe-west1` (constante `REGION` em `functions/src/endpoints/callables.ts`). O usuário confirmou que o projeto Firebase real está nessa região.
+- Firestore e Storage devem ficar na mesma região europeia; a escolha é difícil de mudar depois.
+
+## ADR-018 — Backend em camadas com portas
+
+- `functions/src/domain`: regras puras (papéis, convites, erros em pt-BR), sem Firebase.
+- `functions/src/application`: casos de uso (`createSpaceService`) que dependem apenas das portas `SpaceStore` e `SpaceTx`.
+- `functions/src/infrastructure`: adaptadores. `firestore-store.ts` (Admin SDK, transações) e `memory-store.ts` (testes).
+- `functions/src/endpoints`: callables do Firebase (`onCall`, região europe-west1). Convertem `DomainError` em `HttpsError` e registram logs sem dados sensíveis.
+- Só o pacote `functions` usa `firebase-admin`. O cliente nunca escreve em `workspaces`, `members`, `invites` nem em `securityAudit`: as regras negam, e a escrita passa pelo backend.
+
+## ADR-019 — Contas: Google e e-mail/senha; Apple somente desativado
+
+- Google (popup) e e-mail/senha estão implementados. Apple aparece como botão desativado, com explicação, até existir configuração real (Apple Developer Program, pago).
+- E-mail não confirmado não aceita convites. Reenvio e "já confirmei" ficam na área Conta.
+- Contas não são fundidas automaticamente. Vincular provedores à mesma conta ainda não foi implementado (pendência da Fase 1).
+
+## ADR-020 — Convites: token forte, uso único, só o hash é guardado
+
+- Token: 32 bytes aleatórios em base64url (43 caracteres). O servidor guarda apenas o SHA-256 do token e o hash do e-mail (para auditoria sem expor o endereço).
+- Validade de 7 dias; uso único; revogação pelo dono; aceite só pelo e-mail convidado, com e-mail confirmado.
+- Ordem de verificação ao aceitar: revogado → já usado → expirado → e-mail não confirmado → e-mail diferente.
+- O link é mostrado uma vez ao dono, que o envia manualmente. Envio automático por e-mail entra na Fase 3 (provedor transacional).
+
+## ADR-021 — Limites de espaço compartilhado nesta fase
+
+- Dono não pode sair do próprio espaço, e não há transferência de propriedade (`space.last_owner`).
+- Não há exclusão de espaço compartilhado nem listagem de convites pendentes. O dono vê o link apenas na criação e pode revogá-lo por ID.
+- Nomes de membros não são exibidos (privacidade): a lista mostra "Você" ou "Outra pessoa" com o papel.
+- Quota: até 10 espaços compartilhados por dono (`MAX_OWNED_SHARED_SPACES`).
+
+## ADR-022 — E2E sobre os emuladores, com cadastro pela própria interface
+
+- `pnpm test:e2e` sobe Auth, Firestore, Functions e Storage com `firebase emulators:exec` e roda o Playwright. Cada teste cria a própria conta (e-mail único) pela tela `/entrar`.
+- Em CI, o build de preview usa `VITE_USE_FIREBASE_EMULATORS=true`.
+- Ainda não há E2E do aceite de convite: exige confirmar o e-mail no emulador (fluxo de `oobCodes`). Está coberto nos testes unitários do serviço e nos testes de regras.
+
+## ADR-023 — Modo sem Firebase continua funcional
+
+- Sem emuladores e sem `VITE_FIREBASE_*`, o app entra em modo "unavailable": não exige login e mostra o aviso na tela de entrada e em Conta. Isso mantém o app utilizável no desenvolvimento sem configuração.
+
+## ADR-024 — Projeto Firebase real no `.env`; testes sempre nos emuladores
+
+- O projeto real criado pelo usuário é configurado em `apps/web/.env` (ignorado pelo Git). Com `VITE_USE_FIREBASE_EMULATORS=false`, `pnpm dev` usa o projeto real.
+- Os testes E2E forçam `VITE_USE_FIREBASE_EMULATORS=true` na linha de comando do servidor (variável de processo sobrescreve o `.env`). Assim, nenhum teste cria contas ou grava dados no projeto real.
+- Cloud Functions e regras não estão implantadas no projeto real. Até a implantação, o login funciona, mas espaço pessoal e preferências na nuvem não carregam, e o app mostra erro. Implantar exige autorização explícita (Functions exigem plano Blaze).
+
+## ADR-025 — `functions/` sem dependência `workspace:` (o deploy não resolve esse protocolo)
+
+- O Cloud Build instala as dependências do `functions/package.json com npm, que rejeita `workspace:*` (`EUNSUPPORTEDPROTOCOL`). O deploy de todas as funções falhou por causa disso.
+- Solução: `@lifeos/contracts` sai das dependências e é resolvido pelo caminho do código-fonte (`paths` no `tsconfig.json`, alias no `vitest.config.ts`). O esbuild empacota o contrato no `lib/index.js`, então o runtime só precisa de `firebase-admin`, `firebase-functions` e `zod` (zod fica como dependência do registro npm).
+- Verificado: instalação com npm só do `package.json` e do bundle carrega as 9 funções; o manifesto antigo falha no npm.
+- Regra para o futuro: nenhuma dependência `workspace:` em `functions/package.json`.
+
+- Scripts de build: o pnpm 12 exige decisão explícita. Ficou registrada em `pnpm-workspace.yaml` (`esbuild` liberado; `re2`, `protobufjs` e `@firebase/util` bloqueados, sem uso no app). Sem isso, `pnpm install --frozen-lockfile` (inclusive no CI) falha com `ERR_PNPM_IGNORED_BUILDS`.
+
+## ADR-026 — Dados de trabalho: o cliente grava, as regras validam
+
+- Tarefas, projetos e itens da caixa de entrada são gravados pelo próprio cliente (Firestore SDK), sem passar pelas Cloud Functions. Motivo: edição fluida, leitura em tempo real e funcionamento com conexão instável.
+- Toda escrita passa pelo contrato Zod antes do envio. As regras (`firestore.rules`) validam de novo: formato dos campos, lista exata de campos, `workspaceId` fixo, autoria (`createdBy` imutável, `updatedBy` = usuário autenticado), `version` que sobe exatamente 1 e, para tarefas com projeto, a existência do projeto no mesmo espaço.
+- Concorrência otimista: a atualização roda em transação que compara a `version` lida com a esperada. Se outra pessoa mudou o item antes, a tela mostra o conflito e pede para atualizar.
+- Exclusão física é negada. "Remover" é `state: deleted` com `deletedAt` (lixeira). Restaurar volta para `active`. Exclusão definitiva fica para uma função do backend, com confirmação.
+- Processar item da caixa de entrada (criar tarefa e arquivar o item) é uma transação única: ou as duas gravações acontecem, ou nenhuma.
+- Regra conhecida: a validação de status de conclusão (`completedAt`) fica no cliente. As regras não recalculam esse campo.
+
+## ADR-027 — Escopo da Fase 2 (primeira fatia) e o que ficou para depois
+
+- Colunas do Kanban fixas: a fazer, planejado, em andamento, aguardando, concluído. Colunas customizáveis por espaço entram depois, mapeadas a categorias semânticas.
+- Mover tarefa é feito por seletor (acessível por teclado e no celular). Arrastar e soltar entra depois, com o mesmo registro e a mesma regra de versão.
+- Busca: a chave normalizada (`searchKey`, sem acentos e minúscula) é gravada no próprio documento, e a busca é feita no cliente sobre até 500 itens por coleção. Índice externo e paginação entram quando houver volume real.
+- Progresso de projeto = tarefas concluídas / tarefas ativas do projeto (sem contar a lixeira). Sem tarefas, não há percentual.
+- Hoje: widgets com dados reais (atrasadas, para hoje, caixa de entrada, projetos em andamento). Sem reordenar, redimensionar ou ocultar widgets nesta fatia.
+- Ainda não feito: modelos de projeto, recorrência, dependências entre tarefas, calendário, histórico de versões, estimativa de tempo agregada, e configuração de layout do Hoje.
+
+## ADR-028 — Calendário interno: visão sobre o prazo das tarefas
+
+- O calendário lê as tarefas por `dueDate` e não tem coleção própria. Eventos com horário, fuso por evento e recorrência ficam para a Fase 3.
+- A grade é calculada em datas civis (sem horário), com a primeira coluna segundo `firstDayOfWeek`. "Hoje" usa o fuso do usuário.
+- Tarefas sem prazo aparecem à parte, para não sumirem.

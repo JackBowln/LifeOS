@@ -1,0 +1,122 @@
+# Status de implementação
+
+Documento para retomar o trabalho sem refazer nada. Atualize a cada entrega.
+
+**Última atualização:** 2026-12-17 · **Fase atual:** 2 (núcleo), primeira fatia entregue · **Próximo passo:** publicar as regras atualizadas no projeto real (somente com autorização) e validar tarefas com login real.
+
+## O que existe hoje
+
+Aplicação web com contas, em modo de desenvolvimento sobre os emuladores do Firebase. Você consegue:
+
+- **Entrar ou criar conta** com e-mail e senha (confirmação e recuperação de senha) ou Google (popup). Apple aparece desativado, com explicação. Rotas da área logada redirecionam para `/entrar` e voltam ao destino após o login.
+- **Espaço pessoal**: criado no primeiro login. Só você vê.
+- **Espaços compartilhados**: criar um espaço, trocar o espaço ativo (seletor na sidebar), ver a lista de pessoas e seus papéis (dono, editor, leitor).
+- **Convites**: o dono cria um convite por e-mail com papel editor ou leitor; o link é mostrado uma vez e pode ser revogado. O destinatário abre `/convite/<token>` depois de entrar com o mesmo e-mail e confirmado.
+- **Conta** (em Configurações): vê o e-mail e o status de confirmação, reenvia a confirmação, liga o Google, define senha (se a conta foi criada só com Google), sai da conta e pode encerrar as sessões em todos os dispositivos. Contas nunca são fundidas automaticamente.
+- Tudo que existia na Fase 0 segue igual: Hoje, navegação, paleta com Ctrl/Cmd+K, tema, preferências, PWA.
+
+Preferências são salvas no `localStorage` e, com conta, em `users/{uid}/preferences/current`.
+
+Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBASE_*`), o app abre sem login e mostra o aviso de contas indisponíveis (ADR-023).
+
+## Fase 2 — o que existe agora
+
+- **Caixa de entrada** (`/caixa-de-entrada`): captura de texto e link, processar em tarefa, arquivar, lixeira.
+- **Tarefas** (`/tarefas`): Kanban em cinco colunas, mover por seletor, concluir/reabrir, busca sem acento, filtros de prioridade e projeto, prazo e estimativa, lixeira com restauração.
+- **Projetos** (`/projetos`): criar, status, prazo, progresso pelas tarefas concluídas, lixeira.
+- **Calendário** (`/calendario`): grade mensal pelo prazo (segunda ou domingo, conforme a preferência), dia selecionado, criação de tarefa no dia e lista de tarefas sem prazo.
+- **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento).
+- Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
+
+**Atenção:** `firestore.rules` foi alterado (coleções `tasks`, `projects`, `inboxItems`). As regras publicadas no projeto real ainda são as antigas. Para usar essas telas com o projeto real, é preciso publicar as regras do repositório, o que depende de autorização.
+
+## Arquivos principais
+
+- `apps/web/src/core/auth/` — sessão (`auth.store.ts`), guarda de rotas (`guard.ts`), erros em pt-BR
+- `apps/web/src/core/spaces/` — chamadas às callables (`spaces.api.ts`) e espaços do usuário (`spaces.store.ts`)
+- `apps/web/src/modules/auth/LoginPage.vue`, `apps/web/src/modules/spaces/` (`SpacesPage.vue`, `AcceptInvitePage.vue`)
+- `apps/web/src/modules/settings/AccountSection.vue` — área Conta
+- `apps/web/src/app/router.ts` — rotas e guarda de autenticação
+- `functions/src/` — backend: `domain/`, `application/spaces.service.ts`, `infrastructure/`, `endpoints/callables.ts`
+- `packages/contracts/src/` — schemas Zod (espaços, convites, preferências, datas, dinheiro, erros)
+- `firestore.rules`, `storage.rules`, `firebase.json` — regras e emuladores
+- `tests/rules/` — testes de regras (isolamento A/B, papéis, convites, privacidade de membership)
+- `apps/web/e2e/` — `fixtures.ts` (cadastro pela interface), `auth.spec.ts`, `shell.spec.ts`
+
+## Comandos e resultados (última rodada)
+
+Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 com Chromium.
+
+| Comando           | Resultado                                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                             |
+| `pnpm test:unit`  | **148 testes passaram**: contratos 26, functions 34, web 88                                                                                |
+| `pnpm test:rules` | **44 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, projetos, caixa de entrada, versão e lixeira)            |
+| `pnpm test:e2e`   | **56 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, lixeira, Hoje, projeto, calendário; axe nas telas de trabalho) |
+| `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                     |
+
+Como rodar localmente:
+
+```sh
+pnpm install
+pnpm check
+pnpm test:e2e                       # após uma vez: pnpm --filter @lifeos/web exec playwright install chromium
+pnpm emulators                      # para usar o app em dev: outro terminal, depois pnpm dev
+```
+
+Problemas encontrados e corrigidos (para não repetir):
+
+- `prettier --write .` reformatou a especificação `LifeOS_Prompt_Mestre.md`. Foi restaurada a partir do histórico do editor (idêntica ao original) e agora está em `.prettierignore`.
+- Build do backend (`functions/lib/`, gerado) era analisado pelo ESLint e pelo Prettier. Foi excluído de ambos.
+- E2E: o redirecionamento de retorno não sobrevivia a um `goto` extra no teste; o cadastro passou a preencher o formulário sem navegar.
+- Um servidor de outro projeto ocupava a porta 5173 e os testes validaram o app errado. E2E usa portas próprias (4273 / 4173) e não reaproveita servidores (ADR-013). Esse outro servidor não foi encerrado.
+- Rotas de convite e de espaços exigem as mesmas regras de autenticação do shell. Testes antigos foram atualizados para entrar primeiro.
+- Aceite de convite falhava com token antigo: o backend lê `email_verified` do token, que só mudava depois de `getIdToken(true)`. A confirmação agora força um token novo, e o código de domínio chega ao cliente em `details`.
+- `apps/web/.env` com `VITE_USE_FIREBASE_EMULATORS=false` faria o E2E usar o projeto real. Os servidores de teste agora forçam o emulador (ADR-024).
+- O deploy das funções falhou: `functions/package.json` tinha `workspace:*` (ADR-025). Ao mesmo tempo, o pnpm 12 bloqueava a instalação por scripts de build não decididos; agora estão decididos em `pnpm-workspace.yaml`.
+- Um servidor Vite de outro terminal, para este mesmo projeto, bloqueava o servidor do E2E (trava de comando do Vite). O E2E usa `--bypass-lock`; o servidor do desenvolvedor não foi encerrado.
+
+## Decisões
+
+Veja `docs/DECISIONS.md` (ADR-001 a ADR-023). Destaques da Fase 1:
+
+- timestamps como texto ISO em UTC (ADR-016); backend em camadas com portas (ADR-018);
+- Google e e-mail agora, Apple desativado (ADR-019); convites com token de 256 bits, uso único e validade de 7 dias (ADR-020);
+- limites conhecidos: dono não sai nem transfere propriedade, sem exclusão de espaço, sem listagem de convites pendentes (ADR-021);
+- E2E sobre emuladores (ADR-022).
+
+## Pendências da Fase 1 (honestas)
+
+- [~] **Vinculação de provedores**: ligar Google e definir senha existem; a regra de quais formas faltam é testada, mas o popup do Google não foi testado no emulador nem no projeto real.
+- [x] **E2E do aceite de convite** (convidado não confirmado é orientado, confirma pelo emulador e aceita).
+- [x] **Deploy das funções no projeto real**: as nove funções estão ativas em `europe-west1` (nodejs22), verificadas com `firebase functions:list` em 2026-12-17.
+- [ ] **Regras do Firestore e do Storage no projeto real**: não conferidas pelo CLI. O espaço pessoal e as preferências na nuvem dependem das regras publicadas, então confirmar que são as do repositório (`firestore.rules`).
+- [ ] **Regras do projeto real desatualizadas** para as coleções de trabalho (ver Fase 2).
+- [ ] **Preferências na nuvem** e **auditoria** sem teste de integração no emulador; auditoria sem tela de consulta.
+- [ ] **Google** nunca foi testado com projeto real (popup e domínios autorizados).
+- [ ] **Envio de e-mails** (convite e verificação) depende de provedor transacional (Fase 3). Hoje o convite é copiado manualmente.
+- [ ] **Firebase real**: projeto criado pelo usuário e configurado em `apps/web/.env`. Ainda não validado com login real (Google nem e-mail).
+- [x] **Região**: `europe-west1`, confirmada pelo usuário (ADR-017).
+- [ ] **CI** executa `pnpm test:e2e` com os emuladores, mas **nunca rodou no GitHub** (sem push, por instrução).
+- [ ] **Commits**: não foram feitos. Todo o trabalho está na árvore de trabalho (ver `git status`).
+- Pendências da Fase 0 seguem válidas: PWA offline não testado em aparelho; Lighthouse não medido; CSP não configurada; Firefox e WebKit entram na Fase 8.
+
+## Decisões pendentes do usuário
+
+Só você pode decidir, e cada uma tem custo ou impacto de dados:
+
+1. **Criar o projeto Firebase** (console). Recomendo começar no plano gratuito (Spark) e só depois avaliar Blaze, que exige cartão e autorização explícita.
+2. **Confirmar a região** do Firestore, do Storage e das funções (ADR-017). Recomendo `europe-west1`, porque a escolha é difícil de mudar depois.
+3. **Sign in with Apple**: exige Apple Developer Program (pago). Até lá, o botão fica desativado.
+4. **Domínio do app** e URLs de redirecionamento de OAuth (quando chegarmos a esses fluxos).
+
+Não preciso de nenhum segredo no chat. Quando for o momento, descrevo os passos exatos no console e você cola apenas identificadores públicos, que vão para `apps/web/.env.local`.
+
+## Próximos passos (em ordem)
+
+0. Publicar `firestore.rules` no projeto real, somente com autorização (Spark, gratuito), e validar criar tarefa, mover e lixeira com login real.
+1. Conferir que as regras publicadas no projeto real são as de `firestore.rules`. Depois validar o login real com e-mail (criar conta, espaço pessoal e preferências aparecem).
+2. Teste de integração das preferências e da auditoria no emulador.
+3. Fluxo de popup do Google e de vinculação validado no emulador (ou com teste manual no projeto real).
+4. Criar `.firebaserc` com o ID do projeto, se quiser usar `firebase deploy` sem `--project` (o ID também está em `apps/web/.env`).
+5. Fechar a Fase 1 no `docs/ROADMAP.md` e iniciar a Fase 2 (núcleo), começando pelo modelo de registros com `workspaceId`, `state` e `version`.

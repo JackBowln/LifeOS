@@ -1,0 +1,37 @@
+# Integrações: matriz de estado
+
+Nenhuma integração externa está implementada ainda. Esta matriz é o contrato de honestidade do projeto: o app nunca deve afirmar que uma integração funciona sem teste real.
+
+Colunas da matriz (conforme a especificação, seção 16):
+
+- **Implementada**: código existe no repositório.
+- **Testada com fixture/mock**: testes de contrato ou de adaptador com dados sanitizados.
+- **Testada real**: smoke test com credencial real, executado pelo usuário.
+- **Requer configuração**: o que o usuário precisa fazer, sem colar segredos no chat.
+- **Limitação**: restrições conhecidas.
+
+| Integração                           | Fase  | Implementada                | Fixture                   | Real | Requer configuração                                                | Limitação conhecida                                                  |
+| ------------------------------------ | ----- | --------------------------- | ------------------------- | ---- | ------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Firebase Auth (Google, e-mail)       | 1     | Sim (cliente e backend)     | Sim (emulador)            | Não  | Projeto criado; provedores e domínio autorizado a confirmar        | Google sem teste real; Blaze só com autorização                      |
+| Sign in with Apple                   | 1     | Não (botão desativado)      | Não                       | Não  | Apple Developer Program (pago) e configuração no console           | Indisponível até configuração real; exibido como desativado          |
+| Firestore e Storage                  | 1 / 4 | Regras e backend de espaços | Sim (emulador, 25 testes) | Não  | Projeto Firebase e região europeia escolhida                       | Região é difícil de alterar depois                                   |
+| Google Calendar                      | 3     | Não                         | Não                       | Não  | OAuth client, escopos mínimos, consentimento                       | Escopos restritos e fluxo de verificação de app                      |
+| iCloud Calendar (CalDAV)             | 3     | Não                         | Não                       | Não  | Senha específica de app, fornecida pelo usuário e guardada cifrada | Depende de compatibilidade real do iCloud; ICS como alternativa      |
+| Gmail (leitura e rascunhos)          | 7     | Não                         | Não                       | Não  | OAuth com `gmail.readonly` e `gmail.compose`, consentimento        | Escopos restritos; uso de IA sobre e-mail exige checagem de política |
+| GitHub                               | 7     | Não                         | Não                       | Não  | GitHub App ou OAuth com permissões mínimas                         | Sem escrita automática nesta versão                                  |
+| OpenAI / Anthropic (chat)            | 7     | Não                         | Não                       | Não  | Chave de API (cobrança separada de assinatura)                     | Desativado por padrão: `AI_ENABLED=false`, orçamento zero            |
+| Servidor MCP                         | 7     | Não                         | Não                       | Não  | URL pública HTTPS e autenticação por usuário                       | Depende do plano e da disponibilidade de conectores no cliente       |
+| Discogs                              | 4     | Não                         | Não                       | Não  | Token pessoal                                                      | Atribuição e limites de taxa                                         |
+| Open Library                         | 4     | Não                         | Não                       | Não  | Nenhuma                                                            | Cobertura variável                                                   |
+| Spotify                              | 5     | Não                         | Não                       | Não  | Elegibilidade e app em modo de desenvolvimento                     | Endpoints e cotas limitados; sem IA em dados Spotify                 |
+| Last.fm                              | 5     | Não                         | Não                       | Não  | Chave de API                                                       | Histórico depende do próprio usuário                                 |
+| Mapas (OpenStreetMap, tiles)         | 3     | Não                         | Não                       | Não  | Nenhuma para tiles públicos; atribuição obrigatória                | Nominatim público não serve para autocomplete contínuo               |
+| Roteamento (ETA)                     | 3     | Não                         | Não                       | Não  | Provedor escolhido pelo usuário                                    | Só mostra ETA se o provedor fornecer                                 |
+| E-mail transacional (Resend ou SMTP) | 3     | Não                         | Não                       | Não  | Chave e domínio verificado                                         | Limite de envio; custo potencial                                     |
+| Firebase Cloud Messaging (push)      | 3     | Não                         | Não                       | Não  | VAPID key e permissão do navegador                                 | iOS exige PWA instalado; fallback in-app e e-mail                    |
+
+Nota: Cloud Functions (`functions/`) de espaços e convites estão implementadas e testadas no emulador. Não estão implantadas no projeto real (exige plano Blaze, decisão do usuário).
+
+Nota: envio de e-mails de convite e de verificação ainda não tem provedor transacional (Fase 3). Hoje o convite é um link copiado pelo dono.
+
+Nota: a integração de Firebase Hosting está configurada em `firebase.json` apenas para desenvolvimento; nenhum deploy foi feito.

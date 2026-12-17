@@ -1,0 +1,111 @@
+# Roteiro de fases
+
+Legenda: `[x]` concluído e verificado por teste ou comando · `[~]` parcial (o que falta está descrito) · `[ ]` pendente.
+
+Regra da especificação: nenhuma fase é concluída com botão decorativo, dado estático ou mock apresentado como recurso real. Quando uma integração depende de credenciais, ela aparece como "aguardando configuração".
+
+## Fase 0 — Base
+
+- [x] Inventário do repositório e plano por fases (este documento)
+- [x] ADRs essenciais (`docs/DECISIONS.md`)
+- [x] Workspace pnpm com `apps/web` e `packages/contracts`
+- [x] Vue 3 SPA com TypeScript estrito, Vite, Vue Router com carregamento preguiçoso, Pinia
+- [~] Tailwind v4 + componentes no estilo shadcn-vue: `Button` e `PageHeader` prontos; demais componentes entram sob demanda
+- [x] Tokens semânticos claro/escuro, com teste de contraste WCAG AA nos dois temas
+- [x] Registro de módulos como fonte única de navegação, rotas e paleta
+- [x] Shell responsivo: sidebar recolhível (desktop), barra inferior com menu "Mais" (celular), topbar
+- [x] Paleta de comandos com Ctrl/Cmd+K, setas, Enter e Esc; atalhos desativáveis
+- [x] Tema claro, escuro e automático com persistência e sem flash na carga
+- [x] Página Configurações (tema, fuso, moeda, primeiro dia da semana, atalhos) persistida
+- [x] Página Hoje com saudação e data no fuso do usuário e estado real (sem números inventados)
+- [x] Página "em construção" honesta para módulos futuros
+- [x] Redução de movimento respeitada (`prefers-reduced-motion`)
+- [~] PWA shell: manifest, ícones originais e service worker com atualização automática são gerados pelo build; **falta** teste de instalação e de modo offline em navegador real
+- [x] Emuladores Firebase configurados; regras deny-by-default de Firestore e Storage testadas (5 testes)
+- [~] CI (`.github/workflows/ci.yml`) escrito e validado em YAML; **falta** a primeira execução no GitHub (não houve push)
+- [x] Schemas base em `packages/contracts` (datas civis, fusos, dinheiro, registros, erros, preferências)
+- [x] Documentação de setup (README em PT-BR) e de continuidade (`docs/`)
+- [ ] Guia de produção (Fase 8)
+- [ ] Lighthouse medido no fluxo principal (meta ≥ 90; ainda não medido)
+
+## Fase 1 — Identidade e dados
+
+Estado: **em andamento, quase concluída**. Testada nos emuladores; não testada em projeto Firebase real.
+
+- [~] Autenticação Firebase: e-mail/senha com verificação e recuperação testados no emulador; Google (popup) implementado, sem teste real; projeto real criado pelo usuário, ainda sem regras nem funções implantadas (ADR-024)
+- [~] Sign in with Apple: botão desativado com explicação; sem integração (ADR-019)
+- [~] Vinculação segura de provedores, sem fundir contas automaticamente: ligar Google e definir senha na área Conta, com recusa de colisão (regra pura testada; fluxo de popup não testado no emulador)
+- [x] Espaço pessoal privado por conta (criado no primeiro login) e criação de espaço compartilhado (com quota)
+- [x] Convites de uso único, com validade, revogação e aceite pelo destinatário autenticado: backend, regras e E2E (convidado não confirmado é orientado, confirma pelo emulador e aceita). Sem envio automático de e-mail (Fase 3)
+- [x] Papéis owner, editor e viewer, com regras no Firestore e validação no backend
+- [~] Preferências persistidas por conta (mesmo contrato de Fase 0): carregadas e salvas no Firestore; sem teste de integração no emulador
+- [~] Auditoria com autor, timestamp e redação de dados sensíveis: entradas gravadas (e-mail só como hash); sem tela de consulta
+- [x] Cloud Functions (`functions/`) com Admin SDK e casos de uso protegidos
+- [x] Testes de isolamento A/B: leitura e escrita cross-espaço, viewer, convite expirado, membership revogado (regras e serviço)
+
+## Fase 2 — Núcleo
+
+Estado: **primeira fatia entregue** (ADR-026 e ADR-027). Testada nos emuladores; não publicada no projeto real.
+
+- [~] Dashboard Hoje configurável: widgets reais com carregamento e erro; sem reordenar/redimensionar ainda
+- [x] Caixa de entrada e captura rápida: texto e link, processar em tarefa, arquivar ou lixeira. Extensão, compartilhamento PWA e voz não feitos
+- [~] Projetos com templates editáveis: CRUD, status, prazo e progresso. Templates não feitos
+- [~] Tarefas com Kanban, filtros, dependências e recorrência: Kanban por seletor, busca e filtros, lixeira. Dependências e recorrência não feitas
+- [x] Calendário interno: grade mensal por prazo, dia selecionado, criação de tarefa no dia e tarefas sem prazo
+- [x] Busca textual (chave normalizada gravada no documento, sem acento e sem maiúsculas) nas tarefas
+- [~] Histórico, lixeira e restauração: lixeira e restauração de tarefas, projetos e itens. Histórico de versões não feito
+
+## Fase 3 — Agenda e automações
+
+- [ ] Google Calendar (OAuth, sync incremental, conflitos)
+- [ ] iCloud via CalDAV, com ICS como alternativa
+- [ ] Time blocking e planejador
+- [ ] Mapas, rotas e tempo de deslocamento (ETA quando disponível)
+- [ ] Motor de automações (idempotente, com ledger)
+- [ ] Central de notificações, FCM e e-mail transacional
+
+## Fase 4 — Organização pessoal
+
+- [ ] Coleções com schema customizável
+- [ ] Importação e exportação XLSX, CSV, Markdown e JSON
+- [ ] Leitor de código de barras e catálogos (Discogs, Open Library)
+- [ ] Documentos com vencimento e lembretes
+- [ ] Leitor de PDF com anotações persistentes
+- [ ] Notas em Markdown e diário privado
+
+## Fase 5 — Evolução e carreira
+
+- [ ] Candidaturas com pipeline e follow-ups por regra
+- [ ] Estudos, faculdade e carta de condução
+- [ ] Violão e leitura com sessões e progresso
+- [ ] Hábitos e rotinas
+- [ ] Foco (Pomodoro) com timestamps resilientes
+- [ ] Música: Last.fm e Spotify, quando disponíveis
+- [ ] Gráficos de progresso
+
+## Fase 6 — Família e planejamento
+
+- [ ] Finanças pessoais e compartilhadas em centavos, com divisão de despesas e validação da soma
+- [ ] Viagens com roteiro, locais e orçamento
+- [ ] Mapas mentais (Vue Flow)
+- [ ] Vínculos entre entidades
+
+## Fase 7 — Conectores e IA
+
+- [ ] Gmail: leitura de metadados e rascunhos após revisão
+- [ ] GitHub: issues e PRs, sem escrita automática
+- [ ] Extensão Chrome (MV3)
+- [ ] Servidor MCP autenticado
+- [ ] Chat com OpenAI/Anthropic (desativado sem chave e orçamento)
+- [ ] Importação de exportações de conversas
+- [ ] Busca semântica opt-in
+
+## Fase 8 — Consolidação
+
+- [ ] UX refinada e PWA testado em celulares reais
+- [ ] Acessibilidade revisada além do axe (leitores de tela)
+- [ ] Desempenho medido (Lighthouse ≥ 90 no fluxo principal)
+- [ ] Testes de integração e E2E ampliados (Firefox e WebKit incluídos)
+- [ ] Backup e restauração
+- [ ] Revisão de segurança, CSP e cabeçalhos
+- [ ] Guia de deploy, custos e capacidades e limitações
