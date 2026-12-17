@@ -247,11 +247,12 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'automations',
     label: 'Automações',
-    description: 'Regras que criam tarefas com origem e desfazer.',
+    description: 'Avisos calculados a partir das suas tarefas e projetos.',
     path: '/automacoes',
     icon: Zap,
     group: 'sistema',
     phase: 3,
+    loader: () => import('@/modules/automations/AutomationsPage.vue').then((m) => m.default),
   },
   {
     id: 'spaces',

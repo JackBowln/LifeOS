@@ -16,9 +16,10 @@ describe('registro de módulos', () => {
     }
   })
 
-  it('marca como disponível apenas o que tem página real (Fases 0 a 2)', () => {
+  it('marca como disponível apenas o que tem página real (Fases 0 a 3 entregues)', () => {
     const available = MODULES.filter(isAvailable).map((m) => m.id)
     expect(available.sort()).toEqual([
+      'automations',
       'calendar',
       'inbox',
       'projects',

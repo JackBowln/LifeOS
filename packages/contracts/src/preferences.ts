@@ -98,6 +98,22 @@ export function normalizeSavedTaskFilters(raw: unknown): SavedTaskFilter[] {
   return filters
 }
 
+/** Limite de regras de aviso desativadas guardadas na conta. */
+export const DISABLED_ALERT_RULES_MAX = 20
+
+/** Ids de regras de aviso desativadas pelo usuário (ADR-039). Entradas inválidas são descartadas. */
+export function normalizeDisabledAlertRules(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const ids: string[] = []
+  for (const entry of raw) {
+    if (typeof entry !== 'string' || entry.length === 0 || entry.length > 64) continue
+    if (ids.includes(entry)) continue
+    ids.push(entry)
+    if (ids.length === DISABLED_ALERT_RULES_MAX) break
+  }
+  return ids
+}
+
 /**
  * Preferências do usuário. Valores padrão refletem o uso inicial do projeto
  * (PT-BR, Europe/Lisbon, EUR). Nunca contêm segredos.
@@ -119,6 +135,10 @@ export const UserPreferencesSchema = z.object({
     .unknown()
     .optional()
     .transform((raw) => normalizeSavedTaskFilters(raw)),
+  disabledAlertRules: z
+    .unknown()
+    .optional()
+    .transform((raw) => normalizeDisabledAlertRules(raw)),
 })
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>
 

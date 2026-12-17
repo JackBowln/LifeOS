@@ -117,12 +117,14 @@ service cloud.firestore {
           && request.resource.data.schemaVersion == 1
           && request.resource.data.keys().hasOnly([
             'schemaVersion', 'locale', 'timeZone', 'currency', 'theme',
-            'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed', 'todayLayout', 'savedTaskFilters'
+            'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed', 'todayLayout', 'savedTaskFilters', 'disabledAlertRules'
           ])
           && (!('todayLayout' in request.resource.data)
             || (request.resource.data.todayLayout is list && request.resource.data.todayLayout.size() <= 6))
           && (!('savedTaskFilters' in request.resource.data)
-            || (request.resource.data.savedTaskFilters is list && request.resource.data.savedTaskFilters.size() <= 20));
+            || (request.resource.data.savedTaskFilters is list && request.resource.data.savedTaskFilters.size() <= 20))
+          && (!('disabledAlertRules' in request.resource.data)
+            || (request.resource.data.disabledAlertRules is list && request.resource.data.disabledAlertRules.size() <= 20));
         allow delete: if false;
       }
 

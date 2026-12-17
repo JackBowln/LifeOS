@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_TODAY_LAYOUT,
+  normalizeDisabledAlertRules,
   normalizeSavedTaskFilters,
   normalizeTodayLayout,
   parsePreferencesSafely,
@@ -104,5 +105,16 @@ describe('filtros salvos nas preferências', () => {
       id: `f${i}`,
     }))
     expect(normalizeSavedTaskFilters(many)).toHaveLength(SAVED_FILTERS_MAX)
+  })
+})
+
+describe('regras de aviso desativadas', () => {
+  it('sem chave, nenhuma regra está desativada; ids inválidos e repetidos são descartados', () => {
+    expect(
+      UserPreferencesSchema.parse({ schemaVersion: SCHEMA_VERSION }).disabledAlertRules,
+    ).toEqual([])
+    expect(
+      normalizeDisabledAlertRules(['prazo-amanha', 'prazo-amanha', '', 42, 'caixa-parada']),
+    ).toEqual(['prazo-amanha', 'caixa-parada'])
   })
 })

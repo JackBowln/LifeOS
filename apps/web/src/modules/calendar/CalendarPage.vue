@@ -17,6 +17,7 @@ import {
   type MonthRef,
 } from '@/core/work/calendar.logic'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import PlanningPanel from './PlanningPanel.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
@@ -200,5 +201,7 @@ async function addOnDay(): Promise<void> {
         </section>
       </aside>
     </div>
+
+    <PlanningPanel />
   </div>
 </template>

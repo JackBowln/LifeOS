@@ -4,6 +4,7 @@ import type { ThemePreference, WeekStart } from '@lifeos/contracts'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import AccountSection from './AccountSection.vue'
+import IntegrationsSection from './IntegrationsSection.vue'
 
 const preferences = usePreferencesStore()
 
@@ -164,5 +165,7 @@ const selectClass =
         </label>
       </section>
     </form>
+
+    <IntegrationsSection />
   </div>
 </template>

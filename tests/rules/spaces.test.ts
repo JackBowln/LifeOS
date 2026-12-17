@@ -312,6 +312,23 @@ describe('perfil e preferências do usuário', () => {
     )
   })
 
+  it('regras de aviso desativadas são uma lista de até 20 ids', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(db, 'users/alice/preferences/current'), {
+        schemaVersion: 1,
+        disabledAlertRules: ['prazo-amanha', 'caixa-parada'],
+      }),
+    )
+    const many = Array.from({ length: 21 }, (_, i) => `regra-${i}`)
+    await assertFails(
+      setDoc(doc(db, 'users/alice/preferences/current'), {
+        schemaVersion: 1,
+        disabledAlertRules: many,
+      }),
+    )
+  })
+
   it('preferências só existem no documento "current"', async () => {
     const db = env.authenticatedContext('alice').firestore()
     await assertFails(

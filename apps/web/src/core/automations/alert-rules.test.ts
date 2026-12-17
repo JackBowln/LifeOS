@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest'
+import type { InboxItem, Project, Task } from '@lifeos/contracts'
+import { ALERT_RULES, daysSince, evaluateRules, type AlertContext } from './alert-rules'
+
+const NOW = new Date('2026-12-17T12:00:00.000Z')
+const TODAY = '2026-12-17'
+const DAYS_AGO = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString()
+
+function base(id: string) {
+  return {
+    id,
+    workspaceId: 'ws1',
+    state: 'active' as const,
+    createdBy: 'alice',
+    updatedBy: 'alice',
+    createdAt: DAYS_AGO(30),
+    updatedAt: DAYS_AGO(0),
+    version: 0,
+    schemaVersion: 1,
+    searchKey: id,
+    deletedAt: null,
+  }
+}
+
+function task(overrides: Partial<Task> & { id: string; title: string }): Task {
+  return {
+    ...base(overrides.id),
+    description: '',
+    status: 'todo',
+    priority: 'none',
+    projectId: null,
+    dueDate: null,
+    estimateMinutes: null,
+    completedAt: null,
+    origin: 'manual',
+    blockedBy: [],
+    recurrence: null,
+    ...overrides,
+  } as Task
+}
+
+function project(overrides: Partial<Project> & { id: string; title: string }): Project {
+  return {
+    ...base(overrides.id),
+    description: '',
+    status: 'active',
+    priority: 'none',
+    startDate: null,
+    dueDate: null,
+    ...overrides,
+  } as Project
+}
+
+function inbox(overrides: Partial<InboxItem> & { id: string; text: string }): InboxItem {
+  return {
+    ...base(overrides.id),
+    url: null,
+    kind: 'note',
+    processedTaskId: null,
+    ...overrides,
+  } as InboxItem
+}
+
+function context(overrides: Partial<AlertContext> = {}): AlertContext {
+  return { now: NOW, today: TODAY, tasks: [], projects: [], inboxItems: [], ...overrides }
+}
+
+const rule = (id: string) => {
+  const found = ALERT_RULES.find((item) => item.id === id)
+  if (!found) throw new Error(`regra ${id} não existe`)
+  return found
+}
+
+describe('regras de aviso', () => {
+  it('tarefa atrasada: aberta com prazo anterior a hoje; concluída não aparece', () => {
+    const items = rule('tarefa-atrasada').evaluate(
+      context({
+        tasks: [
+          task({ id: 'a', title: 'Atrasada', dueDate: '2026-12-10' }),
+          task({ id: 'b', title: 'Concluída', status: 'done', dueDate: '2026-12-10' }),
+          task({ id: 'c', title: 'Hoje', dueDate: TODAY }),
+        ],
+      }),
+    )
+    expect(items.map((item) => item.key)).toEqual(['tarefa-atrasada:a'])
+    expect(items[0]?.detail).toBe('Venceu em 2026-12-10')
+  })
+
+  it('prazo amanhã: somente o dia seguinte', () => {
+    const items = rule('prazo-amanha').evaluate(
+      context({
+        tasks: [
+          task({ id: 'a', title: 'Amanhã', dueDate: '2026-12-18' }),
+          task({ id: 'b', title: 'Depois', dueDate: '2026-12-19' }),
+        ],
+      }),
+    )
+    expect(items.map((item) => item.title)).toEqual(['Amanhã'])
+  })
+
+  it('aguardando parado: só depois de 7 dias sem alteração', () => {
+    const items = rule('aguardando-parado').evaluate(
+      context({
+        tasks: [
+          task({ id: 'a', title: 'Parada', status: 'waiting', updatedAt: DAYS_AGO(8) }),
+          task({ id: 'b', title: 'Recente', status: 'waiting', updatedAt: DAYS_AGO(2) }),
+          task({ id: 'c', title: 'Outra coluna', status: 'doing', updatedAt: DAYS_AGO(30) }),
+        ],
+      }),
+    )
+    expect(items.map((item) => item.title)).toEqual(['Parada'])
+    expect(items[0]?.detail).toBe('Sem alteração há 8 dias')
+  })
+
+  it('caixa parada: pendente há 7 dias ou mais; processado não conta', () => {
+    const items = rule('caixa-parada').evaluate(
+      context({
+        inboxItems: [
+          inbox({ id: 'a', text: 'Ideia antiga', createdAt: DAYS_AGO(9) }),
+          inbox({ id: 'b', text: 'Recente', createdAt: DAYS_AGO(1) }),
+          inbox({ id: 'c', text: 'Arquivada', state: 'archived', createdAt: DAYS_AGO(40) }),
+        ],
+      }),
+    )
+    expect(items.map((item) => item.title)).toEqual(['Ideia antiga'])
+  })
+
+  it('projeto inativo: em andamento e sem alteração recente em si nem nas tarefas', () => {
+    const items = rule('projeto-inativo').evaluate(
+      context({
+        projects: [
+          project({ id: 'p1', title: 'Parado', updatedAt: DAYS_AGO(20) }),
+          project({ id: 'p2', title: 'Com tarefa recente', updatedAt: DAYS_AGO(20) }),
+          project({ id: 'p3', title: 'Pausado', status: 'paused', updatedAt: DAYS_AGO(40) }),
+        ],
+        tasks: [task({ id: 't', title: 'Tocada', projectId: 'p2', updatedAt: DAYS_AGO(1) })],
+      }),
+    )
+    expect(items.map((item) => item.title)).toEqual(['Parado'])
+  })
+
+  it('dias desde um instante são contados por dia inteiro, e data inválida conta como zero', () => {
+    expect(daysSince(DAYS_AGO(3), NOW)).toBe(3)
+    expect(daysSince('não é data', NOW)).toBe(0)
+  })
+})
+
+describe('avaliação das regras', () => {
+  it('regra desativada aparece no relatório, mas marcada como inativa', () => {
+    const report = evaluateRules(
+      context({ tasks: [task({ id: 'a', title: 'Atrasada', dueDate: '2026-12-10' })] }),
+      ['tarefa-atrasada'],
+    )
+    const late = report.find((item) => item.id === 'tarefa-atrasada')
+    expect(late?.enabled).toBe(false)
+    expect(late?.items).toHaveLength(1)
+    expect(report.filter((item) => item.enabled).length).toBe(ALERT_RULES.length - 1)
+  })
+
+  it('chaves das regras são únicas para o mesmo registro em regras diferentes', () => {
+    const report = evaluateRules(
+      context({
+        tasks: [
+          task({
+            id: 'a',
+            title: 'X',
+            dueDate: '2026-12-10',
+            status: 'waiting',
+            updatedAt: DAYS_AGO(9),
+          }),
+        ],
+      }),
+      [],
+    )
+    const keys = report.flatMap((item) => item.items.map((entry) => entry.key))
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(keys).toEqual(['tarefa-atrasada:a', 'aguardando-parado:a'])
+  })
+})

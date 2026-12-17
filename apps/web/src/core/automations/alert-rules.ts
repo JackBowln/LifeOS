@@ -1,0 +1,167 @@
+import { isTaskDone, type InboxItem, type Project, type Task } from '@lifeos/contracts'
+import { addDaysTo } from '@/core/work/work.logic'
+
+/**
+ * Regras de aviso determinísticas (ADR-039). Cada regra é uma função pura sobre os dados do
+ * espaço: não grava nada, não envia nada e não depende de IA. A central mostra o resultado
+ * na hora; sem persistência, não há lembrete repetido nem envio para registrar.
+ */
+
+export interface AlertContext {
+  /** Instante atual (para regras de "há N dias"). */
+  now: Date
+  /** Data civil de hoje no fuso do usuário. */
+  today: string
+  tasks: Task[]
+  projects: Project[]
+  inboxItems: InboxItem[]
+}
+
+export interface AlertItem {
+  /** Estável: regra + registro. Serve de chave na tela. */
+  key: string
+  title: string
+  detail: string
+  href: string
+}
+
+export interface AlertRuleDefinition {
+  id: string
+  title: string
+  description: string
+  href: string
+  evaluate: (context: AlertContext) => AlertItem[]
+}
+
+const DAY_MS = 86_400_000
+const WAITING_DAYS = 7
+const INBOX_DAYS = 7
+const PROJECT_DAYS = 14
+
+/** Dias inteiros entre um instante ISO e agora. Instante inválido conta como zero. */
+export function daysSince(iso: string, now: Date): number {
+  const time = Date.parse(iso)
+  if (Number.isNaN(time)) return 0
+  return Math.floor((now.getTime() - time) / DAY_MS)
+}
+
+function openTasks(tasks: Task[]): Task[] {
+  return tasks.filter((task) => task.state === 'active' && !isTaskDone(task))
+}
+
+export const ALERT_RULES: readonly AlertRuleDefinition[] = [
+  {
+    id: 'tarefa-atrasada',
+    title: 'Tarefas atrasadas',
+    description: 'Tarefas abertas com prazo vencido.',
+    href: '/tarefas',
+    evaluate: ({ tasks, today }) =>
+      openTasks(tasks)
+        .filter((task) => task.dueDate !== null && task.dueDate < today)
+        .map((task) => ({
+          key: `tarefa-atrasada:${task.id}`,
+          title: task.title,
+          detail: `Venceu em ${task.dueDate}`,
+          href: '/tarefas',
+        })),
+  },
+  {
+    id: 'prazo-amanha',
+    title: 'Prazo amanhã',
+    description: 'Tarefas abertas que vencem amanhã.',
+    href: '/tarefas',
+    evaluate: ({ tasks, today }) => {
+      const tomorrow = addDaysTo(today, 1)
+      return openTasks(tasks)
+        .filter((task) => task.dueDate === tomorrow)
+        .map((task) => ({
+          key: `prazo-amanha:${task.id}`,
+          title: task.title,
+          detail: `Vence em ${tomorrow}`,
+          href: '/tarefas',
+        }))
+    },
+  },
+  {
+    id: 'aguardando-parado',
+    title: 'Aguardando sem movimento',
+    description: `Tarefas em "Aguardando" sem alteração há ${WAITING_DAYS} dias.`,
+    href: '/tarefas',
+    evaluate: ({ tasks, now }) =>
+      openTasks(tasks)
+        .filter(
+          (task) => task.status === 'waiting' && daysSince(task.updatedAt, now) >= WAITING_DAYS,
+        )
+        .map((task) => ({
+          key: `aguardando-parado:${task.id}`,
+          title: task.title,
+          detail: `Sem alteração há ${daysSince(task.updatedAt, now)} dias`,
+          href: '/tarefas',
+        })),
+  },
+  {
+    id: 'caixa-parada',
+    title: 'Caixa de entrada parada',
+    description: `Itens pendentes há ${INBOX_DAYS} dias ou mais.`,
+    href: '/caixa-de-entrada',
+    evaluate: ({ inboxItems, now }) =>
+      inboxItems
+        .filter((item) => item.state === 'active' && daysSince(item.createdAt, now) >= INBOX_DAYS)
+        .map((item) => ({
+          key: `caixa-parada:${item.id}`,
+          title: item.text.length > 60 ? `${item.text.slice(0, 57)}…` : item.text,
+          detail: `Pendente há ${daysSince(item.createdAt, now)} dias`,
+          href: '/caixa-de-entrada',
+        })),
+  },
+  {
+    id: 'projeto-inativo',
+    title: 'Projeto inativo',
+    description: `Projeto em andamento sem tarefa alterada há ${PROJECT_DAYS} dias.`,
+    href: '/projetos',
+    evaluate: ({ projects, tasks, now }) =>
+      projects
+        .filter((project) => project.state === 'active' && project.status === 'active')
+        .filter((project) => {
+          const linked = tasks.filter(
+            (task) => task.state === 'active' && task.projectId === project.id,
+          )
+          const latest = [project.updatedAt, ...linked.map((task) => task.updatedAt)]
+            .map((iso) => Date.parse(iso))
+            .filter((time) => !Number.isNaN(time))
+            .reduce((a, b) => Math.max(a, b), 0)
+          return latest === 0 || daysSince(new Date(latest).toISOString(), now) >= PROJECT_DAYS
+        })
+        .map((project) => ({
+          key: `projeto-inativo:${project.id}`,
+          title: project.title,
+          detail: 'Sem tarefa alterada recentemente',
+          href: '/projetos',
+        })),
+  },
+]
+
+export interface RuleReport {
+  id: string
+  title: string
+  description: string
+  href: string
+  enabled: boolean
+  items: AlertItem[]
+}
+
+/** Resultado de todas as regras. Regras desativadas aparecem, mas não entram na central. */
+export function evaluateRules(
+  context: AlertContext,
+  disabledRuleIds: readonly string[],
+  rules: readonly AlertRuleDefinition[] = ALERT_RULES,
+): RuleReport[] {
+  return rules.map((rule) => ({
+    id: rule.id,
+    title: rule.title,
+    description: rule.description,
+    href: rule.href,
+    enabled: !disabledRuleIds.includes(rule.id),
+    items: rule.evaluate(context),
+  }))
+}

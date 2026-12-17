@@ -158,7 +158,8 @@ function resetDraft(): void {
 async function addTask(): Promise<void> {
   feedback.value = null
   formError.value = null
-  const estimate = draftEstimate.value.trim()
+  // O v-model de <input type="number"> entrega número, não texto: normaliza antes de usar.
+  const estimate = String(draftEstimate.value ?? '').trim()
   const ok = await work.createTask({
     title: draftTitle.value,
     status: draftStatus.value,
