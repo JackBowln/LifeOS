@@ -146,7 +146,8 @@ async function recordAmount(habit: Habit): Promise<void> {
   const ok = await habits.recordCheckin(habit, { date: today.value, status: 'feito', value })
   if (ok) {
     feedback.value = `${habit.name}: ${progressText(habit, todayCheckin(habit))}.`
-    amounts[habit.id] = ''
+    // Limpa só se o campo ainda tiver o valor salvo: a pessoa pode ter digitado outro enquanto salvava.
+    if (String(amounts[habit.id] ?? '').trim() === raw) amounts[habit.id] = ''
   }
 }
 
