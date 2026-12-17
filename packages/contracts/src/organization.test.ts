@@ -16,6 +16,7 @@ const FIELDS: CollectionField[] = [
   { key: 'emprestado', label: 'Emprestado', type: 'boolean', options: [] },
   { key: 'estado', label: 'Estado', type: 'enum', options: ['novo', 'usado'] },
   { key: 'loja', label: 'Loja', type: 'url', options: [] },
+  { key: 'codigo', label: 'Código', type: 'barcode', options: [] },
 ]
 
 describe('notas', () => {
@@ -152,6 +153,18 @@ describe('valores de item conferidos pelo schema', () => {
   it('link aceita só http e https', () => {
     expect(checkItemValues(FIELDS, { loja: 'https://exemplo.com/x' }).errors.loja).toBeUndefined()
     expect(checkItemValues(FIELDS, { loja: 'javascript:alert(1)' }).errors.loja).toBeDefined()
+  })
+})
+
+describe('código de barras no item', () => {
+  it('grava só dígitos válidos, sem espaços', () => {
+    const { values, errors } = checkItemValues(FIELDS, { codigo: '978-0-306-40615-7' })
+    expect(errors).toEqual({})
+    expect(values.codigo).toBe('9780306406157')
+  })
+
+  it('recusa código com dígito verificador errado', () => {
+    expect(checkItemValues(FIELDS, { codigo: '9780306406158' }).errors.codigo).toBeDefined()
   })
 })
 

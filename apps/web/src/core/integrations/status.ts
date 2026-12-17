@@ -24,6 +24,21 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     requirement: '',
   },
   {
+    id: 'open-library',
+    label: 'Catálogo de livros (Open Library)',
+    phase: 4,
+    state: 'disponivel',
+    requirement: '',
+  },
+  {
+    id: 'discogs',
+    label: 'Catálogo de discos (Discogs)',
+    phase: 4,
+    state: 'aguardando-configuracao',
+    requirement:
+      'Token pessoal do Discogs, guardado no backend, e atribuição. Ainda não implementado.',
+  },
+  {
     id: 'google-calendar',
     label: 'Google Calendar',
     phase: 3,

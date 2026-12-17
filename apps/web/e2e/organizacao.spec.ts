@@ -144,4 +144,71 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
       .analyze()
     expect(results.violations, 'violações em /colecoes').toEqual([])
   })
+
+  test('livro por código de barras: consulta, sugestão confirmada antes de gravar', async ({
+    page,
+  }) => {
+    // A consulta vai para o Open Library; aqui ela é interceptada com uma resposta de exemplo.
+    let consulted = 0
+    await page.route('https://openlibrary.org/**', (route) => {
+      consulted += 1
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({
+          'ISBN:9780306406157': {
+            title: 'Fundamentos de Teste',
+            authors: [{ name: 'Ana Silva' }, { name: 'Bruno Lima' }],
+            publishers: [{ name: 'Editora X' }],
+            publish_date: 'March 2001',
+            number_of_pages: 320,
+          },
+        }),
+      })
+    })
+
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Livros')
+    await page.locator('#campo-rotulo-0').fill('Autor')
+    await page.getByRole('button', { name: 'Adicionar campo' }).click()
+    await page.locator('#campo-rotulo-1').fill('Editora')
+    await page.getByRole('button', { name: 'Adicionar campo' }).click()
+    await page.locator('#campo-rotulo-2').fill('Código de barras')
+    await page.locator('#campo-tipo-2').selectOption('barcode')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Livros', exact: true }).click()
+
+    const consult = page.getByRole('button', { name: 'Buscar no Open Library' })
+    await page.locator('#item-codigo_de_barras').fill('123')
+    await expect(consult).toBeDisabled()
+    await expect(consult).toBeDisabled()
+    expect(consulted).toBe(0)
+
+    await page.locator('#item-codigo_de_barras').fill('978-0-306-40615-7')
+    await expect(consult).toBeEnabled()
+    await consult.click()
+    const suggestion = page.getByRole('region', { name: 'Sugestão do catálogo' })
+    await expect(suggestion.getByText('Fundamentos de Teste')).toBeVisible()
+    await expect(page.getByText('Dados do Open Library (openlibrary.org).')).toBeVisible()
+    expect(consulted).toBe(1)
+
+    // Usar a sugestão só preenche o formulário: nada é gravado antes de "Adicionar item".
+    await page.getByRole('button', { name: 'Usar sugestão' }).click()
+    await expect(page.locator('#item-titulo')).toHaveValue('Fundamentos de Teste')
+    await expect(page.locator('#item-autor')).toHaveValue('Ana Silva, Bruno Lima')
+    await expect(page.locator('#item-editora')).toHaveValue('Editora X')
+    await expect(page.getByRole('row', { name: /Fundamentos de Teste/ })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    const row = page.getByRole('row', { name: /Fundamentos de Teste/ })
+    await expect(row.getByRole('cell', { name: 'Ana Silva, Bruno Lima' })).toBeVisible()
+    await expect(row.getByRole('cell', { name: '9780306406157' })).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações no catálogo de livros').toEqual([])
+  })
 })

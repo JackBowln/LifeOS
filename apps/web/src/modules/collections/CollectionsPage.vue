@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import {
   COLLECTION_FIELDS_MAX,
   FIELD_TYPES,
+  isValidBarcode,
   searchKeyOf,
   type Collection,
   type CollectionField,
@@ -11,11 +12,15 @@ import {
 } from '@lifeos/contracts'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
+import { watch } from 'vue'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import CollectionIoPanel from './CollectionIoPanel.vue'
+import BarcodeScanner from './BarcodeScanner.vue'
+import { lookupBook, type CatalogSuggestion } from '@/core/catalog/openlibrary'
+import { suggestionValues } from '@/core/catalog/suggestion-fields'
 
 /**
  * Coleções com schema (ADR-041): cada coleção define os campos dos seus itens. Campos só são
@@ -31,6 +36,7 @@ const TYPE_LABEL: Record<FieldType, string> = {
   boolean: 'Sim ou não',
   enum: 'Lista de opções',
   url: 'Link',
+  barcode: 'Código de barras (EAN ou ISBN)',
 }
 
 interface FieldDraft {
@@ -142,6 +148,7 @@ const itemFeedback = ref<string | null>(null)
 const itemError = ref<string | null>(null)
 
 function resetItemForm(): void {
+  lookup.value = { ...IDLE }
   editingItemId.value = null
   itemTitle.value = ''
   itemValues.value = {}
@@ -188,6 +195,61 @@ async function changeItemState(item: Item, state: 'active' | 'deleted'): Promise
     itemFeedback.value = state === 'deleted' ? 'Item enviado para a lixeira.' : 'Item restaurado.'
     if (editingItemId.value === item.id) resetItemForm()
   } else itemError.value = organization.actionError
+}
+
+// Catálogo (ADR-044): consulta por ISBN, com confirmação antes de gravar
+type LookupState = {
+  status: 'idle' | 'loading' | 'found' | 'missing' | 'error' | 'invalid'
+  suggestion: CatalogSuggestion | null
+  message: string | null
+}
+const IDLE: LookupState = { status: 'idle', suggestion: null, message: null }
+const lookup = ref<LookupState>({ ...IDLE })
+const LOOKUP_MESSAGE = {
+  invalid: 'Este código não é um EAN-8, UPC-A ou EAN-13 válido.',
+  'not-found': 'Não encontramos este código no Open Library. Preencha à mão.',
+  network: 'Não foi possível consultar agora. Tente de novo ou preencha à mão.',
+} as const
+
+const barcodeField = computed(
+  () => selected.value?.fields.find((field) => field.type === 'barcode') ?? null,
+)
+const barcodeValue = computed(() =>
+  barcodeField.value ? (itemValues.value[barcodeField.value.key] ?? '') : '',
+)
+
+// Mudou o código: a sugestão anterior não vale mais.
+watch(barcodeValue, () => {
+  lookup.value = { ...IDLE }
+})
+
+function onScanned(code: string): void {
+  if (barcodeField.value) itemValues.value[barcodeField.value.key] = code
+}
+
+async function searchCatalog(): Promise<void> {
+  lookup.value = { status: 'loading', suggestion: null, message: null }
+  const result = await lookupBook(barcodeValue.value)
+  if (result.ok) {
+    lookup.value = { status: 'found', suggestion: result.suggestion, message: null }
+    return
+  }
+  const status =
+    result.reason === 'invalid' ? 'invalid' : result.reason === 'not-found' ? 'missing' : 'error'
+  lookup.value = { status, suggestion: null, message: LOOKUP_MESSAGE[result.reason] }
+}
+
+/** Aplica a sugestão ao formulário. Não grava: a pessoa confere e clica em Adicionar item. */
+function useSuggestion(): void {
+  const suggestion = lookup.value.suggestion
+  if (!suggestion || !selected.value) return
+  itemTitle.value = suggestion.title
+  Object.assign(itemValues.value, suggestionValues(selected.value.fields, suggestion))
+  lookup.value = {
+    status: 'idle',
+    suggestion: null,
+    message: 'Sugestão aplicada. Confira os campos e clique em Adicionar item.',
+  }
 }
 
 // Acrescentar campo
@@ -523,6 +585,16 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                   :class="fieldClass"
                 />
                 <input
+                  v-else-if="field.type === 'barcode'"
+                  :id="`item-${field.key}`"
+                  v-model="itemValues[field.key]"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  placeholder="Somente números"
+                  :class="fieldClass"
+                />
+                <input
                   v-else
                   :id="`item-${field.key}`"
                   v-model="itemValues[field.key]"
@@ -531,6 +603,66 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                 />
               </div>
             </div>
+            <section
+              v-if="barcodeField"
+              aria-labelledby="catalogo-titulo"
+              class="space-y-3 rounded-md border border-border p-3"
+            >
+              <h4 id="catalogo-titulo" class="text-sm font-medium">Buscar no catálogo</h4>
+              <BarcodeScanner @detected="onScanned" />
+              <div class="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :disabled="
+                    !isValidBarcode(barcodeValue) ||
+                    lookup.status === 'loading' ||
+                    organization.isBusy
+                  "
+                  @click="searchCatalog"
+                >
+                  Buscar no Open Library
+                </Button>
+                <span
+                  v-if="lookup.status === 'loading'"
+                  role="status"
+                  class="text-sm text-muted-foreground"
+                >
+                  Consultando…
+                </span>
+              </div>
+              <p
+                v-if="lookup.message && lookup.status !== 'idle'"
+                role="alert"
+                class="text-sm text-muted-foreground"
+              >
+                {{ lookup.message }}
+              </p>
+              <section v-if="lookup.suggestion" class="space-y-2" aria-label="Sugestão do catálogo">
+                <p class="text-sm">
+                  <strong>{{ lookup.suggestion.title }}</strong>
+                  <template v-if="lookup.suggestion.authors.length">
+                    · {{ lookup.suggestion.authors.join(', ') }}</template
+                  >
+                  <template v-if="lookup.suggestion.year"> · {{ lookup.suggestion.year }}</template>
+                </p>
+                <div class="flex flex-wrap gap-2">
+                  <Button size="sm" @click="useSuggestion">Usar sugestão</Button>
+                  <Button variant="ghost" size="sm" @click="lookup = { ...IDLE }">Descartar</Button>
+                </div>
+              </section>
+              <p
+                v-if="lookup.message && lookup.status === 'idle'"
+                role="status"
+                class="text-sm text-success"
+              >
+                {{ lookup.message }}
+              </p>
+              <p class="text-xs text-muted-foreground">
+                Dados do Open Library (openlibrary.org). Só o código é enviado. Confira antes de
+                salvar.
+              </p>
+            </section>
             <p v-if="itemError" role="alert" class="text-sm text-destructive">{{ itemError }}</p>
             <p v-if="itemFeedback" role="status" class="text-sm text-success">{{ itemFeedback }}</p>
             <div class="flex flex-wrap gap-2">

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { CivilDateSchema, UtcInstantSchema } from './primitives'
 import { RecordBaseSchema } from './records'
 import { searchKeyOf } from './work'
+import { isValidBarcode, normalizeBarcode } from './barcode'
 
 /**
  * Organização pessoal (Fase 4, ADR-041 a ADR-043). Notas e coleções vivem no espaço; diário e
@@ -144,7 +145,7 @@ export function documentSearchKey(draft: { title: string; holder: string; notes:
 
 // ---------- Coleções com schema ----------
 
-export const FIELD_TYPES = ['text', 'number', 'date', 'boolean', 'enum', 'url'] as const
+export const FIELD_TYPES = ['text', 'number', 'date', 'boolean', 'enum', 'url', 'barcode'] as const
 export const FieldTypeSchema = z.enum(FIELD_TYPES)
 export type FieldType = z.infer<typeof FieldTypeSchema>
 
@@ -294,6 +295,12 @@ export function checkItemValues(
         const value = String(text)
         if (field.options.includes(value)) values[field.key] = value
         else errors[field.key] = `Escolha uma das opções: ${field.options.join(', ')}`
+        break
+      }
+      case 'barcode': {
+        const code = normalizeBarcode(String(text))
+        if (isValidBarcode(code)) values[field.key] = code
+        else errors[field.key] = 'Use um código EAN-8, UPC-A ou EAN-13 (ISBN-13) válido'
         break
       }
       case 'url': {
