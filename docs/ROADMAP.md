@@ -80,7 +80,7 @@ Estado: **parcial** (ADR-041 a ADR-044). Entregue no código e testada em unidad
 
 ## Fase 5 — Evolução e carreira
 
-- [ ] Candidaturas com pipeline e follow-ups por regra
+- [~] Candidaturas com pipeline e follow-ups por regra: funil por etapa, follow-up depois de 7 dias sem retorno (também na central de avisos) e taxa de retorno em 90 dias (ADR-048). Pendentes: entrevistas com data, currículo e captura de vagas por e-mail ou IA
 - [ ] Estudos, faculdade e carta de condução
 - [ ] Violão e leitura com sessões e progresso
 - [~] Hábitos e rotinas: hábitos binários, numéricos e por duração, dias da semana, check-in diário, pausa planejada, sequência e taxa (ADR-045). Pendentes: lembretes, rotinas matinal e noturna, calendário e gráficos

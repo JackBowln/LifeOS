@@ -348,3 +348,15 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Erros de troca não incluem código, token nem a resposta do provedor. Mensagens são fixas em PT-BR.
 - Todos os segredos de integração são declarados nas duas funções. Por isso o deploy delas exige que os seis valores já existam no Secret Manager.
 - Tradeoffs: tokens guardados em texto dentro do Firestore, protegidos pelas regras e pelo acesso do backend. Criptografia própria (KMS) fica para depois. Autorizações pendentes não expiradas não são limpas automaticamente ainda. Nada foi testado contra os serviços reais, porque não há credenciais.
+
+## ADR-048 — Candidaturas: funil, follow-up por regra e taxa de retorno
+
+- Registro privado em `users/{uid}/applications`, sem espaço, com o mesmo contrato de documentos e hábitos: estados ativo, arquivado e lixeira, versão incremental e nenhuma exclusão física pelo cliente.
+- Etapas em ordem: salva, preparando, aplicada, aguardando, entrevista, teste técnico, proposta, contratada, rejeitada e desisti. Etapas de envio exigem a data do envio, e o contato não pode vir antes dele. O contrato valida tudo; as regras do Firestore conferem as condições de etapa, data e tamanho.
+- Ao escolher uma etapa de envio sem data, a data de hoje passa a ser o envio, para o follow-up começar a contar.
+- Follow-up: candidatura enviada em "aplicada" ou "aguardando" sem contato há 7 dias. O contato é o último registrado ou, na falta dele, o envio. Etapas encerradas (contratada, rejeitada, desisti) saem da lista. A mesma regra aparece na central de avisos como `candidatura-sem-retorno` e pode ser desativada como as outras.
+- Taxa de retorno: entre as candidaturas enviadas nos últimos 90 dias, quantas tiveram resposta (de entrevista em diante, incluindo rejeição). Sem envios no período, não há taxa. Não é previsão.
+- Faixa salarial é texto livre, copiado da vaga. O app não estima salário nem compara com o mercado.
+- O link da vaga só vira link clicável se começar com http:// ou https://, para que um valor salvo não vire um endereço perigoso.
+- Fora deste corte: entrevistas com data e local, currículo, captura de vagas por e-mail ou IA e lembretes no calendário.
+- Tradeoffs: a lista carrega todas as candidaturas da conta, sem paginação; é suficiente para uso pessoal. As regras desta fase só valem no projeto real depois de publicadas (ver IMPLEMENTATION_STATUS).
