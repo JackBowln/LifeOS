@@ -50,9 +50,9 @@ Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 c
 | Comando           | Resultado                                                                                                                                                                                            |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                       |
-| `pnpm test:unit`  | **167 testes passaram**: contratos 28, functions 34, web 105                                                                                                                                         |
-| `pnpm test:rules` | **52 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão e lixeira)                                                        |
-| `pnpm test:e2e`   | **64 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, repetição, modelos de projeto, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
+| `pnpm test:unit`  | **170 testes passaram**: contratos 29, functions 34, web 107                                                                                                                                         |
+| `pnpm test:rules` | **57 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa de entrada, versão e lixeira)                                                        |
+| `pnpm test:e2e`   | **66 testes passaram** (Chromium desktop e Pixel 5; inclui captura, Kanban, dependências, repetição, modelos de projeto, lixeira, Hoje configurável, projeto, calendário; axe nas telas de trabalho) |
 | `pnpm build`      | Gera `apps/web/dist` com PWA; pré-cache de 22 entradas                                                                                                                                               |
 
 Como rodar localmente:

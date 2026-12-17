@@ -6,6 +6,7 @@ import {
   parseTodayLayout,
   readTodayLayout,
   setWidgetVisible,
+  setWidgetWidth,
   writeTodayLayout,
 } from './today-layout'
 
@@ -38,12 +39,12 @@ describe('disposição do Hoje', () => {
       { id: 'hoje', visible: true },
     ])
     expect(layout).toEqual([
-      { id: 'caixa', visible: false },
-      { id: 'hoje', visible: true },
-      { id: 'atrasadas', visible: true },
-      { id: 'projetos', visible: true },
-      { id: 'urgentes', visible: true },
-      { id: 'preferencias', visible: true },
+      { id: 'caixa', visible: false, width: 1 },
+      { id: 'hoje', visible: true, width: 1 },
+      { id: 'atrasadas', visible: true, width: 1 },
+      { id: 'projetos', visible: true, width: 1 },
+      { id: 'urgentes', visible: true, width: 2 },
+      { id: 'preferencias', visible: true, width: 2 },
     ])
   })
 
@@ -60,6 +61,25 @@ describe('disposição do Hoje', () => {
     expect(hidden.find((item) => item.id === 'caixa')?.visible).toBe(false)
     expect(hidden.filter((item) => item.visible)).toHaveLength(5)
     expect(DEFAULT_TODAY_LAYOUT.find((item) => item.id === 'caixa')?.visible).toBe(true)
+  })
+
+  it('largura padrão: indicadores em 1 coluna, listas em 2, e valor inválido volta ao padrão', () => {
+    const widths = Object.fromEntries(DEFAULT_TODAY_LAYOUT.map((item) => [item.id, item.width]))
+    expect(widths).toMatchObject({ atrasadas: 1, hoje: 1, urgentes: 2, preferencias: 2 })
+    const layout = parseTodayLayout([
+      { id: 'hoje', visible: true, width: 2 },
+      { id: 'caixa', visible: true, width: 9 },
+      { id: 'urgentes', visible: true },
+    ])
+    expect(layout.find((item) => item.id === 'hoje')?.width).toBe(2)
+    expect(layout.find((item) => item.id === 'caixa')?.width).toBe(1)
+    expect(layout.find((item) => item.id === 'urgentes')?.width).toBe(2)
+  })
+
+  it('muda a largura de um bloco sem alterar os demais', () => {
+    const wide = setWidgetWidth(DEFAULT_TODAY_LAYOUT, 'caixa', 2)
+    expect(wide.find((item) => item.id === 'caixa')?.width).toBe(2)
+    expect(wide.find((item) => item.id === 'hoje')?.width).toBe(1)
   })
 
   it('grava e lê do armazenamento, tolerando armazenamento indisponível', () => {

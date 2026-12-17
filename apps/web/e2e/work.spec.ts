@@ -69,10 +69,17 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.getByTestId('widget-preferencias')).toHaveCount(0)
     await page.getByRole('button', { name: 'Subir Para hoje' }).click()
     await expect(firstBlock).toHaveAttribute('data-testid', 'widget-hoje')
+    await page
+      .locator('li')
+      .filter({ has: page.getByText('Para hoje', { exact: true }) })
+      .getByRole('checkbox', { name: 'Largura dupla' })
+      .check()
+    await expect(page.getByTestId('bloco-hoje')).toHaveClass(/col-span-2/)
 
     await page.reload()
     await expect(page.getByTestId('widget-preferencias')).toHaveCount(0)
     await expect(firstBlock).toHaveAttribute('data-testid', 'widget-hoje')
+    await expect(page.getByTestId('bloco-hoje')).toHaveClass(/col-span-2/)
 
     await page.getByText('Personalizar o Hoje').click()
     await page.getByRole('button', { name: 'Restaurar padrão' }).click()
@@ -116,6 +123,23 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     const todo = page.locator('section[aria-labelledby="coluna-todo"]')
     await expect(todo.getByRole('heading', { name: 'Reservar hospedagem' })).toBeVisible()
     await expect(todo.getByText('· Férias de julho')).toHaveCount(5)
+  })
+
+  test('histórico guarda a versão anterior e restaura uma delas', async ({ page }) => {
+    await createTask(page, 'Versão teste')
+    const card = page.locator('article', {
+      has: page.getByRole('heading', { name: 'Versão teste' }),
+    })
+    await page.getByLabel('Mover "Versão teste"').selectOption('doing')
+    await expect(page.getByRole('status')).toHaveText(/Movida para "Em andamento"/)
+
+    await card.getByText('Histórico', { exact: true }).click()
+    await expect(card.getByText('Versão 0 · Versão teste · A fazer')).toBeVisible()
+    await card.getByRole('button', { name: 'Restaurar versão 0 de "Versão teste"' }).click()
+    await expect(page.getByRole('status')).toHaveText(/Versão 0 restaurada/)
+
+    const todo = page.locator('section[aria-labelledby="coluna-todo"]')
+    await expect(todo.getByRole('heading', { name: 'Versão teste' })).toBeVisible()
   })
 
   test('dependência bloqueia a conclusão até a tarefa anterior ser concluída', async ({ page }) => {

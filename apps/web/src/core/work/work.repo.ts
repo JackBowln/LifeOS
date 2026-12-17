@@ -2,6 +2,7 @@ import {
   collection,
   deleteField,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -109,6 +110,40 @@ export async function createRecordsBatch(
   await batch.commit()
 }
 
+/** Campos de uma tarefa que entram no histórico: o conteúdo da versão substituída. */
+function historyEntryOf(data: Record<string, unknown>, version: number): Record<string, unknown> {
+  return {
+    version,
+    title: data.title,
+    description: data.description,
+    status: data.status,
+    priority: data.priority,
+    projectId: data.projectId ?? null,
+    dueDate: data.dueDate ?? null,
+    estimateMinutes: data.estimateMinutes ?? null,
+    state: data.state,
+    deletedAt: data.deletedAt ?? null,
+    updatedBy: data.updatedBy,
+    updatedAt: data.updatedAt,
+  }
+}
+
+/** Lê as versões anteriores de uma tarefa, da mais recente para a mais antiga. */
+export async function fetchTaskHistory(
+  workspaceId: string,
+  taskId: string,
+): Promise<Record<string, unknown>[]> {
+  const { db } = getFirebase()
+  const snapshot = await getDocs(
+    query(
+      collection(db, 'workspaces', workspaceId, WORK_COLLECTIONS.tasks, taskId, 'history'),
+      orderBy('version', 'desc'),
+      limit(50),
+    ),
+  )
+  return snapshot.docs.map((item) => item.data())
+}
+
 export async function updateRecord(
   workspaceId: string,
   name: WorkCollection,
@@ -125,6 +160,21 @@ export async function updateRecord(
     if (!snapshot.exists()) throw new Error('Item não encontrado.')
     const current = snapshot.data() as { version?: unknown }
     if (current.version !== expectedVersion) throw new ConflictError()
+    if (name === 'tasks') {
+      // A versão anterior é gravada na mesma transação: sem alteração sem histórico.
+      transaction.set(
+        doc(
+          db,
+          'workspaces',
+          workspaceId,
+          WORK_COLLECTIONS[name],
+          id,
+          'history',
+          String(expectedVersion),
+        ),
+        historyEntryOf(snapshot.data(), expectedVersion),
+      )
+    }
     transaction.update(ref, {
       ...changes,
       version: expectedVersion + 1,

@@ -209,3 +209,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - As tarefas do modelo são gravadas em um lote. Se o lote falhar, o projeto permanece e a mensagem avisa para criar as tarefas manualmente. Não há nova regra nem mudança de modelo de dados.
 - Os dados de cada tarefa são validados antes de qualquer gravação, para que erro de validação não deixe projeto parcial.
 - Modelos editáveis pelo usuário exigem coleção própria e, portanto, nova regra. Ficam para depois.
+
+## ADR-033 — Histórico de versões de tarefas
+
+- Toda alteração de tarefa grava a versão substituída em `tasks/{id}/history/{versão}`, na mesma transação da atualização. Assim não existe alteração sem histórico, e isso inclui enviar para a lixeira e restaurar.
+- Cada entrada guarda o conteúdo editável da versão: título, descrição, coluna, prioridade, projeto, prazo, estimativa, estado, lixeira, e quem e quando fizeram a versão. Repetição e dependências não entram no histórico nesta versão.
+- As entradas são somente de criação. A regra exige que a versão gravada seja a atual do documento, o que impede registros fora de ordem. Ninguém altera nem apaga uma entrada.
+- Restaurar uma versão reaplica o conteúdo dela como uma nova alteração, com controle de versão e validação. O histórico cresce, mas nada se perde.
+- O histórico é carregado ao abrir o bloco, até 50 versões, da mais recente para a mais antiga.
+- A regra nova precisa estar publicada antes do código: sem ela, toda alteração de tarefa no projeto real é recusada, porque a gravação do histórico faz parte da mesma transação.
+- Projetos e itens da caixa ainda não têm histórico.

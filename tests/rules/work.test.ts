@@ -431,3 +431,60 @@ describe('tarefas: repetição (recurrence)', () => {
     await assertSucceeds(edit(db, { recurrence: null }))
   })
 })
+
+describe('tarefas: histórico de versões', () => {
+  function entry(version: number, by = 'alice') {
+    return {
+      version,
+      title: 'Compras',
+      description: '',
+      status: 'todo',
+      priority: 'none',
+      projectId: null,
+      dueDate: null,
+      estimateMinutes: null,
+      state: 'active',
+      deletedAt: null,
+      updatedBy: by,
+      updatedAt: NOW,
+    }
+  }
+
+  it('editor grava a versão substituída quando ela é a atual', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(setDoc(doc(db, 'workspaces/ws1/tasks/t1/history/0'), entry(0)))
+  })
+
+  it('versão que não é a atual é recusada', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(setDoc(doc(db, 'workspaces/ws1/tasks/t1/history/3'), entry(3)))
+  })
+
+  it('viewer não grava histórico', async () => {
+    const db = env.authenticatedContext('carol').firestore()
+    await assertFails(setDoc(doc(db, 'workspaces/ws1/tasks/t1/history/0'), entry(0, 'carol')))
+  })
+
+  it('membro lê o histórico; quem não é membro não lê', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'workspaces/ws1/tasks/t1/history/0'), entry(0))
+    })
+    await assertSucceeds(
+      getDoc(
+        doc(env.authenticatedContext('carol').firestore(), 'workspaces/ws1/tasks/t1/history/0'),
+      ),
+    )
+    await assertFails(
+      getDoc(doc(env.authenticatedContext('eve').firestore(), 'workspaces/ws1/tasks/t1/history/0')),
+    )
+  })
+
+  it('entrada do histórico não pode ser alterada nem apagada', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'workspaces/ws1/tasks/t1/history/0'), entry(0))
+    })
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(updateDoc(doc(db, 'workspaces/ws1/tasks/t1/history/0'), { title: 'Outra' }))
+    await assertFails(deleteDoc(doc(db, 'workspaces/ws1/tasks/t1/history/0')))
+  })
+})

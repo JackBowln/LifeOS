@@ -8,6 +8,7 @@ import {
   type Recurrence,
   type Task,
   type TaskStatus,
+  type TaskVersion,
 } from '@lifeos/contracts'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
@@ -46,6 +47,9 @@ const draftProject = ref<string>('')
 const draftDue = ref<string>('')
 const draftEstimate = ref<string>('')
 const draftRepeat = ref<'' | Recurrence['unit']>('')
+/** Versões anteriores por tarefa. null = falha ao carregar. */
+const history = ref<Record<string, TaskVersion[] | null>>({})
+const historyLoading = ref<Record<string, boolean>>({})
 const formError = ref<string | null>(null)
 const feedback = ref<string | null>(null)
 const listError = ref<string | null>(null)
@@ -131,6 +135,30 @@ function toggle(task: Task): Promise<void> {
     () => work.toggleDone(task),
     task.status === 'done' ? 'Tarefa reaberta.' : completionMessage(task),
   )
+}
+
+/** Carrega o histórico ao abrir o bloco (sempre de novo, para refletir alterações recentes). */
+async function loadHistory(task: Task): Promise<void> {
+  historyLoading.value[task.id] = true
+  history.value[task.id] = await work.loadTaskHistory(task)
+  historyLoading.value[task.id] = false
+}
+
+function onHistoryToggle(task: Task, event: Event): void {
+  if ((event.target as HTMLDetailsElement).open) void loadHistory(task)
+}
+
+function whenLabel(iso: string): string {
+  return new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: preferences.prefs.timeZone || 'Europe/Lisbon',
+  }).format(new Date(iso))
+}
+
+async function restoreVersion(task: Task, version: TaskVersion): Promise<void> {
+  await run(() => work.restoreTaskVersion(task, version), `Versão ${version.version} restaurada.`)
+  await loadHistory(task)
 }
 
 function setRepeat(task: Task, value: '' | Recurrence['unit']): Promise<void> {
@@ -434,6 +462,46 @@ const PRIORITY_OPTIONS = PRIORITIES
                 Lixeira
               </Button>
             </div>
+            <details class="text-xs" @toggle="onHistoryToggle(task, $event)">
+              <summary class="cursor-pointer text-muted-foreground">Histórico</summary>
+              <p v-if="historyLoading[task.id]" class="mt-2 text-muted-foreground">
+                Carregando histórico…
+              </p>
+              <p v-else-if="history[task.id] === null" class="mt-2 text-destructive">
+                Não foi possível carregar o histórico agora.
+              </p>
+              <p
+                v-else-if="history[task.id] && history[task.id]?.length === 0"
+                class="mt-2 text-muted-foreground"
+              >
+                Ainda não há versões anteriores.
+              </p>
+              <ol
+                v-else-if="history[task.id]"
+                class="mt-2 space-y-2"
+                :aria-label="`Versões anteriores de ${task.title}`"
+              >
+                <li
+                  v-for="entry in history[task.id]"
+                  :key="entry.version"
+                  class="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <span>
+                    Versão {{ entry.version }} · {{ entry.title }} ·
+                    {{ STATUS_LABEL[entry.status] }} · {{ whenLabel(entry.updatedAt) }}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="work.isBusy || !work.ready"
+                    :aria-label="`Restaurar versão ${entry.version} de &quot;${task.title}&quot;`"
+                    @click="restoreVersion(task, entry)"
+                  >
+                    Restaurar
+                  </Button>
+                </li>
+              </ol>
+            </details>
             <p v-if="openBlockers(task).length > 0" class="text-xs text-destructive">
               Bloqueada por:
               {{

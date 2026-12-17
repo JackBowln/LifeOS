@@ -107,6 +107,26 @@ export const TaskSchema = RecordBaseSchema.extend({
 })
 export type Task = z.infer<typeof TaskSchema>
 
+/**
+ * Versão anterior de uma tarefa, guardada em tasks/{id}/history a cada alteração.
+ * `version` é a versão que foi substituída (0 = criação); a entrada é imutável.
+ */
+export const TaskVersionSchema = z.object({
+  version: z.number().int().min(0),
+  title: TitleSchema,
+  description: DescriptionSchema,
+  status: TaskStatusSchema,
+  priority: PrioritySchema,
+  projectId: OptionalId,
+  dueDate: CivilDateSchema.nullable(),
+  estimateMinutes: z.number().int().min(0).max(ESTIMATE_MAX_MINUTES).nullable(),
+  state: z.enum(['active', 'archived', 'deleted']),
+  deletedAt: UtcInstantSchema.nullable(),
+  updatedBy: z.string().min(1),
+  updatedAt: UtcInstantSchema,
+})
+export type TaskVersion = z.infer<typeof TaskVersionSchema>
+
 export const ProjectDraftSchema = z.object({
   title: TitleSchema,
   description: DescriptionSchema.default(''),

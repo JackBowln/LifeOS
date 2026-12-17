@@ -13,9 +13,11 @@ import {
   moveWidget,
   readTodayLayout,
   setWidgetVisible,
+  setWidgetWidth,
   writeTodayLayout,
   type TodayLayout,
   type TodayWidgetId,
+  type TodayWidth,
 } from '@/core/today/today-layout'
 import { env } from '@/core/config/env'
 import { formatLongDate, greetingFor, hourInTimeZone } from '@/shared/lib/format'
@@ -93,6 +95,7 @@ const blocks = computed(() =>
       const tile = isTileId(item.id) ? TILE_ITEMS[item.id] : null
       return {
         id: item.id,
+        width: item.width,
         tile: tile ? { ...tile, value: tile.value(summary.value) } : null,
       }
     }),
@@ -107,6 +110,11 @@ function move(id: TodayWidgetId, delta: -1 | 1): void {
 
 function setVisible(id: TodayWidgetId, visible: boolean): void {
   layout.value = setWidgetVisible(layout.value, id, visible)
+}
+
+function setWidth(id: TodayWidgetId, checked: boolean): void {
+  const width: TodayWidth = checked ? 2 : 1
+  layout.value = setWidgetWidth(layout.value, id, width)
 }
 
 function restoreDefault(): void {
@@ -148,14 +156,24 @@ const preferenceRows = computed(() => [
             :key="item.id"
             class="flex flex-wrap items-center justify-between gap-2"
           >
-            <label class="flex items-center gap-2">
-              <input
-                type="checkbox"
-                :checked="item.visible"
-                @change="setVisible(item.id, ($event.target as HTMLInputElement).checked)"
-              />
-              <span>{{ TODAY_WIDGET_LABEL[item.id] }}</span>
-            </label>
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  :checked="item.visible"
+                  @change="setVisible(item.id, ($event.target as HTMLInputElement).checked)"
+                />
+                <span>{{ TODAY_WIDGET_LABEL[item.id] }}</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  :checked="item.width === 2"
+                  @change="setWidth(item.id, ($event.target as HTMLInputElement).checked)"
+                />
+                <span>Largura dupla</span>
+              </label>
+            </div>
             <div class="flex gap-1">
               <Button
                 variant="ghost"
@@ -192,7 +210,9 @@ const preferenceRows = computed(() => [
         <section
           v-if="block.tile && showData"
           :aria-labelledby="`hoje-${block.id}`"
+          :class="block.width === 2 ? 'col-span-2' : ''"
           class="space-y-1 rounded-lg border border-border bg-card p-4 text-card-foreground"
+          :data-testid="`bloco-${block.id}`"
         >
           <h2 :id="`hoje-${block.id}`" class="text-xs font-normal text-muted-foreground">
             {{ TODAY_WIDGET_LABEL[block.id] }}
@@ -211,7 +231,8 @@ const preferenceRows = computed(() => [
         <section
           v-else-if="block.id === 'urgentes' && showData"
           aria-labelledby="hoje-urgentes"
-          class="col-span-2 space-y-3 rounded-lg border border-border bg-card p-5 text-card-foreground"
+          :class="block.width === 2 ? 'col-span-2' : 'col-span-1'"
+          class="space-y-3 rounded-lg border border-border bg-card p-5 text-card-foreground"
           data-testid="widget-urgentes"
         >
           <h2 id="hoje-urgentes" class="text-base font-semibold">
@@ -245,7 +266,8 @@ const preferenceRows = computed(() => [
         <section
           v-else-if="block.id === 'preferencias'"
           aria-labelledby="prefs-titulo"
-          class="col-span-2 space-y-4 rounded-lg border border-border bg-card p-5 text-card-foreground"
+          :class="block.width === 2 ? 'col-span-2' : 'col-span-1'"
+          class="space-y-4 rounded-lg border border-border bg-card p-5 text-card-foreground"
           data-testid="widget-preferencias"
         >
           <div class="flex items-center justify-between gap-4">

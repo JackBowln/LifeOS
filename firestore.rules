@@ -149,6 +149,19 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
+
+        // Histórico: cada alteração grava a versão substituída. Só cria, na versão atual; nunca altera nem apaga.
+        match /history/{version} {
+          allow read: if isMember(workspaceId);
+          allow create: if canWrite(workspaceId)
+            && get(/databases/$(database)/documents/workspaces/$(workspaceId)/tasks/$(taskId)).data.version == request.resource.data.version
+            && request.resource.data.keys().hasOnly(['version', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'state', 'deletedAt', 'updatedBy', 'updatedAt'])
+            && request.resource.data.keys().hasAll(['version', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'state', 'deletedAt', 'updatedBy', 'updatedAt'])
+            && request.resource.data.version is int
+            && request.resource.data.title is string
+            && request.resource.data.updatedBy is string;
+          allow update, delete: if false;
+        }
       }
 
       match /projects/{projectId} {

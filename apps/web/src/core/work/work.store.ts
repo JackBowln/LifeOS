@@ -9,11 +9,13 @@ import {
   TaskDependenciesSchema,
   TaskDraftSchema,
   TaskSchema,
+  TaskVersionSchema,
   searchKeyOf,
   type InboxCapture,
   type InboxItem,
   type Project,
   type Recurrence,
+  type TaskVersion,
   type ProjectDraft,
   type Task,
   type TaskDraft,
@@ -25,6 +27,7 @@ import {
   createRecord,
   newRecordId,
   createRecordsBatch,
+  fetchTaskHistory,
   processInboxItemRecord,
   removeField,
   subscribeCollection,
@@ -281,6 +284,32 @@ export const useWorkStore = defineStore('work', () => {
   }
 
   /** Define ou remove a repetição. Repetir exige prazo: a validação do contrato informa o erro. */
+  /** Versões anteriores da tarefa, mais recente primeiro. Entradas que não passam no contrato são ignoradas. */
+  async function loadTaskHistory(task: Task): Promise<TaskVersion[] | null> {
+    try {
+      const raw = await fetchTaskHistory(currentWorkspace(), task.id)
+      return raw.flatMap((item) => {
+        const parsed = TaskVersionSchema.safeParse(item)
+        return parsed.success ? [parsed.data] : []
+      })
+    } catch {
+      return null
+    }
+  }
+
+  /** Reaplica o conteúdo de uma versão anterior como uma nova alteração (com versão e validação). */
+  function restoreTaskVersion(task: Task, version: TaskVersion): Promise<boolean> {
+    return updateTask(task, {
+      title: version.title,
+      description: version.description,
+      status: version.status,
+      priority: version.priority,
+      projectId: version.projectId,
+      dueDate: version.dueDate,
+      estimateMinutes: version.estimateMinutes,
+    })
+  }
+
   function setRecurrence(task: Task, recurrence: Recurrence | null): Promise<boolean> {
     return updateTask(task, { recurrence })
   }
@@ -552,6 +581,8 @@ export const useWorkStore = defineStore('work', () => {
     createTask,
     updateTask,
     setRecurrence,
+    loadTaskHistory,
+    restoreTaskVersion,
     moveTask,
     toggleDone,
     trashTask,

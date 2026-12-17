@@ -24,9 +24,23 @@ export const TODAY_WIDGET_LABEL: Record<TodayWidgetId, string> = {
   preferencias: 'Preferências ativas',
 }
 
+/** Largura em colunas da grade do Hoje (4 colunas no desktop, 2 no celular). */
+export type TodayWidth = 1 | 2
+
 export interface TodayLayoutItem {
   id: TodayWidgetId
   visible: boolean
+  width: TodayWidth
+}
+
+/** Indicadores começam estreitos; as listas começam largas. */
+export const DEFAULT_TODAY_WIDTH: Record<TodayWidgetId, TodayWidth> = {
+  atrasadas: 1,
+  hoje: 1,
+  caixa: 1,
+  projetos: 1,
+  urgentes: 2,
+  preferencias: 2,
 }
 
 export type TodayLayout = TodayLayoutItem[]
@@ -36,11 +50,14 @@ export const TODAY_LAYOUT_STORAGE_KEY = 'lifeos.today-layout.v1'
 export const DEFAULT_TODAY_LAYOUT: TodayLayout = TODAY_WIDGET_IDS.map((id) => ({
   id,
   visible: true,
+  width: DEFAULT_TODAY_WIDTH[id],
 }))
 
 const ItemSchema = z.object({
   id: z.enum(TODAY_WIDGET_IDS),
   visible: z.boolean(),
+  // Largura é tolerante: valor inválido ou ausente volta ao padrão do bloco.
+  width: z.unknown().optional(),
 })
 
 /**
@@ -55,10 +72,11 @@ export function parseTodayLayout(raw: unknown): TodayLayout {
     const parsed = ItemSchema.safeParse(entry)
     if (!parsed.success || seen.has(parsed.data.id)) continue
     seen.add(parsed.data.id)
-    layout.push(parsed.data)
+    const { id, visible, width } = parsed.data
+    layout.push({ id, visible, width: width === 2 ? 2 : width === 1 ? 1 : DEFAULT_TODAY_WIDTH[id] })
   }
   for (const id of TODAY_WIDGET_IDS) {
-    if (!seen.has(id)) layout.push({ id, visible: true })
+    if (!seen.has(id)) layout.push({ id, visible: true, width: DEFAULT_TODAY_WIDTH[id] })
   }
   return layout
 }
@@ -83,6 +101,14 @@ export function setWidgetVisible(
   visible: boolean,
 ): TodayLayout {
   return layout.map((item) => (item.id === id ? { ...item, visible } : item))
+}
+
+export function setWidgetWidth(
+  layout: TodayLayout,
+  id: TodayWidgetId,
+  width: TodayWidth,
+): TodayLayout {
+  return layout.map((item) => (item.id === id ? { ...item, width } : item))
 }
 
 export function readTodayLayout(storage: Pick<Storage, 'getItem'> | undefined): TodayLayout {

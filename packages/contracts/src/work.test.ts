@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { InboxCaptureSchema, ProjectDraftSchema, TaskDraftSchema, searchKeyOf } from './work'
+import {
+  InboxCaptureSchema,
+  ProjectDraftSchema,
+  TaskDraftSchema,
+  TaskVersionSchema,
+  searchKeyOf,
+} from './work'
 
 describe('rascunho de tarefa', () => {
   it('aplica padrões seguros: a fazer, sem prioridade e sem prazo', () => {
@@ -104,5 +110,27 @@ describe('chave de busca normalizada', () => {
 
   it('ignora partes vazias ou ausentes', () => {
     expect(searchKeyOf(null, '', 'Violão')).toBe('violao')
+  })
+})
+
+describe('versão anterior de tarefa', () => {
+  const base = {
+    version: 0,
+    title: 'Comprar pão',
+    description: '',
+    status: 'todo',
+    priority: 'none',
+    projectId: null,
+    dueDate: null,
+    estimateMinutes: null,
+    state: 'active',
+    deletedAt: null,
+    updatedBy: 'alice',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  }
+
+  it('aceita uma versão válida e recusa número de versão negativo', () => {
+    expect(TaskVersionSchema.safeParse(base).success).toBe(true)
+    expect(TaskVersionSchema.safeParse({ ...base, version: -1 }).success).toBe(false)
   })
 })
