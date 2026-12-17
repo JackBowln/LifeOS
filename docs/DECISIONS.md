@@ -217,5 +217,5 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - As entradas são somente de criação. A regra exige que a versão gravada seja a atual do documento, o que impede registros fora de ordem. Ninguém altera nem apaga uma entrada.
 - Restaurar uma versão reaplica o conteúdo dela como uma nova alteração, com controle de versão e validação. O histórico cresce, mas nada se perde.
 - O histórico é carregado ao abrir o bloco, até 50 versões, da mais recente para a mais antiga.
-- A regra nova precisa estar publicada antes do código: sem ela, toda alteração de tarefa no projeto real é recusada, porque a gravação do histórico faz parte da mesma transação.
+- A regra com o histórico foi publicada no projeto real em 2026-12-17, antes do código. Sem ela, toda alteração de tarefa no projeto real seria recusada, porque a gravação do histórico faz parte da mesma transação.
 - Projetos e itens da caixa ainda não têm histórico.

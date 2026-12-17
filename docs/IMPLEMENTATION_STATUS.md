@@ -28,7 +28,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Atenção:** as regras publicadas no projeto real incluem `blockedBy` (ADR-029) e `recurrence` (ADR-031), publicadas em 2026-12-17. O site público (Hosting) ainda serve o build anterior; o código novo roda pelo servidor de desenvolvimento apontando para o projeto real. Publicar a aplicação depende de autorização.
+**Atenção:** as regras publicadas no projeto real incluem `blockedBy` (ADR-029), `recurrence` (ADR-031) e o histórico de tarefas (ADR-033), publicadas em 2026-12-17. O site público (Hosting) ainda serve o build anterior; o código novo roda pelo servidor de desenvolvimento apontando para o projeto real. Publicar a aplicação depende de autorização.
 
 ## Arquivos principais
 
