@@ -280,3 +280,30 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - A regra do Firestore aceita a chave na lista exata de campos e limita o tamanho a 20 itens. Sem essa chave na regra, o projeto real recusaria todo salvamento de preferências.
 - As regras com `disabledAlertRules` foram publicadas no projeto real em 2026-12-17.
 - Desativar um aviso não apaga dados. A tarefa atrasada continua atrasada; só o aviso sai da central.
+
+## ADR-041 — Notas e coleções no espaço, Markdown sem HTML e schema conferido
+
+- Notas, coleções e itens ficam no espaço (`workspaces/{id}/notes`, `collections`, `items`) e seguem as regras de tarefas: leitura para membros, escrita para dono e editor, lixeira, versão com concorrência otimista e exclusão física negada.
+- Markdown vira blocos de texto, nunca HTML: títulos, listas, código, negrito, itálico e links http(s). Não há `v-html`. Um link com outro esquema (como `javascript:`) vira texto comum. Tradeoff: não há tabelas, imagens nem HTML no texto.
+- Uma coleção define até 20 campos: texto, número, data, sim/não, lista de opções e link. Um item guarda no máximo 20 valores. O tipo de cada valor é conferido pelo contrato (`checkItemValues`), e a regra confere só formato e tamanho, como no ADR-034.
+- Campos só são acrescentados. Remover um campo deixaria valores órfãos sem migração explícita, então essa operação não existe nesta fase.
+- Itens de coleção não guardam histórico de versões nesta fase, diferente de tarefas. Itens são lidos por coleção, com limite de 500 por leitura.
+- Etiquetas: uma palavra, minúsculas, sem repetição, até 10 por nota.
+
+## ADR-042 — Diário privado e troca de arquivos sem dependências
+
+- Diário e documentos ficam em `users/{uid}`. Só o dono lê e escreve. Não há compartilhamento com espaços, com outras pessoas nem com recursos de IA. A exclusão é lógica, como no resto.
+- Importação e exportação em CSV, JSON e Markdown (tabela), sem biblioteca externa. CSV sai em UTF-8 com BOM e entra com separador vírgula ou ponto e vírgula, detectado na primeira linha. JSON traz manifesto, versão e o schema da coleção. Markdown é uma tabela com cabeçalho.
+- Exportação leva só itens ativos. Células de texto que começam com `=`, `+`, `-`, `@` ou tabulação ganham aspas simples na frente, para a planilha não executar fórmula.
+- Importação mostra a prévia linha a linha, com o erro e o número da linha. Se qualquer linha tem erro, nada é gravado. Títulos repetidos podem ser criados ou ignorados. A gravação é um único lote de até 500 itens, então também não grava pela metade.
+- XLSX não entrou: exige biblioteca de planilhas, e a escolha fica para uma decisão própria. Enquanto isso, a exportação oferece CSV, que abre no Excel.
+- Tradeoff: uma linha ruim obriga a corrigir o arquivo e enviar de novo. É mais trabalho, mas nunca deixa a coleção com metade da importação.
+
+## ADR-043 — Documentos com vencimento: metadados e avisos, sem arquivo
+
+- Documentos guardam categoria, emissão, vencimento, responsável e observações. Lembrete é quantos dias antes do vencimento o aviso começa. Sem vencimento não há lembrete.
+- A situação é calculada na hora: vencido, vence em breve (dentro do lembrete), em dia ou sem vencimento. Sem lembrete, só o documento já vencido aparece nos avisos.
+- Os avisos entram no motor de avisos (ADR-039) como a regra `documento-vencendo`, que pode ser desativada como as demais. Nada é enviado para fora do app.
+- Arquivos (PDF, foto, digitalização) ficam para depois. Exigem Storage com links autenticados e de acesso limitado, validação de tipo e tamanho, e a decisão de plano (Blaze). Sem arquivo, também não há leitor de PDF nem anotações.
+- Tradeoff: o registro guarda a data e o lembrete, não o documento. Ele não substitui o original.
+- As regras das coleções, itens, notas, diário e documentos foram publicadas no projeto real em 2026-12-17.

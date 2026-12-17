@@ -2,7 +2,7 @@
 
 Documento para retomar o trabalho sem refazer nada. Atualize a cada entrega.
 
-**Última atualização:** 2026-12-17 · **Fase atual:** 3 (agenda e automações), parcial (ADR-039, ADR-040) · **Próximo passo:** validar com login real no servidor de desenvolvimento apontando para o projeto. Enviar os commits ao remoto e publicar o site dependem de autorização.
+**Última atualização:** 2026-12-17 · **Fase atual:** 4 (organização pessoal), parcial (ADR-041 a ADR-043) · **Próximo passo:** validar com login real no servidor de desenvolvimento apontando para o projeto. Fase 3 e 4 enviadas ao remoto só após autorização.
 
 ## O que existe hoje
 
@@ -42,6 +42,17 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 **Atenção (Fase 3):** a regra publicada no projeto real em 2026-12-17 inclui `disabledAlertRules` (ADR-040), além das regras da Fase 2 já listadas abaixo. Os commits da Fase 3 estão locais, sem envio ao remoto.
 
+## Fase 4 — o que existe agora
+
+- **Notas** (`/notas`, aba Notas): Markdown com pré-visualização segura (títulos, listas, código, negrito, itálico e links http/https), etiquetas, busca sem acento e lixeira com restauração (ADR-041).
+- **Diário privado** (`/notas`, aba Diário): entradas por data, busca e lixeira. Só a conta que escreveu lê (ADR-042).
+- **Documentos** (`/documentos`): categoria, emissão, vencimento, responsável e lembrete em dias. A situação é vencido, vence em breve, em dia ou sem vencimento. Avisos na central, como a regra `documento-vencendo`. Sem arquivo anexado (ADR-043).
+- **Coleções** (`/colecoes`): campos de 6 tipos (texto, número, data, sim/não, lista, link), até 20 por coleção. Itens editáveis, lixeira, busca e acréscimo de campo (ADR-041).
+- **Importação e exportação** de coleções: CSV, JSON e Markdown. Prévia com erros por linha; se houver erro, nada é gravado. Exportação com proteção contra fórmulas (ADR-042).
+- Não existe ainda: XLSX, código de barras, catálogos (Discogs, Open Library), arquivos e leitor de PDF, backlinks entre notas.
+
+**Atenção (Fase 4):** as regras de `notes`, `collections`, `items`, `users/{uid}/journalEntries` e `users/{uid}/documents` foram publicadas no projeto real em 2026-12-17. O site público (Hosting) continua com o build anterior.
+
 ## Arquivos principais
 
 - `apps/web/src/core/auth/` — sessão (`auth.store.ts`), guarda de rotas (`guard.ts`), erros em pt-BR
@@ -59,13 +70,13 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 com Chromium.
 
-| Comando           | Resultado                                                                                                                                                                                                   |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                              |
-| `pnpm test:unit`  | **220 testes passaram**: contratos 40, functions 34, web 146                                                                                                                                                |
-| `pnpm test:rules` | **66 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa, versão, lixeira, histórico, modelos, disposição do Hoje, filtros salvos e regras de aviso) |
-| `pnpm test:e2e`   | **86 testes passaram** (Chromium desktop e Pixel 5; inclui visões de tarefas e projetos, filtros salvos, avisos, planejador com ICS e integrações; axe nas telas de trabalho)                               |
-| `pnpm build`      | Gera `apps/web/dist` com PWA                                                                                                                                                                                |
+| Comando           | Resultado                                                                                                                                                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                                            |
+| `pnpm test:unit`  | **267 testes passaram**: contratos 57, functions 34, web 176                                                                                                                                                                              |
+| `pnpm test:rules` | **81 testes passaram** nos emuladores (isolamento A/B, papéis, convites, tarefas, dependências, projetos, caixa, versão, lixeira, histórico, modelos, Hoje, filtros salvos, regras de aviso, notas, coleções, itens, diário e documentos) |
+| `pnpm test:e2e`   | **94 testes passaram** (Chromium desktop e Pixel 5; inclui avisos, planejador com ICS, integrações, notas, diário, documentos e coleções com importação; axe nas telas de trabalho)                                                       |
+| `pnpm build`      | Gera `apps/web/dist` com PWA                                                                                                                                                                                                              |
 
 Problemas encontrados e corrigidos (para não repetir):
 
@@ -78,6 +89,7 @@ Problemas encontrados e corrigidos (para não repetir):
 - `apps/web/.env` com `VITE_USE_FIREBASE_EMULATORS=false` faria o E2E usar o projeto real. Os servidores de teste agora forçam o emulador (ADR-024).
 - O deploy das funções falhou: `functions/package.json` tinha `workspace:*` (ADR-025). Ao mesmo tempo, o pnpm 12 bloqueava a instalação por scripts de build não decididos; agora estão decididos em `pnpm-workspace.yaml`.
 - E2E do planejador: o campo de estimativa (`type="number"`) entrega número ao `v-model`, e a criação de tarefa com estimativa falhava em silêncio por causa de `.trim()`. Corrigido na tela de tarefas.
+- Registro criado antes de o espaço carregar: o botão de salvar ficava ativo e o E2E clicava antes da conexão. Corrigido com `workspaceReady` e `personalReady`, como o `ready` das tarefas.
 - Um servidor Vite de outro terminal, para este mesmo projeto, bloqueava o servidor do E2E (trava de comando do Vite). O E2E usa `--bypass-lock`; o servidor do desenvolvedor não foi encerrado.
 
 ## Decisões

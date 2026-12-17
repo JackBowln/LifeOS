@@ -69,12 +69,14 @@ Estado: **parcial** (ADR-039 e ADR-040). Entregue no código e testada em unidad
 
 ## Fase 4 — Organização pessoal
 
-- [ ] Coleções com schema customizável
-- [ ] Importação e exportação XLSX, CSV, Markdown e JSON
-- [ ] Leitor de código de barras e catálogos (Discogs, Open Library)
-- [ ] Documentos com vencimento e lembretes
-- [ ] Leitor de PDF com anotações persistentes
-- [ ] Notas em Markdown e diário privado
+Estado: **parcial** (ADR-041 a ADR-043). Entregue no código e testada em unidade, regras e E2E: notas, diário privado, documentos com vencimento e avisos, coleções com schema e importação/exportação em CSV, JSON e Markdown. Pendente: XLSX, código de barras, catálogos, arquivos e PDF.
+
+- [~] Coleções com schema customizável: 6 tipos de campo, até 20 campos, visão em tabela, busca e itens editáveis. Campos só são acrescentados. Pendentes: lista, galeria, agrupamentos, estatísticas, relacionamentos e fotos (dependem de Storage)
+- [~] Importação e exportação: CSV, JSON e Markdown com prévia, erros por linha e gravação tudo ou nada (ADR-042). XLSX pendente (exige decisão de biblioteca)
+- [ ] Leitor de código de barras e catálogos (Discogs, Open Library): pendente. Discogs exige token pessoal ("aguardando configuração"); Open Library não exige credencial, mas o adaptador não foi feito
+- [~] Documentos com vencimento e lembretes: cadastro, situação e avisos na central (ADR-043). Arquivos anexados pendentes (Storage)
+- [ ] Leitor de PDF com anotações persistentes: pendente (depende de Storage e de biblioteca de PDF)
+- [~] Notas em Markdown e diário privado: notas com pré-visualização segura, etiquetas, busca e lixeira; diário privado por data. Pendentes: backlinks, anexos e exportação de notas
 
 ## Fase 5 — Evolução e carreira
 
