@@ -30,7 +30,13 @@ import {
 } from '@/core/organization/collection-view'
 import CollectionItemActions from './CollectionItemActions.vue'
 import { UNFILED_VIEW } from '@/core/organization/organization.logic'
-import { rotateImage } from '@/core/attachments/attachment-image'
+import {
+  cropClipPath,
+  CROP_MAX_PERCENT,
+  editImage,
+  NO_CROP,
+  type CropInset,
+} from '@/core/attachments/attachment-image'
 import CollectionItemThumb from './CollectionItemThumb.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
@@ -209,6 +215,17 @@ const CAPTURE_KEY = 'cadastro-foto'
 const captureFile = ref<File | null>(null)
 const capturePreview = ref<string | null>(null)
 const captureTurns = ref(0)
+const captureCrop = ref<CropInset>({ ...NO_CROP })
+const CROP_SIDES: { key: keyof CropInset; label: string }[] = [
+  { key: 'top', label: 'Cortar de cima' },
+  { key: 'bottom', label: 'Cortar de baixo' },
+  { key: 'left', label: 'Cortar da esquerda' },
+  { key: 'right', label: 'Cortar da direita' },
+]
+// Sem giro nem recorte, a foto original segue (o envio já regrava sem EXIF).
+const captureEdited = computed(
+  () => captureTurns.value !== 0 || Object.values(captureCrop.value).some((value) => value > 0),
+)
 const capturePhoto = ref<Attachment | null>(null)
 const captureTitle = ref('')
 const captureDestination = ref('')
@@ -230,6 +247,7 @@ function releaseCapture(): void {
   captureFile.value = null
   capturePreview.value = null
   captureTurns.value = 0
+  captureCrop.value = { ...NO_CROP }
   captureTitle.value = ''
   captureError.value = null
   captureSeq += 1
@@ -249,12 +267,15 @@ async function sendCapture(): Promise<void> {
   captureError.value = null
   const seq = ++captureSeq
   try {
-    const file =
-      captureTurns.value === 0
-        ? original
-        : new File([await rotateImage(original, captureTurns.value)], original.name, {
+    const file = captureEdited.value
+      ? new File(
+          [await editImage(original, captureTurns.value, captureCrop.value)],
+          original.name,
+          {
             type: original.type,
-          })
+          },
+        )
+      : original
     if (seq !== captureSeq) return
     const message = await attachments.add({
       workspaceId: workspaceId.value,
@@ -639,8 +660,8 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
     >
       <h2 id="cadastro-foto" class="text-base font-semibold">Cadastrar por foto</h2>
       <p class="text-sm text-muted-foreground">
-        Escolha ou tire uma foto, gire se precisar e escolha o destino. Sem coleção guarda o item
-        avulso. Recorte ainda não está disponível.
+        Escolha ou tire uma foto, gire ou recorte se precisar e escolha o destino. Sem coleção
+        guarda o item avulso.
       </p>
       <div v-if="!captureFile" class="space-y-1">
         <label for="foto-arquivo" class="text-sm font-medium">Foto</label>
@@ -660,7 +681,10 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
             :src="capturePreview ?? undefined"
             alt="Prévia da foto"
             class="max-h-72 max-w-full rounded-md object-contain"
-            :style="{ transform: `rotate(${captureTurns * 90}deg)` }"
+            :style="{
+              transform: `rotate(${captureTurns * 90}deg)`,
+              clipPath: cropClipPath(captureCrop, captureTurns),
+            }"
           />
           <div class="space-y-2">
             <div class="flex flex-wrap gap-2">
@@ -668,6 +692,21 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                 >Girar à esquerda</Button
               >
               <Button variant="outline" size="sm" @click="rotateCapture(1)">Girar à direita</Button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-sm">
+              <label v-for="side in CROP_SIDES" :key="side.key" class="space-y-1">
+                <span>{{ side.label }}: {{ captureCrop[side.key] }}%</span>
+                <input
+                  :id="`recorte-${side.key}`"
+                  v-model.number="captureCrop[side.key]"
+                  type="range"
+                  min="0"
+                  :max="CROP_MAX_PERCENT"
+                  step="1"
+                  class="w-full"
+                  @change="sendCapture()"
+                />
+              </label>
             </div>
             <ul v-if="captureUploads.length" class="space-y-1 text-sm">
               <li

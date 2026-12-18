@@ -603,3 +603,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Limite conhecido: o foco no campo só acontece se o workspace já estiver pronto; com o campo desabilitado, o foco não é aplicado. O e2e confere a rota e o título da área, não o foco.
 - Código: `apps/web/src/app/CommandPalette.vue`, `apps/web/src/modules/today/TodayPage.vue`, `apps/web/src/modules/collections/CollectionsPage.vue` (`focusCapture`). Teste: `apps/web/e2e/anexos.spec.ts` ("Cadastrar por foto como ação global").
 - Não feito: recorte da foto, e a ação ainda não sobe para o Storage em produção (depende da ativação do Storage).
+
+## ADR-071 — Recorte no cadastro por foto
+
+- Contexto: a seção 4 pede recorte, além de rotação e revisão, antes de gravar a foto.
+- Decisão: quatro controles deslizantes (cima, baixo, esquerda, direita), de 0% a 45% cada um. Isso mantém pelo menos 10% de cada dimensão. O recorte vale sobre a imagem já girada. Ao soltar um controle, a foto é enviada de novo, como na rotação (ADR-066).
+- Decisão, prévia: a prévia usa `clip-path` com os lados convertidos para o sistema da imagem antes de girar (`cropClipPath`). O envio usa a mesma geometria (`cropRect`) e recorta no canvas.
+- Código: `apps/web/src/core/attachments/attachment-image.ts` (`editImage`, `cropRect`, `cropClipPath`; substitui `rotateImage`), `apps/web/src/modules/collections/CollectionsPage.vue`. Testes: `attachment-image.test.ts` (geometria e prévia), `apps/web/e2e/anexos.spec.ts` (recorte de 40% numa imagem 200×100 gera miniatura de 120 px). Fixture: `apps/web/e2e/fixtures/foto-200x100.png`.
+- Limite conhecido: o recorte não tem seleção livre com o mouse nem proporção fixa. Só recorte por lado, em percentual.
+- Não testado: recorte em celular real (o e2e roda no perfil Pixel 5 do Playwright, sem toque de verdade).

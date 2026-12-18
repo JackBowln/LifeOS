@@ -3,26 +3,84 @@
  * (EXIF) são descartados, e a orientação é aplicada antes (ADR-063). Não reduz a resolução.
  */
 export async function stripImageMetadata(file: Blob): Promise<Blob> {
-  return redraw(file, 0)
+  return editImage(file, 0)
 }
 
-/** Gira em quartos de volta (1 = 90° no sentido horário). Também regrava, então não guarda EXIF. */
-export async function rotateImage(file: Blob, quarterTurns: number): Promise<Blob> {
-  return redraw(file, quarterTurns)
+/** Recorte em percentual de cada lado, medido na imagem já girada (ADR-071). */
+export interface CropInset {
+  top: number
+  right: number
+  bottom: number
+  left: number
 }
 
-async function redraw(file: Blob, quarterTurns: number): Promise<Blob> {
-  const turns = ((quarterTurns % 4) + 4) % 4
+export const NO_CROP: CropInset = { top: 0, right: 0, bottom: 0, left: 0 }
+/** Cada lado vai de 0 a 45%: sobra pelo menos 10% de cada dimensão. */
+export const CROP_MAX_PERCENT = 45
+
+function normalizeTurns(quarterTurns: number): number {
+  return ((quarterTurns % 4) + 4) % 4
+}
+
+/** Tamanho e origem do recorte, em pixels, sobre a imagem girada (`visual*`). */
+export function cropRect(
+  width: number,
+  height: number,
+  quarterTurns: number,
+  crop: CropInset,
+): {
+  visualWidth: number
+  visualHeight: number
+  x: number
+  y: number
+  width: number
+  height: number
+} {
+  const swap = normalizeTurns(quarterTurns) % 2 === 1
+  const visualWidth = swap ? height : width
+  const visualHeight = swap ? width : height
+  const x = Math.round((visualWidth * crop.left) / 100)
+  const y = Math.round((visualHeight * crop.top) / 100)
+  const right = Math.round((visualWidth * crop.right) / 100)
+  const bottom = Math.round((visualHeight * crop.bottom) / 100)
+  return {
+    visualWidth,
+    visualHeight,
+    x,
+    y,
+    width: Math.max(1, visualWidth - x - right),
+    height: Math.max(1, visualHeight - y - bottom),
+  }
+}
+
+/**
+ * `clip-path` para a prévia. A prévia gira a imagem com CSS, e o `clip-path` fica no sistema da
+ * imagem antes de girar. Por isso cada lado da prévia pega o lado visual que ele vira.
+ */
+export function cropClipPath(crop: CropInset, quarterTurns: number): string {
+  const turns = normalizeTurns(quarterTurns)
+  const sides = [crop.top, crop.right, crop.bottom, crop.left]
+  const local = sides.map((_, index) => sides[(index + turns) % 4])
+  return `inset(${local.map((value) => `${value}%`).join(' ')})`
+}
+
+/** Gira em quartos de volta (1 = 90° no sentido horário) e recorta. Também regrava (sem EXIF). */
+export async function editImage(
+  file: Blob,
+  quarterTurns: number,
+  crop: CropInset = NO_CROP,
+): Promise<Blob> {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   try {
-    const swap = turns % 2 === 1
+    const rect = cropRect(bitmap.width, bitmap.height, quarterTurns, crop)
     const canvas = document.createElement('canvas')
-    canvas.width = swap ? bitmap.height : bitmap.width
-    canvas.height = swap ? bitmap.width : bitmap.height
+    canvas.width = rect.width
+    canvas.height = rect.height
     const context = canvas.getContext('2d')
     if (!context) throw new Error('canvas-indisponivel')
-    context.translate(canvas.width / 2, canvas.height / 2)
-    context.rotate((turns * Math.PI) / 2)
+    context.translate(-rect.x, -rect.y)
+    context.translate(rect.visualWidth / 2, rect.visualHeight / 2)
+    context.rotate((normalizeTurns(quarterTurns) * Math.PI) / 2)
     context.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2)
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, file.type, 0.92),

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { signUpAndEnter, uniqueEmail } from './fixtures'
@@ -212,5 +214,38 @@ test.describe('Cadastrar por foto como ação global (ADR-070)', () => {
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/colecoes$/)
     await expect(page.getByRole('heading', { level: 2, name: 'Cadastrar por foto' })).toBeVisible()
+  })
+})
+
+test.describe('Recorte no cadastro por foto (ADR-071)', () => {
+  test('recorta 40% da direita antes de salvar e a lista de itens sem coleção mostra só o recorte', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await signUpAndEnter(page, uniqueEmail('recorte'))
+    await page.goto('/colecoes')
+    await expect(page.locator('#foto-arquivo')).toBeEnabled()
+    await page.locator('#foto-arquivo').setInputFiles({
+      name: 'recorte.png',
+      mimeType: 'image/png',
+      buffer: readFileSync(join(process.cwd(), 'e2e/fixtures/foto-200x100.png')),
+    })
+    await expect(page.getByText('Foto enviada.')).toBeVisible()
+
+    // O ajuste envia a foto de novo: espera a resposta do Storage do emulador antes de salvar.
+    const reupload = page.waitForResponse(
+      (response) => response.url().includes(':9199') && response.request().method() === 'POST',
+    )
+    await page.locator('#recorte-right').fill('40')
+    await reupload
+    await expect(page.getByAltText('Prévia da foto')).toHaveCSS('clip-path', 'inset(0% 40% 0% 0%)')
+    await expect(page.getByText('Foto enviada.')).toBeVisible()
+
+    await page.locator('#foto-titulo').fill('Faixa recortada')
+    await page.getByRole('button', { name: 'Salvar cadastro' }).click()
+    await expect(page.getByText('Cadastro salvo sem coleção.')).toBeVisible()
+    await page.getByRole('button', { name: 'Sem coleção', exact: true }).click()
+    const thumb = page.getByRole('img', { name: 'recorte.png' }).first()
+    await expect.poll(() => thumb.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(120)
   })
 })
