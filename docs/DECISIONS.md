@@ -380,3 +380,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Privacidade: as escutas são públicas por padrão no ListenBrainz (CC0). O app mostra esse aviso na tela de conexão. Não há opção para torná-las privadas pelo app.
 - Fora deste corte: histórico completo (a API pede a exportação para isso), repertório, gráficos e a página de Música. Desconectar ainda não existe.
 - Estado: código e testes prontos (contratos, funções com emulador e tela). As duas funções ainda não foram implantadas no projeto real.
+
+## ADR-051 — Prática de leitura e violão: progresso pelas sessões
+
+- Itens (`users/{uid}/practiceItems`) têm tipo (leitura ou violão), título, notas e, só em leitura, total de páginas opcional. Sessões (`users/{uid}/practiceSessions`) têm item, data, minutos (1 a 600) e páginas (só em leitura).
+- Progresso não é digitado à parte: é a soma das sessões. Em leitura, o percentual é páginas lidas sobre o total, limitado a 100%. Em violão, vale o tempo e o número de sessões.
+- O tipo do item não muda depois de criado, porque as sessões dependem dele. A regra "páginas só em leitura" é conferida na loja, pois depende do tipo do item; as regras do Firestore conferem o formato e que o item existe.
+- Sessões são criadas e apagadas, não editadas: é histórico. Itens são editados, arquivados e vão para a lixeira, como hábitos e candidaturas.
+- Resumo: minutos dos últimos 7 dias, incluindo hoje.
+- Fora deste corte: metas, gráficos de progresso, cronômetro e vínculo com a Música.
+- Tradeoffs: as regras não conferem se páginas são nulas em violão (isso fica na loja, que é o único caminho de escrita da tela). As regras ainda não foram publicadas no projeto real.
