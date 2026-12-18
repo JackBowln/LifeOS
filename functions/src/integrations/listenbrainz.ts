@@ -1,0 +1,54 @@
+import { ListenBrainzListenSchema, type ListenBrainzListen } from '@lifeos/contracts'
+
+/**
+ * ListenBrainz (ADR-050): leitura do histórico público de escuta. Funções puras, sem rede. A API
+ * não exige chave para ler as escutas de um usuário; por isso nenhum segredo é guardado.
+ */
+
+export const LISTENBRAINZ_API = 'https://api.listenbrainz.org'
+
+const USER_AGENT = 'LifeOS/0.1 (+https://life-os-c856a.web.app)'
+
+/** Endereço das escutas mais recentes do usuário (count limitado pelo chamador). */
+export function listensUrl(username: string, count: number): string {
+  return `${LISTENBRAINZ_API}/1/user/${encodeURIComponent(username)}/listens?count=${count}`
+}
+
+export function listensHeaders(): Record<string, string> {
+  return { 'User-Agent': USER_AGENT, Accept: 'application/json' }
+}
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+}
+
+/** Verdadeiro quando a resposta tem o envelope esperado (payload com a lista de escutas). */
+export function hasListensPayload(body: unknown): boolean {
+  const payload = record(record(body)?.['payload'])
+  return payload !== undefined && Array.isArray(payload['listens'])
+}
+
+/**
+ * Lê as escutas da resposta. Escuta sem artista, faixa ou instante válido é descartada, para que
+ * um item estranho não derrube a lista inteira.
+ */
+export function parseListens(body: unknown): ListenBrainzListen[] {
+  const payload = record(record(body)?.['payload'])
+  const raw = Array.isArray(payload?.['listens']) ? (payload['listens'] as unknown[]) : []
+  const out: ListenBrainzListen[] = []
+  for (const item of raw) {
+    const entry = record(item)
+    const meta = record(entry?.['track_metadata'])
+    const candidate = {
+      listenedAt: entry?.['listened_at'],
+      artist: meta?.['artist_name'],
+      track: meta?.['track_name'],
+      release: typeof meta?.['release_name'] === 'string' ? meta['release_name'] : null,
+    }
+    const parsed = ListenBrainzListenSchema.safeParse(candidate)
+    if (parsed.success) out.push(parsed.data)
+  }
+  return out
+}

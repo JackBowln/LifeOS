@@ -3,7 +3,11 @@ import { getFirestore } from 'firebase-admin/firestore'
 import { logger } from 'firebase-functions'
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https'
 import type { z } from 'zod'
-import { CompleteIntegrationInputSchema, StartIntegrationInputSchema } from '@lifeos/contracts'
+import {
+  CompleteIntegrationInputSchema,
+  ConnectListenBrainzInputSchema,
+  StartIntegrationInputSchema,
+} from '@lifeos/contracts'
 import { REGION } from './callables'
 import {
   DISCOGS_CONSUMER_KEY,
@@ -40,13 +44,14 @@ const INTEGRATION_SECRETS = [
 
 const ERROR_MAP: Record<
   IntegrationErrorCode,
-  'failed-precondition' | 'invalid-argument' | 'deadline-exceeded' | 'unavailable'
+  'failed-precondition' | 'invalid-argument' | 'deadline-exceeded' | 'unavailable' | 'not-found'
 > = {
   'integration.not_configured': 'failed-precondition',
   'integration.invalid_origin': 'invalid-argument',
   'integration.invalid_state': 'failed-precondition',
   'integration.expired': 'deadline-exceeded',
   'integration.exchange_failed': 'unavailable',
+  'integration.user_not_found': 'not-found',
 }
 
 function config(): IntegrationConfig {
@@ -115,4 +120,21 @@ export const completeIntegrationAuth = onCall(options, (request) => {
   const uid = requireUid(request)
   const input = parseInput(CompleteIntegrationInputSchema, request.data)
   return run('completeIntegrationAuth', () => service().complete(uid, input))
+})
+
+/**
+ * ListenBrainz (ADR-050): sem segredo, então não entra na lista de segredos. Só usa o nome de
+ * usuário público; por isso não precisa de chave nem de configuração.
+ */
+const publicOptions = { region: REGION } as const
+
+export const connectListenBrainz = onCall(publicOptions, (request) => {
+  const uid = requireUid(request)
+  const input = parseInput(ConnectListenBrainzInputSchema, request.data)
+  return run('connectListenBrainz', () => service().connectListenBrainz(uid, input))
+})
+
+export const listenBrainzRecent = onCall(publicOptions, (request) => {
+  const uid = requireUid(request)
+  return run('listenBrainzRecent', () => service().listenBrainzRecent(uid))
 })

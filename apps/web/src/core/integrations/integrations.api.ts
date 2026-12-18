@@ -2,9 +2,12 @@ import { httpsCallable } from 'firebase/functions'
 import { FirebaseError } from 'firebase/app'
 import {
   IntegrationStatusSchema,
+  ListenBrainzRecentSchema,
   type CompleteIntegrationInput,
+  type ConnectListenBrainzInput,
   type IntegrationProvider,
   type IntegrationStatus,
+  type ListenBrainzRecent,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
 
@@ -59,6 +62,24 @@ export async function completeIntegrationAuth(
 ): Promise<IntegrationStatus> {
   const data = await call<CompleteIntegrationInput, unknown>('completeIntegrationAuth', input)
   const parsed = IntegrationStatusSchema.safeParse(data)
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data
+}
+
+/** Conecta o ListenBrainz pelo nome de usuário público. Nenhum token é enviado nem guardado. */
+export async function connectListenBrainz(
+  input: ConnectListenBrainzInput,
+): Promise<IntegrationStatus> {
+  const data = await call<ConnectListenBrainzInput, unknown>('connectListenBrainz', input)
+  const parsed = IntegrationStatusSchema.safeParse(data)
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data
+}
+
+/** Escutas recentes da conta conectada. Sem conexão, o usuário vem nulo e a lista vazia. */
+export async function listenBrainzRecent(): Promise<ListenBrainzRecent> {
+  const data = await call<Record<string, never>, unknown>('listenBrainzRecent', {})
+  const parsed = ListenBrainzRecentSchema.safeParse(data)
   if (!parsed.success) throw new IntegrationApiError(GENERIC)
   return parsed.data
 }

@@ -15,4 +15,9 @@ export {
   revokeInvite,
   revokeMySessions,
 } from './endpoints/callables'
-export { completeIntegrationAuth, startIntegrationAuth } from './endpoints/integrations'
+export {
+  completeIntegrationAuth,
+  connectListenBrainz,
+  listenBrainzRecent,
+  startIntegrationAuth,
+} from './endpoints/integrations'

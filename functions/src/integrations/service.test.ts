@@ -33,6 +33,10 @@ function memoryStore() {
       async saveConnection(uid: string, status: unknown, secret: Record<string, string>) {
         connections.set(`${uid}:${(status as { provider: string }).provider}`, { status, secret })
       },
+      async getConnection(uid: string, provider: string) {
+        const found = connections.get(`${uid}:${provider}`)
+        return found ? (found.status as never) : null
+      },
     },
   }
 }
@@ -43,14 +47,15 @@ interface Call {
 }
 
 /** Respostas por prefixo de URL. Sem rede: cada chamada fica registrada para conferência. */
-function fakeFetch(routes: Record<string, { ok?: boolean; body: string }>) {
+function fakeFetch(routes: Record<string, { ok?: boolean; status?: number; body: string }>) {
   const calls: Call[] = []
   const fetch = async (url: string, init: Call['init']) => {
     calls.push({ url, init })
     const key = Object.keys(routes).find((prefix) => url.startsWith(prefix))
     if (!key) throw new Error(`rota inesperada: ${url}`)
     const route = routes[key]!
-    return { ok: route.ok ?? true, text: async () => route.body }
+    const status = route.status ?? (route.ok === false ? 500 : 200)
+    return { ok: route.ok ?? true, status, text: async () => route.body }
   }
   return { fetch, calls }
 }
@@ -277,5 +282,89 @@ describe('conclusão da conexão', () => {
     expect(auth).toContain(`oauth_signature="${encodeURIComponent('dc-secret&req-sec')}"`)
     expect(auth).toContain('oauth_verifier="verif"')
     expect(http.calls.at(-1)!.init.headers['User-Agent']).toMatch(/^LifeOS/)
+  })
+})
+
+describe('ListenBrainz (ADR-050)', () => {
+  const API = 'https://api.listenbrainz.org/1/user/ana/listens'
+  const LISTENS_BODY = JSON.stringify({
+    payload: {
+      count: 1,
+      user_id: 'ana',
+      listens: [
+        {
+          listened_at: 1_700_000_000,
+          track_metadata: {
+            artist_name: 'Radiohead',
+            track_name: 'Creep',
+            release_name: 'Pablo Honey',
+          },
+        },
+      ],
+    },
+  })
+
+  it('conecta pelo nome de usuário, confere uma escuta e guarda só o status, sem segredo', async () => {
+    const { service, memory, http } = build({ routes: { [API]: { body: LISTENS_BODY } } })
+    const status = await service.connectListenBrainz('alice', { username: 'ana' })
+    expect(status).toEqual({
+      provider: 'listenbrainz',
+      connected: true,
+      connectedAt: NOW.toISOString(),
+      account: 'ana',
+    })
+    expect(memory.connections.get('alice:listenbrainz')?.secret).toEqual({})
+    expect(http.calls[0]?.url).toBe(`${API}?count=1`)
+    expect(http.calls[0]?.init.headers['User-Agent']).toContain('LifeOS')
+  })
+
+  it('usuário inexistente não conecta e não grava nada', async () => {
+    const { service, memory } = build({
+      routes: { [API]: { status: 404, ok: false, body: '' } },
+    })
+    await expect(service.connectListenBrainz('alice', { username: 'ana' })).rejects.toMatchObject({
+      code: 'integration.user_not_found',
+    })
+    expect(memory.connections.size).toBe(0)
+  })
+
+  it('resposta sem o envelope de escutas não conecta', async () => {
+    const { service } = build({ routes: { [API]: { body: '{"code":200}' } } })
+    await expect(service.connectListenBrainz('alice', { username: 'ana' })).rejects.toMatchObject({
+      code: 'integration.exchange_failed',
+    })
+  })
+
+  it('sem conexão, as escutas recentes vêm vazias e o serviço não é chamado', async () => {
+    const { service, http } = build()
+    expect(await service.listenBrainzRecent('alice')).toEqual({ username: null, listens: [] })
+    expect(http.calls).toHaveLength(0)
+  })
+
+  it('com conexão, devolve as escutas recentes da conta conectada', async () => {
+    const { service, memory, http } = build({ routes: { [API]: { body: LISTENS_BODY } } })
+    await service.connectListenBrainz('alice', { username: 'ana' })
+    const recent = await service.listenBrainzRecent('alice')
+    expect(recent).toEqual({
+      username: 'ana',
+      listens: [
+        { listenedAt: 1_700_000_000, artist: 'Radiohead', track: 'Creep', release: 'Pablo Honey' },
+      ],
+    })
+    expect(http.calls.at(-1)?.url).toBe(`${API}?count=10`)
+    expect(memory.connections.has('alice:spotify')).toBe(false)
+  })
+
+  it('falha de rede nas escutas vira falha de troca, sem expor a resposta', async () => {
+    const { service, memory } = build({ routes: { [API]: { body: LISTENS_BODY } } })
+    await service.connectListenBrainz('alice', { username: 'ana' })
+    const failing = build({ routes: { [API]: { ok: false, body: 'segredo-interno' } } })
+    failing.memory.connections.set(
+      'alice:listenbrainz',
+      memory.connections.get('alice:listenbrainz')!,
+    )
+    await expect(failing.service.listenBrainzRecent('alice')).rejects.toMatchObject({
+      code: 'integration.exchange_failed',
+    })
   })
 })

@@ -39,6 +39,14 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
       'Token pessoal do Discogs, guardado no backend, e atribuição. Ainda não implementado.',
   },
   {
+    id: 'listenbrainz',
+    label: 'Histórico de escuta (ListenBrainz)',
+    phase: 5,
+    state: 'aguardando-configuracao',
+    requirement:
+      'Código pronto; as funções ainda não foram implantadas no projeto real. Não exige chave: só o nome de usuário público.',
+  },
+  {
     id: 'lastfm',
     label: 'Histórico de escuta (Last.fm)',
     phase: 5,

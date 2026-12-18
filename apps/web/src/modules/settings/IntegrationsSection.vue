@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import type { IntegrationProvider } from '@lifeos/contracts'
+import { onMounted, ref } from 'vue'
+import type { IntegrationProvider, ListenBrainzRecent } from '@lifeos/contracts'
 import { INTEGRATIONS, type IntegrationEntry } from '@/core/integrations/status'
-import { IntegrationApiError, startIntegrationAuth } from '@/core/integrations/integrations.api'
+import {
+  IntegrationApiError,
+  connectListenBrainz,
+  listenBrainzRecent,
+  startIntegrationAuth,
+} from '@/core/integrations/integrations.api'
 import Button from '@/shared/ui/Button.vue'
+import { fieldClass } from '@/shared/ui/field.variants'
 
 /** Conexões por conta (ADR-047). Só aparecem quando o backend tem os segredos configurados. */
 const CONNECTABLE: { provider: IntegrationProvider; label: string }[] = [
@@ -25,6 +31,50 @@ async function connect(provider: IntegrationProvider): Promise<void> {
     connecting.value = null
   }
 }
+
+/** ListenBrainz (ADR-050): só o nome de usuário público; nenhum token. */
+const listenbrainz = ref<ListenBrainzRecent | null>(null)
+const listenbrainzUser = ref('')
+const listenbrainzBusy = ref(false)
+const listenbrainzError = ref<string | null>(null)
+const LISTEN_TIME = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+
+function whenText(seconds: number): string {
+  return LISTEN_TIME.format(new Date(seconds * 1000))
+}
+
+async function loadListenBrainz(): Promise<void> {
+  listenbrainzError.value = null
+  try {
+    listenbrainz.value = await listenBrainzRecent()
+  } catch (error) {
+    listenbrainzError.value =
+      error instanceof IntegrationApiError ? error.message : 'Não foi possível carregar agora.'
+  }
+}
+
+async function connectListenBrainzAccount(): Promise<void> {
+  listenbrainzError.value = null
+  const username = listenbrainzUser.value.trim()
+  if (username === '') {
+    listenbrainzError.value = 'Informe o usuário do ListenBrainz.'
+    return
+  }
+  listenbrainzBusy.value = true
+  try {
+    await connectListenBrainz({ username })
+    // Limpa só se o campo ainda tiver o valor enviado: a pessoa pode ter digitado outro enquanto salvava.
+    if (listenbrainzUser.value.trim() === username) listenbrainzUser.value = ''
+    await loadListenBrainz()
+  } catch (error) {
+    listenbrainzError.value =
+      error instanceof IntegrationApiError ? error.message : 'Não foi possível conectar agora.'
+  } finally {
+    listenbrainzBusy.value = false
+  }
+}
+
+onMounted(loadListenBrainz)
 
 const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
   disponivel: 'Disponível',
@@ -82,5 +132,66 @@ const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
       </div>
       <p v-if="connectError" role="alert" class="text-sm text-destructive">{{ connectError }}</p>
     </div>
+
+    <section aria-labelledby="listenbrainz-titulo" class="space-y-3 border-t border-border pt-4">
+      <h3 id="listenbrainz-titulo" class="text-sm font-medium">
+        Histórico de escuta (ListenBrainz)
+      </h3>
+      <p class="text-xs text-muted-foreground">
+        Só o nome de usuário público é guardado. As escutas são lidas do ListenBrainz, onde ficam
+        públicas por padrão, sob licença CC0.
+      </p>
+
+      <template v-if="listenbrainz?.username">
+        <p class="text-sm">
+          Conectado como <span class="font-medium">{{ listenbrainz.username }}</span>
+        </p>
+        <ul v-if="listenbrainz.listens.length" class="divide-y divide-border text-sm">
+          <li
+            v-for="(listen, index) in listenbrainz.listens"
+            :key="`${listen.listenedAt}-${index}`"
+            class="py-2"
+          >
+            <span class="font-medium">{{ listen.artist }}</span> — {{ listen.track }}
+            <span class="block text-xs text-muted-foreground"
+              >{{ whenText(listen.listenedAt)
+              }}<template v-if="listen.release"> · {{ listen.release }}</template></span
+            >
+          </li>
+        </ul>
+        <p v-else class="text-sm text-muted-foreground">Nenhuma escuta recente.</p>
+        <Button variant="outline" size="sm" :disabled="listenbrainzBusy" @click="loadListenBrainz">
+          Atualizar
+        </Button>
+      </template>
+
+      <form
+        v-else
+        class="flex flex-wrap items-end gap-2"
+        novalidate
+        @submit.prevent="connectListenBrainzAccount"
+      >
+        <div class="space-y-1">
+          <label for="listenbrainz-usuario" class="text-sm font-medium"
+            >Usuário no ListenBrainz</label
+          >
+          <input
+            id="listenbrainz-usuario"
+            v-model="listenbrainzUser"
+            type="text"
+            maxlength="64"
+            autocomplete="off"
+            :class="fieldClass"
+            class="w-56"
+          />
+        </div>
+        <Button type="submit" size="sm" :disabled="listenbrainzBusy">
+          {{ listenbrainzBusy ? 'Conectando…' : 'Conectar ListenBrainz' }}
+        </Button>
+      </form>
+      <p v-if="listenbrainzError" role="alert" class="text-sm text-destructive">
+        {{ listenbrainzError }}
+      </p>
+    </section>
   </section>
 </template>

@@ -1,5 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore'
-import type { IntegrationStatus } from '@lifeos/contracts'
+import { IntegrationStatusSchema, type IntegrationStatus } from '@lifeos/contracts'
 import type { IntegrationStore, PendingAuth } from '../integrations/service'
 
 /**
@@ -22,6 +22,13 @@ export function createFirestoreIntegrationStore(db: Firestore): IntegrationStore
         transaction.delete(ref)
         return snapshot.data() as PendingAuth
       })
+    },
+
+    async getConnection(uid: string, provider: string): Promise<IntegrationStatus | null> {
+      const snapshot = await db.doc(`users/${uid}/integrations/${provider}`).get()
+      if (!snapshot.exists) return null
+      const parsed = IntegrationStatusSchema.safeParse(snapshot.data())
+      return parsed.success ? parsed.data : null
     },
 
     async saveConnection(

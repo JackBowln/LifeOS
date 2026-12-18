@@ -43,9 +43,40 @@ export const CompleteIntegrationInputSchema = z.discriminatedUnion('provider', [
 ])
 export type CompleteIntegrationInput = z.infer<typeof CompleteIntegrationInputSchema>
 
+/**
+ * Histórico de escuta pelo ListenBrainz (ADR-050). Sem OAuth e sem segredo: a leitura usa só o nome
+ * de usuário público. Não entra em INTEGRATION_PROVIDERS, porque esse é o fluxo OAuth.
+ */
+export const LISTENBRAINZ_USERNAME_MAX = 64
+
+export const ConnectListenBrainzInputSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(1, 'Informe o usuário do ListenBrainz')
+    .max(LISTENBRAINZ_USERNAME_MAX, `Use até ${LISTENBRAINZ_USERNAME_MAX} caracteres`)
+    .regex(/^[A-Za-z0-9_.-]+$/, 'Use só letras, números, ponto, hífen ou sublinhado'),
+})
+export type ConnectListenBrainzInput = z.infer<typeof ConnectListenBrainzInputSchema>
+
+export const ListenBrainzListenSchema = z.object({
+  listenedAt: z.number().int(),
+  artist: z.string().min(1).max(300),
+  track: z.string().min(1).max(300),
+  release: z.string().max(300).nullable(),
+})
+export type ListenBrainzListen = z.infer<typeof ListenBrainzListenSchema>
+
+export const ListenBrainzRecentSchema = z.object({
+  /** Usuário conectado, ou nulo quando a conta ainda não foi conectada. */
+  username: z.string().max(LISTENBRAINZ_USERNAME_MAX).nullable(),
+  listens: z.array(ListenBrainzListenSchema).max(50),
+})
+export type ListenBrainzRecent = z.infer<typeof ListenBrainzRecentSchema>
+
 /** Status público da conexão, lido pelo cliente. Sem tokens e sem segredos. */
 export const IntegrationStatusSchema = z.object({
-  provider: z.enum(INTEGRATION_PROVIDERS),
+  provider: z.enum([...INTEGRATION_PROVIDERS, 'listenbrainz']),
   connected: z.literal(true),
   connectedAt: UtcInstantSchema,
   /** Nome da conta no serviço, quando o serviço informa. Nulo quando não informa. */

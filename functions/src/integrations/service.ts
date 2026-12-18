@@ -1,8 +1,10 @@
 import {
   integrationCallbackPath,
   type CompleteIntegrationInput,
+  type ConnectListenBrainzInput,
   type IntegrationProvider,
   type IntegrationStatus,
+  type ListenBrainzRecent,
   type StartIntegrationInput,
 } from '@lifeos/contracts'
 import {
@@ -17,6 +19,7 @@ import {
   type HttpRequest,
   type OAuthNonce,
 } from './providers'
+import { hasListensPayload, listensHeaders, listensUrl, parseListens } from './listenbrainz'
 
 /**
  * Conexões OAuth (ADR-047). Regras de negócio: origem da lista permitida, estado vinculado ao
@@ -29,6 +32,7 @@ export type IntegrationErrorCode =
   | 'integration.invalid_state'
   | 'integration.expired'
   | 'integration.exchange_failed'
+  | 'integration.user_not_found'
 
 /** Mensagens em PT-BR seguras para exibir. Nunca incluem tokens, códigos ou respostas do provedor. */
 const MESSAGES: Record<IntegrationErrorCode, string> = {
@@ -38,6 +42,8 @@ const MESSAGES: Record<IntegrationErrorCode, string> = {
     'Este retorno não corresponde a uma conexão iniciada. Tente de novo.',
   'integration.expired': 'A conexão expirou. Comece de novo.',
   'integration.exchange_failed': 'O serviço não confirmou a conexão. Tente de novo.',
+  'integration.user_not_found':
+    'Usuário não encontrado no ListenBrainz. Confira o nome em listenbrainz.org.',
 }
 
 export class IntegrationError extends Error {
@@ -73,10 +79,14 @@ export interface IntegrationStore {
     status: IntegrationStatus,
     secret: Record<string, string>,
   ): Promise<void>
+  /** Status público de uma conexão, ou nulo. Não lê segredos. */
+  getConnection(uid: string, provider: string): Promise<IntegrationStatus | null>
 }
 
 export interface HttpResponseLike {
   ok: boolean
+  /** Código HTTP, quando o cliente de rede informa. Usado para distinguir usuário inexistente. */
+  status?: number
   text(): Promise<string>
 }
 
@@ -150,6 +160,50 @@ export function createIntegrationService(deps: IntegrationDeps) {
     if (values.some((value) => value.trim() === '')) {
       throw new IntegrationError('integration.not_configured')
     }
+  }
+
+  /** Lê as escutas recentes. Erro de rede ou resposta fora do formato vira falha de troca. */
+  async function fetchListens(username: string, count: number): Promise<unknown> {
+    const response = await deps.fetch(listensUrl(username, count), {
+      method: 'GET',
+      headers: listensHeaders(),
+    })
+    if (response.status === 404) throw new IntegrationError('integration.user_not_found')
+    if (!response.ok) throw new IntegrationError('integration.exchange_failed')
+    try {
+      return JSON.parse(await response.text()) as unknown
+    } catch {
+      throw new IntegrationError('integration.exchange_failed')
+    }
+  }
+
+  /**
+   * Conecta o ListenBrainz pelo nome de usuário. Confere que o usuário existe lendo uma escuta;
+   * não há segredo a guardar, então o status é a única coisa salva.
+   */
+  async function connectListenBrainz(
+    uid: string,
+    input: ConnectListenBrainzInput,
+  ): Promise<IntegrationStatus> {
+    const body = await fetchListens(input.username, 1)
+    if (!hasListensPayload(body)) throw new IntegrationError('integration.exchange_failed')
+    const status: IntegrationStatus = {
+      provider: 'listenbrainz',
+      connected: true,
+      connectedAt: deps.now().toISOString(),
+      account: input.username,
+    }
+    await deps.store.saveConnection(uid, status, {})
+    return status
+  }
+
+  /** Escutas recentes da conta conectada. Sem conexão, devolve lista vazia sem chamar o serviço. */
+  async function listenBrainzRecent(uid: string, count = 10): Promise<ListenBrainzRecent> {
+    const status = await deps.store.getConnection(uid, 'listenbrainz')
+    if (!status || !status.account) return { username: null, listens: [] }
+    const body = await fetchListens(status.account, count)
+    if (!hasListensPayload(body)) throw new IntegrationError('integration.exchange_failed')
+    return { username: status.account, listens: parseListens(body) }
   }
 
   async function start(uid: string, input: StartIntegrationInput): Promise<StartResult> {
@@ -283,7 +337,7 @@ export function createIntegrationService(deps: IntegrationDeps) {
     return status
   }
 
-  return { start, complete }
+  return { start, complete, connectListenBrainz, listenBrainzRecent }
 }
 
 function objectField(
