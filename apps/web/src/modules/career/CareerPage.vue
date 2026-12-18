@@ -28,6 +28,7 @@ import { todayIn } from '@/core/work/work.logic'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import InterviewsPanel from './InterviewsPanel.vue'
 
 /**
  * Candidaturas (ADR-048). O app registra o que aconteceu; não envia nada para empresas e não
@@ -434,6 +435,8 @@ async function changeState(
         </form>
       </section>
     </div>
+
+    <InterviewsPanel :applications="store.applications" />
 
     <section aria-labelledby="carreira-lista" class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">

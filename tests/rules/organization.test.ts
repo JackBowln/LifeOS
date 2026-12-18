@@ -783,3 +783,96 @@ describe('prática privada (ADR-051)', () => {
     await assertSucceeds(deleteDoc(doc(alice, 'users/alice/practiceSessions/p7_s1')))
   })
 })
+
+describe('entrevistas privadas (ADR-053)', () => {
+  function interviewDoc(owner: string, id: string, overrides: Record<string, unknown> = {}) {
+    return {
+      ...personalControl(owner, id),
+      applicationId: 'app-1',
+      scheduledAt: '2026-12-20T14:30:00.000Z',
+      kind: 'rh',
+      format: 'online',
+      place: 'Meet',
+      status: 'agendada',
+      notes: '',
+      ...overrides,
+    }
+  }
+
+  it('dono agenda entrevista de candidatura existente; outro usuário não lê nem grava', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/applications/app-1'), applicationDoc('alice', 'app-1')),
+    )
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/interviews/i1'), interviewDoc('alice', 'i1')),
+    )
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertFails(getDoc(doc(bob, 'users/alice/interviews/i1')))
+    await assertFails(setDoc(doc(bob, 'users/alice/interviews/i2'), interviewDoc('bob', 'i2')))
+  })
+
+  it('não agenda para candidatura inexistente', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/interviews/i3'),
+        interviewDoc('alice', 'i3', { applicationId: 'nao-existe' }),
+      ),
+    )
+  })
+
+  it('recusa instante sem UTC, tipo, formato e situação fora da lista', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/applications/app-1'), applicationDoc('alice', 'app-1')),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/interviews/i4'),
+        interviewDoc('alice', 'i4', { scheduledAt: '2026-12-20T14:30:00' }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/interviews/i5'),
+        interviewDoc('alice', 'i5', { kind: 'bingo' }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/interviews/i6'),
+        interviewDoc('alice', 'i6', { format: 'correio' }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/interviews/i7'),
+        interviewDoc('alice', 'i7', { status: 'talvez' }),
+      ),
+    )
+  })
+
+  it('registra o desfecho com a versão seguinte; repetir a versão é recusado', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/applications/app-1'), applicationDoc('alice', 'app-1')),
+    )
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/interviews/i8'), interviewDoc('alice', 'i8')),
+    )
+    await assertSucceeds(
+      setDoc(
+        doc(alice, 'users/alice/interviews/i8'),
+        interviewDoc('alice', 'i8', { status: 'realizada', version: 1 }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/interviews/i8'),
+        interviewDoc('alice', 'i8', { status: 'cancelada', version: 1 }),
+      ),
+    )
+    await assertFails(deleteDoc(doc(alice, 'users/alice/interviews/i8')))
+  })
+})

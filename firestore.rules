@@ -274,6 +274,22 @@ service cloud.firestore {
         && d.note is string && d.note.size() <= 500;
     }
 
+    // Entrevista (ADR-053): ligada a uma candidatura existente; instante UTC; situação agendada, realizada ou cancelada.
+    function validInterview(uid, interviewId) {
+      let d = request.resource.data;
+      return personalOk(uid, interviewId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'applicationId', 'scheduledAt', 'kind', 'format', 'place', 'status', 'notes', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'applicationId', 'scheduledAt', 'kind', 'format', 'place', 'status', 'notes', 'searchKey', 'deletedAt'])
+        && d.applicationId is string && d.applicationId.size() > 0
+        && exists(/databases/$(database)/documents/users/$(uid)/applications/$(d.applicationId))
+        && d.scheduledAt is string && d.scheduledAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$')
+        && d.kind in ['rh', 'tecnica', 'gestor', 'final', 'outra']
+        && d.format in ['online', 'presencial', 'telefone']
+        && d.place is string && d.place.size() <= 300
+        && d.status in ['agendada', 'realizada', 'cancelada']
+        && d.notes is string && d.notes.size() <= 2000;
+    }
+
     // Perfil do próprio usuário. Campos de segurança não são editáveis pelo cliente.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -406,6 +422,24 @@ service cloud.firestore {
           && request.resource.data.deletedAt == null;
         allow update: if false;
         allow delete: if signedIn() && request.auth.uid == uid && resource.data.ownerId == uid;
+      }
+
+      // Entrevistas (ADR-053): privadas, sem exclusão física. Mesmo contrato de candidaturas.
+      match /interviews/{interviewId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validInterview(uid, interviewId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validInterview(uid, interviewId)
+          && resource.data.ownerId == uid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
       }
 
       // Foco e pausas (ADR-046): privados. A lista de ajustes não pode diminuir (trilha de auditoria).

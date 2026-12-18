@@ -34,6 +34,7 @@ export type OrgName =
   | 'applications'
   | 'practiceItems'
   | 'practiceSessions'
+  | 'interviews'
 
 /** Onde o registro vive: um espaço, ou a conta do usuário (registros privados). */
 export type Owner = { workspaceId: string } | { uid: string }
