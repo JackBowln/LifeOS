@@ -407,4 +407,4 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Entrevista agendada cujo horário já passou aparece em "Aguardando o registro do desfecho" até ser marcada como realizada ou cancelada. O app não muda a situação sozinho.
 - Atualização envia o registro inteiro com a versão seguinte, porque as regras exigem todos os campos (mesmo padrão de candidaturas). Sem exclusão física: `delete` é recusado.
 - Fora deste corte: reagendar, arquivar e lixeira de entrevistas, convite por e-mail, e sincronização com Google Calendar (continua aguardando configuração).
-- Estado: contratos, lógica pura, regras (4 testes nos emuladores) e e2e (nos dois projetos) prontos. **As regras não foram publicadas no projeto real**: aguardam autorização, pelo mesmo caminho de deploy só de regras usado antes.
+- Estado: contratos, lógica pura, regras (4 testes nos emuladores) e e2e (nos dois projetos) prontos. As regras foram publicadas no projeto real (deploy só de regras).
