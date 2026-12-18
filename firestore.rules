@@ -247,6 +247,33 @@ service cloud.firestore {
         && d.notes is string && d.notes.size() <= 2000;
     }
 
+    // Prática (ADR-051): item de leitura ou violão. Violão não tem total de páginas.
+    function validPracticeItem(uid, itemId) {
+      let d = request.resource.data;
+      return personalOk(uid, itemId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'title', 'totalPages', 'notes', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'title', 'totalPages', 'notes', 'searchKey', 'deletedAt'])
+        && d.kind in ['leitura', 'violao']
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && (d.totalPages == null || (d.totalPages is int && d.totalPages >= 1 && d.totalPages <= 100000))
+        && (d.kind != 'violao' || d.totalPages == null)
+        && d.notes is string && d.notes.size() <= 2000;
+    }
+
+    // Sessão de prática (ADR-051): minutos e, em leitura, páginas. O item precisa existir.
+    function validPracticeSession(uid, sessionId) {
+      let d = request.resource.data;
+      return personalOk(uid, sessionId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'itemId', 'date', 'minutes', 'pages', 'note', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'itemId', 'date', 'minutes', 'pages', 'note', 'searchKey', 'deletedAt'])
+        && d.itemId is string && d.itemId.size() > 0
+        && exists(/databases/$(database)/documents/users/$(uid)/practiceItems/$(d.itemId))
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.minutes is int && d.minutes >= 1 && d.minutes <= 600
+        && (d.pages == null || (d.pages is int && d.pages >= 0 && d.pages <= 100000))
+        && d.note is string && d.note.size() <= 500;
+    }
+
     // Perfil do próprio usuário. Campos de segurança não são editáveis pelo cliente.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -349,6 +376,36 @@ service cloud.firestore {
           && request.resource.data.updatedBy == uid
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
+      }
+
+      // Prática (ADR-051): itens editáveis e arquiváveis; sessões só são criadas ou apagadas.
+      match /practiceItems/{itemId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validPracticeItem(uid, itemId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validPracticeItem(uid, itemId)
+          && resource.data.ownerId == uid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      match /practiceSessions/{sessionId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validPracticeSession(uid, sessionId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if false;
+        allow delete: if signedIn() && request.auth.uid == uid && resource.data.ownerId == uid;
       }
 
       // Foco e pausas (ADR-046): privados. A lista de ajustes não pode diminuir (trilha de auditoria).

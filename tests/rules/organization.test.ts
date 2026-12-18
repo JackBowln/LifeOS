@@ -671,3 +671,115 @@ describe('candidaturas privadas (ADR-048)', () => {
     await assertFails(deleteDoc(doc(alice, 'users/alice/applications/c1')))
   })
 })
+
+describe('prática privada (ADR-051)', () => {
+  function practiceItemDoc(owner: string, id: string, overrides: Record<string, unknown> = {}) {
+    return {
+      ...personalControl(owner, id),
+      kind: 'leitura',
+      title: 'Dom Casmurro',
+      totalPages: 256,
+      notes: '',
+      ...overrides,
+    }
+  }
+
+  function practiceSessionDoc(
+    owner: string,
+    id: string,
+    itemId: string,
+    overrides: Record<string, unknown> = {},
+  ) {
+    return {
+      ...personalControl(owner, id),
+      itemId,
+      date: '2026-12-17',
+      minutes: 30,
+      pages: 12,
+      note: '',
+      ...overrides,
+    }
+  }
+
+  it('dono cria item válido; outro usuário não lê nem grava', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/practiceItems/p1'), practiceItemDoc('alice', 'p1')),
+    )
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertFails(getDoc(doc(bob, 'users/alice/practiceItems/p1')))
+    await assertFails(
+      setDoc(doc(bob, 'users/alice/practiceItems/p2'), practiceItemDoc('bob', 'p2')),
+    )
+  })
+
+  it('violão não aceita total de páginas; tipo fora da lista é recusado', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/practiceItems/p3'),
+        practiceItemDoc('alice', 'p3', { kind: 'violao', totalPages: 10 }),
+      ),
+    )
+    await assertSucceeds(
+      setDoc(
+        doc(alice, 'users/alice/practiceItems/p4'),
+        practiceItemDoc('alice', 'p4', { kind: 'violao', totalPages: null }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/practiceItems/p5'),
+        practiceItemDoc('alice', 'p5', { kind: 'piano' }),
+      ),
+    )
+  })
+
+  it('sessão só se grava com item existente e minutos válidos', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/practiceItems/p6'), practiceItemDoc('alice', 'p6')),
+    )
+    await assertSucceeds(
+      setDoc(
+        doc(alice, 'users/alice/practiceSessions/p6_s1'),
+        practiceSessionDoc('alice', 'p6_s1', 'p6'),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/practiceSessions/outro_s1'),
+        practiceSessionDoc('alice', 'outro_s1', 'inexistente'),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/practiceSessions/p6_s2'),
+        practiceSessionDoc('alice', 'p6_s2', 'p6', { minutes: 0 }),
+      ),
+    )
+  })
+
+  it('item é atualizado com versão seguinte e nunca apagado fisicamente; sessão pode ser apagada pelo dono', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/practiceItems/p7'), practiceItemDoc('alice', 'p7')),
+    )
+    await assertSucceeds(
+      updateDoc(doc(alice, 'users/alice/practiceItems/p7'), {
+        ...practiceItemDoc('alice', 'p7', { title: 'Dom Casmurro (2ª leitura)' }),
+        version: 1,
+      }),
+    )
+    await assertFails(deleteDoc(doc(alice, 'users/alice/practiceItems/p7')))
+    await assertSucceeds(
+      setDoc(
+        doc(alice, 'users/alice/practiceSessions/p7_s1'),
+        practiceSessionDoc('alice', 'p7_s1', 'p7'),
+      ),
+    )
+    await assertFails(deleteDoc(doc(bob, 'users/alice/practiceSessions/p7_s1')))
+    await assertSucceeds(deleteDoc(doc(alice, 'users/alice/practiceSessions/p7_s1')))
+  })
+})

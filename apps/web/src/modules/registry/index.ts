@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import {
+  BookOpen,
   Briefcase,
   CalendarDays,
   CheckSquare,
@@ -41,6 +42,7 @@ export const MODULE_IDS = [
   'career',
   'habits',
   'focus',
+  'practice',
   'notes',
   'documents',
   'travel',
@@ -174,6 +176,16 @@ export const MODULES: readonly ModuleDefinition[] = [
     group: 'vida',
     phase: 5,
     loader: () => import('@/modules/habits/HabitsPage.vue').then((m) => m.default),
+  },
+  {
+    id: 'practice',
+    label: 'Prática',
+    description: 'Leitura e violão: sessões e progresso.',
+    path: '/pratica',
+    icon: BookOpen,
+    group: 'vida',
+    phase: 5,
+    loader: () => import('@/modules/practice/PracticePage.vue').then((m) => m.default),
   },
   {
     id: 'focus',
