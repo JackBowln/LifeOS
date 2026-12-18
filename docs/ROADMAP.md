@@ -85,7 +85,7 @@ Estado: **parcial** (ADR-041 a ADR-044). Entregue no código e testada em unidad
 - [~] Violão e leitura com sessões e progresso: itens de leitura (com total de páginas) e de violão, sessões com minutos e páginas, progresso calculado pelas sessões e resumo de 7 dias (ADR-051). Pendentes: metas, gráfico de progresso e vínculo com a página de Música
 - [~] Hábitos e rotinas: hábitos binários, numéricos e por duração, dias da semana, check-in diário, pausa planejada, sequência e taxa (ADR-045). Pendentes: lembretes, rotinas matinal e noturna, calendário e gráficos
 - [~] Foco (Pomodoro) com timestamps resilientes: blocos de foco e pausas com duração configurável, pausar e retomar, cancelar, histórico, resumo de 7 dias e ajuste manual auditado com motivo (ADR-046). Pendentes: vincular a tarefa ou projeto, e avisar com o app fechado (depende de push, Fase 7)
-- [~] Música: histórico de escuta pelo ListenBrainz (ADR-050): conexão pelo nome de usuário e últimas escutas em Configurações. Spotify com rota de retorno pronta (ADR-047), aguardando credenciais. Last.fm retirado (ADR-049). Pendentes: página de Música, repertório e histórico completo
+- [~] Música: histórico de escuta pelo ListenBrainz (ADR-050) em página própria, com paginação e repertório de artistas e faixas sobre as escutas carregadas (ADR-052). Spotify com rota de retorno pronta (ADR-047), aguardando credenciais. Last.fm retirado (ADR-049). Pendentes: repertório guardado (favoritos e listas) e gráficos
 - [ ] Gráficos de progresso
 
 ## Fase 6 — Família e planejamento

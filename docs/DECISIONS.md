@@ -379,7 +379,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Nada é copiado para o Firestore além do status. As escutas são lidas sob demanda e não são usadas por IA.
 - Privacidade: as escutas são públicas por padrão no ListenBrainz (CC0). O app mostra esse aviso na tela de conexão. Não há opção para torná-las privadas pelo app.
 - Fora deste corte: histórico completo (a API pede a exportação para isso), repertório, gráficos e a página de Música. Desconectar ainda não existe.
-- Estado: código e testes prontos (contratos, funções com emulador e tela). As duas funções ainda não foram implantadas no projeto real.
+- Estado: código e testes prontos (contratos, funções com emulador e tela). As duas funções foram implantadas no projeto real (conferido com `firebase functions:list`). O histórico por páginas está no ADR-052.
 
 ## ADR-051 — Prática de leitura e violão: progresso pelas sessões
 
@@ -389,4 +389,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Sessões são criadas e apagadas, não editadas: é histórico. Itens são editados, arquivados e vão para a lixeira, como hábitos e candidaturas.
 - Resumo: minutos dos últimos 7 dias, incluindo hoje.
 - Fora deste corte: metas, gráficos de progresso, cronômetro e vínculo com a Música.
-- Tradeoffs: as regras não conferem se páginas são nulas em violão (isso fica na loja, que é o único caminho de escrita da tela). As regras ainda não foram publicadas no projeto real.
+- Tradeoffs: as regras não conferem se páginas são nulas em violão (isso fica na loja, que é o único caminho de escrita da tela). As regras foram publicadas no projeto real (deploy só de regras).
+
+## ADR-052 — Página de Música: histórico por páginas e repertório calculado
+
+- Página `/musica` (fase 5). O histórico vem do ListenBrainz em páginas de 25 escutas. `listenBrainzRecent` aceita `count` (1 a 50) e `before`, que vai para o parâmetro `max_ts` da API. "Carregar mais" usa o instante da escuta mais antiga já mostrada.
+- Páginas são mescladas sem repetir escutas (mesmo instante, artista e faixa). A lista sai do mais recente para o mais antigo.
+- Repertório (artistas e faixas mais tocados e número de artistas distintos) é calculado sobre as escutas carregadas. Não é gravado no Firestore: não há coleção nova nem regra nova. Por isso ele cobre só o que foi carregado, não o histórico inteiro.
+- Privacidade: continua valendo o ADR-050. Só o status da conexão é guardado; as escutas ficam na memória da tela.
+- Fora deste corte: repertório guardado (favoritos e listas), gráficos, vínculo com a prática e desconectar.
+- Estado: contratos, funções, lógica pura, store, página e e2e prontos e testados. A paginação exige nova implantação de `listenBrainzRecent`. Enquanto a versão antiga estiver no ar, o pedido de página é ignorado e a tela mostra só as 10 escutas mais recentes, sem "Carregar mais". A página só aparece no site depois que o site for publicado, o que ainda depende de autorização.
