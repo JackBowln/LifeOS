@@ -59,3 +59,33 @@ export function sortItems(items: Item[], sort: ItemSort): Item[] {
     return sign * compareValues(a, b)
   })
 }
+
+export const NO_VALUE_LABEL = 'Sem valor'
+
+export interface ItemGroup {
+  label: string
+  items: Item[]
+}
+
+/**
+ * Agrupa por um campo de lista ou sim/não, na ordem das opções. Grupos vazios somem; "Sem valor"
+ * vem por último. Sem campo válido, devolve um único grupo sem rótulo.
+ */
+export function groupItems(
+  items: Item[],
+  fields: CollectionField[],
+  groupKey: string,
+): ItemGroup[] {
+  const field = fields.find((entry) => entry.key === groupKey && isFilterableField(entry))
+  if (!field) return [{ label: '', items }]
+  const labels = field.type === 'boolean' ? ['sim', 'não'] : field.options
+  const buckets = new Map<string, Item[]>([...labels, NO_VALUE_LABEL].map((label) => [label, []]))
+  for (const item of items) {
+    const label = shownValue(field, item.values[field.key])
+    const bucket = buckets.get(label === '' || !buckets.has(label) ? NO_VALUE_LABEL : label)
+    bucket?.push(item)
+  }
+  return [...buckets]
+    .filter(([, list]) => list.length > 0)
+    .map(([label, list]) => ({ label, items: list }))
+}

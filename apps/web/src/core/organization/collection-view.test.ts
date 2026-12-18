@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CollectionField, Item } from '@lifeos/contracts'
-import { filterItems, sortItems } from './collection-view'
+import { filterItems, groupItems, sortItems } from './collection-view'
 
 const FIELDS: CollectionField[] = [
   { key: 'ano', label: 'Ano', type: 'number', options: [] },
@@ -89,5 +89,26 @@ describe('ordenação', () => {
       'Item 10',
     ])
     expect(titles(names)).toEqual(['Item 10', 'Álbum', 'Item 2', 'Abacate'])
+  })
+})
+
+describe('agrupamento', () => {
+  it('sem campo válido, um grupo sem rótulo', () => {
+    expect(groupItems(ITEMS, FIELDS, '')).toEqual([{ label: '', items: ITEMS }])
+    expect(groupItems(ITEMS, FIELDS, 'ano')).toEqual([{ label: '', items: ITEMS }])
+  })
+
+  it('lista segue a ordem das opções, pula grupos vazios e põe sem valor no fim', () => {
+    const groups = groupItems(ITEMS, FIELDS, 'estado')
+    expect(groups.map((group) => group.label)).toEqual(['novo', 'usado'])
+    expect(titles(groups[0]?.items ?? [])).toEqual(['Abbey Road', 'Dark Side'])
+    const withEmpty = groupItems([...ITEMS, item('Sem estado', { estado: null })], FIELDS, 'estado')
+    expect(withEmpty.map((group) => group.label)).toEqual(['novo', 'usado', 'Sem valor'])
+  })
+
+  it('sim/não agrupa em sim e não, com sem valor no fim', () => {
+    const groups = groupItems(ITEMS, FIELDS, 'emprestado')
+    expect(groups.map((group) => group.label)).toEqual(['sim', 'não', 'Sem valor'])
+    expect(titles(groups[2]?.items ?? [])).toEqual(['Dark Side'])
   })
 })

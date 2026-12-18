@@ -541,3 +541,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Decisão, escopo: filtro e ordenação valem só para a coleção aberta e são limpos ao trocar de coleção. Não são gravados na conta.
 - Código: `apps/web/src/core/organization/collection-view.ts` (lógica pura, testes em `collection-view.test.ts`) e `apps/web/src/modules/collections/CollectionsPage.vue`. E2E em `apps/web/e2e/organizacao.spec.ts`.
 - Limites: a ordenação só lê os itens carregados (a coleção toda, hoje). Sem paginação para coleções muito grandes; isso vem com a lista e a galeria.
+
+## ADR-065 — Coleções: lista, galeria e agrupamento
+
+- Contexto: a seção 4 do prompt pede lista, tabela, galeria e agrupamentos configuráveis. A tabela já existia. Esta fatia acrescenta lista e galeria e o agrupamento por campo de lista ou sim/não. O cadastro por foto e a extração por IA ficam para depois.
+- Decisão, visões: "Tabela", "Lista" e "Galeria" trocam o mesmo conjunto de itens, já filtrado e ordenado (ADR-064). A lista mostra título e um resumo "Campo: valor". A galeria mostra cartões com a primeira imagem de cada campo Imagem. Todas usam os mesmos botões de editar, lixeira e restaurar, com os mesmos rótulos. A visão fica na tela, não na conta.
+- Decisão, agrupamento: "Agrupar por" usa campos de lista e sim/não. Os grupos seguem a ordem das opções, grupos vazios somem, e "Sem valor" fica por último. Sem agrupamento, a lista não tem cabeçalhos. O agrupamento é limpo ao trocar de coleção.
+- Decisão, imagens na galeria: a prévia lê os bytes com a sessão da pessoa e mostra por endereço local. Sem link público. Se a leitura falhar, o cartão mostra "Sem prévia".
+- Limites: a galeria usa a imagem inteira, sem miniatura gerada, e carrega todas as prévias de uma vez. Para coleções grandes, falta a miniatura (ADR-063) e a paginação. A tabela, a lista e a galeria mostram a coleção inteira, sem paginação.
+- Código: `apps/web/src/core/organization/collection-view.ts` (agrupamento, com testes em `collection-view.test.ts`), `apps/web/src/modules/collections/CollectionsPage.vue`, `CollectionItemActions.vue`, `CollectionItemThumb.vue`. E2E em `apps/web/e2e/anexos.spec.ts` (galeria, lista e agrupamento).

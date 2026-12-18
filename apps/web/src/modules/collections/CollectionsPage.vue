@@ -17,12 +17,15 @@ import { watch } from 'vue'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
 import {
   filterItems,
+  groupItems,
   isFilterableField,
   isSortableField,
   sortItems,
   type FieldFilters,
   type ItemSort,
 } from '@/core/organization/collection-view'
+import CollectionItemActions from './CollectionItemActions.vue'
+import CollectionItemThumb from './CollectionItemThumb.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -143,13 +146,50 @@ const sort = ref<ItemSort>({ key: '', dir: 'asc' })
 const filterFields = computed(() => selected.value?.fields.filter(isFilterableField) ?? [])
 const sortFields = computed(() => selected.value?.fields.filter(isSortableField) ?? [])
 
+// Visão e agrupamento (ADR-065). A visão vale para todas as coleções; o agrupamento, só para a aberta.
+const VIEWS = [
+  { value: 'tabela', label: 'Tabela' },
+  { value: 'lista', label: 'Lista' },
+  { value: 'galeria', label: 'Galeria' },
+] as const
+type CollectionView = (typeof VIEWS)[number]['value']
+const view = ref<CollectionView>('tabela')
+const groupKey = ref('')
+
 function choose(collection: Collection): void {
   organization.selectCollection(collection.id)
   resetItemForm()
   newFieldFeedback.value = null
   filters.value = {}
   sort.value = { key: '', dir: 'asc' }
+  groupKey.value = ''
 }
+
+const groups = computed(() =>
+  groupItems(visibleItems.value, selected.value?.fields ?? [], groupKey.value),
+)
+
+/** Resumo de uma linha da lista: "Campo: valor" dos campos preenchidos. */
+function summaryOf(item: Item): string {
+  return (selected.value?.fields ?? [])
+    .map((field) => {
+      const text = textOf(field, item.values[field.key])
+      return text === '' ? '' : `${field.label}: ${text}`
+    })
+    .filter((part) => part !== '')
+    .join(' · ')
+}
+
+/** Primeira imagem de cada campo Imagem: é o que a galeria mostra. */
+function thumbsOf(item: Item): Attachment[] {
+  return (selected.value?.fields ?? [])
+    .filter((field) => field.type === 'image')
+    .flatMap((field) => attachmentList(item.values[field.key]).slice(0, 1))
+}
+
+const hasImageField = computed(
+  () => selected.value?.fields.some((field) => field.type === 'image') ?? false,
+)
 
 const visibleItems = computed(() =>
   sortItems(
@@ -558,6 +598,29 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
               <option value="desc">Decrescente</option>
             </select>
           </div>
+          <div class="space-y-1">
+            <span id="colecao-visao" class="text-sm font-medium">Visão</span>
+            <div role="group" aria-labelledby="colecao-visao" class="flex gap-1">
+              <Button
+                v-for="option in VIEWS"
+                :key="option.value"
+                size="sm"
+                :variant="view === option.value ? 'default' : 'outline'"
+                :aria-pressed="view === option.value"
+                @click="view = option.value"
+                >{{ option.label }}</Button
+              >
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label for="itens-agrupar" class="text-sm font-medium">Agrupar por</label>
+            <select id="itens-agrupar" v-model="groupKey" :class="fieldClass">
+              <option value="">Sem agrupamento</option>
+              <option v-for="field in filterFields" :key="field.key" :value="field.key">
+                {{ field.label }}
+              </option>
+            </select>
+          </div>
         </div>
 
         <p
@@ -570,7 +633,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
               : 'Nenhum item ainda. Adicione o primeiro abaixo.'
           }}
         </p>
-        <div v-else class="overflow-x-auto rounded-lg border border-border">
+        <div v-else-if="view === 'tabela'" class="overflow-x-auto rounded-lg border border-border">
           <table class="w-full min-w-[32rem] text-left text-sm">
             <caption class="sr-only">
               Itens de
@@ -592,9 +655,18 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                 <th scope="col" class="px-3 py-2"><span class="sr-only">Ações</span></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody v-for="group in groups" :key="group.label">
+              <tr v-if="groupKey" class="border-t border-border bg-muted/30">
+                <th
+                  scope="colgroup"
+                  :colspan="selected.fields.length + 2"
+                  class="px-3 py-2 text-left text-sm font-semibold"
+                >
+                  {{ group.label }} ({{ group.items.length }})
+                </th>
+              </tr>
               <tr
-                v-for="item in visibleItems"
+                v-for="item in group.items"
                 :key="item.id"
                 class="border-t border-border align-top"
               >
@@ -605,37 +677,100 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                   {{ textOf(field, item.values[field.key]) || '—' }}
                 </td>
                 <td class="whitespace-nowrap px-3 py-2">
-                  <template v-if="!showTrash">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      :aria-label="`Editar ${item.title}`"
-                      :disabled="organization.isBusy || !organization.workspaceReady"
-                      @click="openItem(item)"
-                      >Editar</Button
-                    >
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      :aria-label="`Enviar para a lixeira: ${item.title}`"
-                      :disabled="organization.isBusy || !organization.workspaceReady"
-                      @click="changeItemState(item, 'deleted')"
-                      >Lixeira</Button
-                    >
-                  </template>
-                  <Button
-                    v-else
-                    variant="outline"
-                    size="sm"
-                    :aria-label="`Restaurar ${item.title}`"
+                  <CollectionItemActions
+                    :item="item"
+                    :show-trash="showTrash"
                     :disabled="organization.isBusy || !organization.workspaceReady"
-                    @click="changeItemState(item, 'active')"
-                    >Restaurar</Button
-                  >
+                    @edit="openItem(item)"
+                    @trash="changeItemState(item, 'deleted')"
+                    @restore="changeItemState(item, 'active')"
+                  />
                 </td>
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <div v-else-if="view === 'lista'" class="space-y-4">
+          <section
+            v-for="group in groups"
+            :key="group.label"
+            class="space-y-2"
+            :aria-label="group.label || 'Itens'"
+          >
+            <h3 v-if="groupKey" class="text-sm font-semibold">
+              {{ group.label }} ({{ group.items.length }})
+            </h3>
+            <ul class="divide-y divide-border rounded-lg border border-border">
+              <li
+                v-for="item in group.items"
+                :key="item.id"
+                class="flex flex-wrap items-start justify-between gap-2 px-3 py-2"
+              >
+                <div class="min-w-0">
+                  <p class="break-words font-medium">{{ item.title }}</p>
+                  <p v-if="summaryOf(item)" class="break-words text-sm text-muted-foreground">
+                    {{ summaryOf(item) }}
+                  </p>
+                </div>
+                <CollectionItemActions
+                  :item="item"
+                  :show-trash="showTrash"
+                  :disabled="organization.isBusy || !organization.workspaceReady"
+                  @edit="openItem(item)"
+                  @trash="changeItemState(item, 'deleted')"
+                  @restore="changeItemState(item, 'active')"
+                />
+              </li>
+            </ul>
+          </section>
+        </div>
+
+        <div v-else class="space-y-4">
+          <section
+            v-for="group in groups"
+            :key="group.label"
+            class="space-y-2"
+            :aria-label="group.label || 'Itens'"
+          >
+            <h3 v-if="groupKey" class="text-sm font-semibold">
+              {{ group.label }} ({{ group.items.length }})
+            </h3>
+            <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <li
+                v-for="item in group.items"
+                :key="item.id"
+                class="flex flex-col gap-2 rounded-lg border border-border bg-card p-3"
+              >
+                <template v-if="hasImageField">
+                  <CollectionItemThumb
+                    v-for="thumb in thumbsOf(item)"
+                    :key="thumb.id"
+                    :attachment="thumb"
+                  />
+                  <div
+                    v-if="thumbsOf(item).length === 0"
+                    class="h-32 rounded-md bg-muted"
+                    aria-hidden="true"
+                  />
+                </template>
+                <div class="min-w-0">
+                  <p class="break-words font-medium">{{ item.title }}</p>
+                  <p v-if="summaryOf(item)" class="break-words text-sm text-muted-foreground">
+                    {{ summaryOf(item) }}
+                  </p>
+                </div>
+                <CollectionItemActions
+                  :item="item"
+                  :show-trash="showTrash"
+                  :disabled="organization.isBusy || !organization.workspaceReady"
+                  @edit="openItem(item)"
+                  @trash="changeItemState(item, 'deleted')"
+                  @restore="changeItemState(item, 'active')"
+                />
+              </li>
+            </ul>
+          </section>
         </div>
 
         <section

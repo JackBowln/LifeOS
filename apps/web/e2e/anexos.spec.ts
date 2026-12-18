@@ -64,4 +64,52 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Ver virus.png' })).toHaveCount(0)
   })
+
+  test('galeria mostra a capa, lista mostra o resumo e agrupa por estado', async ({ page }) => {
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Discos com capa')
+    await page.locator('#campo-rotulo-0').fill('Capa')
+    await page.locator('#campo-tipo-0').selectOption('image')
+    await page.getByRole('button', { name: 'Adicionar campo' }).click()
+    await page.locator('#campo-rotulo-1').fill('Estado')
+    await page.locator('#campo-tipo-1').selectOption('enum')
+    await page.locator('#campo-opcoes-1').fill('novo, usado')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Discos com capa', exact: true }).click()
+
+    await page.locator('#item-titulo').fill('Abbey Road')
+    await page
+      .getByRole('group', { name: 'Capa' })
+      .getByLabel('Escolher arquivo para Capa')
+      .setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: PNG_1X1 })
+    await expect(
+      page
+        .getByRole('group', { name: 'Capa' })
+        .getByRole('button', { name: 'Ver capa.png', exact: true }),
+    ).toBeVisible()
+    await page.locator('#item-estado').selectOption('novo')
+    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await expect(page.locator('#item-titulo')).toHaveValue('')
+
+    await page.locator('#item-titulo').fill('Kind of Blue')
+    await page.locator('#item-estado').selectOption('usado')
+    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await expect(page.locator('#item-titulo')).toHaveValue('')
+
+    await page.getByRole('button', { name: 'Galeria', exact: true }).click()
+    await expect(page.getByRole('img', { name: 'capa.png' })).toBeVisible()
+    await page.locator('#itens-agrupar').selectOption('estado')
+    await expect(page.getByRole('heading', { name: 'novo (1)' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'usado (1)' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Lista', exact: true }).click()
+    await expect(page.getByText('Estado: novo')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Editar Kind of Blue' })).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações nas visões da coleção').toEqual([])
+  })
 })
