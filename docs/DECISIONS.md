@@ -398,7 +398,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Repertório (artistas e faixas mais tocados e número de artistas distintos) é calculado sobre as escutas carregadas. Não é gravado no Firestore: não há coleção nova nem regra nova. Por isso ele cobre só o que foi carregado, não o histórico inteiro.
 - Privacidade: continua valendo o ADR-050. Só o status da conexão é guardado; as escutas ficam na memória da tela.
 - Fora deste corte: repertório guardado (favoritos e listas), gráficos, vínculo com a prática e desconectar.
-- Estado: contratos, funções, lógica pura, store, página e e2e prontos e testados. A paginação exige nova implantação de `listenBrainzRecent`. Enquanto a versão antiga estiver no ar, o pedido de página é ignorado e a tela mostra só as 10 escutas mais recentes, sem "Carregar mais". A página só aparece no site depois que o site for publicado, o que ainda depende de autorização.
+- Estado: contratos, funções, lógica pura, store, página e e2e prontos e testados. A paginação de `listenBrainzRecent` foi implantada em 2026-12-18, e o site foi publicado no mesmo dia.
 
 ## ADR-053 — Entrevistas de candidaturas
 
@@ -417,4 +417,5 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Resumo do mês e despesas por categoria consideram só lançamentos ativos. Lixeira não entra em nenhum total.
 - Validação: as regras conferem formato e faixas (tipo, valor inteiro entre 1 e o limite, data no formato AAAA-MM-DD com mês 01 a 12 e dia 01 a 31). A conferência de calendário (30 de fevereiro, por exemplo) fica no contrato do cliente, como nas demais coleções.
 - Fora deste corte: divisão de despesas entre pessoas em espaços compartilhados (com validação de que a soma bate), orçamentos, edição de lançamentos existentes e gráficos. Edição não existe ainda: o que foi registrado fica como está, ou vai para a lixeira.
-- Estado: contratos (7 testes), lógica pura (8), regras (4 nos emuladores) e e2e (nos dois projetos) prontos. **As regras não foram publicadas no projeto real**: aguardam autorização.
+- Valores seguem a moeda e o idioma escolhidos em Configurações (formatação de `shared/lib/format.ts`). A primeira versão fixava reais; a correção está no commit `1d2d2da`.
+- Estado: contratos (7 testes), lógica pura (8), regras (4 nos emuladores) e e2e (nos dois projetos) prontos. As regras foram publicadas no projeto real, e o site foi publicado em 2026-12-18.
