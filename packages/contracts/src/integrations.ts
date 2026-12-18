@@ -7,7 +7,7 @@ import { UtcInstantSchema } from './primitives'
  * cliente não lê. O cliente vê só o status em users/{uid}/integrations/{provider}.
  */
 
-export const INTEGRATION_PROVIDERS = ['spotify', 'lastfm', 'discogs'] as const
+export const INTEGRATION_PROVIDERS = ['spotify', 'discogs'] as const
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number]
 
 /** Caminho da rota de retorno no app. Usado pelo cliente e cadastrado nos painéis dos serviços. */
@@ -30,10 +30,6 @@ export const CompleteIntegrationInputSchema = z.discriminatedUnion('provider', [
     provider: z.literal('spotify'),
     code: z.string().min(1).max(1024),
     state: z.string().min(1).max(256),
-  }),
-  z.object({
-    provider: z.literal('lastfm'),
-    token: z.string().min(1).max(256),
   }),
   z.object({
     provider: z.literal('discogs'),

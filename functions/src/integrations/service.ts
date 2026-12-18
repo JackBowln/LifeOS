@@ -12,8 +12,6 @@ import {
   discogsAccessTokenRequest,
   discogsAuthorizeUrl,
   discogsRequestTokenRequest,
-  lastfmAuthorizeUrl,
-  lastfmSessionRequest,
   parseFormBody,
   spotifyAuthorizeUrl,
   spotifyTokenRequest,
@@ -59,7 +57,6 @@ export class IntegrationError extends Error {
 
 export interface IntegrationConfig {
   spotify: { clientId: string; clientSecret: string }
-  lastfm: { apiKey: string; sharedSecret: string }
   discogs: { consumerKey: string; consumerSecret: string }
 }
 
@@ -241,11 +238,6 @@ export function createIntegrationService(deps: IntegrationDeps) {
       }
     }
 
-    if (input.provider === 'lastfm') {
-      requireSet([config.lastfm.apiKey, config.lastfm.sharedSecret])
-      return { url: lastfmAuthorizeUrl({ apiKey: config.lastfm.apiKey, callback }) }
-    }
-
     requireSet([config.discogs.consumerKey, config.discogs.consumerSecret])
     const text = await send(
       discogsRequestTokenRequest({
@@ -299,22 +291,6 @@ export function createIntegrationService(deps: IntegrationDeps) {
       })
     }
 
-    if (input.provider === 'lastfm') {
-      requireSet([config.lastfm.apiKey, config.lastfm.sharedSecret])
-      const body = await sendJson(
-        lastfmSessionRequest({
-          apiKey: config.lastfm.apiKey,
-          sharedSecret: config.lastfm.sharedSecret,
-          token: input.token,
-        }),
-      )
-      const session = objectField(body, 'session')
-      const key = session ? stringField(session, 'key') : undefined
-      if (!session || !key) throw new IntegrationError('integration.exchange_failed')
-      const account = stringField(session, 'name') ?? null
-      return save(uid, 'lastfm', account, connectedAt, { sessionKey: key })
-    }
-
     const pending = await takeValid(`discogs_${input.oauthToken}`, uid, 'discogs', now)
     requireSet([config.discogs.consumerKey, config.discogs.consumerSecret])
     const text = await send(
@@ -347,14 +323,6 @@ export function createIntegrationService(deps: IntegrationDeps) {
   }
 
   return { start, complete, connectListenBrainz, listenBrainzRecent }
-}
-
-function objectField(
-  source: Record<string, unknown>,
-  key: string,
-): Record<string, unknown> | undefined {
-  const value = source[key]
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined
 }
 
 function stringField(source: Record<string, unknown>, key: string): string | undefined {

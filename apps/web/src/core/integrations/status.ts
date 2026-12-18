@@ -47,14 +47,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
       'Código pronto; as funções ainda não foram implantadas no projeto real. Não exige chave: só o nome de usuário público.',
   },
   {
-    id: 'lastfm',
-    label: 'Histórico de escuta (Last.fm)',
-    phase: 5,
-    state: 'aguardando-configuracao',
-    requirement:
-      'A API do Last.fm exige assinatura Pro para criar a chave. Fora desta versão; a conexão não aparece até haver plano.',
-  },
-  {
     id: 'google-calendar',
     label: 'Google Calendar',
     phase: 3,

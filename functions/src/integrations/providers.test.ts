@@ -1,13 +1,5 @@
-import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { discogsAuthorizationHeader, lastfmSignature, spotifyAuthorizeUrl } from './providers'
-
-describe('lastfmSignature', () => {
-  it('concatena nome e valor em ordem alfabética, seguido do segredo, em MD5', () => {
-    const expected = createHash('md5').update('a1b2secret', 'utf8').digest('hex')
-    expect(lastfmSignature({ b: '2', a: '1' }, 'secret')).toBe(expected)
-  })
-})
+import { discogsAuthorizationHeader, spotifyAuthorizeUrl } from './providers'
 
 describe('discogsAuthorizationHeader', () => {
   it('assina com PLAINTEXT: segredo do consumidor e segredo do token', () => {

@@ -11,7 +11,6 @@ const NOW = new Date('2026-12-17T10:00:00.000Z')
 
 const CONFIG = {
   spotify: { clientId: 'sp-client', clientSecret: 'sp-secret' },
-  lastfm: { apiKey: 'lf-key', sharedSecret: 'lf-shared' },
   discogs: { consumerKey: 'dc-key', consumerSecret: 'dc-secret' },
 }
 
@@ -91,14 +90,6 @@ describe('início da conexão', () => {
       provider: 'spotify',
       data: { redirectUri: `${ORIGIN}/integracoes/spotify/callback` },
     })
-  })
-
-  it('Last.fm: aponta para a autorização com a chave e a rota de retorno', async () => {
-    const { service } = build()
-    const { url } = await service.start('alice', { provider: 'lastfm', origin: ORIGIN })
-    const parsed = new URL(url)
-    expect(parsed.searchParams.get('api_key')).toBe('lf-key')
-    expect(parsed.searchParams.get('cb')).toBe(`${ORIGIN}/integracoes/lastfm/callback`)
   })
 
   it('Discogs: pede o token de requisição e guarda o segredo dele para a troca', async () => {
@@ -243,36 +234,6 @@ describe('conclusão da conexão', () => {
     await expect(attempt).rejects.toMatchObject({ code: 'integration.exchange_failed' })
     await attempt.catch((error: Error) => expect(error.message).not.toContain('segredo-do-codigo'))
     expect(memory.connections.size).toBe(0)
-  })
-
-  it('Last.fm: assina a troca de sessão e guarda a chave e o nome da conta', async () => {
-    const { service, memory, http } = build({
-      routes: {
-        'https://ws.audioscrobbler.com/2.0/': {
-          body: JSON.stringify({ session: { name: 'usuario', key: 'SK-1' } }),
-        },
-      },
-    })
-    const status = await service.complete('alice', {
-      provider: 'lastfm',
-      token: 'lf-token',
-    })
-    expect(status.account).toBe('usuario')
-    expect(memory.connections.get('alice:lastfm')?.secret).toEqual({ sessionKey: 'SK-1' })
-    const body = new URLSearchParams(http.calls[0]!.init.body)
-    expect(body.get('method')).toBe('auth.getSession')
-    expect(body.get('token')).toBe('lf-token')
-    expect(body.get('api_sig')).toMatch(/^[0-9a-f]{32}$/)
-    expect(body.get('format')).toBe('json')
-  })
-
-  it('Last.fm: resposta sem sessão vira falha de troca', async () => {
-    const { service } = build({
-      routes: { 'https://ws.audioscrobbler.com/2.0/': { body: '{"error":4}' } },
-    })
-    await expect(
-      service.complete('alice', { provider: 'lastfm', token: 't' }),
-    ).rejects.toMatchObject({ code: 'integration.exchange_failed' })
   })
 
   it('Discogs: usa o segredo do token de requisição na assinatura e guarda o token de acesso', async () => {

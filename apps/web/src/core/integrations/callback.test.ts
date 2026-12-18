@@ -4,7 +4,7 @@ import { callbackInput, isIntegrationProvider } from './callback'
 describe('isIntegrationProvider', () => {
   it('aceita só os provedores conhecidos', () => {
     expect(isIntegrationProvider('spotify')).toBe(true)
-    expect(isIntegrationProvider('lastfm')).toBe(true)
+    expect(isIntegrationProvider('lastfm')).toBe(false)
     expect(isIntegrationProvider('discogs')).toBe(true)
     expect(isIntegrationProvider('youtube')).toBe(false)
   })
@@ -18,11 +18,7 @@ describe('callbackInput', () => {
     })
   })
 
-  it('Last.fm e Discogs usam os parâmetros de cada um', () => {
-    expect(callbackInput('lastfm', { token: 'tok' })).toEqual({
-      ok: true,
-      input: { provider: 'lastfm', token: 'tok' },
-    })
+  it('Discogs usa os parâmetros do próprio retorno', () => {
     expect(callbackInput('discogs', { oauth_token: 'a', oauth_verifier: 'b' })).toEqual({
       ok: true,
       input: { provider: 'discogs', oauthToken: 'a', oauthVerifier: 'b' },

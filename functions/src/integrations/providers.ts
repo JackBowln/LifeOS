@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 
 /**
  * Montagem de requisições aos provedores (ADR-047). Funções puras: não chamam a rede e não leem
@@ -48,44 +48,6 @@ export function spotifyTokenRequest(input: {
       code: input.code,
       redirect_uri: input.redirectUri,
     }).toString(),
-  }
-}
-
-// ---------- Last.fm (autenticação web com api_sig) ----------
-
-export function lastfmAuthorizeUrl(input: { apiKey: string; callback: string }): string {
-  const url = new URL('https://www.last.fm/api/auth/')
-  url.searchParams.set('api_key', input.apiKey)
-  url.searchParams.set('cb', input.callback)
-  return url.toString()
-}
-
-/**
- * Assinatura da Last.fm: parâmetros em ordem alfabética, nome seguido do valor, segredo no fim,
- * MD5 em hexadecimal. `format` não entra na assinatura.
- */
-export function lastfmSignature(params: Record<string, string>, sharedSecret: string): string {
-  const base = Object.keys(params)
-    .sort()
-    .map((key) => `${key}${params[key]}`)
-    .join('')
-  return createHash('md5')
-    .update(base + sharedSecret, 'utf8')
-    .digest('hex')
-}
-
-export function lastfmSessionRequest(input: {
-  apiKey: string
-  sharedSecret: string
-  token: string
-}): HttpRequest {
-  const signed = { method: 'auth.getSession', api_key: input.apiKey, token: input.token }
-  const apiSig = lastfmSignature(signed, input.sharedSecret)
-  return {
-    url: 'https://ws.audioscrobbler.com/2.0/',
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ ...signed, api_sig: apiSig, format: 'json' }).toString(),
   }
 }
 

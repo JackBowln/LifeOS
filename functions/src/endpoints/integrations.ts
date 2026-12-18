@@ -58,8 +58,6 @@ const ERROR_MAP: Record<
 function config(): IntegrationConfig {
   return {
     spotify: { clientId: SPOTIFY_CLIENT_ID.value(), clientSecret: SPOTIFY_CLIENT_SECRET.value() },
-    // Last.fm sem segredos: o serviço responde "não configurado" em início e troca.
-    lastfm: { apiKey: '', sharedSecret: '' },
     discogs: {
       consumerKey: DISCOGS_CONSUMER_KEY.value(),
       consumerSecret: DISCOGS_CONSUMER_SECRET.value(),

@@ -29,7 +29,7 @@ test.describe('Fase 5: rotas de retorno das conexões', () => {
   test('configurações oferece a conexão de cada conta externa', async ({ page }) => {
     await page.goto('/configuracoes')
     await expect(page.getByRole('button', { name: 'Conectar Spotify' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Conectar Last.fm' })).toHaveCount(0)
+    await expect(page.getByText('Last.fm')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Conectar Discogs' })).toBeVisible()
     await expect(page.getByLabel('Usuário no ListenBrainz')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Conectar ListenBrainz' })).toBeVisible()

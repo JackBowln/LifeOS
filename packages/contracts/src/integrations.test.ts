@@ -44,7 +44,7 @@ describe('CompleteIntegrationInputSchema', () => {
     ).toBe(true)
     expect(
       CompleteIntegrationInputSchema.safeParse({ provider: 'lastfm', token: 't' }).success,
-    ).toBe(true)
+    ).toBe(false)
     expect(
       CompleteIntegrationInputSchema.safeParse({
         provider: 'discogs',
@@ -54,9 +54,6 @@ describe('CompleteIntegrationInputSchema', () => {
     ).toBe(true)
     expect(
       CompleteIntegrationInputSchema.safeParse({ provider: 'spotify', code: 'c' }).success,
-    ).toBe(false)
-    expect(
-      CompleteIntegrationInputSchema.safeParse({ provider: 'lastfm', token: '' }).success,
     ).toBe(false)
   })
 })

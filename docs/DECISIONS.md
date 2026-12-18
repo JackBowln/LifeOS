@@ -438,3 +438,11 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Se o lançamento em edição for para a lixeira, o formulário é limpo, para não gravar um registro que saiu da lista.
 - Lixeira não é editável: a edição só aparece na visão de lançamentos ativos.
 - Testes: ida e volta do valor (`finance.logic.test.ts`) e e2e de edição com cancelamento e salvamento, nos dois projetos (`financas.spec.ts`). O e2e roda contra as regras reais do emulador, então ele também prova a regra de `update`. Não há teste de regra específico para atualização de `transactions` em `tests/rules`.
+
+## ADR-057 — Last.fm removido do código
+
+- Decisão: o Last.fm sai do código: provedor, rota de retorno, troca de sessão, assinatura `api_sig`, testes e textos de interface. Isso supera o ADR-049 no ponto em que mantinha a rota e os testes para reativação.
+- Motivo: a criação de chave de API exige assinatura Pro, e o app não gera receita para pagá-la. Código sem uso também precisa de manutenção e testes.
+- Efeitos: `INTEGRATION_PROVIDERS` passa a ter só `spotify` e `discogs`. Nenhum segredo do Last.fm existe no Secret Manager. Nenhuma conexão Last.fm foi gravada em produção, então não há dado a migrar.
+- Para voltar, o caminho é reimplementar sobre o mesmo fluxo de ADR-047, com contrato e teste novos. O histórico de escuta continua pelo ListenBrainz (ADR-050).
+- Publicação: a mudança está no backend (funções) e no site. Até a próxima publicação das funções e do hosting, o projeto real ainda roda o código antigo, que também não tem segredo do Last.fm e responde "não configurado".

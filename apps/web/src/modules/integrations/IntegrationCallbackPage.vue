@@ -12,7 +12,6 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
  */
 const LABEL: Record<IntegrationProvider, string> = {
   spotify: 'Spotify',
-  lastfm: 'Last.fm',
   discogs: 'Discogs',
 }
 

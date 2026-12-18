@@ -569,15 +569,15 @@ describe('conexões externas (ADR-047)', () => {
     await assertSucceeds(getDoc(doc(alice, 'users/alice/integrations/spotify')))
     await assertFails(getDoc(doc(bob, 'users/alice/integrations/spotify')))
     await assertFails(
-      setDoc(doc(alice, 'users/alice/integrations/lastfm'), {
-        provider: 'lastfm',
+      setDoc(doc(alice, 'users/alice/integrations/discogs'), {
+        provider: 'discogs',
         connected: true,
         connectedAt: NOW,
         account: 'x',
       }),
     )
     await assertFails(getDoc(doc(alice, 'integrationSecrets/alice_spotify')))
-    await assertFails(setDoc(doc(alice, 'integrationSecrets/alice_lastfm'), { sessionKey: 'k' }))
+    await assertFails(setDoc(doc(alice, 'integrationSecrets/alice_discogs'), { token: 'k' }))
     await assertFails(getDoc(doc(alice, 'integrationPending/spotify_x')))
   })
 })
