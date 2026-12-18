@@ -211,4 +211,47 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
       .analyze()
     expect(results.violations, 'violações no catálogo de livros').toEqual([])
   })
+
+  test('coleção: filtra por lista e ordena por número, com vazios no fim', async ({ page }) => {
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Discos de filtro')
+    await page.locator('#campo-rotulo-0').fill('Ano')
+    await page.locator('#campo-tipo-0').selectOption('number')
+    await page.getByRole('button', { name: 'Adicionar campo' }).click()
+    await page.locator('#campo-rotulo-1').fill('Estado')
+    await page.locator('#campo-tipo-1').selectOption('enum')
+    await page.locator('#campo-opcoes-1').fill('novo, usado')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Discos de filtro', exact: true }).click()
+
+    const add = async (title: string, year: string, state: string): Promise<void> => {
+      await page.locator('#item-titulo').fill(title)
+      await page.locator('#item-ano').fill(year)
+      await page.locator('#item-estado').selectOption(state)
+      await page.getByRole('button', { name: 'Adicionar item' }).click()
+      // O formulário só é limpo depois de salvar; esperar isso evita apagar o próximo item.
+      await expect(page.locator('#item-titulo')).toHaveValue('')
+      await expect(page.getByRole('row', { name: new RegExp(title) })).toBeVisible()
+    }
+    await add('Abbey Road', '1969', 'novo')
+    await add('Kind of Blue', '1959', 'usado')
+    await add('Dark Side', '1973', 'novo')
+
+    await page.locator('#filtro-estado').selectOption('novo')
+    await expect(page.getByRole('row', { name: /Kind of Blue/ })).toHaveCount(0)
+    await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
+    await page.locator('#filtro-estado').selectOption('')
+
+    await page.locator('#itens-ordem').selectOption('ano')
+    await page.locator('#itens-direcao').selectOption('desc')
+    await expect(page.locator('tbody tr').first()).toContainText('Dark Side')
+    await page.locator('#itens-direcao').selectOption('asc')
+    await expect(page.locator('tbody tr').first()).toContainText('Kind of Blue')
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações em /colecoes com filtros').toEqual([])
+  })
 })

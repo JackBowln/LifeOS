@@ -15,6 +15,14 @@ import { useOrganizationStore } from '@/core/organization/organization.store'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import { watch } from 'vue'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
+import {
+  filterItems,
+  isFilterableField,
+  isSortableField,
+  sortItems,
+  type FieldFilters,
+  type ItemSort,
+} from '@/core/organization/collection-view'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -129,17 +137,32 @@ const orderedCollections = computed(() =>
   byUpdatedDesc(organization.collections.filter((collection) => collection.state === 'active')),
 )
 
+// Filtros e ordenação (ADR-064): valem só para a coleção aberta.
+const filters = ref<FieldFilters>({})
+const sort = ref<ItemSort>({ key: '', dir: 'asc' })
+const filterFields = computed(() => selected.value?.fields.filter(isFilterableField) ?? [])
+const sortFields = computed(() => selected.value?.fields.filter(isSortableField) ?? [])
+
 function choose(collection: Collection): void {
   organization.selectCollection(collection.id)
   resetItemForm()
   newFieldFeedback.value = null
+  filters.value = {}
+  sort.value = { key: '', dir: 'asc' }
 }
 
 const visibleItems = computed(() =>
-  organization.selectedItems.filter(
-    (item) =>
-      item.state === (showTrash.value ? 'deleted' : 'active') &&
-      matchesSearch(item.searchKey, query.value),
+  sortItems(
+    filterItems(
+      organization.selectedItems.filter(
+        (item) =>
+          item.state === (showTrash.value ? 'deleted' : 'active') &&
+          matchesSearch(item.searchKey, query.value),
+      ),
+      selected.value?.fields ?? [],
+      filters.value,
+    ),
+    sort.value,
   ),
 )
 const activeItems = computed(() =>
@@ -501,6 +524,40 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
             :class="fieldClass"
             placeholder="Qualquer texto dos campos"
           />
+        </div>
+        <div class="flex flex-wrap items-end gap-3">
+          <div v-for="field in filterFields" :key="field.key" class="space-y-1">
+            <label :for="`filtro-${field.key}`" class="text-sm font-medium">{{
+              field.label
+            }}</label>
+            <select :id="`filtro-${field.key}`" v-model="filters[field.key]" :class="fieldClass">
+              <option value="">Todos</option>
+              <template v-if="field.type === 'boolean'">
+                <option value="sim">Sim</option>
+                <option value="não">Não</option>
+              </template>
+              <option v-for="option in field.options" :key="option" :value="option">
+                {{ option }}
+              </option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="itens-ordem" class="text-sm font-medium">Ordenar por</label>
+            <select id="itens-ordem" v-model="sort.key" :class="fieldClass">
+              <option value="">Ordem padrão</option>
+              <option value="title">Título</option>
+              <option v-for="field in sortFields" :key="field.key" :value="field.key">
+                {{ field.label }}
+              </option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="itens-direcao" class="text-sm font-medium">Direção</label>
+            <select id="itens-direcao" v-model="sort.dir" :class="fieldClass" :disabled="!sort.key">
+              <option value="asc">Crescente</option>
+              <option value="desc">Decrescente</option>
+            </select>
+          </div>
         </div>
 
         <p
