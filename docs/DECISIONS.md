@@ -399,3 +399,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Privacidade: continua valendo o ADR-050. Só o status da conexão é guardado; as escutas ficam na memória da tela.
 - Fora deste corte: repertório guardado (favoritos e listas), gráficos, vínculo com a prática e desconectar.
 - Estado: contratos, funções, lógica pura, store, página e e2e prontos e testados. A paginação exige nova implantação de `listenBrainzRecent`. Enquanto a versão antiga estiver no ar, o pedido de página é ignorado e a tela mostra só as 10 escutas mais recentes, sem "Carregar mais". A página só aparece no site depois que o site for publicado, o que ainda depende de autorização.
+
+## ADR-053 — Entrevistas de candidaturas
+
+- Coleção `users/{uid}/interviews`. Cada entrevista aponta para uma candidatura existente, e a regra do Firestore confere que ela existe. Campos: data e hora em UTC, tipo (RH, técnica, gestor, final, outra), formato (online, presencial, telefone), local ou link, situação (agendada, realizada, cancelada) e notas.
+- O formulário usa campo de data e hora local e converte para UTC com o fuso do aparelho. A tela mostra no mesmo fuso. O fuso preferido da conta não entra nesta conversão, o que pode divergir se o aparelho estiver em outro fuso.
+- Entrevista agendada cujo horário já passou aparece em "Aguardando o registro do desfecho" até ser marcada como realizada ou cancelada. O app não muda a situação sozinho.
+- Atualização envia o registro inteiro com a versão seguinte, porque as regras exigem todos os campos (mesmo padrão de candidaturas). Sem exclusão física: `delete` é recusado.
+- Fora deste corte: reagendar, arquivar e lixeira de entrevistas, convite por e-mail, e sincronização com Google Calendar (continua aguardando configuração).
+- Estado: contratos, lógica pura, regras (4 testes nos emuladores) e e2e (nos dois projetos) prontos. **As regras não foram publicadas no projeto real**: aguardam autorização, pelo mesmo caminho de deploy só de regras usado antes.
