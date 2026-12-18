@@ -9,11 +9,13 @@ import {
   canImport,
   exportItems,
   planImport,
+  planTable,
   type DuplicatePolicy,
   type ExportFile,
   type ImportPlan,
   type IoFormat,
 } from '@/core/organization/collection-io'
+import { readXlsxTable, xlsxTooLarge } from '@/core/organization/xlsx-import'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
@@ -67,9 +69,27 @@ async function onFile(event: Event): Promise<void> {
   if (!file) return
   fileName.value = file.name
   const extension = file.name.split('.').pop()?.toLowerCase() ?? ''
+  if (extension === 'xlsx') {
+    if (xlsxTooLarge(file)) {
+      formError.value = 'Use planilhas de até 2 MB.'
+      return
+    }
+    try {
+      const table = await readXlsxTable(file)
+      plan.value = planTable(
+        props.collection.fields,
+        table,
+        props.activeItems.map((item) => item.title),
+      )
+    } catch {
+      formError.value =
+        'Não foi possível ler este .xlsx. Confira se ele não está corrompido nem protegido por senha.'
+    }
+    return
+  }
   const format = FORMAT_BY_EXTENSION[extension]
   if (!format) {
-    formError.value = 'Formato não suportado. Use um arquivo .csv, .json ou .md.'
+    formError.value = 'Formato não suportado. Use um arquivo .csv, .json, .md ou .xlsx.'
     return
   }
   const text = await file.text()
@@ -125,12 +145,12 @@ async function confirmImport(): Promise<void> {
 
     <div class="space-y-2 border-t border-border pt-4">
       <label for="colecao-arquivo" class="text-sm font-medium"
-        >Importar arquivo (CSV, JSON ou Markdown)</label
+        >Importar arquivo (CSV, JSON, Markdown ou XLSX)</label
       >
       <input
         id="colecao-arquivo"
         type="file"
-        accept=".csv,.json,.md,text/csv,application/json,text/markdown"
+        accept=".csv,.json,.md,.xlsx,text/csv,application/json,text/markdown,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         class="block w-full text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-card file:px-3 file:py-2"
         @change="onFile"
       />

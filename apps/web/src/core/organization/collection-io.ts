@@ -233,6 +233,15 @@ export function planImport(
 
   const table = format === 'md' ? parseMarkdownTable(text) : parseCsv(text)
   if (!table) return emptyPlan('Não encontrei uma tabela Markdown com cabeçalho')
+  return planTable(fields, table, existingTitles)
+}
+
+/** Plano de uma tabela já lida (CSV, Markdown ou XLSX): mesma prévia, mapeamento e validação (ADR-068). */
+export function planTable(
+  fields: CollectionField[],
+  table: string[][],
+  existingTitles: string[],
+): ImportPlan {
   if (table.length < 2) return emptyPlan('O arquivo não tem linhas de dados')
 
   const [headers = [], ...body] = table

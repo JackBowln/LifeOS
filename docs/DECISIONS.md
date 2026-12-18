@@ -571,3 +571,16 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Decisão, arquivos: um campo de Arquivo com anexos que o destino não tem bloqueia o movimento, com a mensagem para remover os arquivos antes. Assim nenhum arquivo some sem aviso.
 - Código: `apps/web/src/modules/collections/CollectionsPage.vue` (`moveReport`, `saveItem`), `organization.store.ts` (`updateItem` grava `collectionId`). E2E: `apps/web/e2e/organizacao.spec.ts` (mover entre coleções e para "Sem coleção") e `apps/web/e2e/anexos.spec.ts` (foto de campo de Imagem chega à galeria do destino).
 - Limites: a tela não mostra uma prévia de como o item ficará no destino. Mover em lote não existe. Os valores que saem não são guardados em lugar nenhum (o aviso é a garantia).
+
+## ADR-068 — Importar XLSX nas coleções
+
+- Contexto: a seção 4 pede XLSX reaproveitando a prévia, o mapeamento, a validação e a política de duplicatas do CSV, sem executar fórmulas nem macros, com biblioteca mantida e carregada sob demanda.
+- Comparação feita em 2026-12-18 pelo registro npm:
+  - `xlsx` (SheetJS): a versão publicada no npm é a 0.18.5, sem atualização no pacote público. Essa versão tem advisories conhecidos de segurança (poluição de protótipo e ReDoS). Descartada.
+  - `exceljs` 4.4.0: MIT, última alteração em 2024-12-20, cerca de 22 MB descompactados e muitas dependências. Descartada.
+  - `read-excel-file` 9.3.29: MIT, publicada em 2026-12-16, lê só valores (sem recalcular fórmulas e sem macros), cerca de 2,9 MB descompactados, com poucas dependências (saxen, fflate, worker-f, unzipper-esm). Escolhida, fixada na versão exata.
+  - `write-excel-file` (exportação XLSX): depende de `archiver-node`, pacote de Node. Não usada no navegador. Exportar XLSX fica para depois, e o CSV segue como saída.
+- Decisão, fluxo: o painel aceita `.xlsx`. A biblioteca é importada só quando alguém escolhe um arquivo (`import()` dinâmico). A primeira planilha é lida. Células vazias viram vazio, linhas em branco somem, datas viram AAAA-MM-DD em UTC. A tabela passa por `planTable`, o mesmo caminho do CSV, então prévia, mapeamento, validação e duplicatas são as mesmas.
+- Decisão, limites: arquivo de até 2 MB. Só `.xlsx`: `.xls` e `.xlsm` (com macro) são recusados. Arquivo corrompido ou protegido por senha mostra mensagem, sem quebrar a tela.
+- Código: `apps/web/src/core/organization/xlsx-import.ts`, `collection-io.ts` (`planTable`), `apps/web/src/modules/collections/CollectionIoPanel.vue`. Testes: `xlsx-import.test.ts`, `collection-io.test.ts` (tabela já lida) e e2e em `apps/web/e2e/organizacao.spec.ts` com o arquivo `apps/web/e2e/fixtures/lote-bom.xlsx`.
+- Não testado: planilha grande perto do limite e arquivo corrompido ou com senha não têm e2e. A descompactação de planilha maliciosa (muitos dados comprimidos) não foi medida. Fórmula é lida pelo valor salvo, sem recálculo.

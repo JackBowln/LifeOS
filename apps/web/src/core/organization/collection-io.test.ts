@@ -5,6 +5,7 @@ import {
   exportItems,
   parseMarkdownTable,
   planImport,
+  planTable,
   rowsToWrite,
 } from './collection-io'
 
@@ -210,5 +211,26 @@ describe('imagem e arquivo (ADR-063)', () => {
     )
     expect(plan.rows[0]?.errors).toEqual([])
     expect(plan.rows[0]?.values).not.toHaveProperty('foto')
+  })
+})
+
+describe('tabela já lida (XLSX, ADR-068)', () => {
+  it('planTable usa as mesmas regras do CSV: erro de linha bloqueia e duplicado é marcado', () => {
+    const table = [
+      ['Título', 'Estado'],
+      ['Dark Side', 'usado'],
+      ['Ruim', 'quebrado'],
+      ['Abbey Road', 'novo'],
+    ]
+    const plan = planTable(FIELDS, table, ['Abbey Road'])
+    expect(plan.rows).toHaveLength(3)
+    expect(plan.rows[1]?.errors.length).toBeGreaterThan(0)
+    expect(plan.rows[2]?.duplicate).toBe(true)
+    expect(canImport(plan)).toBe(false)
+  })
+
+  it('tabela sem linhas de dados e sem coluna Título são informadas', () => {
+    expect(planTable(FIELDS, [['Título']], []).fatal).toContain('linhas de dados')
+    expect(planTable(FIELDS, [['Artista'], ['x']], []).fatal).toContain('Título')
   })
 })

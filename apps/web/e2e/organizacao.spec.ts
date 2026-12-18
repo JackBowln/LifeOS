@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
@@ -298,5 +300,35 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze()
     expect(results.violations, 'violações ao mover item').toEqual([])
+  })
+
+  test('importa .xlsx: lê a primeira planilha, mostra a prévia e grava como o CSV', async ({
+    page,
+  }) => {
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Lote xlsx')
+    await page.locator('#campo-rotulo-0').fill('Estado')
+    await page.locator('#campo-tipo-0').selectOption('enum')
+    await page.locator('#campo-opcoes-0').fill('novo, usado')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Lote xlsx', exact: true }).click()
+
+    const buffer = readFileSync(join(process.cwd(), 'e2e/fixtures/lote-bom.xlsx'))
+    await page.locator('#colecao-arquivo').setInputFiles({
+      name: 'lote-bom.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer,
+    })
+    await expect(page.getByText('2 linhas lidas · 0 com erro')).toBeVisible()
+    await page.getByRole('button', { name: 'Importar 2 itens', exact: true }).click()
+    await expect(page.getByText('2 itens importados.')).toBeVisible()
+    await expect(page.getByRole('row', { name: /Kind of Blue/ })).toBeVisible()
+    await expect(page.getByRole('row', { name: /Dark Side/ })).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações na importação .xlsx').toEqual([])
   })
 })
