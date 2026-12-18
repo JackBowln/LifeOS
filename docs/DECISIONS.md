@@ -446,3 +446,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Efeitos: `INTEGRATION_PROVIDERS` passa a ter só `spotify` e `discogs`. Nenhum segredo do Last.fm existe no Secret Manager. Nenhuma conexão Last.fm foi gravada em produção, então não há dado a migrar.
 - Para voltar, o caminho é reimplementar sobre o mesmo fluxo de ADR-047, com contrato e teste novos. O histórico de escuta continua pelo ListenBrainz (ADR-050).
 - Publicação: a mudança está no backend (funções) e no site. Até a próxima publicação das funções e do hosting, o projeto real ainda roda o código antigo, que também não tem segredo do Last.fm e responde "não configurado".
+
+## ADR-058 — Limite de convites pendentes e autorizações que expiram
+
+- Convites: cada espaço compartilhado tem no máximo 20 convites válidos (pendentes e não expirados). Convite revogado, aceito ou expirado não ocupa vaga. Ao chegar no limite, a criação falha com `invite.limit_reached` (recurso esgotado), e revogar um convite libera a vaga.
+- Autorização de integração (Spotify e Discogs): uma tentativa de conclusão com outra conta não apaga mais a autorização do dono. O backend recusa a tentativa e mantém a autorização, que continua válida até a expiração (10 minutos). Continua de uso único: depois de concluída, não serve de novo.
+- Validade gravada como data-hora em `integrationPending`. Registros antigos, com texto, continuam aceitos enquanto valem.
+- Expiração efetiva: já era checada na troca, e continua sendo. O código recusa autorização expirada mesmo que o registro ainda exista.
+- Limpeza automática dos registros expirados (política de TTL do Firestore) não está ativa. A política gera cobrança por exclusão e exige billing habilitado. Fica pendente de autorização explícita.
+- Tradeoffs: o limite de convites é contado dentro da transação de criação. Duas criações simultâneas no limite exato podem passar juntas; para uso pessoal, isso é aceitável.

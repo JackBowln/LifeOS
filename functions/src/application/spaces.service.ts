@@ -16,6 +16,9 @@ import type { AuditEntry, SpaceStore, SpaceTx } from './ports'
 /** Máximo de espaços compartilhados que um usuário pode ser dono (cota inicial). */
 export const MAX_OWNED_SHARED_SPACES = 10
 
+/** Convites ainda válidos (pendentes e não expirados) por espaço. Revogar ou expirar libera vaga. */
+export const MAX_PENDING_INVITES = 20
+
 export interface SpaceServiceDeps {
   store: SpaceStore
   now: () => Date
@@ -178,6 +181,10 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
       return store.transaction(async (tx) => {
         await requireOwner(tx, workspaceId, actorUid)
         const createdAt = now()
+        const open = (await tx.listPendingInvites(workspaceId)).filter(
+          (item) => Date.parse(item.expiresAt) > createdAt.getTime(),
+        )
+        if (open.length >= MAX_PENDING_INVITES) throw new DomainError('invite.limit_reached')
         const expiresAt = inviteExpiry(createdAt)
         const invite: Invite = {
           workspaceId,

@@ -14,6 +14,8 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'invite.email_mismatch': 'Este convite foi enviado para outro e-mail.',
   'invite.email_unverified': 'Confirme seu e-mail antes de aceitar um convite.',
   'invite.revoked': 'Este convite foi revogado.',
+  'invite.limit_reached':
+    'Este espaço já tem o máximo de convites pendentes. Revogue um convite para enviar outro.',
   'validation.failed': 'Dados inválidos.',
 }
 

@@ -1,4 +1,4 @@
-import type { Firestore } from 'firebase-admin/firestore'
+import { Timestamp, type Firestore } from 'firebase-admin/firestore'
 import { IntegrationStatusSchema, type IntegrationStatus } from '@lifeos/contracts'
 import type { IntegrationStore, PendingAuth } from '../integrations/service'
 
@@ -8,19 +8,38 @@ import type { IntegrationStore, PendingAuth } from '../integrations/service'
  * - users/{uid}/integrations/{provider}: só o status público, que o cliente pode ler.
  * - integrationSecrets/{uid}_{provider}: tokens. Só o backend lê ou escreve.
  */
+/**
+ * A validade é gravada como data-hora: a política de expiração (TTL) do Firestore só apaga registros
+ * com esse tipo de campo. O domínio continua usando texto ISO.
+ */
+interface StoredPending extends Omit<PendingAuth, 'expiresAt'> {
+  /** Registros gravados antes desta versão guardam texto; valem até expirar (10 minutos). */
+  expiresAt: Timestamp | string
+}
+
 export function createFirestoreIntegrationStore(db: Firestore): IntegrationStore {
   return {
     async savePending(id: string, pending: PendingAuth): Promise<void> {
-      await db.collection('integrationPending').doc(id).set(pending)
+      const stored: StoredPending = {
+        ...pending,
+        expiresAt: Timestamp.fromDate(new Date(pending.expiresAt)),
+      }
+      await db.collection('integrationPending').doc(id).set(stored)
     },
 
-    async takePending(id: string): Promise<PendingAuth | null> {
+    async takePending(id, uid, provider): Promise<PendingAuth | null> {
       const ref = db.collection('integrationPending').doc(id)
       return db.runTransaction(async (transaction) => {
         const snapshot = await transaction.get(ref)
         if (!snapshot.exists) return null
+        const stored = snapshot.data() as StoredPending
+        if (stored.uid !== uid || stored.provider !== provider) return null
         transaction.delete(ref)
-        return snapshot.data() as PendingAuth
+        const expiresAt =
+          stored.expiresAt instanceof Timestamp
+            ? stored.expiresAt.toDate().toISOString()
+            : stored.expiresAt
+        return { ...stored, expiresAt }
       })
     },
 

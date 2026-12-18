@@ -9,6 +9,7 @@ import {
 import {
   createSpaceService,
   MAX_OWNED_SHARED_SPACES,
+  MAX_PENDING_INVITES,
   personalWorkspaceId,
   type SpaceService,
 } from './spaces.service'
@@ -304,6 +305,35 @@ describe('aceite de convites', () => {
 })
 
 describe('revogação de convites', () => {
+  it(`limita a ${MAX_PENDING_INVITES} convites válidos por espaço; revogar ou expirar libera vaga`, async () => {
+    const h = harness()
+    const { workspaceId } = await h.service.createSharedSpace({ uid: OWNER, name: 'Casa' })
+    const sent: { inviteId: string }[] = []
+    for (let i = 0; i < MAX_PENDING_INVITES; i++) {
+      sent.push(
+        await h.service.createInvite({
+          actorUid: OWNER,
+          workspaceId,
+          email: `pessoa${i}@example.com`,
+          role: 'viewer',
+        }),
+      )
+    }
+    const extra = {
+      actorUid: OWNER,
+      workspaceId,
+      email: 'excedente@example.com',
+      role: 'viewer' as const,
+    }
+    expect(await codeOf(h.service.createInvite(extra))).toBe('invite.limit_reached')
+
+    await h.service.revokeInvite({ actorUid: OWNER, workspaceId, inviteId: sent[0]!.inviteId })
+    await h.service.createInvite(extra)
+
+    h.advanceDays(30)
+    await h.service.createInvite({ ...extra, email: 'depois@example.com' })
+  })
+
   it('owner revoga convite pendente e ele deixa de funcionar', async () => {
     const h = harness()
     const workspaceId = await sharedSpaceWithOwner(h)

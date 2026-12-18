@@ -50,6 +50,11 @@ export function createMemoryStore(
         async getInvite(inviteId) {
           return state.invites.get(inviteId) ?? null
         },
+        async listPendingInvites(workspaceId) {
+          return [...state.invites.values()].filter(
+            (invite) => invite.workspaceId === workspaceId && invite.status === 'pending',
+          )
+        },
         setWorkspace(workspace) {
           state.workspaces.set(workspace.id, workspace)
         },

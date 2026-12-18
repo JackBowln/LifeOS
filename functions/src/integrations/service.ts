@@ -70,8 +70,11 @@ export interface PendingAuth {
 
 export interface IntegrationStore {
   savePending(id: string, pending: PendingAuth): Promise<void>
-  /** Lê e apaga em uma operação: a mesma autorização não serve duas vezes. */
-  takePending(id: string): Promise<PendingAuth | null>
+  /**
+   * Lê e apaga em uma operação, só quando a autorização é do mesmo usuário e provedor. Autorização
+   * de outro usuário fica intacta, para o dono ainda poder concluir. Uma vez usada, não serve de novo.
+   */
+  takePending(id: string, uid: string, provider: IntegrationProvider): Promise<PendingAuth | null>
   saveConnection(
     uid: string,
     status: IntegrationStatus,
@@ -144,10 +147,8 @@ export function createIntegrationService(deps: IntegrationDeps) {
     provider: IntegrationProvider,
     now: Date,
   ): Promise<PendingAuth> {
-    const pending = await deps.store.takePending(id)
-    if (!pending || pending.uid !== uid || pending.provider !== provider) {
-      throw new IntegrationError('integration.invalid_state')
-    }
+    const pending = await deps.store.takePending(id, uid, provider)
+    if (!pending) throw new IntegrationError('integration.invalid_state')
     if (Date.parse(pending.expiresAt) <= now.getTime()) {
       throw new IntegrationError('integration.expired')
     }

@@ -122,6 +122,7 @@ export const SpaceErrorCodes = [
   'invite.email_mismatch',
   'invite.email_unverified',
   'invite.revoked',
+  'invite.limit_reached',
   'validation.failed',
 ] as const
 export type SpaceErrorCode = (typeof SpaceErrorCodes)[number]

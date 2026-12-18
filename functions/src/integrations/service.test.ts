@@ -24,8 +24,9 @@ function memoryStore() {
       async savePending(id: string, value: PendingAuth) {
         pending.set(id, value)
       },
-      async takePending(id: string) {
-        const value = pending.get(id) ?? null
+      async takePending(id: string, uid: string, provider: string) {
+        const value = pending.get(id)
+        if (!value || value.uid !== uid || value.provider !== provider) return null
         pending.delete(id)
         return value
       },
@@ -182,15 +183,20 @@ describe('conclusão da conexão', () => {
     })
   })
 
-  it('recusa retorno de outro usuário e consome a autorização mesmo assim', async () => {
+  it('recusa retorno de outro usuário sem consumir a autorização do dono', async () => {
     const { service, memory } = build({
-      routes: { 'https://accounts.spotify.com/api/token': { body: '{}' } },
+      routes: {
+        'https://accounts.spotify.com/api/token': { body: JSON.stringify({ access_token: 'AT' }) },
+      },
     })
     await service.start('alice', { provider: 'spotify', origin: ORIGIN })
     await expect(
       service.complete('bob', { provider: 'spotify', code: 'c', state: 'state-abc' }),
     ).rejects.toMatchObject({ code: 'integration.invalid_state' })
-    expect(memory.pending.has('spotify_state-abc')).toBe(false)
+    expect(memory.pending.has('spotify_state-abc')).toBe(true)
+    await expect(
+      service.complete('alice', { provider: 'spotify', code: 'c', state: 'state-abc' }),
+    ).resolves.toMatchObject({ provider: 'spotify', connected: true })
   })
 
   it('recusa autorização expirada', async () => {

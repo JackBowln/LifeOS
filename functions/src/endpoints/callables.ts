@@ -46,6 +46,7 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'invite.email_mismatch': 'permission-denied',
   'invite.email_unverified': 'permission-denied',
   'invite.revoked': 'failed-precondition',
+  'invite.limit_reached': 'resource-exhausted',
   'validation.failed': 'invalid-argument',
 }
 

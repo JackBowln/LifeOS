@@ -67,6 +67,15 @@ export function createFirestoreStore(db: Firestore): SpaceStore {
               ? parseStored(InviteSchema, snap.data(), paths.invite(inviteId))
               : null
           },
+          async listPendingInvites(workspaceId) {
+            const snap = await t.get(
+              db
+                .collection('invites')
+                .where('workspaceId', '==', workspaceId)
+                .where('status', '==', 'pending'),
+            )
+            return snap.docs.map((d) => parseStored(InviteSchema, d.data(), d.ref.path))
+          },
           setWorkspace(workspace: Workspace) {
             t.set(db.doc(paths.workspace(workspace.id)), workspace)
           },

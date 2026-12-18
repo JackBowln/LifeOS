@@ -17,6 +17,8 @@ export interface SpaceTx {
   listMembers(workspaceId: string): Promise<Member[]>
   listMemberships(uid: string): Promise<Membership[]>
   getInvite(inviteId: string): Promise<Invite | null>
+  /** Convites com status pending do espaço (inclui expirados; quem chama filtra pela validade). */
+  listPendingInvites(workspaceId: string): Promise<Invite[]>
 
   setWorkspace(workspace: Workspace): void
   setMember(workspaceId: string, member: Member): void
