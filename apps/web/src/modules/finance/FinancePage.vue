@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { TRANSACTION_KINDS, type Transaction, type TransactionKind } from '@lifeos/contracts'
 import { useFinanceData } from '@/core/finance/useFinanceData'
 import { useFinanceStore } from '@/core/finance/finance.store'
 import {
   KIND_LABEL,
+  centsToAmountText,
   expensesByCategory,
   monthList,
   monthOf,
@@ -39,6 +40,9 @@ const amount = ref('')
 const date = ref(today.value)
 const category = ref('')
 const description = ref('')
+/** Lançamento aberto para edição; null quando o formulário registra um novo. */
+const editing = ref<Transaction | null>(null)
+const amountInput = ref<HTMLInputElement | null>(null)
 
 /** Valores no formato da conta: moeda e idioma escolhidos em Configurações. */
 function money(cents: number): string {
@@ -59,7 +63,27 @@ function signedText(transaction: Transaction): string {
   return `${sign} ${money(transaction.amountCents)}`
 }
 
-async function register(): Promise<void> {
+function clearForm(): void {
+  amount.value = ''
+  category.value = ''
+  description.value = ''
+  editing.value = null
+}
+
+async function startEdit(transaction: Transaction): Promise<void> {
+  feedback.value = null
+  formError.value = null
+  editing.value = transaction
+  kind.value = transaction.kind
+  amount.value = centsToAmountText(transaction.amountCents)
+  date.value = transaction.date
+  category.value = transaction.category
+  description.value = transaction.description
+  await nextTick()
+  amountInput.value?.focus()
+}
+
+async function submit(): Promise<void> {
   feedback.value = null
   formError.value = null
   const cents = parseAmountToCents(amount.value)
@@ -67,28 +91,31 @@ async function register(): Promise<void> {
     formError.value = 'Informe o valor, por exemplo 25,90.'
     return
   }
-  const ok = await store.createTransaction({
+  const input = {
     kind: kind.value,
     amountCents: cents,
     date: date.value || today.value,
     category: category.value,
     description: description.value,
-  })
+  }
+  const target = editing.value
+  const ok = target
+    ? await store.updateTransaction(target, input)
+    : await store.createTransaction(input)
   if (!ok) {
     formError.value = store.actionError
     return
   }
-  feedback.value = 'Lançamento registrado.'
-  amount.value = ''
-  category.value = ''
-  description.value = ''
-  // Mantém o mês do lançamento visível, para que a pessoa veja o que acabou de registrar.
+  feedback.value = target ? 'Lançamento atualizado.' : 'Lançamento registrado.'
+  clearForm()
+  // Mantém o mês do lançamento visível, para que a pessoa veja o que acabou de gravar.
   month.value = monthOf(date.value || today.value)
 }
 
 async function toggle(transaction: Transaction): Promise<void> {
   feedback.value = null
   const deleting = transaction.state === 'active'
+  if (deleting && editing.value?.id === transaction.id) clearForm()
   const ok = await store.setState(transaction, deleting ? 'deleted' : 'active')
   feedback.value = ok
     ? deleting
@@ -148,8 +175,10 @@ async function toggle(transaction: Transaction): Promise<void> {
       aria-labelledby="financas-novo-titulo"
       class="space-y-3 rounded-lg border border-border bg-card p-5"
     >
-      <h2 id="financas-novo-titulo" class="text-base font-semibold">Novo lançamento</h2>
-      <form class="grid gap-3 sm:grid-cols-2" novalidate @submit.prevent="register">
+      <h2 id="financas-novo-titulo" class="text-base font-semibold">
+        {{ editing ? 'Editar lançamento' : 'Novo lançamento' }}
+      </h2>
+      <form class="grid gap-3 sm:grid-cols-2" novalidate @submit.prevent="submit">
         <div class="space-y-1">
           <label for="financas-tipo" class="text-sm font-medium">Tipo</label>
           <select id="financas-tipo" v-model="kind" :class="fieldClass" class="w-full">
@@ -162,6 +191,7 @@ async function toggle(transaction: Transaction): Promise<void> {
           <label for="financas-valor" class="text-sm font-medium">Valor (R$)</label>
           <input
             id="financas-valor"
+            ref="amountInput"
             v-model="amount"
             type="text"
             inputmode="decimal"
@@ -196,9 +226,19 @@ async function toggle(transaction: Transaction): Promise<void> {
             class="w-full"
           />
         </div>
-        <div class="sm:col-span-2">
+        <div class="flex flex-wrap gap-2 sm:col-span-2">
           <Button type="submit" size="sm" :disabled="store.isBusy || !store.ready">
-            Registrar lançamento
+            {{ editing ? 'Salvar alterações' : 'Registrar lançamento' }}
+          </Button>
+          <Button
+            v-if="editing"
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="store.isBusy"
+            @click="clearForm"
+          >
+            Cancelar edição
           </Button>
         </div>
       </form>
@@ -235,6 +275,16 @@ async function toggle(transaction: Transaction): Promise<void> {
           </span>
           <span class="flex items-center gap-3">
             <span>{{ signedText(transaction) }}</span>
+            <Button
+              v-if="transaction.state === 'active'"
+              variant="ghost"
+              size="sm"
+              :disabled="store.isBusy"
+              :aria-label="`Editar: ${transaction.description}`"
+              @click="startEdit(transaction)"
+            >
+              Editar
+            </Button>
             <Button
               variant="ghost"
               size="sm"

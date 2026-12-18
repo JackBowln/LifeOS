@@ -416,7 +416,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Excluir é ir para a lixeira: o registro muda de estado e guarda o instante, e pode ser restaurado. Não há exclusão física, como nas outras coleções pessoais.
 - Resumo do mês e despesas por categoria consideram só lançamentos ativos. Lixeira não entra em nenhum total.
 - Validação: as regras conferem formato e faixas (tipo, valor inteiro entre 1 e o limite, data no formato AAAA-MM-DD com mês 01 a 12 e dia 01 a 31). A conferência de calendário (30 de fevereiro, por exemplo) fica no contrato do cliente, como nas demais coleções.
-- Fora deste corte: divisão de despesas entre pessoas em espaços compartilhados (com validação de que a soma bate), orçamentos, edição de lançamentos existentes e gráficos. Edição não existe ainda: o que foi registrado fica como está, ou vai para a lixeira.
+- Fora deste corte: divisão de despesas entre pessoas em espaços compartilhados (com validação de que a soma bate), orçamentos, edição de lançamentos existentes e gráficos. Edição entrou no ADR-056.
 - Valores seguem a moeda e o idioma escolhidos em Configurações (formatação de `shared/lib/format.ts`). A primeira versão fixava reais; a correção está no commit `1d2d2da`.
 - Estado: contratos (7 testes), lógica pura (8), regras (4 nos emuladores) e e2e (nos dois projetos) prontos. As regras foram publicadas no projeto real, e o site foi publicado em 2026-12-18.
 
@@ -428,3 +428,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Consultas ficam com um único campo (`orderBy` em `updatedAt` ou `where` de igualdade), então não exigem índice composto novo.
 - Só o cliente mudou: nenhuma regra do Firestore foi alterada. A publicação do site depende de pedido explícito.
 - Testes: sequência acima de 120 dias e sequência que não passa da data de criação (`habits.logic.test.ts`). A remoção do limite de leitura não tem teste automatizado; é a retirada de uma constante, e a checagem é a leitura do código e o e2e de hábitos.
+
+## ADR-056 — Edição de lançamentos
+
+- Um lançamento ativo ganha o botão "Editar". O formulário da página é o mesmo do cadastro: carrega os valores, troca o título para "Editar lançamento" e o botão para "Salvar alterações". "Cancelar edição" descarta sem gravar.
+- Valor é carregado no formato digitado (`1250,50`), e a mesma regra de `parseAmountToCents` valida a gravação. O contrato `TransactionDraftSchema` continua sendo a única validação de conteúdo.
+- A gravação usa a versão lida (`updateOrg`): se outra aba mudou o lançamento antes, a edição vira conflito e nada é sobrescrito. Não há histórico de versões de lançamentos nesta fase.
+- Sem mudança em regras: a regra de `update` de `transactions` já exige `createdBy`/`createdAt` imutáveis, `updatedBy` do próprio usuário e `version` igual à anterior mais um, então a edição cabe nela.
+- Se o lançamento em edição for para a lixeira, o formulário é limpo, para não gravar um registro que saiu da lista.
+- Lixeira não é editável: a edição só aparece na visão de lançamentos ativos.
+- Testes: ida e volta do valor (`finance.logic.test.ts`) e e2e de edição com cancelamento e salvamento, nos dois projetos (`financas.spec.ts`). O e2e roda contra as regras reais do emulador, então ele também prova a regra de `update`. Não há teste de regra específico para atualização de `transactions` em `tests/rules`.

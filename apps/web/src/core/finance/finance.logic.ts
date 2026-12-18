@@ -30,6 +30,11 @@ export function parseAmountToCents(text: string): number | null {
   return Number.isSafeInteger(cents) ? cents : null
 }
 
+/** Valor em centavos no formato digitado (1250,50), para preencher o formulário ao editar. */
+export function centsToAmountText(cents: number): string {
+  return `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')}`
+}
+
 /** Mês civil de uma data AAAA-MM-DD, no formato AAAA-MM. */
 export function monthOf(date: string): string {
   return date.slice(0, 7)

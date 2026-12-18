@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction, TransactionKind } from '@lifeos/contracts'
-import { expensesByCategory, monthList, parseAmountToCents, summaryOf } from './finance.logic'
+import {
+  centsToAmountText,
+  expensesByCategory,
+  monthList,
+  parseAmountToCents,
+  summaryOf,
+} from './finance.logic'
 
 function tx(
   id: string,
@@ -30,6 +36,16 @@ function tx(
     ...overrides,
   }
 }
+
+describe('texto do valor ao editar', () => {
+  it('mostra o valor no formato digitado e volta ao mesmo número de centavos', () => {
+    expect(centsToAmountText(125050)).toBe('1250,50')
+    expect(centsToAmountText(5)).toBe('0,05')
+    for (const cents of [5, 100, 125050, 100_000_000_000]) {
+      expect(parseAmountToCents(centsToAmountText(cents))).toBe(cents)
+    }
+  })
+})
 
 describe('parseAmountToCents', () => {
   it('lê vírgula decimal com ponto de milhar', () => {

@@ -51,4 +51,29 @@ test.describe('Fase 6: finanças pessoais', () => {
     await expect(page.getByText('Informe o valor, por exemplo 25,90.')).toBeVisible()
     await expect(page.getByText('Lançamento registrado.', { exact: true })).toHaveCount(0)
   })
+
+  test('edita um lançamento: cancelar não grava, salvar atualiza o resumo', async ({ page }) => {
+    const summary = page.getByRole('region', { name: 'Resumo do mês' })
+    const despesas = summary.locator('dl > div').filter({ hasText: 'Despesas' })
+
+    await page.locator('#financas-tipo').selectOption('despesa')
+    await page.locator('#financas-valor').fill('250,50')
+    await page.locator('#financas-categoria').fill('Moradia')
+    await page.locator('#financas-descricao').fill('Aluguel')
+    await page.getByRole('button', { name: 'Registrar lançamento' }).click()
+    await expect(page.getByText('Lançamento registrado.', { exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Editar: Aluguel' }).click()
+    await expect(page.locator('#financas-valor')).toHaveValue('250,50')
+    await page.locator('#financas-valor').fill('300,00')
+    await page.getByRole('button', { name: 'Cancelar edição' }).click()
+    await expect(despesas.locator('dd', { hasText: /250,50/ })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Editar: Aluguel' }).click()
+    await page.locator('#financas-valor').fill('300,00')
+    await page.getByRole('button', { name: 'Salvar alterações' }).click()
+    await expect(page.getByText('Lançamento atualizado.', { exact: true })).toBeVisible()
+    await expect(despesas.locator('dd', { hasText: /300,00/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Registrar lançamento' })).toBeVisible()
+  })
 })

@@ -109,6 +109,23 @@ export const useFinanceStore = defineStore('finance', () => {
     }, 'Não foi possível registrar o lançamento agora.')
   }
 
+  /** Edita um lançamento. A versão lida vai junto: edição concorrente vira conflito, não sobrescrita. */
+  function updateTransaction(transaction: Transaction, input: unknown): Promise<boolean> {
+    return run(async () => {
+      const draft = parseDraft(input)
+      const by = currentUid()
+      await updateOrg(
+        { uid: by },
+        'transactions',
+        transaction.id,
+        transaction.version,
+        fieldsOf(draft),
+        by,
+        new Date().toISOString(),
+      )
+    }, 'Não foi possível salvar o lançamento agora.')
+  }
+
   /** Vai para a lixeira ou volta dela. O registro continua existindo nos dois casos. */
   function setState(transaction: Transaction, state: 'active' | 'deleted'): Promise<boolean> {
     return run(async () => {
@@ -134,6 +151,7 @@ export const useFinanceStore = defineStore('finance', () => {
     start,
     stop,
     createTransaction,
+    updateTransaction,
     setState,
   }
 })
