@@ -254,4 +254,49 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
       .analyze()
     expect(results.violations, 'violações em /colecoes com filtros').toEqual([])
   })
+
+  test('mover item: troca de coleção avisa o que sai e leva o item para outra coleção', async ({
+    page,
+  }) => {
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Discos origem')
+    await page.locator('#campo-rotulo-0').fill('Estado')
+    await page.locator('#campo-tipo-0').selectOption('enum')
+    await page.locator('#campo-opcoes-0').fill('novo, usado')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.locator('#colecao-nome').fill('Discos destino')
+    await page.locator('#campo-rotulo-0').fill('Obs')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByRole('button', { name: 'Discos destino', exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Discos origem', exact: true }).click()
+    await page.locator('#item-titulo').fill('Abbey Road')
+    await page.locator('#item-estado').selectOption('novo')
+    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await expect(page.locator('#item-titulo')).toHaveValue('')
+
+    await page.getByRole('button', { name: 'Editar Abbey Road' }).click()
+    await page.locator('#item-colecao').selectOption({ label: 'Discos destino' })
+    await expect(
+      page.getByText('Ao salvar nesta coleção, estes valores saem do item: Estado.'),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Salvar item' }).click()
+    await expect(page.getByText('Item movido para Discos destino.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Discos destino', exact: true }).click()
+    await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Editar Abbey Road' }).click()
+    await page.locator('#item-colecao').selectOption('')
+    await page.getByRole('button', { name: 'Salvar item' }).click()
+    await expect(page.getByText('Item movido para Sem coleção.')).toBeVisible()
+    await page.getByRole('button', { name: 'Sem coleção', exact: true }).click()
+    await expect(page.getByText('Abbey Road', { exact: true })).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações ao mover item').toEqual([])
+  })
 })

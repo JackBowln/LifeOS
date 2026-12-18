@@ -475,6 +475,7 @@ export const useOrganizationStore = defineStore('organization', () => {
           item.version,
           {
             ...itemPayload(collection?.fields ?? [], input),
+            collectionId: collection?.id ?? null,
             ...(input.photos ? { photos: input.photos } : {}),
           },
           currentUid(),

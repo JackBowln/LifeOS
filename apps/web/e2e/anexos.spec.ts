@@ -152,4 +152,43 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
       .analyze()
     expect(results.violations, 'violações no cadastro por foto').toEqual([])
   })
+
+  test('mover item com capa: a foto vai para o item e continua na galeria do destino', async ({
+    page,
+  }) => {
+    await page.goto('/colecoes')
+    await expect(page.locator('#colecao-nome')).toBeEnabled()
+    await page.locator('#colecao-nome').fill('Capas origem')
+    await page.locator('#campo-rotulo-0').fill('Capa')
+    await page.locator('#campo-tipo-0').selectOption('image')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.locator('#colecao-nome').fill('Capas destino')
+    await page.locator('#campo-rotulo-0').fill('Obs')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByRole('button', { name: 'Capas destino', exact: true })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Capas origem', exact: true }).click()
+    await page.locator('#item-titulo').fill('Livro com capa')
+    await page
+      .getByRole('group', { name: 'Capa' })
+      .getByLabel('Escolher arquivo para Capa')
+      .setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: PNG_1X1 })
+    await expect(
+      page
+        .getByRole('group', { name: 'Capa' })
+        .getByRole('button', { name: 'Ver capa.png', exact: true }),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await expect(page.locator('#item-titulo')).toHaveValue('')
+
+    await page.getByRole('button', { name: 'Editar Livro com capa' }).click()
+    await page.locator('#item-colecao').selectOption({ label: 'Capas destino' })
+    await page.getByRole('button', { name: 'Salvar item' }).click()
+    await expect(page.getByText('Item movido para Capas destino.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Capas destino', exact: true }).click()
+    await page.getByRole('button', { name: 'Galeria', exact: true }).click()
+    await expect(page.getByRole('img', { name: 'capa.png' })).toBeVisible()
+  })
 })

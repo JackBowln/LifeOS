@@ -561,3 +561,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Decisão, espaço: o campo só libera depois que o espaço conecta. `currentWorkspaceId()` não é reativo, então a tela lê junto de `workspaceReady`. Sem isso, o envio saía com caminho vazio e o Storage recusava.
 - Código: `packages/contracts/src/organization.ts` (ItemSchema), `firestore.rules` (validItem e update), `apps/web/src/core/organization/organization.store.ts` (createItem e updateItem aceitam null), `apps/web/src/core/attachments/attachment-image.ts` (`rotateImage`), `apps/web/src/modules/collections/CollectionsPage.vue`. Testes: `packages/contracts/src/organization.test.ts`, `tests/rules/organization.test.ts` (mover, destino inexistente, avulso, limite de fotos) e `apps/web/e2e/anexos.spec.ts`.
 - Limites e pendências: sem recorte. Sem criar coleção dentro do cadastro. Sem cadastro por foto em Hoje, na paleta e como ação global no celular. Sem tela para mover item entre coleções (a regra já permite). Sem edição de título e foto do item avulso. Sem extração por IA nem busca de código de barras no cadastro. A foto é a imagem inteira, sem miniatura. Sem cota por espaço e sem limpeza de órfãos. Nada foi testado contra o Storage real, e o Storage não está habilitado no projeto real.
+
+## ADR-067 — Mover item entre coleções
+
+- Contexto: a seção 4 pede que itens possam mudar de coleção sem perder foto, identificador ou vínculos. O ADR-066 deixou a regra pronta, mas faltava a tela.
+- Decisão, tela: o formulário de edição tem o seletor "Coleção" (com "Sem coleção"). Trocar e salvar move o item. O item mantém id, criação e fotos.
+- Decisão, o que sai: antes de salvar, a tela lista os campos de texto, número, data, lista, link ou código de barras que o destino não tem (mesma chave e mesmo tipo). Esses valores saem do item, e o aviso aparece antes do clique.
+- Decisão, fotos: a foto de um campo de Imagem que o destino não tem vai para `photos` do item, então continua aparecendo na galeria. O limite de 10 fotos vale também aqui, e bloqueia o movimento se passar.
+- Decisão, arquivos: um campo de Arquivo com anexos que o destino não tem bloqueia o movimento, com a mensagem para remover os arquivos antes. Assim nenhum arquivo some sem aviso.
+- Código: `apps/web/src/modules/collections/CollectionsPage.vue` (`moveReport`, `saveItem`), `organization.store.ts` (`updateItem` grava `collectionId`). E2E: `apps/web/e2e/organizacao.spec.ts` (mover entre coleções e para "Sem coleção") e `apps/web/e2e/anexos.spec.ts` (foto de campo de Imagem chega à galeria do destino).
+- Limites: a tela não mostra uma prévia de como o item ficará no destino. Mover em lote não existe. Os valores que saem não são guardados em lugar nenhum (o aviso é a garantia).

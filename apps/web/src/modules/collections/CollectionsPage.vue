@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import {
+  ATTACHMENTS_PER_FIELD_MAX,
   COLLECTION_FIELDS_MAX,
   FIELD_TYPES,
   isValidBarcode,
@@ -391,9 +392,53 @@ function onRemoved(attachment: Attachment): void {
   } else void attachments.discardFile(attachment.path)
 }
 
+// Mover item (ADR-067): a coleção pode ser trocada no formulário de edição. Valores de campos que
+// o destino não tem saem do item (o aviso mostra antes). Fotos de campos de Imagem vão para photos.
+// Arquivos de campos de Arquivo bloqueiam o movimento, para não perder nada em silêncio.
+const editCollectionId = ref('')
+const editTarget = computed<Collection | null>(() =>
+  editCollectionId.value === ''
+    ? null
+    : (organization.collections.find((entry) => entry.id === editCollectionId.value) ?? null),
+)
+const movingFrom = computed(
+  () => editingItemId.value !== null && editCollectionId.value !== (selected.value?.id ?? ''),
+)
+
+/** O destino tem um campo com a mesma chave e o mesmo tipo: o valor fica. */
+function keptIn(field: CollectionField, target: Collection | null): boolean {
+  return (target?.fields ?? []).some(
+    (entry) => entry.key === field.key && entry.type === field.type,
+  )
+}
+
+const moveReport = computed(() => {
+  const report = {
+    lost: [] as string[],
+    photos: [] as Attachment[],
+    blocked: null as string | null,
+  }
+  const source = selected.value
+  if (!movingFrom.value || !source) return report
+  const destination = editTarget.value?.name ?? 'Sem coleção'
+  for (const field of source.fields) {
+    if (keptIn(field, editTarget.value)) continue
+    if (field.type === 'image') report.photos.push(...(itemAttachments.value[field.key] ?? []))
+    else if (field.type === 'file') {
+      if ((itemAttachments.value[field.key] ?? []).length > 0)
+        report.blocked ??= `O campo ${field.label} tem arquivos que não cabem em ${destination}. Remova-os antes de mover.`
+    } else if ((itemValues.value[field.key] ?? '') !== '') report.lost.push(field.label)
+  }
+  const current = organization.selectedItems.find((item) => item.id === editingItemId.value)
+  if ((current?.photos.length ?? 0) + report.photos.length > ATTACHMENTS_PER_FIELD_MAX)
+    report.blocked ??= 'Mover deixaria o item com mais de 10 fotos. Remova algumas antes.'
+  return report
+})
+
 function resetItemForm(): void {
   lookup.value = { ...IDLE }
   editingItemId.value = null
+  editCollectionId.value = ''
   itemTitle.value = ''
   itemValues.value = {}
   itemError.value = null
@@ -415,6 +460,7 @@ function openItem(item: Item): void {
   if (!selected.value) return
   clearAttachments()
   editingItemId.value = item.id
+  editCollectionId.value = item.collectionId ?? ''
   itemTitle.value = item.title
   const fields = selected.value.fields
   itemValues.value = Object.fromEntries(
@@ -436,18 +482,31 @@ async function saveItem(): Promise<void> {
   if (!selected.value) return
   itemFeedback.value = null
   itemError.value = null
+  const current = organization.selectedItems.find((item) => item.id === editingItemId.value) ?? null
+  const target = current ? editTarget.value : selected.value
+  const moving = current !== null && (target?.id ?? null) !== current.collectionId
+  if (moving && moveReport.value.blocked) {
+    itemError.value = moveReport.value.blocked
+    return
+  }
   const attachmentValues = Object.fromEntries(
     selected.value.fields
       .filter(isAttachmentField)
       .map((field) => [field.key, itemAttachments.value[field.key] ?? []]),
   )
   const input = { title: itemTitle.value, values: { ...itemValues.value, ...attachmentValues } }
-  const current = organization.selectedItems.find((item) => item.id === editingItemId.value) ?? null
   const ok = current
-    ? await organization.updateItem(current, selected.value, input)
-    : await organization.createItem(selected.value, input)
+    ? await organization.updateItem(current, target, {
+        ...input,
+        photos: [...current.photos, ...(moving ? moveReport.value.photos : [])],
+      })
+    : await organization.createItem(target, input)
   if (ok) {
-    itemFeedback.value = current ? 'Item salvo.' : 'Item adicionado.'
+    itemFeedback.value = moving
+      ? `Item movido para ${target?.name ?? 'Sem coleção'}.`
+      : current
+        ? 'Item salvo.'
+        : 'Item adicionado.'
     // Gravado: os anexos do formulário agora pertencem ao item. Os trocados ou tirados saem do Storage.
     storedAttachments.value = Object.values(itemAttachments.value).flat()
     for (const item of droppedAttachments.value) void attachments.discardFile(item.path)
@@ -1045,6 +1104,26 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                 :class="fieldClass"
                 maxlength="200"
               />
+            </div>
+            <div v-if="editingItemId" class="space-y-1">
+              <label for="item-colecao" class="text-sm font-medium">Coleção</label>
+              <select id="item-colecao" v-model="editCollectionId" :class="fieldClass">
+                <option value="">Sem coleção</option>
+                <option
+                  v-for="collection in orderedCollections"
+                  :key="collection.id"
+                  :value="collection.id"
+                >
+                  {{ collection.name }}
+                </option>
+              </select>
+              <p v-if="moveReport.lost.length" role="status" class="text-sm text-muted-foreground">
+                Ao salvar nesta coleção, estes valores saem do item:
+                {{ moveReport.lost.join(', ') }}.
+              </p>
+              <p v-if="moveReport.blocked" role="alert" class="text-sm text-destructive">
+                {{ moveReport.blocked }}
+              </p>
             </div>
             <div class="grid gap-3 sm:grid-cols-2">
               <div v-for="field in selected.fields" :key="field.key">
