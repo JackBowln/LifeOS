@@ -594,3 +594,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Limite conhecido: o filtro roda no navegador sobre os itens já carregados. Coleções muito grandes precisam de paginação ou de consulta no servidor (pendente na seção 4).
 - Código: `apps/web/src/core/organization/collection-view.ts` (`matchesFilter`, `MAX_SUFFIX`), `apps/web/src/modules/collections/CollectionsPage.vue`. Testes: `collection-view.test.ts` (6 casos novos) e `apps/web/e2e/organizacao.spec.ts` (faixa numérica).
 - Não testado: faixa de data no e2e (só unidade); acentuação em filtros de link.
+
+## ADR-070 — Cadastrar por foto como ação global
+
+- Contexto: a seção 4 pede "Cadastrar por foto" no Hoje, na paleta, nas coleções e no celular. Até aqui só existia dentro de Coleções.
+- Decisão: a ação leva a `/colecoes?foto=1`. A página rola até a área "Cadastrar por foto" e tenta focar o campo de arquivo; em seguida limpa o parâmetro da URL. A paleta (Ctrl/Cmd+K) tem o comando "Cadastrar por foto", e o botão de busca do celular abre a mesma paleta. O Hoje tem um link para a mesma rota.
+- Decisão, sem duplicar a lógica: o cadastro continua o mesmo (ADR-066). Nenhuma regra nova no servidor.
+- Limite conhecido: o foco no campo só acontece se o workspace já estiver pronto; com o campo desabilitado, o foco não é aplicado. O e2e confere a rota e o título da área, não o foco.
+- Código: `apps/web/src/app/CommandPalette.vue`, `apps/web/src/modules/today/TodayPage.vue`, `apps/web/src/modules/collections/CollectionsPage.vue` (`focusCapture`). Teste: `apps/web/e2e/anexos.spec.ts` ("Cadastrar por foto como ação global").
+- Não feito: recorte da foto, e a ação ainda não sobe para o Storage em produção (depende da ativação do Storage).

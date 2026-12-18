@@ -157,6 +157,14 @@ const preferenceRows = computed(() => [
       <span class="font-medium text-foreground">{{ spaces.activeSpace?.name ?? 'Pessoal' }}</span>
     </p>
 
+    <RouterLink
+      to="/colecoes?foto=1"
+      :class="buttonVariants({ variant: 'outline', size: 'sm' })"
+      class="w-fit"
+    >
+      Cadastrar por foto
+    </RouterLink>
+
     <details class="rounded-lg border border-border bg-card p-4 text-sm">
       <summary class="cursor-pointer font-medium">Personalizar o Hoje</summary>
       <div class="mt-4 space-y-3">

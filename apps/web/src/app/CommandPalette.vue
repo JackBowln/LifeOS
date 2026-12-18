@@ -34,6 +34,13 @@ const commands = computed<Command[]>(() => [
     run: () => void router.push(module.path),
   })),
   {
+    id: 'action:capture-photo',
+    label: 'Cadastrar por foto',
+    keywords: 'foto câmera imagem arquivo capturar cadastro item coleção',
+    kind: 'Ação',
+    run: () => void router.push({ path: '/colecoes', query: { foto: '1' } }),
+  },
+  {
     id: 'action:toggle-sidebar',
     label: preferences.prefs.sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral',
     keywords: 'barra lateral menu navegação mostrar ocultar',

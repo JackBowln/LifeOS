@@ -192,3 +192,25 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
     await expect(page.getByRole('img', { name: 'capa.png' })).toBeVisible()
   })
 })
+
+test.describe('Cadastrar por foto como ação global (ADR-070)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await signUpAndEnter(page, uniqueEmail('foto-global'))
+  })
+
+  test('o Hoje e a paleta levam à área de cadastro por foto', async ({ page }) => {
+    await page.goto('/hoje')
+    await page.getByRole('link', { name: 'Cadastrar por foto' }).click()
+    await expect(page).toHaveURL(/\/colecoes$/)
+    await expect(page.getByRole('heading', { level: 2, name: 'Cadastrar por foto' })).toBeVisible()
+
+    await page.goto('/hoje')
+    await page.keyboard.press('Control+K')
+    const dialog = page.getByRole('dialog', { name: 'Buscar ou executar ação' })
+    await dialog.getByRole('combobox').fill('cadastrar por foto')
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/colecoes$/)
+    await expect(page.getByRole('heading', { level: 2, name: 'Cadastrar por foto' })).toBeVisible()
+  })
+})
