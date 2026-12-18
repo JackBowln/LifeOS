@@ -247,11 +247,12 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'music',
     label: 'Música',
-    description: 'Repertório de violão e listas de escuta.',
+    description: 'Histórico de escuta e repertório pelo ListenBrainz.',
     path: '/musica',
     icon: Music,
     group: 'vida',
     phase: 5,
+    loader: () => import('@/modules/music/MusicPage.vue').then((m) => m.default),
   },
   {
     id: 'assistant',

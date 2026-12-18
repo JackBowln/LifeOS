@@ -8,6 +8,7 @@ import {
   type IntegrationProvider,
   type IntegrationStatus,
   type ListenBrainzRecent,
+  type ListenBrainzRecentInput,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
 
@@ -76,9 +77,14 @@ export async function connectListenBrainz(
   return parsed.data
 }
 
-/** Escutas recentes da conta conectada. Sem conexão, o usuário vem nulo e a lista vazia. */
-export async function listenBrainzRecent(): Promise<ListenBrainzRecent> {
-  const data = await call<Record<string, never>, unknown>('listenBrainzRecent', {})
+/**
+ * Uma página de escutas da conta conectada: as mais recentes, ou as anteriores a `before`.
+ * Sem conexão, o usuário vem nulo e a lista vazia.
+ */
+export async function listenBrainzRecent(
+  input: ListenBrainzRecentInput = {},
+): Promise<ListenBrainzRecent> {
+  const data = await call<ListenBrainzRecentInput, unknown>('listenBrainzRecent', input)
   const parsed = ListenBrainzRecentSchema.safeParse(data)
   if (!parsed.success) throw new IntegrationApiError(GENERIC)
   return parsed.data

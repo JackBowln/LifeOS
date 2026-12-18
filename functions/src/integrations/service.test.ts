@@ -355,6 +355,13 @@ describe('ListenBrainz (ADR-050)', () => {
     expect(memory.connections.has('alice:spotify')).toBe(false)
   })
 
+  it('paginação: com instante, pede a página anterior a ele', async () => {
+    const { service, http } = build({ routes: { [API]: { body: LISTENS_BODY } } })
+    await service.connectListenBrainz('alice', { username: 'ana' })
+    await service.listenBrainzRecent('alice', { count: 20, before: 1_700_000_000 })
+    expect(http.calls.at(-1)?.url).toBe(`${API}?count=20&max_ts=1700000000`)
+  })
+
   it('falha de rede nas escutas vira falha de troca, sem expor a resposta', async () => {
     const { service, memory } = build({ routes: { [API]: { body: LISTENS_BODY } } })
     await service.connectListenBrainz('alice', { username: 'ana' })

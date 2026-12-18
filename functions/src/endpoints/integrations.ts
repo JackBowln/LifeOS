@@ -6,6 +6,7 @@ import type { z } from 'zod'
 import {
   CompleteIntegrationInputSchema,
   ConnectListenBrainzInputSchema,
+  ListenBrainzRecentInputSchema,
   StartIntegrationInputSchema,
 } from '@lifeos/contracts'
 import { REGION } from './callables'
@@ -136,5 +137,6 @@ export const connectListenBrainz = onCall(publicOptions, (request) => {
 
 export const listenBrainzRecent = onCall(publicOptions, (request) => {
   const uid = requireUid(request)
-  return run('listenBrainzRecent', () => service().listenBrainzRecent(uid))
+  const input = parseInput(ListenBrainzRecentInputSchema, request.data ?? {})
+  return run('listenBrainzRecent', () => service().listenBrainzRecent(uid, input))
 })

@@ -16,7 +16,7 @@ describe('registro de módulos', () => {
     }
   })
 
-  it('marca como disponível apenas o que tem página real (Fases 0 a 3, parte da 4 e hábitos, foco, carreira e prática da 5)', () => {
+  it('marca como disponível apenas o que tem página real (Fases 0 a 3, parte da 4 e hábitos, foco, carreira, prática e música da 5)', () => {
     const available = MODULES.filter(isAvailable).map((m) => m.id)
     expect(available.sort()).toEqual([
       'automations',
@@ -27,6 +27,7 @@ describe('registro de módulos', () => {
       'focus',
       'habits',
       'inbox',
+      'music',
       'notes',
       'practice',
       'projects',

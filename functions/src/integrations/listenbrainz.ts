@@ -9,9 +9,13 @@ export const LISTENBRAINZ_API = 'https://api.listenbrainz.org'
 
 const USER_AGENT = 'LifeOS/0.1 (+https://life-os-c856a.web.app)'
 
-/** Endereço das escutas mais recentes do usuário (count limitado pelo chamador). */
-export function listensUrl(username: string, count: number): string {
-  return `${LISTENBRAINZ_API}/1/user/${encodeURIComponent(username)}/listens?count=${count}`
+/**
+ * Endereço das escutas do usuário (count limitado pelo chamador). Com `before`, pede só as escutas
+ * anteriores a esse instante (max_ts), para a paginação do histórico.
+ */
+export function listensUrl(username: string, count: number, before?: number): string {
+  const base = `${LISTENBRAINZ_API}/1/user/${encodeURIComponent(username)}/listens?count=${count}`
+  return before === undefined ? base : `${base}&max_ts=${before}`
 }
 
 export function listensHeaders(): Record<string, string> {

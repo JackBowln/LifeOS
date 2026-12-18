@@ -5,6 +5,7 @@ import {
   type IntegrationProvider,
   type IntegrationStatus,
   type ListenBrainzRecent,
+  type ListenBrainzRecentInput,
   type StartIntegrationInput,
 } from '@lifeos/contracts'
 import {
@@ -163,8 +164,8 @@ export function createIntegrationService(deps: IntegrationDeps) {
   }
 
   /** Lê as escutas recentes. Erro de rede ou resposta fora do formato vira falha de troca. */
-  async function fetchListens(username: string, count: number): Promise<unknown> {
-    const response = await deps.fetch(listensUrl(username, count), {
+  async function fetchListens(username: string, count: number, before?: number): Promise<unknown> {
+    const response = await deps.fetch(listensUrl(username, count, before), {
       method: 'GET',
       headers: listensHeaders(),
     })
@@ -197,11 +198,17 @@ export function createIntegrationService(deps: IntegrationDeps) {
     return status
   }
 
-  /** Escutas recentes da conta conectada. Sem conexão, devolve lista vazia sem chamar o serviço. */
-  async function listenBrainzRecent(uid: string, count = 10): Promise<ListenBrainzRecent> {
+  /**
+   * Escutas da conta conectada, uma página por vez (mais recentes, ou anteriores a `before`). Sem
+   * conexão, devolve lista vazia sem chamar o serviço.
+   */
+  async function listenBrainzRecent(
+    uid: string,
+    input: ListenBrainzRecentInput = {},
+  ): Promise<ListenBrainzRecent> {
     const status = await deps.store.getConnection(uid, 'listenbrainz')
     if (!status || !status.account) return { username: null, listens: [] }
-    const body = await fetchListens(status.account, count)
+    const body = await fetchListens(status.account, input.count ?? 10, input.before)
     if (!hasListensPayload(body)) throw new IntegrationError('integration.exchange_failed')
     return { username: status.account, listens: parseListens(body) }
   }

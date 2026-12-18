@@ -67,10 +67,23 @@ export const ListenBrainzListenSchema = z.object({
 })
 export type ListenBrainzListen = z.infer<typeof ListenBrainzListenSchema>
 
+/** Escutas por página: limite da API pública para uma chamada. */
+export const LISTENBRAINZ_PAGE_MAX = 50
+
+/**
+ * Pedido de uma página do histórico. `before` é o instante (Unix, em segundos) da escuta mais antiga
+ * já mostrada; sem ele, vêm as mais recentes.
+ */
+export const ListenBrainzRecentInputSchema = z.object({
+  count: z.number().int().min(1).max(LISTENBRAINZ_PAGE_MAX).default(10),
+  before: z.number().int().positive().optional(),
+})
+export type ListenBrainzRecentInput = z.input<typeof ListenBrainzRecentInputSchema>
+
 export const ListenBrainzRecentSchema = z.object({
   /** Usuário conectado, ou nulo quando a conta ainda não foi conectada. */
   username: z.string().max(LISTENBRAINZ_USERNAME_MAX).nullable(),
-  listens: z.array(ListenBrainzListenSchema).max(50),
+  listens: z.array(ListenBrainzListenSchema).max(LISTENBRAINZ_PAGE_MAX),
 })
 export type ListenBrainzRecent = z.infer<typeof ListenBrainzRecentSchema>
 

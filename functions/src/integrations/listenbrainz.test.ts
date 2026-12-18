@@ -13,6 +13,12 @@ describe('listensUrl', () => {
       'https://api.listenbrainz.org/1/user/ana%20lima/listens?count=10',
     )
   })
+
+  it('com instante anterior, pede só as escutas antes dele (max_ts)', () => {
+    expect(listensUrl('ana', 20, 1_700_000_000)).toBe(
+      'https://api.listenbrainz.org/1/user/ana/listens?count=20&max_ts=1700000000',
+    )
+  })
 })
 
 describe('parseListens', () => {
