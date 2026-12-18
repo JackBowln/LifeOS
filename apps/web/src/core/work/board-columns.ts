@@ -57,3 +57,15 @@ export function canHideColumn(columns: BoardColumn[]): boolean {
 export function overWipLimit(count: number, limit: number | null): boolean {
   return limit !== null && count > limit
 }
+
+/** Próxima coluna visível na direção (-1 esquerda, +1 direita). Nas extremidades, fica onde está. */
+export function adjacentVisible(
+  columns: BoardColumn[],
+  status: TaskStatus,
+  delta: -1 | 1,
+): TaskStatus {
+  const order = visibleColumns(columns).map((column) => column.status)
+  const index = order.indexOf(status)
+  if (index === -1) return status
+  return order[Math.min(order.length - 1, Math.max(0, index + delta))] ?? status
+}

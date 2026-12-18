@@ -14,7 +14,7 @@ Regra da especificação: nenhuma fase é concluída com botão decorativo, dado
 - [x] Tokens semânticos claro/escuro, com teste de contraste WCAG AA nos dois temas
 - [x] Registro de módulos como fonte única de navegação, rotas e paleta
 - [x] Shell responsivo: sidebar recolhível (desktop), barra inferior com menu "Mais" (celular), topbar
-- [x] Paleta de comandos com Ctrl/Cmd+K, setas, Enter e Esc; atalhos desativáveis
+- [x] Paleta de comandos com Ctrl/Cmd+K, setas, Enter e Esc; atalho Ctrl/Cmd+Shift+S para recolher o menu (ADR-061); atalhos desativáveis
 - [x] Tema claro, escuro e automático com persistência e sem flash na carga
 - [x] Página Configurações (tema, fuso, moeda, primeiro dia da semana, atalhos) persistida
 - [x] Página Hoje com saudação e data no fuso do usuário e estado real (sem números inventados)
@@ -51,7 +51,7 @@ Estado: **entregue no código e testada nos emuladores** (ADR-026 a ADR-038). Re
 - [x] Caixa de entrada e captura rápida: texto e link, processar em tarefa, arquivar ou lixeira. Extensão, compartilhamento PWA e voz não feitos
 - [x] Projetos com templates editáveis: CRUD, status, prazo e progresso. Modelos próprios são editáveis e ficam na lixeira (ADR-034). Os três modelos prontos são fixos no código (ADR-032)
 - [x] Tarefas com Kanban, filtros, dependências (bloqueio, ADR-029) e recorrência por rolagem ao concluir (ADR-031): Kanban por seletor, busca, filtros e lixeira
-- [~] Colunas do Kanban configuráveis (nome, cor, ordem, ocultação e limite em andamento, ADR-060). Pendentes: arrastar entre colunas, densidade e capa dos cartões, e a auditoria visual do Hoje, Notas e Música
+- [~] Colunas do Kanban configuráveis (nome, cor, ordem, ocultação e limite em andamento, ADR-060) e arrastar entre colunas com mouse ou teclado (ADR-061). Pendentes: ordem dentro da coluna, densidade e capa dos cartões, e a auditoria visual do Hoje, Notas e Música
 - [x] Calendário interno: grade mensal por prazo, dia selecionado, criação de tarefa no dia e tarefas sem prazo
 - [x] Busca textual (chave normalizada gravada no documento, sem acento e sem maiúsculas) nas tarefas
 - [x] Visões de tarefas (Kanban, lista, tabela editável, Próximas, Atrasadas, Aguardando, Backlog) e de projetos (cards, lista, Kanban por status e linha do tempo), ADR-037. Kanban por projeto pelo filtro de projeto. Filtros salvos por espaço, nas preferências da conta (ADR-038)

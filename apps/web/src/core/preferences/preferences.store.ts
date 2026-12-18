@@ -47,6 +47,10 @@ export const usePreferencesStore = defineStore('preferences', () => {
     prefs.value = { ...DEFAULT_PREFERENCES }
   }
 
+  function toggleSidebar(): void {
+    update({ sidebarCollapsed: !prefs.value.sidebarCollapsed })
+  }
+
   // Conta ativa: além do localStorage, as preferências são gravadas na conta (users/{uid}/preferences).
   const remoteUid = ref<string | null>(null)
   let lastRemoteJson = ''
@@ -106,6 +110,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     resolvedTheme,
     update,
     reset,
+    toggleSidebar,
     bindRemote,
     unbindRemote,
     startSystemThemeSync,

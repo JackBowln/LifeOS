@@ -17,6 +17,25 @@ test.describe('Shell e navegação', () => {
     await expect(page).toHaveTitle('Hoje · LifeOS')
   })
 
+  test('Ctrl+Shift+S recolhe e expande o menu, sem disparar ao digitar', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, 'o menu lateral só aparece em telas médias e grandes')
+    await page.goto('/notas')
+    await page.keyboard.press('Control+Shift+S')
+    await expect(page.getByRole('button', { name: 'Expandir menu lateral' })).toBeVisible()
+
+    await page.locator('#nota-corpo').focus()
+    await page.keyboard.press('Control+Shift+S')
+    await expect(page.getByRole('button', { name: 'Expandir menu lateral' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Expandir menu lateral' }).click()
+    await expect(page.getByRole('button', { name: 'Recolher menu lateral' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Recolher menu lateral' })).toBeVisible()
+  })
+
   test('alterna o tema e mantém a escolha após recarregar', async ({ page }) => {
     await page.goto('/hoje')
     await page.getByRole('button', { name: 'Mudar para tema escuro' }).click()

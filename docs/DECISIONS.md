@@ -487,3 +487,19 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Deploy: a regra de `users/{uid}/preferences/current` ganhou o campo `boardColumns`. A regra precisa ser publicada antes do hosting. Sem a regra nova, o Firestore recusa o documento de preferências inteiro, então também param de sincronizar tema e demais preferências. A publicação de regras não foi feita: depende de autorização.
 - Hallmark: a skill está instalada localmente (`~/.claude/plugins/marketplaces/hallmark`). Rodei o `sloplint` sobre o painel novo: apontou falta de foco (corrigido acima) e estados `:active`/`:disabled` que vêm das variantes compartilhadas. Não rodei o modo de renderização nem a auditoria completa de Hoje, Notas e Música.
 - Testes: `packages/contracts/src/preferences.test.ts` (normalização), `apps/web/src/core/work/board-columns.test.ts` (ordem, ocultação, limite), `tests/rules/spaces.test.ts` (até cinco colunas) e `apps/web/e2e/work.spec.ts` (renomear, aviso, ocultar, recarregar, axe e foco por teclado).
+
+## ADR-061 — Atalho do menu lateral e arrastar no Kanban
+
+- Contexto: a seção 2 do prompt de evolução pede um atalho para recolher o menu, arrastar tarefas entre colunas com mouse e teclado, e impedir que uma tarefa bloqueada seja concluída pelo quadro.
+- Decisão, atalho: Ctrl/Cmd+Shift+S alterna o menu lateral (`apps/web/src/core/shortcuts/sidebar-shortcut.ts`). Não dispara com Alt, nem quando o foco está em campo de texto, seletor ou área editável, para não roubar a letra S de quem está digitando. O mesmo comando existe na paleta (Ctrl/Cmd+K, "Recolher/Expandir menu lateral").
+- Decisão, Kanban: cada cartão tem uma alça "Arrastar: <título>".
+  - Mouse: pressionar a alça, arrastar e soltar sobre uma coluna. A coluna sob o ponteiro é achada com `elementFromPoint` e o atributo `data-status`.
+  - Teclado: Espaço ou Enter pega e solta; setas trocam de coluna visível; Esc cancela. Cada passo é anunciado (`aria-live`).
+  - Sem atualização antecipada: o cartão muda de coluna só depois que a gravação volta. Se falhar, ele fica onde estava.
+  - "Desfazer movimento" aparece logo após um arraste. Tarefa repetida não tem desfazer, porque concluir já gerou a próxima ocorrência.
+  - Papel `viewer` não arrasta nem muda estado: a alça e o seletor ficam desabilitados e um aviso explica. As regras do Firestore já barram a escrita; isto é só a interface.
+- Mudança de comportamento: não é possível concluir uma tarefa com dependências abertas, pelo quadro, pelo seletor nem pelo botão Concluir. A mensagem lista as tarefas que faltam. A regra é da interface: as regras do Firestore só checam o formato de `blockedBy`, não o estado das outras tarefas.
+- Limitação conhecida: o atalho Ctrl/Cmd+Shift+S não foi testado no Firefox de Windows e Linux, onde pode abrir a captura de tela. A opção de trocar o atalho nas preferências não foi feita; fica como pendência.
+- Ordem dentro da coluna: não há campo de ordem nas tarefas, então arrastar só muda o estado. A ordem entre cartões de uma coluna fica pendente.
+- Hallmark (floor): removidos os separadores "·" de metadados em Música e Tarefas, e o texto de atraso virou "Atrasada: <data>". O `sloplint` apontava falta de foco visível no painel de colunas, resolvido pela ADR-060. Ainda sobram o alerta de `:active`/`:disabled` vindo das variantes compartilhadas, e os "·" de Projetos, Foco e Organização. Não houve auditoria de renderização completa de Hoje, Notas e Música.
+- Testes: `apps/web/src/core/shortcuts/sidebar-shortcut.test.ts`, `apps/web/src/modules/tasks/board-drag.test.ts`, `adjacentVisible` em `board-columns.test.ts`; e2e em `apps/web/e2e/shell.spec.ts` (atalho, fora do celular) e `apps/web/e2e/work.spec.ts` (arrastar com mouse e teclado, desfazer, bloqueio de conclusão, viewer).

@@ -11,7 +11,7 @@ const preferences = usePreferencesStore()
 const collapsed = computed(() => preferences.prefs.sidebarCollapsed)
 
 function toggle(): void {
-  preferences.update({ sidebarCollapsed: !preferences.prefs.sidebarCollapsed })
+  preferences.toggleSidebar()
 }
 </script>
 
@@ -38,7 +38,10 @@ function toggle(): void {
         :aria-expanded="!collapsed"
         aria-controls="sidebar-nav"
         :aria-label="collapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'"
-        :title="collapsed ? 'Expandir menu' : 'Recolher menu'"
+        :title="
+          collapsed ? 'Expandir menu (Ctrl ou Cmd+Shift+S)' : 'Recolher menu (Ctrl ou Cmd+Shift+S)'
+        "
+        aria-keyshortcuts="Control+Shift+S Meta+Shift+S"
         @click="toggle"
       >
         <PanelLeftOpen v-if="collapsed" class="size-4" aria-hidden="true" />

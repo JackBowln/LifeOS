@@ -10,6 +10,7 @@ import {
   type TaskStatus,
   type TaskVersion,
 } from '@lifeos/contracts'
+import { GripVertical } from 'lucide-vue-next'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import {
@@ -30,6 +31,7 @@ import {
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { columnTitle, overWipLimit, visibleColumns } from '@/core/work/board-columns'
+import { useBoardDrag } from './board-drag'
 import {
   filtersOfSpace,
   removeFilter,
@@ -90,6 +92,77 @@ const hiddenTasks = computed(() =>
     .filter((column) => column.hidden)
     .reduce((total, column) => total + columns.value[column.status].length, 0),
 )
+// Papel do espaço: leitor vê o quadro, mas não move cartões (as regras do Firestore recusam a escrita).
+const canEdit = computed(() => spaces.activeSpace?.role !== 'viewer')
+const board = useBoardDrag({
+  columns: () => preferences.prefs.boardColumns,
+  enabled: () => canEdit.value && work.ready && !work.isBusy,
+  onDrop: (taskId, status) => void dropOn(taskId, status),
+})
+const drag = board.state
+const lastMove = ref<{ taskId: string; from: TaskStatus; to: TaskStatus } | null>(null)
+
+function isOver(status: TaskStatus): boolean {
+  return drag.value !== null && drag.value.over === status && drag.value.over !== drag.value.from
+}
+
+function titleOf(status: TaskStatus): string {
+  const column = preferences.prefs.boardColumns.find((item) => item.status === status)
+  return column ? columnTitle(column) : STATUS_LABEL[status]
+}
+
+const dragAnnouncement = computed(() =>
+  drag.value?.mode === 'keyboard'
+    ? `Destino: ${titleOf(drag.value.over)}. Espaço solta, Esc cancela.`
+    : '',
+)
+
+function onHandleDown(event: PointerEvent, task: Task): void {
+  if (!canEdit.value || !work.ready || work.isBusy) return
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+  board.begin(task.id, task.status, 'pointer')
+}
+
+function onHandleKey(event: KeyboardEvent, task: Task): void {
+  const active = drag.value?.taskId === task.id && drag.value.mode === 'keyboard'
+  if (!active) {
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault()
+      board.begin(task.id, task.status, 'keyboard')
+    }
+    return
+  }
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault()
+    board.step(event.key === 'ArrowLeft' ? -1 : 1)
+  } else if (event.key === ' ' || event.key === 'Enter') {
+    event.preventDefault()
+    board.finish('keyboard')
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    board.cancel()
+  }
+}
+
+/** Solta o cartão em outra coluna. Sem atualização antecipada: se a gravação falhar, ele não muda. */
+async function dropOn(taskId: string, status: TaskStatus): Promise<void> {
+  const task = work.tasks.find((item) => item.id === taskId)
+  if (!task || task.status === status) return
+  const from = task.status
+  await move(task, status)
+  const recurring = Boolean(task.recurrence) && (from === 'done' || status === 'done')
+  lastMove.value = listError.value === null && !recurring ? { taskId, from, to: status } : null
+}
+
+/** Desfaz o último arraste. Tarefa repetida fica de fora: concluir gera a próxima ocorrência. */
+async function undoMove(): Promise<void> {
+  const last = lastMove.value
+  if (!last) return
+  lastMove.value = null
+  const task = work.tasks.find((item) => item.id === last.taskId)
+  if (task) await move(task, last.from)
+}
+
 const COLOR_BAR = {
   neutral: 'bg-muted-foreground',
   info: 'bg-info',
@@ -219,6 +292,12 @@ function completionMessage(task: Task): string {
 }
 
 function move(task: Task, status: TaskStatus): Promise<void> {
+  if (status === 'done' && task.status !== 'done' && openBlockers(task).length > 0) {
+    listError.value = `Conclua antes: ${openBlockers(task)
+      .map((item) => item.title)
+      .join(', ')}.`
+    return Promise.resolve()
+  }
   const success =
     status === 'done' && task.status !== 'done' && task.recurrence
       ? completionMessage(task)
@@ -309,7 +388,7 @@ function setDue(task: Task, value: string): Promise<void> {
 
 function dueLabel(task: Task): { text: string; tone: string } | null {
   const state = dueStateOf(task, today.value)
-  if (state === 'overdue') return { text: `Atrasada · ${task.dueDate}`, tone: 'text-destructive' }
+  if (state === 'overdue') return { text: `Atrasada: ${task.dueDate}`, tone: 'text-destructive' }
   if (state === 'today') return { text: 'Vence hoje', tone: 'text-foreground' }
   if (state === 'upcoming' && task.dueDate)
     return { text: `Prazo ${task.dueDate}`, tone: 'text-muted-foreground' }
@@ -356,6 +435,9 @@ const PRIORITY_OPTIONS = PRIORITIES
       Preparando seu espaço…
     </p>
     <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
+    <Button v-if="lastMove && view === 'board'" variant="outline" size="sm" @click="undoMove">
+      Desfazer movimento
+    </Button>
     <p v-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
 
     <template v-if="view !== 'trash'">
@@ -526,6 +608,14 @@ const PRIORITY_OPTIONS = PRIORITIES
           </p>
         </div>
         <BoardColumnsPanel v-if="showColumns" id="colunas-quadro" />
+        <p v-if="!canEdit" class="text-sm text-muted-foreground">
+          Você pode ver este espaço, mas não mover tarefas.
+        </p>
+        <p id="arrastar-ajuda" class="text-xs text-muted-foreground">
+          Pelo teclado: foque o ícone de arrastar, aperte Espaço, troque de coluna com as setas e
+          aperte Espaço para soltar. Esc cancela.
+        </p>
+        <p class="sr-only" aria-live="polite">{{ dragAnnouncement }}</p>
       </div>
 
       <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
@@ -543,7 +633,9 @@ const PRIORITY_OPTIONS = PRIORITIES
           v-for="column in boardColumns"
           :key="column.status"
           :aria-labelledby="`coluna-${column.status}`"
-          class="flex min-w-56 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3"
+          :data-status="column.status"
+          class="flex min-w-56 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 transition-colors duration-150 motion-reduce:transition-none"
+          :class="isOver(column.status) ? 'ring-2 ring-ring' : ''"
         >
           <h2
             :id="`coluna-${column.status}`"
@@ -562,6 +654,9 @@ const PRIORITY_OPTIONS = PRIORITIES
           >
             Acima do limite de {{ column.wipLimit }} em andamento
           </p>
+          <p v-if="isOver(column.status)" class="text-xs font-medium text-foreground">
+            Soltar aqui
+          </p>
           <p
             v-if="columns[column.status].length === 0"
             class="py-4 text-center text-xs text-muted-foreground"
@@ -571,23 +666,40 @@ const PRIORITY_OPTIONS = PRIORITIES
           <article
             v-for="task in columns[column.status]"
             :key="task.id"
-            class="space-y-2 rounded-md border border-border bg-card p-3 text-sm"
+            class="space-y-2 rounded-md border border-border bg-card p-3 text-sm transition-opacity duration-150 motion-reduce:transition-none"
+            :class="drag?.taskId === task.id ? 'opacity-60' : ''"
           >
-            <h3
-              class="break-words font-medium"
-              :class="task.status === 'done' ? 'line-through opacity-70' : ''"
-            >
-              {{ task.title }}
-            </h3>
+            <div class="flex items-start gap-2">
+              <button
+                type="button"
+                class="touch-none grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                :disabled="!canEdit || !work.ready || work.isBusy"
+                :aria-label="`Arrastar: ${task.title}`"
+                aria-describedby="arrastar-ajuda"
+                @pointerdown="onHandleDown($event, task)"
+                @pointermove="board.pointerMove($event)"
+                @pointerup="board.finish('pointer')"
+                @pointercancel="board.cancel()"
+                @keydown="onHandleKey($event, task)"
+              >
+                <GripVertical class="size-4" aria-hidden="true" />
+              </button>
+              <h3
+                class="min-w-0 flex-1 break-words font-medium"
+                :class="task.status === 'done' ? 'line-through opacity-70' : ''"
+              >
+                {{ task.title }}
+              </h3>
+            </div>
             <p class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
               <span>{{ PRIORITY_LABEL[task.priority] }}</span>
-              <span v-if="task.projectId && projectNames.get(task.projectId)"
-                >· {{ projectNames.get(task.projectId) }}</span
-              >
-              <span v-if="dueLabel(task)" :class="dueLabel(task)?.tone"
-                >· {{ dueLabel(task)?.text }}</span
-              >
-              <span v-if="task.recurrence">· {{ describeRecurrence(task.recurrence) }}</span>
+              <span v-if="task.projectId && projectNames.get(task.projectId)">{{
+                projectNames.get(task.projectId)
+              }}</span>
+              <span v-if="dueLabel(task)" :class="dueLabel(task)?.tone">{{
+                dueLabel(task)?.text
+              }}</span>
+              <span v-if="task.recurrence">{{ describeRecurrence(task.recurrence) }}</span>
             </p>
             <div class="flex flex-wrap items-center gap-2">
               <label class="sr-only" :for="`mover-${task.id}`">Mover "{{ task.title }}"</label>
@@ -596,7 +708,7 @@ const PRIORITY_OPTIONS = PRIORITIES
                 :value="task.status"
                 :class="fieldClass"
                 class="h-8 w-auto text-xs"
-                :disabled="work.isBusy || !work.ready"
+                :disabled="work.isBusy || !work.ready || !canEdit"
                 @change="move(task, ($event.target as HTMLSelectElement).value as TaskStatus)"
               >
                 <option v-for="option in STATUS_OPTIONS" :key="option" :value="option">
@@ -670,9 +782,11 @@ const PRIORITY_OPTIONS = PRIORITIES
                   :key="entry.version"
                   class="flex flex-wrap items-center justify-between gap-2"
                 >
-                  <span>
-                    Versão {{ entry.version }} · {{ entry.title }} ·
-                    {{ STATUS_LABEL[entry.status] }} · {{ whenLabel(entry.updatedAt) }}
+                  <span class="flex flex-wrap gap-x-3">
+                    <span class="font-medium">Versão {{ entry.version }}</span>
+                    <span>{{ entry.title }}</span>
+                    <span>{{ STATUS_LABEL[entry.status] }}</span>
+                    <span class="text-muted-foreground">{{ whenLabel(entry.updatedAt) }}</span>
                   </span>
                   <Button
                     variant="outline"
@@ -864,14 +978,14 @@ const PRIORITY_OPTIONS = PRIORITIES
             </p>
             <p class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
               <span>{{ STATUS_LABEL[task.status] }}</span>
-              <span>· {{ PRIORITY_LABEL[task.priority] }}</span>
-              <span v-if="task.projectId && projectNames.get(task.projectId)"
-                >· {{ projectNames.get(task.projectId) }}</span
-              >
-              <span v-if="dueLabel(task)" :class="dueLabel(task)?.tone"
-                >· {{ dueLabel(task)?.text }}</span
-              >
-              <span v-if="task.recurrence">· {{ describeRecurrence(task.recurrence) }}</span>
+              <span>{{ PRIORITY_LABEL[task.priority] }}</span>
+              <span v-if="task.projectId && projectNames.get(task.projectId)">{{
+                projectNames.get(task.projectId)
+              }}</span>
+              <span v-if="dueLabel(task)" :class="dueLabel(task)?.tone">{{
+                dueLabel(task)?.text
+              }}</span>
+              <span v-if="task.recurrence">{{ describeRecurrence(task.recurrence) }}</span>
             </p>
             <p v-if="openBlockers(task).length > 0" class="text-xs text-destructive">
               Bloqueada por:

@@ -9,7 +9,10 @@ const ui = useUiStore()
 
 // Atalhos ficam na raiz (e não no shell) para estarem ativos desde a montagem da aplicação,
 // inclusive antes da primeira navegação assíncrona terminar.
-useGlobalShortcuts(() => ui.openPalette())
+useGlobalShortcuts(
+  () => ui.openPalette(),
+  () => preferences.toggleSidebar(),
+)
 
 onMounted(() => preferences.startSystemThemeSync())
 onUnmounted(() => preferences.stopSystemThemeSync())

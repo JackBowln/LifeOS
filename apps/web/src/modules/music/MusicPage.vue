@@ -95,11 +95,20 @@ onMounted(() => {
         class="space-y-2 rounded-lg border border-border bg-card p-5"
       >
         <h2 id="musica-resumo" class="text-base font-semibold">Resumo</h2>
-        <p class="text-sm">
-          Conectado como <span class="font-medium">{{ music.username }}</span> ·
-          <span class="font-medium">{{ music.listens.length }}</span> escutas carregadas ·
-          <span class="font-medium">{{ artistCount }}</span> artistas diferentes
-        </p>
+        <dl class="flex flex-wrap gap-x-8 gap-y-3 text-sm">
+          <div>
+            <dt class="text-muted-foreground">Conta</dt>
+            <dd class="font-medium">{{ music.username }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted-foreground">Escutas carregadas</dt>
+            <dd class="font-medium">{{ music.listens.length }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted-foreground">Artistas diferentes</dt>
+            <dd class="font-medium">{{ artistCount }}</dd>
+          </div>
+        </dl>
       </section>
 
       <div class="grid gap-6 md:grid-cols-2">
@@ -130,7 +139,7 @@ onMounted(() => {
             >
               <span
                 >{{ item.track }}
-                <span class="text-muted-foreground">· {{ item.artist }}</span></span
+                <span class="block text-xs text-muted-foreground">{{ item.artist }}</span></span
               >
               <span class="text-muted-foreground">{{ item.plays }}</span>
             </li>
@@ -151,10 +160,12 @@ onMounted(() => {
             class="py-2"
           >
             <span class="font-medium">{{ listen.artist }}</span> — {{ listen.track }}
-            <span class="block text-xs text-muted-foreground"
-              >{{ whenText(listen.listenedAt)
-              }}<template v-if="listen.release"> · {{ listen.release }}</template></span
-            >
+            <span class="block text-xs text-muted-foreground">{{
+              whenText(listen.listenedAt)
+            }}</span>
+            <span v-if="listen.release" class="block text-xs text-muted-foreground">{{
+              listen.release
+            }}</span>
           </li>
         </ul>
         <p v-else-if="music.loaded" class="text-sm text-muted-foreground">Nenhuma escuta ainda.</p>

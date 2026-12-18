@@ -101,7 +101,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     const card = page.locator('article', {
       has: page.getByRole('heading', { name: 'Pagar aluguel' }),
     })
-    await expect(card.getByText('· Todo mês')).toBeVisible()
+    await expect(card.locator('span', { hasText: /^Todo mês$/ })).toBeVisible()
 
     await card.getByRole('button', { name: 'Concluir', exact: true }).click()
     await expect(page.getByRole('status')).toHaveText(
@@ -122,7 +122,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await page.goto('/tarefas')
     const todo = page.locator('section[aria-labelledby="coluna-todo"]')
     await expect(todo.getByRole('heading', { name: 'Reservar hospedagem' })).toBeVisible()
-    await expect(todo.getByText('· Férias de julho')).toHaveCount(5)
+    await expect(todo.getByText('Férias de julho')).toHaveCount(5)
   })
 
   test('histórico guarda a versão anterior e restaura uma delas', async ({ page }) => {
@@ -134,7 +134,12 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.getByRole('status')).toHaveText(/Movida para "Em andamento"/)
 
     await card.getByText('Histórico', { exact: true }).click()
-    await expect(card.getByText('Versão 0 · Versão teste · A fazer')).toBeVisible()
+    await expect(card.getByText('Versão 0')).toBeVisible()
+    await expect(
+      card
+        .getByRole('list', { name: /Versões anteriores/ })
+        .getByText('Versão teste', { exact: true }),
+    ).toBeVisible()
     await card.getByRole('button', { name: 'Restaurar versão 0 de "Versão teste"' }).click()
     await expect(page.getByRole('status')).toHaveText(/Versão 0 restaurada/)
 
@@ -160,7 +165,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await page.goto('/tarefas')
     const todo = page.locator('section[aria-labelledby="coluna-todo"]')
     await expect(todo.getByRole('heading', { name: 'Comprar bebidas' })).toBeVisible()
-    await expect(todo.getByText('· Aniversário')).toHaveCount(3)
+    await expect(todo.getByText('Aniversário')).toHaveCount(3)
   })
 
   test('histórico de projeto restaura o status anterior', async ({ page }) => {
@@ -431,5 +436,60 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await page.reload()
     await expect(page.locator('#coluna-doing')).toContainText('Em curso')
     await expect(page.locator('#coluna-waiting')).toHaveCount(0)
+  })
+
+  test('Kanban: arrasta com mouse e com teclado, desfaz, e não conclui tarefa bloqueada', async ({
+    page,
+  }) => {
+    await createTask(page, 'Pagar o seguro')
+    await createTask(page, 'Juntar documentos')
+    await createTask(page, 'Renovar passaporte')
+    await page.goto('/tarefas')
+
+    const doing = page.locator('section[aria-labelledby="coluna-doing"]')
+    const planned = page.locator('section[aria-labelledby="coluna-planned"]')
+
+    // Mouse: o ponteiro escolhe a coluna pelo ponto da tela.
+    await page.getByRole('button', { name: 'Arrastar: Pagar o seguro' }).dragTo(doing)
+    await expect(doing.getByRole('heading', { name: 'Pagar o seguro' })).toBeVisible()
+
+    // Teclado: Espaço pega, seta troca de coluna, Espaço solta.
+    const handle = page.getByRole('button', { name: 'Arrastar: Juntar documentos' })
+    await handle.focus()
+    await page.keyboard.press(' ')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press(' ')
+    await expect(planned.getByRole('heading', { name: 'Juntar documentos' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Desfazer movimento' }).click()
+    await expect(
+      page.locator('section[aria-labelledby="coluna-todo"]').getByRole('heading', {
+        name: 'Juntar documentos',
+      }),
+    ).toBeVisible()
+
+    // Esc cancela o arraste pelo teclado sem gravar nada.
+    await page.getByRole('button', { name: 'Arrastar: Renovar passaporte' }).focus()
+    await page.keyboard.press(' ')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Escape')
+    await expect(
+      page.locator('section[aria-labelledby="coluna-todo"]').getByRole('heading', {
+        name: 'Renovar passaporte',
+      }),
+    ).toBeVisible()
+
+    // Dependência aberta bloqueia também o arraste para "Concluído".
+    const blocked = page.locator('article', {
+      has: page.getByRole('heading', { name: 'Pagar o seguro' }),
+    })
+    await blocked.getByText('Dependências (0)').click()
+    await blocked.getByLabel('Juntar documentos').check()
+    await expect(page.getByRole('status')).toHaveText(/Dependências salvas/)
+    await page
+      .getByRole('button', { name: 'Arrastar: Pagar o seguro' })
+      .dragTo(page.locator('section[aria-labelledby="coluna-done"]'))
+    await expect(page.getByRole('alert')).toContainText('Conclua antes: Juntar documentos')
+    await expect(doing.getByRole('heading', { name: 'Pagar o seguro' })).toBeVisible()
   })
 })

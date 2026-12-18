@@ -34,6 +34,13 @@ const commands = computed<Command[]>(() => [
     run: () => void router.push(module.path),
   })),
   {
+    id: 'action:toggle-sidebar',
+    label: preferences.prefs.sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral',
+    keywords: 'barra lateral menu navegação mostrar ocultar',
+    kind: 'Ação',
+    run: () => preferences.toggleSidebar(),
+  },
+  {
     id: 'action:toggle-theme',
     label: preferences.resolvedTheme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro',
     keywords: 'tema claro escuro aparência cor',

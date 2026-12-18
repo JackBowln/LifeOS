@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_PREFERENCES, type BoardColumn } from '@lifeos/contracts'
 import {
+  adjacentVisible,
   canHideColumn,
   columnTitle,
   moveColumn,
@@ -53,5 +54,15 @@ describe('colunas do Kanban', () => {
     expect(overWipLimit(3, null)).toBe(false)
     expect(overWipLimit(2, 2)).toBe(false)
     expect(overWipLimit(3, 2)).toBe(true)
+  })
+
+  it('vai para a coluna visível vizinha, pulando as ocultas, e para nas extremidades', () => {
+    const hiddenPlanned = COLUMNS.map((column) =>
+      column.status === 'planned' ? { ...column, hidden: true } : column,
+    )
+    expect(adjacentVisible(hiddenPlanned, 'todo', 1)).toBe('doing')
+    expect(adjacentVisible(hiddenPlanned, 'doing', -1)).toBe('todo')
+    expect(adjacentVisible(COLUMNS, 'todo', -1)).toBe('todo')
+    expect(adjacentVisible(COLUMNS, 'done', 1)).toBe('done')
   })
 })
