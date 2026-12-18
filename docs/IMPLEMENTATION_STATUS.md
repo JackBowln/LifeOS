@@ -2,7 +2,7 @@
 
 Documento para retomar o trabalho sem refazer nada. Atualize a cada entrega.
 
-**Última atualização:** 2026-12-17 · **Fase atual:** 5 (evolução e carreira), parcial: hábitos (ADR-045), foco (ADR-046), rotas de retorno das conexões (ADR-047) e candidaturas (ADR-048). Fase 4 parcial (ADR-041 a ADR-044) · **Próximo passo:** entrevistas e estudos; publicar as regras de candidaturas quando autorizado. XLSX e Storage dependem de decisão do usuário. Publicar o site depende de autorização.
+**Última atualização:** 2026-12-17 · **Fase atual:** 5 (evolução e carreira), parcial: hábitos (ADR-045), foco (ADR-046), rotas de retorno das conexões (ADR-047), candidaturas (ADR-048) e histórico de escuta pelo ListenBrainz (ADR-050). Fase 4 parcial (ADR-041 a ADR-044) · **Próximo passo:** entrevistas e estudos; publicar as regras de candidaturas quando autorizado. XLSX e Storage dependem de decisão do usuário. Publicar o site depende de autorização.
 
 ## O que existe hoje
 
@@ -65,7 +65,8 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Atenção (conexões):** as regras de `users/{uid}/integrations` (só leitura do status) foram publicadas no projeto real. O deploy das funções não foi feito: exige os seis segredos criados no Secret Manager.
 - **Candidaturas** (ADR-048): cadastro com etapa, funil em aberto, follow-up depois de 7 dias sem retorno, contato registrado, taxa de retorno em 90 dias, arquivar e lixeira. Follow-up também aparece na central de avisos. Código: `packages/contracts/src/applications.ts`, `apps/web/src/core/career/` (lógica pura, store e composable), `apps/web/src/modules/career/CareerPage.vue`, testes em `applications.test.ts`, `applications.logic.test.ts`, `tests/rules/organization.test.ts`, `automations/alert-rules.test.ts` e `e2e/carreira.spec.ts`.
 - **Atenção (candidaturas):** as regras de `users/{uid}/applications` foram validadas nos emuladores, mas **não publicadas** no projeto real. Até a publicação, a tela de carreira não grava no projeto real.
-- Pendente: lembretes, rotinas matinal e noturna, calendário, gráficos, entrevistas, currículo, estudos, leitura, violão, música (Spotify aguarda credenciais e Premium na conta dona do app; Last.fm fora, ADR-049).
+- **Histórico de escuta (ListenBrainz, ADR-050):** conexão pelo nome de usuário público, sem chave, e últimas escutas em Configurações. Código em `functions/src/integrations/listenbrainz.ts` e `service.ts`, endpoints `connectListenBrainz` e `listenBrainzRecent`, e a seção em `apps/web/src/modules/settings/IntegrationsSection.vue`. **Atenção:** as duas funções não foram implantadas no projeto real.
+- Pendente: lembretes, rotinas matinal e noturna, calendário, gráficos, entrevistas, currículo, estudos, leitura, violão, página de Música e Spotify (aguarda credenciais; a conta é Premium, mas o app ainda não foi criado).
 
 ## Arquivos principais
 
@@ -87,7 +88,7 @@ Ambiente: macOS (darwin), Node 24.22.1, pnpm 12.15.0, Java 21, Playwright 1.66 c
 | Comando           | Resultado                                                                                                                                                                                                                                                                             |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm check`      | **Passou** (exit 0): lint, formatação, tipos, testes unitários, regras e build                                                                                                                                                                                                        |
-| `pnpm test:unit`  | **370 testes passaram**: contratos 93, functions 52, web 225                                                                                                                                                                                                                          |
+| `pnpm test:unit`  | **385 testes passaram**: contratos 97, functions 63, web 225 (inclui ListenBrainz nas funções e nos contratos)                                                                                                                                                                        |
 | `pnpm test:rules` | **96 testes passaram** nos emuladores (isolamento, papéis, versões, lixeira, histórico, modelos, Hoje, filtros, avisos, notas, coleções, itens, diário, documentos, hábitos e candidaturas)                                                                                           |
 | `pnpm test:e2e`   | **112 testes passaram** (Chromium desktop e Pixel 5; inclui candidaturas, rotas de retorno, foco, hábitos, avisos, planejador com ICS, integrações, notas, diário, documentos, coleções com importação e catálogo de livros com Open Library interceptado; axe nas telas de trabalho) |
 | `pnpm build`      | Gera `apps/web/dist` com PWA                                                                                                                                                                                                                                                          |

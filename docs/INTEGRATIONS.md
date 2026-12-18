@@ -28,7 +28,8 @@ Colunas da matriz (conforme a especificação, seção 16):
 | Leitor de código de barras (câmera)  | 4     | Sim (`BarcodeScanner`)      | Sim (validação GS1)           | Não  | Nenhuma; depende de `BarcodeDetector` no navegador                 | Não testada com câmera real; digitação manual sempre disponível                              |
 | Open Library                         | 4     | Não                         | Não                           | Não  | Nenhuma                                                            | Cobertura variável                                                                           |
 | Spotify                              | 5     | Não                         | Não                           | Não  | Elegibilidade e app em modo de desenvolvimento                     | Desde fev/2026, a conta dona do app precisa de Premium; até 5 usuários autorizados (ADR-049) |
-| Last.fm                              | 5     | Não                         | Não                           | Não  | Fora desta versão: a chave de API exige assinatura Pro             | Retirado das conexões (ADR-049); alternativa gratuita a avaliar                              |
+| Last.fm                              | 5     | Não                         | Não                           | Não  | Fora desta versão: a chave de API exige assinatura Pro             | Retirado das conexões (ADR-049)                                                              |
+| ListenBrainz                         | 5     | Não                         | Sim (contratos e funções)     | Não  | Nenhuma: só o nome de usuário público (sem chave)                  | Escutas públicas por padrão (CC0); sem histórico completo (ADR-050)                          |
 | Mapas (OpenStreetMap, tiles)         | 3     | Não                         | Não                           | Não  | Nenhuma para tiles públicos; atribuição obrigatória                | Nominatim público não serve para autocomplete contínuo                                       |
 | Roteamento (ETA)                     | 3     | Não                         | Não                           | Não  | Provedor escolhido pelo usuário                                    | Só mostra ETA se o provedor fornecer                                                         |
 | E-mail transacional (Resend ou SMTP) | 3     | Não                         | Não                           | Não  | Chave e domínio verificado                                         | Limite de envio; custo potencial                                                             |
@@ -53,6 +54,7 @@ Nota: a integração de Firebase Hosting está configurada em `firebase.json` ap
 
 ## Conexões por conta: rotas de retorno (ADR-047)
 
+- ListenBrainz (ADR-050) não tem rota de retorno: a conexão é pelo nome de usuário público, sem OAuth. Funções `connectListenBrainz` e `listenBrainzRecent`, sem segredo.
 - Spotify e Discogs têm rota de retorno em `/integracoes/{provider}/callback`. Last.fm tem a rota no código, mas não está ativo (ADR-049). A conexão começa em Configurações, em "Conectar conta".
 - Retornos cobertos por teste: origem fora da lista (recusada), estado de outro usuário, autorização expirada, reutilização, troca que falha, retorno incompleto e recusa do usuário.
 - **Estado real:** nada foi testado contra os serviços, porque não há credenciais. Antes de liberar, é preciso criar os apps nos três serviços, cadastrar as rotas de retorno, criar os segredos e fazer uma conexão real em cada um.

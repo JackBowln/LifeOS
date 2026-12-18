@@ -370,3 +370,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Alternativa a avaliar: ListenBrainz, que tem API pública de histórico de escuta (`GET /1/user/{usuário}/listens`), autenticação por token pessoal do usuário e importação de histórico do Last.fm. É gratuito e de código aberto, mantido pela MetaBrainz Foundation, sem fins lucrativos; há apoio por doação. Ponto de atenção: os dados de escuta são públicos por padrão, sob licença CC0. Para um app pessoal isso precisa ser verificado (privacidade por conta) antes de qualquer adoção.
 - Spotify: desde fevereiro de 2026, apps em modo de desenvolvimento exigem que a conta dona do app tenha Premium, e aceitam até 5 usuários autorizados. Isso também tem custo para o dono. Decisão pendente do usuário.
 - Tradeoffs: sem Last.fm nem Spotify, o app não tem histórico de escuta. A rota e os testes ficam para reativação.
+
+## ADR-050 — Histórico de escuta pelo ListenBrainz (sem segredo)
+
+- Motivo: o Last.fm exige assinatura Pro para criar chave de API (ADR-049). O ListenBrainz é gratuito, de código aberto e tem API pública de escutas.
+- Conexão só pelo nome de usuário público. A API lê as escutas de um usuário sem token, então nenhum segredo é criado, guardado ou vinculado às funções. Quem conecta informa o próprio usuário; a função confere que o usuário existe lendo uma escuta.
+- Duas funções callable sem segredo: `connectListenBrainz` (valida e guarda só o status em `users/{uid}/integrations/listenbrainz`) e `listenBrainzRecent` (lê o usuário guardado no servidor, nunca um enviado pelo cliente, e devolve até 10 escutas).
+- Nada é copiado para o Firestore além do status. As escutas são lidas sob demanda e não são usadas por IA.
+- Privacidade: as escutas são públicas por padrão no ListenBrainz (CC0). O app mostra esse aviso na tela de conexão. Não há opção para torná-las privadas pelo app.
+- Fora deste corte: histórico completo (a API pede a exportação para isso), repertório, gráficos e a página de Música. Desconectar ainda não existe.
+- Estado: código e testes prontos (contratos, funções com emulador e tela). As duas funções ainda não foram implantadas no projeto real.
