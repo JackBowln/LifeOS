@@ -2,7 +2,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  limit,
   onSnapshot,
   orderBy,
   query,
@@ -14,7 +13,7 @@ import {
 } from 'firebase/firestore'
 import type { z } from 'zod'
 import { getFirebase } from '@/core/firebase/firebase'
-import { ConflictError, LIST_LIMIT, type Subscription } from '@/core/work/work.repo'
+import { ConflictError, type Subscription } from '@/core/work/work.repo'
 
 /**
  * Acesso ao Firestore da organização pessoal (ADR-041 a ADR-043). Notas, coleções e itens ficam
@@ -59,20 +58,12 @@ export function subscribeOrg<S extends z.ZodType>(
     onError(message: string): void
   },
   byField?: { field: string; value: string },
-  range?: { field: string; from: string },
 ): Subscription {
   const { db } = getFirebase()
   const base = collection(db, pathOf(owner, name))
   const ref = byField
-    ? query(base, where(byField.field, '==', byField.value), limit(LIST_LIMIT))
-    : range
-      ? query(
-          base,
-          where(range.field, '>=', range.from),
-          orderBy(range.field, 'desc'),
-          limit(LIST_LIMIT),
-        )
-      : query(base, orderBy('updatedAt', 'desc'), limit(LIST_LIMIT))
+    ? query(base, where(byField.field, '==', byField.value))
+    : query(base, orderBy('updatedAt', 'desc'))
   return onSnapshot(
     ref,
     (snapshot) => {

@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { HabitCheckin } from '@lifeos/contracts'
 import {
-  HISTORY_DAYS,
   completionRate,
   currentStreak,
   dayState,
-  historyStart,
   isScheduled,
   lastDays,
   progressText,
@@ -17,6 +15,9 @@ import {
 const TODAY = '2026-12-17'
 const WEEKDAYS = { weekdays: [1, 2, 3, 4, 5], target: 1, kind: 'binary' as const, unit: '' }
 const READING = { weekdays: [1, 2, 3, 4, 5], target: 10, kind: 'numeric' as const, unit: 'páginas' }
+const EVERY_DAY = { weekdays: [0, 1, 2, 3, 4, 5, 6], target: 1, kind: 'binary' as const, unit: '' }
+/** Data de criação anterior a todos os check-ins dos testes. */
+const START = '2026-08-01'
 
 function checkin(date: string, status: 'feito' | 'pausa' = 'feito', value = 1): HabitCheckin {
   return {
@@ -47,18 +48,26 @@ describe('datas e dias da semana', () => {
     expect(isScheduled(WEEKDAYS, '2026-12-13')).toBe(false)
   })
 
-  it('lista os últimos dias em ordem crescente e calcula o início do histórico', () => {
+  it('lista os últimos dias em ordem crescente', () => {
     expect(lastDays(TODAY, 3)).toEqual(['2026-12-15', '2026-12-16', '2026-12-17'])
-    expect(historyStart(TODAY)).toBe('2026-08-20')
-    expect(HISTORY_DAYS).toBe(120)
   })
 })
 
 describe('sequência', () => {
+  it('não tem teto de dias: conta mais de 120 dias seguidos', () => {
+    const checkins = indexOf(...lastDays(TODAY, 130).map((date) => checkin(date)))
+    expect(currentStreak(EVERY_DAY, checkins, TODAY, START)).toBe(130)
+  })
+
+  it('não conta dias anteriores à criação do hábito, mesmo com check-in', () => {
+    const checkins = indexOf(...lastDays(TODAY, 10).map((date) => checkin(date)))
+    expect(currentStreak(EVERY_DAY, checkins, TODAY, lastDays(TODAY, 6)[0] ?? START)).toBe(6)
+  })
+
   it('conta dias seguidos cumpridos; hoje ainda pendente não quebra', () => {
     const checkins = indexOf(checkin('2026-12-16'), checkin('2026-12-15'), checkin('2026-12-14'))
     // Hoje (quinta) sem registro não conta, mas também não quebra. Sábado e domingo são folga.
-    expect(currentStreak(WEEKDAYS, checkins, TODAY)).toBe(3)
+    expect(currentStreak(WEEKDAYS, checkins, TODAY, START)).toBe(3)
   })
 
   it('pausa planejada e folga não quebram a sequência', () => {
@@ -70,21 +79,21 @@ describe('sequência', () => {
       checkin('2026-12-11'),
     )
     // 17, 16, 15 cumpridos; 14 pausado; 13 e 12 folga; 11 cumprido; 10 sem registro para a sequência.
-    expect(currentStreak(WEEKDAYS, checkins, TODAY)).toBe(4)
+    expect(currentStreak(WEEKDAYS, checkins, TODAY, START)).toBe(4)
   })
 
   it('dia passado agendado e não cumprido quebra a sequência', () => {
     const checkins = indexOf(checkin('2026-12-16'), checkin('2026-12-15', 'feito', 0))
-    expect(currentStreak(READING, checkins, TODAY)).toBe(0)
+    expect(currentStreak(READING, checkins, TODAY, START)).toBe(0)
     const partialToday = indexOf(checkin('2026-12-17', 'feito', 4), checkin('2026-12-16'))
-    expect(currentStreak(READING, partialToday, TODAY)).toBe(0)
+    expect(currentStreak(READING, partialToday, TODAY, START)).toBe(0)
   })
 
   it('meta numérica só conta quando o valor atinge a meta', () => {
     const below = indexOf(checkin('2026-12-17', 'feito', 9), checkin('2026-12-16', 'feito', 10))
-    expect(currentStreak(READING, below, TODAY)).toBe(1)
+    expect(currentStreak(READING, below, TODAY, START)).toBe(1)
     const reached = indexOf(checkin('2026-12-17', 'feito', 10), checkin('2026-12-16', 'feito', 12))
-    expect(currentStreak(READING, reached, TODAY)).toBe(2)
+    expect(currentStreak(READING, reached, TODAY, START)).toBe(2)
   })
 })
 

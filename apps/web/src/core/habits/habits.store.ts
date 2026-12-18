@@ -31,8 +31,7 @@ const NO_CHECKINS: CheckinsByDate = new Map()
 
 /**
  * Estado dos hábitos pessoais (ADR-045). Hábitos e check-ins ficam em users/{uid}, sem espaço.
- * Os check-ins carregados cobrem só o histórico recente (HISTORY_DAYS); sequências e taxas usam
- * esse mesmo período.
+ * Os check-ins são carregados por completo, para que sequências e taxas não percam dias (ADR-055).
  */
 export const useHabitsStore = defineStore('habits', () => {
   const habits = ref<Habit[]>([])
@@ -43,7 +42,6 @@ export const useHabitsStore = defineStore('habits', () => {
   /** Verdadeiro quando as assinaturas da conta estão abertas. */
   const ready = ref(false)
   let uid: string | null = null
-  let since: string | null = null
   let subs: Subscription[] = []
 
   /** Índice de check-ins por hábito e data, para leituras rápidas nas telas. */
@@ -65,12 +63,11 @@ export const useHabitsStore = defineStore('habits', () => {
     error.value = message
   }
 
-  /** Abre as assinaturas da conta. Repetir com a mesma conta e o mesmo início não faz nada. */
-  function start(id: string, from: string): void {
-    if (id === uid && from === since) return
+  /** Abre as assinaturas da conta. Repetir com a mesma conta não faz nada. */
+  function start(id: string): void {
+    if (id === uid) return
     stop()
     uid = id
-    since = from
     ready.value = true
     const owner: Owner = { uid: id }
     subs = [
@@ -80,19 +77,12 @@ export const useHabitsStore = defineStore('habits', () => {
         },
         onError: reportError,
       }),
-      subscribeOrg(
-        owner,
-        'habitCheckins',
-        HabitCheckinSchema,
-        {
-          onData(list) {
-            checkins.value = list
-          },
-          onError: reportError,
+      subscribeOrg(owner, 'habitCheckins', HabitCheckinSchema, {
+        onData(list) {
+          checkins.value = list
         },
-        undefined,
-        { field: 'date', from },
-      ),
+        onError: reportError,
+      }),
     ]
   }
 
@@ -100,7 +90,6 @@ export const useHabitsStore = defineStore('habits', () => {
     subs.forEach((unsubscribe) => unsubscribe())
     subs = []
     uid = null
-    since = null
     ready.value = false
     habits.value = []
     checkins.value = []

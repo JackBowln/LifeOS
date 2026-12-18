@@ -90,14 +90,18 @@ function isPaused(habit: Habit): boolean {
   return todayCheckin(habit)?.status === 'pausa'
 }
 
+function startOf(habit: Habit): string {
+  return todayIn(timeZone.value, new Date(habit.createdAt))
+}
+
 function streakText(habit: Habit): string {
-  const days = currentStreak(habit, habits.checkinsOf(habit.id), today.value)
+  const days = currentStreak(habit, habits.checkinsOf(habit.id), today.value, startOf(habit))
   return `${days} ${days === 1 ? 'dia' : 'dias'}`
 }
 
 /** Taxa de cumprimento desde a criação do hábito, limitada aos últimos 14 dias. */
 function rateText(habit: Habit): string {
-  const startDate = todayIn(timeZone.value, new Date(habit.createdAt))
+  const startDate = startOf(habit)
   const rate = completionRate(habit, habits.checkinsOf(habit.id), {
     today: today.value,
     startDate,

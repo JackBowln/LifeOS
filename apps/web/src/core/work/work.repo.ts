@@ -25,9 +25,6 @@ export const WORK_COLLECTIONS = {
 } as const
 export type WorkCollection = keyof typeof WORK_COLLECTIONS
 
-/** Limite de leitura inicial por coleção. Paginação entra quando houver volume real (ADR-027). */
-export const LIST_LIMIT = 500
-
 export class ConflictError extends Error {
   constructor() {
     super('Este item foi alterado em outro lugar. Atualize a tela e tente de novo.')
@@ -55,7 +52,6 @@ export function subscribeCollection<S extends z.ZodType>(
   const ref = query(
     collection(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name]),
     orderBy('updatedAt', 'desc'),
-    limit(LIST_LIMIT),
   )
   return onSnapshot(
     ref,

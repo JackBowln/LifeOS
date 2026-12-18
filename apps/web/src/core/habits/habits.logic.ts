@@ -10,9 +10,6 @@ import { addDaysTo } from '@/core/work/work.logic'
  * - Hoje ainda não concluído não quebra a sequência; dia passado agendado e não feito quebra.
  */
 
-/** Dias de histórico carregados. Sequências e taxas são calculadas dentro desse período. */
-export const HISTORY_DAYS = 120
-
 /** Check-ins de um hábito, indexados por data civil. */
 export type CheckinsByDate = ReadonlyMap<string, HabitCheckin>
 
@@ -25,11 +22,6 @@ export const KIND_LABEL: Record<HabitKind, string> = {
 }
 
 export const WEEKDAY_SHORT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'] as const
-
-/** Início do histórico carregado, a partir de hoje. */
-export function historyStart(today: string): string {
-  return addDaysTo(today, -(HISTORY_DAYS - 1))
-}
 
 /** Dia da semana de uma data civil: 0 = domingo ... 6 = sábado, sem depender do fuso do navegador. */
 export function weekdayOf(date: string): number {
@@ -63,15 +55,20 @@ export function dayState(
   return checkin ? 'parcial' : 'falhou'
 }
 
-/** Quantos dias seguidos, até hoje, o hábito foi cumprido nos dias em que valia. */
+/**
+ * Quantos dias seguidos, até hoje, o hábito foi cumprido nos dias em que valia. Não há teto de
+ * dias: a conta vai até `startDate` (criação do hábito), e os check-ins são lidos por completo.
+ */
 export function currentStreak(
   habit: Pick<Habit, 'weekdays' | 'target'>,
   checkins: CheckinsByDate,
   today: string,
+  startDate: string,
 ): number {
   let streak = 0
-  for (let offset = 0; offset < HISTORY_DAYS; offset += 1) {
+  for (let offset = 0; ; offset += 1) {
     const date = addDaysTo(today, -offset)
+    if (date < startDate) break
     const checkin = checkins.get(date)
     if (checkin?.status === 'pausa' || !isScheduled(habit, date)) continue
     if (isDone(habit, checkin)) {

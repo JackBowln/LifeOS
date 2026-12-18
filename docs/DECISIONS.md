@@ -162,7 +162,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 
 - Colunas do Kanban fixas: a fazer, planejado, em andamento, aguardando, concluído. Colunas customizáveis por espaço entram depois, mapeadas a categorias semânticas.
 - Mover tarefa é feito por seletor (acessível por teclado e no celular). Arrastar e soltar entra depois, com o mesmo registro e a mesma regra de versão.
-- Busca: a chave normalizada (`searchKey`, sem acentos e minúscula) é gravada no próprio documento, e a busca é feita no cliente sobre até 500 itens por coleção. Índice externo e paginação entram quando houver volume real.
+- Busca: a chave normalizada (`searchKey`, sem acentos e minúscula) é gravada no próprio documento, e a busca é feita no cliente sobre todos os itens da coleção (o corte de 500 saiu no ADR-055). Índice externo e paginação entram quando houver volume real.
 - Progresso de projeto = tarefas concluídas / tarefas ativas do projeto (sem contar a lixeira). Sem tarefas, não há percentual.
 - Hoje: widgets com dados reais (atrasadas, para hoje, caixa de entrada, projetos em andamento). Sem reordenar, redimensionar ou ocultar widgets nesta fatia.
 - Ainda não feito: modelos de projeto, recorrência, dependências entre tarefas, calendário, histórico de versões, estimativa de tempo agregada, e configuração de layout do Hoje.
@@ -287,7 +287,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Markdown vira blocos de texto, nunca HTML: títulos, listas, código, negrito, itálico e links http(s). Não há `v-html`. Um link com outro esquema (como `javascript:`) vira texto comum. Tradeoff: não há tabelas, imagens nem HTML no texto.
 - Uma coleção define até 20 campos: texto, número, data, sim/não, lista de opções e link. Um item guarda no máximo 20 valores. O tipo de cada valor é conferido pelo contrato (`checkItemValues`), e a regra confere só formato e tamanho, como no ADR-034.
 - Campos só são acrescentados. Remover um campo deixaria valores órfãos sem migração explícita, então essa operação não existe nesta fase.
-- Itens de coleção não guardam histórico de versões nesta fase, diferente de tarefas. Itens são lidos por coleção, com limite de 500 por leitura.
+- Itens de coleção não guardam histórico de versões nesta fase, diferente de tarefas. Itens são lidos por coleção, sem limite de leitura (ver ADR-055).
 - Etiquetas: uma palavra, minúsculas, sem repetição, até 10 por nota.
 
 ## ADR-042 — Diário privado e troca de arquivos sem dependências
@@ -322,10 +322,10 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Hábitos ficam em `users/{uid}/habits` e os check-ins em `users/{uid}/habitCheckins`, fora de qualquer espaço, como diário e documentos. Rotina pessoal não aparece para outros membros do espaço.
 - Três tipos: binário (meta fixa em 1), numérico e por duração (unidade livre, meta maior que zero). Cada hábito vale em dias da semana escolhidos; dias fora deles são folga.
 - Um check-in por hábito e dia, com id `hábito_AAAA-MM-DD`. Repetir no mesmo dia troca o registro. Pausa planejada é check-in com status `pausa` e valor 0. "Desfazer" apaga o check-in do dia; hábitos nunca são apagados fisicamente (vão para a lixeira).
-- Sequência e taxa são calculadas no cliente com o histórico recente (120 dias). Hoje ainda não concluído não quebra a sequência; folga e pausa não contam nem quebram; a taxa não inclui pausas, folgas, hoje pendente nem dias anteriores à criação do hábito.
-- Datas civis no fuso de preferência. Ao abrir o app de um dia para o outro, a janela de histórico só é recalculada quando a página recarrega.
+- Sequência e taxa são calculadas no cliente com todo o histórico de check-ins, sem teto de dias (ver ADR-055). Hoje ainda não concluído não quebra a sequência; folga e pausa não contam nem quebram; a taxa não inclui pausas, folgas, hoje pendente nem dias anteriores à criação do hábito.
+- Datas civis no fuso de preferência.
 - Regras: `validHabit` e `validCheckin` (id determinístico, hábito existente, pausa sem valor). Publicadas no projeto real com `firebase deploy --only firestore:rules --project life-os-c856a`.
-- Tradeoffs: sem lembretes nem notificações (dependem do motor de automações); a tela registra só o dia de hoje; gráficos ficam na grade de 14 dias; histórico anterior a 120 dias não entra na sequência.
+- Tradeoffs: sem lembretes nem notificações (dependem do motor de automações); a tela registra só o dia de hoje; gráficos ficam na grade de 14 dias.
 
 ## ADR-046 — Foco com tempo por instantes e segredos de integração no backend
 
@@ -419,3 +419,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Fora deste corte: divisão de despesas entre pessoas em espaços compartilhados (com validação de que a soma bate), orçamentos, edição de lançamentos existentes e gráficos. Edição não existe ainda: o que foi registrado fica como está, ou vai para a lixeira.
 - Valores seguem a moeda e o idioma escolhidos em Configurações (formatação de `shared/lib/format.ts`). A primeira versão fixava reais; a correção está no commit `1d2d2da`.
 - Estado: contratos (7 testes), lógica pura (8), regras (4 nos emuladores) e e2e (nos dois projetos) prontos. As regras foram publicadas no projeto real, e o site foi publicado em 2026-12-18.
+
+## ADR-055 — Sem teto de histórico nas sequências e sem corte silencioso nas listas
+
+- Contexto: a sequência de hábito parava em 120 dias (janela fixa de check-ins), e as listas das assinaturas paravam em 500 itens sem aviso. Um item além do limite sumia da tela, da busca e da contagem, sem nenhuma mensagem.
+- Decisão: os check-ins de hábito são lidos por completo, sem filtro de data. `currentStreak` conta até a data de criação do hábito, sem limite fixo. As assinaturas (`subscribeOrg` e `subscribeCollection`) não usam mais `limit(500)`. Saíram `HISTORY_DAYS`, `historyStart` e `LIST_LIMIT`.
+- Tradeoff: cada abertura lê todos os documentos da coleção, então o custo de leitura cresce com o número de registros (no caso dos hábitos, um check-in por hábito e dia). Em volume pessoal é pequeno. Quando isso pesar, o próximo passo é guardar a sequência atual no próprio hábito (atualizada a cada check-in) ou paginar a lista, e não voltar ao corte silencioso.
+- Consultas ficam com um único campo (`orderBy` em `updatedAt` ou `where` de igualdade), então não exigem índice composto novo.
+- Só o cliente mudou: nenhuma regra do Firestore foi alterada. A publicação do site depende de pedido explícito.
+- Testes: sequência acima de 120 dias e sequência que não passa da data de criação (`habits.logic.test.ts`). A remoção do limite de leitura não tem teste automatizado; é a retirada de uma constante, e a checagem é a leitura do código e o e2e de hábitos.
