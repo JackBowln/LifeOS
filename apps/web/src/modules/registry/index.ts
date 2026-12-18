@@ -229,11 +229,12 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'finance',
     label: 'Finanças',
-    description: 'Lançamentos, orçamentos e despesas compartilhadas.',
+    description: 'Lançamentos e resumo do mês, em centavos.',
     path: '/financas',
     icon: Wallet,
     group: 'vida',
     phase: 6,
+    loader: () => import('@/modules/finance/FinancePage.vue').then((m) => m.default),
   },
   {
     id: 'mindmaps',

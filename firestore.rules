@@ -290,6 +290,19 @@ service cloud.firestore {
         && d.notes is string && d.notes.size() <= 2000;
     }
 
+    // Lançamento financeiro (ADR-054): valor inteiro em centavos; receita ou despesa; data civil.
+    function validTransaction(uid, transactionId) {
+      let d = request.resource.data;
+      return personalOk(uid, transactionId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'amountCents', 'date', 'category', 'description', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'amountCents', 'date', 'category', 'description', 'searchKey', 'deletedAt'])
+        && d.kind in ['receita', 'despesa']
+        && d.amountCents is int && d.amountCents >= 1 && d.amountCents <= 100000000000
+        && d.date is string && d.date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.category is string && d.category.size() >= 1 && d.category.size() <= 40
+        && d.description is string && d.description.size() >= 1 && d.description.size() <= 200;
+    }
+
     // Perfil do próprio usuário. Campos de segurança não são editáveis pelo cliente.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -434,6 +447,24 @@ service cloud.firestore {
           && request.resource.data.state == 'active'
           && request.resource.data.deletedAt == null;
         allow update: if signedIn() && request.auth.uid == uid && validInterview(uid, interviewId)
+          && resource.data.ownerId == uid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      // Finanças (ADR-054): lançamentos privados. Sem exclusão física; a lixeira é um estado.
+      match /transactions/{transactionId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validTransaction(uid, transactionId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validTransaction(uid, transactionId)
           && resource.data.ownerId == uid
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt

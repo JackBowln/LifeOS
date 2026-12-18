@@ -33,17 +33,17 @@ test.describe('Shell e navegação', () => {
 
     const dialog = page.getByRole('dialog', { name: 'Buscar ou executar ação' })
     await expect(dialog).toBeVisible()
-    await dialog.getByRole('combobox').fill('financas')
+    await dialog.getByRole('combobox').fill('Mapas mentais')
     await page.keyboard.press('Enter')
 
-    await expect(page).toHaveURL(/\/financas$/)
+    await expect(page).toHaveURL(/\/mapas-mentais$/)
     await expect(
       page.getByRole('heading', { level: 2, name: 'Ainda não disponível' }),
     ).toBeVisible()
   })
 
   test('módulos em construção mostram a fase, sem dados de exemplo', async ({ page }) => {
-    await page.goto('/financas')
+    await page.goto('/mapas-mentais')
     await expect(
       page.getByRole('heading', { level: 2, name: 'Ainda não disponível' }),
     ).toBeVisible()

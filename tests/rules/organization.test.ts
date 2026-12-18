@@ -876,3 +876,77 @@ describe('entrevistas privadas (ADR-053)', () => {
     await assertFails(deleteDoc(doc(alice, 'users/alice/interviews/i8')))
   })
 })
+
+describe('finanças privadas (ADR-054)', () => {
+  function transactionDoc(owner: string, id: string, overrides: Record<string, unknown> = {}) {
+    return {
+      ...personalControl(owner, id),
+      kind: 'despesa',
+      amountCents: 25050,
+      date: '2026-12-10',
+      category: 'Moradia',
+      description: 'Aluguel',
+      ...overrides,
+    }
+  }
+
+  it('dono registra lançamento; outro usuário não lê nem grava', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/transactions/t1'), transactionDoc('alice', 't1')),
+    )
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertFails(getDoc(doc(bob, 'users/alice/transactions/t1')))
+    await assertFails(setDoc(doc(bob, 'users/alice/transactions/t2'), transactionDoc('bob', 't2')))
+  })
+
+  it('valor em centavos inteiros: decimal e zero são recusados', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/transactions/t3'),
+        transactionDoc('alice', 't3', { amountCents: 250.5 }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/transactions/t4'),
+        transactionDoc('alice', 't4', { amountCents: 0 }),
+      ),
+    )
+  })
+
+  it('mês inválido e tipo fora de receita/despesa são recusados', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/transactions/t5'),
+        transactionDoc('alice', 't5', { date: '2026-13-01' }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(alice, 'users/alice/transactions/t6'),
+        transactionDoc('alice', 't6', { kind: 'investimento' }),
+      ),
+    )
+  })
+
+  it('lixeira é uma atualização com versão seguinte; não há exclusão física', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/transactions/t7'), transactionDoc('alice', 't7')),
+    )
+    await assertSucceeds(
+      setDoc(
+        doc(alice, 'users/alice/transactions/t7'),
+        transactionDoc('alice', 't7', {
+          version: 1,
+          state: 'deleted',
+          deletedAt: NOW,
+        }),
+      ),
+    )
+    await assertFails(deleteDoc(doc(alice, 'users/alice/transactions/t7')))
+  })
+})
