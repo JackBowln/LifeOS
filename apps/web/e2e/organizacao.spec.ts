@@ -245,6 +245,15 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
     await page.locator('#filtro-estado').selectOption('')
 
+    // Número com mínimo e máximo: 1960 a 1970 deixa só Abbey Road (1969).
+    await page.locator('#filtro-ano').fill('1960')
+    await page.locator('#filtro-ano-max').fill('1970')
+    await expect(page.getByRole('row', { name: /Kind of Blue/ })).toHaveCount(0)
+    await expect(page.getByRole('row', { name: /Dark Side/ })).toHaveCount(0)
+    await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
+    await page.locator('#filtro-ano').fill('')
+    await page.locator('#filtro-ano-max').fill('')
+
     await page.locator('#itens-ordem').selectOption('ano')
     await page.locator('#itens-direcao').selectOption('desc')
     await expect(page.locator('tbody tr').first()).toContainText('Dark Side')

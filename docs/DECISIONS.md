@@ -584,3 +584,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Decisão, limites: arquivo de até 2 MB. Só `.xlsx`: `.xls` e `.xlsm` (com macro) são recusados. Arquivo corrompido ou protegido por senha mostra mensagem, sem quebrar a tela.
 - Código: `apps/web/src/core/organization/xlsx-import.ts`, `collection-io.ts` (`planTable`), `apps/web/src/modules/collections/CollectionIoPanel.vue`. Testes: `xlsx-import.test.ts`, `collection-io.test.ts` (tabela já lida) e e2e em `apps/web/e2e/organizacao.spec.ts` com o arquivo `apps/web/e2e/fixtures/lote-bom.xlsx`.
 - Não testado: planilha grande perto do limite e arquivo corrompido ou com senha não têm e2e. A descompactação de planilha maliciosa (muitos dados comprimidos) não foi medida. Fórmula é lida pelo valor salvo, sem recálculo.
+
+## ADR-069 — Filtros de texto, número, data e link nas coleções
+
+- Contexto: o ADR-064 filtrava só lista e sim/não. A seção 4 pede filtros para os demais campos, sem mudar a lista de itens guardada nem criar índice.
+- Decisão: texto, link e código de barras usam "contém", sem diferenciar caixa nem acento, com a mesma regra da busca (`searchKeyOf`). Número e data usam mínimo e máximo, com os dois limites inclusivos. Lista e sim/não continuam com valor exato. Anexos não filtram.
+- Decisão, vazios: quando há faixa ativa, item sem valor fica de fora. Zero é um limite válido.
+- Decisão, agrupamento: continua só para lista e sim/não (`isGroupableField`), porque cada grupo precisa de um conjunto fechado de rótulos.
+- Limite conhecido: o filtro roda no navegador sobre os itens já carregados. Coleções muito grandes precisam de paginação ou de consulta no servidor (pendente na seção 4).
+- Código: `apps/web/src/core/organization/collection-view.ts` (`matchesFilter`, `MAX_SUFFIX`), `apps/web/src/modules/collections/CollectionsPage.vue`. Testes: `collection-view.test.ts` (6 casos novos) e `apps/web/e2e/organizacao.spec.ts` (faixa numérica).
+- Não testado: faixa de data no e2e (só unidade); acentuação em filtros de link.

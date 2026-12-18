@@ -113,3 +113,44 @@ describe('agrupamento', () => {
     expect(titles(groups[2]?.items ?? [])).toEqual(['Dark Side'])
   })
 })
+
+describe('filtros de texto, número e data (ADR-069)', () => {
+  const FIELDS_ALL: CollectionField[] = [
+    { key: 'autor', label: 'Autor', type: 'text', options: [] },
+    { key: 'ano', label: 'Ano', type: 'number', options: [] },
+    { key: 'lido', label: 'Lido em', type: 'date', options: [] },
+  ]
+  const BOOKS = [
+    item('A', { autor: 'Clássico Ação', ano: 1969, lido: '2026-01-10' }),
+    item('B', { autor: 'Outro', ano: 1959, lido: '2026-03-01' }),
+    item('C', { autor: null, ano: null, lido: null }),
+  ]
+
+  it('texto contém, sem caixa e sem acento', () => {
+    expect(titles(filterItems(BOOKS, FIELDS_ALL, { autor: 'classico ACAO' }))).toEqual(['A'])
+  })
+
+  it('número: só mínimo, só máximo e faixa; vazio fica de fora', () => {
+    expect(titles(filterItems(BOOKS, FIELDS_ALL, { ano: '1960' }))).toEqual(['A'])
+    expect(titles(filterItems(BOOKS, FIELDS_ALL, { 'ano|max': '1960' }))).toEqual(['B'])
+    expect(titles(filterItems(BOOKS, FIELDS_ALL, { ano: '1959', 'ano|max': '1969' }))).toEqual([
+      'A',
+      'B',
+    ])
+  })
+
+  it('data: faixa inclusiva e vazio fica de fora', () => {
+    expect(
+      titles(filterItems(BOOKS, FIELDS_ALL, { lido: '2026-02-01', 'lido|max': '2026-03-01' })),
+    ).toEqual(['B'])
+    expect(titles(filterItems(BOOKS, FIELDS_ALL, { 'lido|max': '2026-02-01' }))).toEqual(['A'])
+  })
+
+  it('zero é um mínimo válido', () => {
+    expect(titles(filterItems(BOOKS, FIELDS_ALL, { ano: '0' }))).toEqual(['A', 'B'])
+  })
+
+  it('agrupamento só usa lista e sim/não', () => {
+    expect(groupItems(BOOKS, FIELDS_ALL, 'ano')).toEqual([{ label: '', items: BOOKS }])
+  })
+})

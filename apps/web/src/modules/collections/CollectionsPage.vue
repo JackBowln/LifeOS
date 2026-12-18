@@ -20,7 +20,9 @@ import {
   filterItems,
   groupItems,
   isFilterableField,
+  isGroupableField,
   isSortableField,
+  MAX_SUFFIX,
   sortItems,
   type FieldFilters,
   type ItemSort,
@@ -147,6 +149,7 @@ const orderedCollections = computed(() =>
 const filters = ref<FieldFilters>({})
 const sort = ref<ItemSort>({ key: '', dir: 'asc' })
 const filterFields = computed(() => selected.value?.fields.filter(isFilterableField) ?? [])
+const groupFields = computed(() => selected.value?.fields.filter(isGroupableField) ?? [])
 const sortFields = computed(() => selected.value?.fields.filter(isSortableField) ?? [])
 
 // Visão e agrupamento (ADR-065). A visão vale para todas as coleções; o agrupamento, só para a aberta.
@@ -884,7 +887,12 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
             <label :for="`filtro-${field.key}`" class="text-sm font-medium">{{
               field.label
             }}</label>
-            <select :id="`filtro-${field.key}`" v-model="filters[field.key]" :class="fieldClass">
+            <select
+              v-if="isGroupableField(field)"
+              :id="`filtro-${field.key}`"
+              v-model="filters[field.key]"
+              :class="fieldClass"
+            >
               <option value="">Todos</option>
               <template v-if="field.type === 'boolean'">
                 <option value="sim">Sim</option>
@@ -894,6 +902,30 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                 {{ option }}
               </option>
             </select>
+            <div v-else-if="field.type === 'number' || field.type === 'date'" class="flex gap-2">
+              <input
+                :id="`filtro-${field.key}`"
+                v-model="filters[field.key]"
+                :type="field.type === 'number' ? 'number' : 'date'"
+                :aria-label="`${field.label}: mínimo`"
+                :class="fieldClass"
+              />
+              <input
+                :id="`filtro-${field.key}-max`"
+                v-model="filters[field.key + MAX_SUFFIX]"
+                :type="field.type === 'number' ? 'number' : 'date'"
+                :aria-label="`${field.label}: máximo`"
+                :class="fieldClass"
+              />
+            </div>
+            <input
+              v-else
+              :id="`filtro-${field.key}`"
+              v-model="filters[field.key]"
+              type="search"
+              placeholder="Contém"
+              :class="fieldClass"
+            />
           </div>
           <div class="space-y-1">
             <label for="itens-ordem" class="text-sm font-medium">Ordenar por</label>
@@ -930,7 +962,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
             <label for="itens-agrupar" class="text-sm font-medium">Agrupar por</label>
             <select id="itens-agrupar" v-model="groupKey" :class="fieldClass">
               <option value="">Sem agrupamento</option>
-              <option v-for="field in filterFields" :key="field.key" :value="field.key">
+              <option v-for="field in groupFields" :key="field.key" :value="field.key">
                 {{ field.label }}
               </option>
             </select>

@@ -1,7 +1,12 @@
-import type { CollectionField, Item } from '@lifeos/contracts'
+import { searchKeyOf, type CollectionField, type Item } from '@lifeos/contracts'
+import { matchesSearch } from './organization.logic'
 
-/** Filtro por campo: valor exibido na tela, ou vazio para todos (ADR-064). */
+/**
+ * Filtro por campo (ADR-064, ADR-069). Lista e sim/não: valor exato. Texto, link e código: trecho
+ * que a busca reconhece. Número e data: mínimo na chave do campo e máximo em `key + MAX_SUFFIX`.
+ */
 export type FieldFilters = Record<string, string>
+export const MAX_SUFFIX = '|max'
 
 /** Ordenação: chave vazia mantém a ordem padrão; "title" ordena pelo título. */
 export interface ItemSort {
@@ -9,8 +14,13 @@ export interface ItemSort {
   dir: 'asc' | 'desc'
 }
 
-/** Só lista e sim/não filtram. Anexos não são comparáveis. */
+/** Anexos não são comparáveis. Os outros tipos filtram. */
 export function isFilterableField(field: CollectionField): boolean {
+  return field.type !== 'image' && field.type !== 'file'
+}
+
+/** Agrupar e contar só faz sentido para lista e sim/não. */
+export function isGroupableField(field: CollectionField): boolean {
   return field.type === 'enum' || field.type === 'boolean'
 }
 
@@ -24,20 +34,43 @@ function shownValue(field: CollectionField, value: unknown): string {
   return String(value)
 }
 
+function isMissing(value: unknown): boolean {
+  return value === null || value === undefined || value === ''
+}
+
+/** Número e data viram número para comparar. Data civil AAAA-MM-DD ordena como texto e como tempo. */
+const ordinal = (field: CollectionField, value: unknown): number =>
+  field.type === 'number' ? Number(value) : Date.parse(String(value))
+
+function matchesFilter(field: CollectionField, value: unknown, filters: FieldFilters): boolean {
+  const from = String(filters[field.key] ?? '')
+  const to = String(filters[field.key + MAX_SUFFIX] ?? '')
+  if (field.type === 'number' || field.type === 'date') {
+    if (isMissing(value)) return false
+    const v = ordinal(field, value)
+    return (from === '' || v >= ordinal(field, from)) && (to === '' || v <= ordinal(field, to))
+  }
+  if (field.type === 'text' || field.type === 'url' || field.type === 'barcode') {
+    return matchesSearch(searchKeyOf(isMissing(value) ? '' : String(value)), from)
+  }
+  return shownValue(field, value) === from
+}
+
 export function filterItems(
   items: Item[],
   fields: CollectionField[],
   filters: FieldFilters,
 ): Item[] {
-  const active = fields.filter((field) => isFilterableField(field) && filters[field.key])
+  const active = fields.filter(
+    (field) =>
+      isFilterableField(field) &&
+      (String(filters[field.key] ?? '') !== '' ||
+        String(filters[field.key + MAX_SUFFIX] ?? '') !== ''),
+  )
   if (active.length === 0) return items
   return items.filter((item) =>
-    active.every((field) => shownValue(field, item.values[field.key]) === filters[field.key]),
+    active.every((field) => matchesFilter(field, item.values[field.key], filters)),
   )
-}
-
-function isMissing(value: unknown): boolean {
-  return value === null || value === undefined || value === ''
 }
 
 function compareValues(a: unknown, b: unknown): number {
@@ -76,7 +109,7 @@ export function groupItems(
   fields: CollectionField[],
   groupKey: string,
 ): ItemGroup[] {
-  const field = fields.find((entry) => entry.key === groupKey && isFilterableField(entry))
+  const field = fields.find((entry) => entry.key === groupKey && isGroupableField(entry))
   if (!field) return [{ label: '', items }]
   const labels = field.type === 'boolean' ? ['sim', 'não'] : field.options
   const buckets = new Map<string, Item[]>([...labels, NO_VALUE_LABEL].map((label) => [label, []]))
