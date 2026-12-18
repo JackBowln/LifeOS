@@ -8,7 +8,6 @@ import Button from '@/shared/ui/Button.vue'
 /** Conexões por conta (ADR-047). Só aparecem quando o backend tem os segredos configurados. */
 const CONNECTABLE: { provider: IntegrationProvider; label: string }[] = [
   { provider: 'spotify', label: 'Spotify' },
-  { provider: 'lastfm', label: 'Last.fm' },
   { provider: 'discogs', label: 'Discogs' },
 ]
 const connecting = ref<IntegrationProvider | null>(null)

@@ -39,6 +39,14 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
       'Token pessoal do Discogs, guardado no backend, e atribuição. Ainda não implementado.',
   },
   {
+    id: 'lastfm',
+    label: 'Histórico de escuta (Last.fm)',
+    phase: 5,
+    state: 'aguardando-configuracao',
+    requirement:
+      'A API do Last.fm exige assinatura Pro para criar a chave. Fora desta versão; a conexão não aparece até haver plano.',
+  },
+  {
     id: 'google-calendar',
     label: 'Google Calendar',
     phase: 3,

@@ -61,11 +61,11 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Atenção (Fase 5):** as regras de `users/{uid}/habits` e `users/{uid}/habitCheckins` foram publicadas no projeto real em 2026-12-17 (só regras, sem Hosting).
 - **Foco e pausas** (ADR-046): blocos de foco e pausas com cronômetro pelos instantes gravados, pausa e retomada, cancelamento, histórico, resumo de hoje e 7 dias, e ajuste manual com motivo que só se acumula. Aviso ao terminar pelo app e, se permitido, pelo sistema. Código: `packages/contracts/src/focus.ts`, `apps/web/src/core/focus/`, `apps/web/src/modules/focus/FocusPage.vue`, `e2e/foco.spec.ts`.
 - **Atenção (foco):** as regras de `users/{uid}/focusSessions` foram publicadas no projeto real (só regras).
-- **Conexões (ADR-047):** `startIntegrationAuth` e `completeIntegrationAuth` com rotas de retorno de Spotify, Last.fm e Discogs. Testadas com serviço simulado; não testadas contra os serviços reais (faltam credenciais). Código em `functions/src/integrations/`, `apps/web/src/modules/integrations/`.
+- **Conexões (ADR-047):** `startIntegrationAuth` e `completeIntegrationAuth` com rotas de retorno de Spotify e Discogs. Last.fm fora desta versão (ADR-049). Testadas com serviço simulado; não testadas contra os serviços reais (faltam credenciais). Código em `functions/src/integrations/`, `apps/web/src/modules/integrations/`.
 - **Atenção (conexões):** as regras de `users/{uid}/integrations` (só leitura do status) foram publicadas no projeto real. O deploy das funções não foi feito: exige os seis segredos criados no Secret Manager.
 - **Candidaturas** (ADR-048): cadastro com etapa, funil em aberto, follow-up depois de 7 dias sem retorno, contato registrado, taxa de retorno em 90 dias, arquivar e lixeira. Follow-up também aparece na central de avisos. Código: `packages/contracts/src/applications.ts`, `apps/web/src/core/career/` (lógica pura, store e composable), `apps/web/src/modules/career/CareerPage.vue`, testes em `applications.test.ts`, `applications.logic.test.ts`, `tests/rules/organization.test.ts`, `automations/alert-rules.test.ts` e `e2e/carreira.spec.ts`.
 - **Atenção (candidaturas):** as regras de `users/{uid}/applications` foram validadas nos emuladores, mas **não publicadas** no projeto real. Até a publicação, a tela de carreira não grava no projeto real.
-- Pendente: lembretes, rotinas matinal e noturna, calendário, gráficos, entrevistas, currículo, estudos, leitura, violão, música (Last.fm e Spotify aguardam credenciais).
+- Pendente: lembretes, rotinas matinal e noturna, calendário, gráficos, entrevistas, currículo, estudos, leitura, violão, música (Spotify aguarda credenciais e Premium na conta dona do app; Last.fm fora, ADR-049).
 
 ## Arquivos principais
 

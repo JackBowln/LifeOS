@@ -8,8 +8,6 @@ import { REGION } from './callables'
 import {
   DISCOGS_CONSUMER_KEY,
   DISCOGS_CONSUMER_SECRET,
-  LASTFM_API_KEY,
-  LASTFM_SHARED_SECRET,
   SPOTIFY_CLIENT_ID,
   SPOTIFY_CLIENT_SECRET,
 } from '../infrastructure/integrations'
@@ -36,8 +34,6 @@ export const ALLOWED_APP_ORIGINS = [
 const INTEGRATION_SECRETS = [
   SPOTIFY_CLIENT_ID,
   SPOTIFY_CLIENT_SECRET,
-  LASTFM_API_KEY,
-  LASTFM_SHARED_SECRET,
   DISCOGS_CONSUMER_KEY,
   DISCOGS_CONSUMER_SECRET,
 ]
@@ -56,7 +52,8 @@ const ERROR_MAP: Record<
 function config(): IntegrationConfig {
   return {
     spotify: { clientId: SPOTIFY_CLIENT_ID.value(), clientSecret: SPOTIFY_CLIENT_SECRET.value() },
-    lastfm: { apiKey: LASTFM_API_KEY.value(), sharedSecret: LASTFM_SHARED_SECRET.value() },
+    // Last.fm sem segredos: o serviço responde "não configurado" em início e troca.
+    lastfm: { apiKey: '', sharedSecret: '' },
     discogs: {
       consumerKey: DISCOGS_CONSUMER_KEY.value(),
       consumerSecret: DISCOGS_CONSUMER_SECRET.value(),

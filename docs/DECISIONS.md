@@ -360,3 +360,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - O link da vaga só vira link clicável se começar com http:// ou https://, para que um valor salvo não vire um endereço perigoso.
 - Fora deste corte: entrevistas com data e local, currículo, captura de vagas por e-mail ou IA e lembretes no calendário.
 - Tradeoffs: a lista carrega todas as candidaturas da conta, sem paginação; é suficiente para uso pessoal. As regras desta fase só valem no projeto real depois de publicadas (ver IMPLEMENTATION_STATUS).
+
+## ADR-049 — Last.fm fora desta versão; alternativa de histórico de escuta
+
+- Motivo: a página de API da Last.fm exige assinatura Pro ativa para criar chaves. O app é pessoal e não gera receita, então não ativamos plano pago sem autorização.
+- Efeitos no código: os segredos `LASTFM_API_KEY` e `LASTFM_SHARED_SECRET` saíram da lista de segredos e do vínculo das funções. O serviço recebe configuração vazia para Last.fm e responde "não configurado" em início e troca. A rota de retorno e os testes do serviço continuam, para reativar sem reescrever nada.
+- Interface: "Conectar Last.fm" saiu de Configurações. A integração aparece na lista como "aguardando configuração", com o motivo.
+- As funções agora vinculam quatro segredos: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DISCOGS_CONSUMER_KEY` e `DISCOGS_CONSUMER_SECRET`. Um deploy das funções exige só esses quatro no Secret Manager.
+- Alternativa a avaliar: ListenBrainz, que tem API pública de histórico de escuta (`GET /1/user/{usuário}/listens`), autenticação por token pessoal do usuário e importação de histórico do Last.fm. É gratuito e de código aberto, mantido pela MetaBrainz Foundation, sem fins lucrativos; há apoio por doação. Ponto de atenção: os dados de escuta são públicos por padrão, sob licença CC0. Para um app pessoal isso precisa ser verificado (privacidade por conta) antes de qualquer adoção.
+- Spotify: desde fevereiro de 2026, apps em modo de desenvolvimento exigem que a conta dona do app tenha Premium, e aceitam até 5 usuários autorizados. Isso também tem custo para o dono. Decisão pendente do usuário.
+- Tradeoffs: sem Last.fm nem Spotify, o app não tem histórico de escuta. A rota e os testes ficam para reativação.

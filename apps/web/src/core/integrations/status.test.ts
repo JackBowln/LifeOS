@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { INTEGRATIONS } from './status'
 
 describe('estado das integrações', () => {
-  it('ids são únicos e cada um diz a fase do roteiro (3 ou 4)', () => {
+  it('ids são únicos e cada um diz a fase do roteiro (3, 4 ou 5)', () => {
     const ids = INTEGRATIONS.map((entry) => entry.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(INTEGRATIONS.every((entry) => entry.phase === 3 || entry.phase === 4)).toBe(true)
+    expect(INTEGRATIONS.every((entry) => [3, 4, 5].includes(entry.phase))).toBe(true)
   })
 
   it('só ICS e Open Library (sem chave) estão disponíveis; as demais dizem o que falta', () => {
