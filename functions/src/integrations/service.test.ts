@@ -171,6 +171,26 @@ describe('conclusão da conexão', () => {
     expect(JSON.stringify(memory.connections.get('alice:spotify')?.status)).not.toContain('AT')
   })
 
+  it('Spotify: expires_in inválido usa uma hora e não derruba a conexão', async () => {
+    const { service, memory } = build({
+      routes: {
+        'https://accounts.spotify.com/api/token': {
+          body: JSON.stringify({ access_token: 'AT', expires_in: 'abc' }),
+        },
+      },
+    })
+    await service.start('alice', { provider: 'spotify', origin: ORIGIN })
+    const status = await service.complete('alice', {
+      provider: 'spotify',
+      code: 'c',
+      state: 'state-abc',
+    })
+    expect(status).toMatchObject({ provider: 'spotify', connected: true })
+    expect(memory.connections.get('alice:spotify')?.secret).toMatchObject({
+      expiresAt: new Date(NOW.getTime() + 3600_000).toISOString(),
+    })
+  })
+
   it('recusa retorno de outro usuário e consome a autorização mesmo assim', async () => {
     const { service, memory } = build({
       routes: { 'https://accounts.spotify.com/api/token': { body: '{}' } },

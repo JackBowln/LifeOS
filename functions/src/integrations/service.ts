@@ -289,7 +289,9 @@ export function createIntegrationService(deps: IntegrationDeps) {
       )
       const accessToken = stringField(body, 'access_token')
       if (!accessToken) throw new IntegrationError('integration.exchange_failed')
-      const expiresIn = Number(body['expires_in'] ?? 3600)
+      // Valor ausente ou inválido vira uma hora, para a data de expiração nunca ser inválida.
+      const parsedExpiry = Number(body['expires_in'])
+      const expiresIn = Number.isFinite(parsedExpiry) && parsedExpiry > 0 ? parsedExpiry : 3600
       return save(uid, 'spotify', null, connectedAt, {
         accessToken,
         refreshToken: stringField(body, 'refresh_token') ?? '',
