@@ -77,7 +77,7 @@ export const useFocusStore = defineStore('focus', () => {
 
   // ---------- Escrita ----------
 
-  async function run(action: () => Promise<void>, fallback: string): Promise<boolean> {
+  async function run(action: () => Promise<unknown>, fallback: string): Promise<boolean> {
     isBusy.value = true
     actionError.value = null
     try {
@@ -108,7 +108,7 @@ export const useFocusStore = defineStore('focus', () => {
     session: FocusSession,
     changes: Record<string, unknown>,
     now: Date = new Date(),
-  ): Promise<void> {
+  ): Promise<number> {
     return updateOrg(
       { uid: currentUid() },
       'focusSessions',

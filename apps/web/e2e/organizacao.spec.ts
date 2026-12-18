@@ -29,8 +29,8 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await expect(preview.getByText('<b>texto cru</b>')).toBeVisible()
     await expect(preview.locator('b')).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Criar nota' }).click()
-    await expect(page.getByText('Nota criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Salvar agora' }).click()
+    await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/)
     await expect(page.getByText('#casa #trabalho')).toBeVisible()
 
     await page.locator('#notas-busca').fill('trabalho')

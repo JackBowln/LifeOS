@@ -102,10 +102,10 @@ export async function updateOrg(
   changes: Record<string, unknown>,
   uid: string,
   now: string,
-): Promise<void> {
+): Promise<number> {
   const { db } = getFirebase()
   const ref = doc(db, pathOf(owner, name), id)
-  await runTransaction(db, async (transaction) => {
+  return runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Item não encontrado.')
     const current = snapshot.data() as { version?: unknown }
@@ -116,6 +116,23 @@ export async function updateOrg(
       updatedBy: uid,
       updatedAt: now,
     })
+    return expectedVersion + 1
+  })
+}
+
+/** Cria só se o documento ainda não existe. Um id já usado vira conflito, nunca sobrescrita. */
+export async function createOrgIfAbsent(
+  owner: Owner,
+  name: OrgName,
+  id: string,
+  data: Record<string, unknown>,
+): Promise<void> {
+  const { db } = getFirebase()
+  const ref = doc(db, pathOf(owner, name), id)
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref)
+    if (snapshot.exists()) throw new ConflictError()
+    transaction.set(ref, data)
   })
 }
 

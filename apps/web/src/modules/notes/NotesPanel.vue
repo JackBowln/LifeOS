@@ -1,22 +1,62 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { NOTE_BODY_MAX, type Note } from '@lifeos/contracts'
+import { useAuthStore } from '@/core/auth/auth.store'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
+import {
+  NoteDraftSession,
+  printOf,
+  type NoteBase,
+  type NoteFields,
+  type NoteSnapshot,
+  type NoteSyncStatus,
+} from '@/core/notes/note-draft'
+import { createRecoveryStore, type RecoveryStore } from '@/core/notes/note-recovery'
+import { newRecordId } from '@/core/work/work.repo'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 import MarkdownView from './MarkdownView.vue'
 
+/**
+ * Notas com salvamento automático (docs/PROMPT_EVOLUCAO_LIFEOS.md, seção 1). A regra de gravação fica
+ * em core/notes/note-draft; aqui só ligamos o formulário, o relógio e a cópia de recuperação.
+ */
+
+/** Intervalo do salvamento automático: a cada 5 s, só quando há mudança. */
+const AUTOSAVE_MS = 5000
+
+interface PendingDraft {
+  /** Identificador da nota; a cópia de recuperação usa a mesma chave. */
+  key: string
+  fields: NoteFields
+  savedAt: string
+  /** Verdadeiro quando a nota ainda não existe na conta (ex.: sem título, ou só neste dispositivo). */
+  isNew: boolean
+}
+
 const organization = useOrganizationStore()
+const auth = useAuthStore()
 
 const query = ref('')
 const showTrash = ref(false)
-const selectedId = ref<string | null>(null)
-const title = ref('')
-const tags = ref('')
-const body = ref('')
-const feedback = ref<string | null>(null)
 const formError = ref<string | null>(null)
+const form = reactive({ title: '', tags: '', body: '' })
+const view = ref<NoteSnapshot>({
+  id: null,
+  version: null,
+  fields: { title: '', tags: [], body: '' },
+  status: 'empty',
+  savedAt: null,
+})
+const drafts = ref<PendingDraft[]>([])
+const feedback = ref('')
+
+let session: NoteDraftSession | null = null
+/** Última versão gravada por esta tela, por nota. A lista pode ainda não ter chegado a ela. */
+const savedHere = new Map<string, { version: number; fields: NoteFields }>()
+let timer: ReturnType<typeof setInterval> | undefined
+let loadingForm = false
 
 const visible = computed(() =>
   byUpdatedDesc(
@@ -28,56 +68,271 @@ const visible = computed(() =>
   ),
 )
 
-const selected = computed(
-  () => organization.notes.find((note) => note.id === selectedId.value) ?? null,
+const editingExisting = computed(() => view.value.version !== null)
+
+// A cópia da nota aberta some da lista quando é igual ao texto da tela (ela não precisa de decisão).
+const visibleDrafts = computed(() =>
+  drafts.value.filter(
+    (draft) => draft.key !== view.value.id || printOf(draft.fields) !== printOf(view.value.fields),
+  ),
 )
 
-function tagsFrom(text: string): string[] {
-  return text
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter((tag) => tag !== '')
+const savedNote = computed(() =>
+  view.value.id ? (organization.notes.find((note) => note.id === view.value.id) ?? null) : null,
+)
+
+const STATUS_TEXT: Record<NoteSyncStatus, string> = {
+  empty: '',
+  local: 'Neste dispositivo. Informe um título para salvar na conta.',
+  pending: 'Alterações ainda não enviadas',
+  saving: 'Salvando…',
+  saved: 'Salvo',
+  conflict: 'Conflito',
+  trashed: 'Esta nota está na lixeira. Ela não é mais salva.',
+  failed: 'Falha — tentar novamente',
 }
 
-function open(note: Note): void {
-  selectedId.value = note.id
-  title.value = note.title
-  tags.value = note.tags.join(', ')
-  body.value = note.body
-  feedback.value = null
-  formError.value = null
+const statusText = computed(() => {
+  const { status, savedAt } = view.value
+  if (status === 'saved' && savedAt) {
+    return `Salvo às ${savedAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+  }
+  return STATUS_TEXT[status]
+})
+
+/** Conflito e falha são anunciados de imediato; o salvamento de cada ciclo não é anunciado. */
+const needsAttention = computed(
+  () => view.value.status === 'conflict' || view.value.status === 'failed',
+)
+
+function fieldsFromForm(): NoteFields {
+  return {
+    title: form.title,
+    tags: form.tags
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter((tag) => tag !== ''),
+    body: form.body,
+  }
 }
 
-function reset(): void {
-  selectedId.value = null
-  title.value = ''
-  tags.value = ''
-  body.value = ''
-  formError.value = null
+function fieldsOfNote(note: Note): NoteFields {
+  return { title: note.title, tags: [...note.tags], body: note.body }
 }
 
-async function save(): Promise<void> {
-  feedback.value = null
+/** Preenche o formulário sem disparar edição: só a ação do usuário muda o texto na sessão. */
+function setForm(fields: NoteFields): void {
+  loadingForm = true
+  form.title = fields.title
+  form.tags = fields.tags.join(', ')
+  form.body = fields.body
+  loadingForm = false
+}
+
+/** Navegadores podem bloquear o armazenamento; sem ele a tela segue sem cópia de recuperação. */
+function localStorageOrNull(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+function recoveryStore(): RecoveryStore {
+  const scope = `${auth.user?.uid ?? 'anonimo'}/${organization.currentWorkspaceId() ?? 'sem-espaco'}`
+  return createRecoveryStore(localStorageOrNull(), scope)
+}
+
+/** Mostra o estado da sessão ativa. Sessões antigas só limpam a cópia de recuperação ao salvar. */
+function startSession(base: NoteBase): void {
+  const next: NoteDraftSession = new NoteDraftSession(
+    {
+      save: (input) => organization.saveNoteDraft(input),
+      newId: () => newRecordId(),
+      now: () => new Date(),
+      onChange: () => {
+        const snapshot = next.snapshot()
+        if (snapshot.status === 'saved' && snapshot.id) {
+          recoveryStore().remove(snapshot.id)
+          if (snapshot.version !== null) {
+            savedHere.set(snapshot.id, { version: snapshot.version, fields: snapshot.fields })
+          }
+        }
+        if (session === next) view.value = snapshot
+      },
+    },
+    base,
+  )
+  session = next
+  view.value = next.snapshot()
+}
+
+/**
+ * Sai da nota atual. A gravação pendente dela continua até o fim; quem abre outra nota espera por ela,
+ * para ler a versão já salva e não uma anterior.
+ */
+let leaving: Promise<void> = Promise.resolve()
+
+function detach(): Promise<void> {
+  const previous = session
+  session = null
+  // Encadeado: uma saída nova não pode apagar a espera de uma saída anterior ainda em andamento.
+  if (previous) leaving = leaving.then(() => previous.flush())
+  return leaving
+}
+
+function newNote(): void {
+  void detach()
+  setForm({ title: '', tags: [], body: '' })
   formError.value = null
-  const input = { title: title.value, tags: tagsFrom(tags.value), body: body.value }
-  const current = selected.value
-  const ok = current
-    ? await organization.updateNote(current, input)
-    : await organization.createNote(input)
-  if (ok) {
-    feedback.value = current ? 'Nota salva.' : 'Nota criada.'
-    if (!current) reset()
-  } else formError.value = organization.actionError
+  startSession({ id: null, version: null, fields: { title: '', tags: [], body: '' }, synced: true })
+  refreshDrafts()
+}
+
+async function openNote(note: Note): Promise<void> {
+  await detach()
+  const known = savedHere.get(note.id)
+  const latest =
+    known && known.version > note.version
+      ? known
+      : { version: note.version, fields: fieldsOfNote(note) }
+  setForm(latest.fields)
+  formError.value = null
+  startSession({ id: note.id, version: latest.version, fields: latest.fields, synced: true })
+  refreshDrafts()
+}
+
+/**
+ * Cópias de recuperação que ainda não estão na conta (isNew) ou que diferem da nota salva.
+ * Nota da lixeira não aparece aqui: ela não é mais gravada.
+ */
+function refreshDrafts(): void {
+  drafts.value = recoveryStore()
+    .list()
+    .flatMap((entry): PendingDraft[] => {
+      const note = organization.notes.find((item) => item.id === entry.noteKey)
+      if (note && note.state !== 'active') return []
+      if (note && printOf(fieldsOfNote(note)) === printOf(entry.fields)) return []
+      const isNew = note === undefined
+      return [{ key: entry.noteKey, fields: entry.fields, savedAt: entry.savedAt, isNew }]
+    })
+}
+
+async function restoreDraft(draft: PendingDraft): Promise<void> {
+  if (draft.isNew) {
+    void detach()
+    setForm(draft.fields)
+    startSession({ id: draft.key, version: null, fields: draft.fields, synced: false })
+  } else {
+    const note = organization.notes.find((item) => item.id === draft.key)
+    if (!note) return
+    await openNote(note)
+    setForm(draft.fields)
+    session?.edit(draft.fields)
+  }
+  refreshDrafts()
+}
+
+function discardDraft(draft: PendingDraft): void {
+  recoveryStore().remove(draft.key)
+  refreshDrafts()
+}
+
+async function saveNow(): Promise<void> {
+  formError.value = null
+  if (!session) return
+  if (session.snapshot().status === 'local') {
+    formError.value = 'Informe um título para salvar esta nota na conta.'
+    return
+  }
+  await session.flush()
 }
 
 async function changeState(note: Note, state: 'active' | 'deleted'): Promise<void> {
-  feedback.value = null
+  if (state === 'deleted' && view.value.id === note.id) {
+    await session?.flush()
+    newNote()
+  }
   const ok = await organization.setNoteState(note, state)
-  if (ok) {
-    feedback.value = state === 'deleted' ? 'Nota enviada para a lixeira.' : 'Nota restaurada.'
-    if (selectedId.value === note.id) reset()
-  } else formError.value = organization.actionError
+  if (ok) feedback.value = state === 'deleted' ? 'Nota enviada para a lixeira.' : 'Nota restaurada.'
+  refreshDrafts()
 }
+
+/**
+ * Conflito: a versão salva na conta vira o texto da tela. O texto local vai para a cópia de
+ * recuperação, então nada se perde e ele pode ser restaurado pela lista de rascunhos.
+ */
+function loadSavedVersion(): void {
+  const remote = savedNote.value
+  const current = session
+  if (!remote || !current) return
+  const mine = current.snapshot().fields
+  current.adoptRemote({ version: remote.version, fields: fieldsOfNote(remote) })
+  setForm(fieldsOfNote(remote))
+  recoveryStore().write(remote.id, mine, new Date().toISOString())
+  refreshDrafts()
+}
+
+/** Conflito ou lixeira: a sua versão vira uma nota nova. A nota original não é alterada. */
+function saveMineAsCopy(): void {
+  const current = session
+  if (!current) return
+  const base = current.detachAsCopy()
+  void detach()
+  setForm(base.fields)
+  startSession(base)
+  if (base.id) recoveryStore().write(base.id, base.fields, new Date().toISOString())
+  refreshDrafts()
+}
+
+function onFormEdit(): void {
+  if (loadingForm || !session) return
+  session.edit(fieldsFromForm())
+  const id = session.snapshot().id
+  if (id) recoveryStore().write(id, session.snapshot().fields, new Date().toISOString())
+}
+
+function onShortcut(event: KeyboardEvent): void {
+  if (event.key.toLowerCase() === 's' && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault()
+    void saveNow()
+  }
+}
+
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  const status = view.value.status
+  if (status === 'pending' || status === 'saving') {
+    event.preventDefault()
+    event.returnValue = ''
+  }
+}
+
+function onVisibilityChange(): void {
+  if (document.visibilityState === 'hidden') void session?.flush()
+}
+
+watch(form, onFormEdit, { deep: true, flush: 'sync' })
+watch(
+  () => organization.notes,
+  () => refreshDrafts(),
+  { deep: true },
+)
+
+onMounted(() => {
+  newNote()
+  timer = setInterval(() => {
+    void session?.tick()
+  }, AUTOSAVE_MS)
+  window.addEventListener('beforeunload', onBeforeUnload)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  void detach()
+})
 </script>
 
 <template>
@@ -87,11 +342,12 @@ async function changeState(note: Note, state: 'active' | 'deleted'): Promise<voi
         <h2 id="notas-lista" class="text-base font-semibold">
           {{ showTrash ? 'Lixeira de notas' : 'Notas' }} ({{ visible.length }})
         </h2>
+        <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
         <div class="flex gap-2">
           <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
             {{ showTrash ? 'Ver notas' : 'Ver lixeira' }}
           </Button>
-          <Button size="sm" @click="reset">Nova nota</Button>
+          <Button size="sm" @click="newNote">Nova nota</Button>
         </div>
       </div>
       <div class="space-y-1">
@@ -123,7 +379,7 @@ async function changeState(note: Note, state: 'active' | 'deleted'): Promise<voi
           v-for="note in visible"
           :key="note.id"
           class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3"
-          :class="selectedId === note.id ? 'ring-2 ring-ring' : ''"
+          :class="view.id === note.id ? 'ring-2 ring-ring' : ''"
         >
           <div class="min-w-0">
             <p class="truncate text-sm font-medium">{{ note.title }}</p>
@@ -138,7 +394,7 @@ async function changeState(note: Note, state: 'active' | 'deleted'): Promise<voi
                 size="sm"
                 :aria-label="`Abrir nota ${note.title}`"
                 :disabled="organization.isBusy || !organization.workspaceReady"
-                @click="open(note)"
+                @click="openNote(note)"
                 >Abrir</Button
               >
               <Button
@@ -167,20 +423,54 @@ async function changeState(note: Note, state: 'active' | 'deleted'): Promise<voi
     <section
       aria-labelledby="notas-editor"
       class="space-y-4 rounded-lg border border-border bg-card p-5"
+      @keydown="onShortcut"
     >
       <h2 id="notas-editor" class="text-base font-semibold">
-        {{ selected ? 'Editar nota' : 'Nova nota' }}
+        {{ editingExisting ? 'Editar nota' : 'Nova nota' }}
       </h2>
-      <form class="grid gap-3" novalidate @submit.prevent="save">
+
+      <section
+        v-if="visibleDrafts.length"
+        aria-labelledby="notas-rascunhos"
+        class="space-y-2 rounded-md border border-border p-3"
+      >
+        <h3 id="notas-rascunhos" class="text-sm font-semibold">Rascunhos neste dispositivo</h3>
+        <ul class="space-y-2 text-sm">
+          <li
+            v-for="draft in visibleDrafts"
+            :key="draft.key"
+            class="flex flex-wrap items-center justify-between gap-2"
+          >
+            <span class="min-w-0 truncate">
+              {{ draft.fields.title || 'Sem título' }}
+              <span class="text-xs text-muted-foreground">
+                ({{ draft.isNew ? 'não salvo na conta' : 'mais recente que a versão salva' }})
+              </span>
+            </span>
+            <span class="flex gap-2">
+              <Button variant="outline" size="sm" @click="restoreDraft(draft)">Restaurar</Button>
+              <Button variant="ghost" size="sm" @click="discardDraft(draft)">Descartar</Button>
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      <form class="grid gap-3" novalidate @submit.prevent="saveNow">
         <div class="space-y-1">
           <label for="nota-titulo" class="text-sm font-medium">Título</label>
-          <input id="nota-titulo" v-model="title" type="text" :class="fieldClass" maxlength="200" />
+          <input
+            id="nota-titulo"
+            v-model="form.title"
+            type="text"
+            :class="fieldClass"
+            maxlength="200"
+          />
         </div>
         <div class="space-y-1">
           <label for="nota-etiquetas" class="text-sm font-medium">Etiquetas</label>
           <input
             id="nota-etiquetas"
-            v-model="tags"
+            v-model="form.tags"
             type="text"
             :class="fieldClass"
             placeholder="Separe por vírgula, até 10"
@@ -190,7 +480,7 @@ async function changeState(note: Note, state: 'active' | 'deleted'): Promise<voi
           <label for="nota-corpo" class="text-sm font-medium">Texto (Markdown)</label>
           <textarea
             id="nota-corpo"
-            v-model="body"
+            v-model="form.body"
             :class="areaClass"
             :maxlength="NOTE_BODY_MAX"
             rows="8"
@@ -198,21 +488,67 @@ async function changeState(note: Note, state: 'active' | 'deleted'): Promise<voi
           />
         </div>
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-        <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
-        <div>
-          <Button type="submit" :disabled="organization.isBusy || !organization.workspaceReady">{{
-            selected ? 'Salvar alterações' : 'Criar nota'
-          }}</Button>
+        <div class="flex flex-wrap items-center gap-3">
+          <Button
+            type="submit"
+            :disabled="
+              organization.isBusy || !organization.workspaceReady || view.status === 'saving'
+            "
+            >Salvar agora</Button
+          >
+          <p
+            v-if="statusText"
+            :role="needsAttention ? 'alert' : undefined"
+            class="text-sm"
+            :class="needsAttention ? 'text-destructive' : 'text-muted-foreground'"
+            data-testid="nota-estado"
+          >
+            {{ statusText }}
+          </p>
+        </div>
+
+        <div
+          v-if="view.status === 'conflict'"
+          class="space-y-2 rounded-md border border-destructive p-3 text-sm"
+        >
+          <p>
+            Esta nota mudou em outro lugar enquanto você editava. Sua versão está preservada neste
+            dispositivo e nada foi sobrescrito.
+          </p>
+          <details v-if="savedNote">
+            <summary class="cursor-pointer">Ver a versão salva</summary>
+            <pre class="mt-2 whitespace-pre-wrap text-xs">{{ savedNote.body }}</pre>
+          </details>
+          <div class="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" @click="loadSavedVersion">
+              Usar a versão salva
+            </Button>
+            <Button type="button" variant="outline" size="sm" @click="saveMineAsCopy">
+              Salvar minha versão como nota nova
+            </Button>
+          </div>
+        </div>
+
+        <div v-if="view.status === 'failed'" class="flex gap-2">
+          <Button type="button" variant="outline" size="sm" @click="saveNow">
+            Tentar novamente
+          </Button>
+        </div>
+
+        <div v-if="view.status === 'trashed'" class="flex gap-2">
+          <Button type="button" variant="outline" size="sm" @click="saveMineAsCopy">
+            Salvar como nota nova
+          </Button>
         </div>
       </form>
 
       <section
-        v-if="body.trim()"
+        v-if="form.body.trim()"
         aria-label="Pré-visualização"
         class="space-y-2 border-t border-border pt-4"
       >
         <h3 class="text-sm font-semibold text-muted-foreground">Pré-visualização</h3>
-        <MarkdownView :source="body" />
+        <MarkdownView :source="form.body" />
       </section>
     </section>
   </div>

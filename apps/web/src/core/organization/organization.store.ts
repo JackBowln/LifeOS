@@ -30,11 +30,13 @@ import { ConflictError, newRecordId, type Subscription } from '@/core/work/work.
 import {
   createOrg,
   createOrgBatch,
+  createOrgIfAbsent,
   subscribeOrg,
   updateOrg,
   type OrgName,
   type Owner,
 } from './organization.repo'
+import type { NoteFields, NoteSaveOutcome } from '@/core/notes/note-draft'
 import { rowsToWrite, type DuplicatePolicy, type ImportRow } from './collection-io'
 import { byUpdatedDesc, controlFieldsFor } from './organization.logic'
 
@@ -174,7 +176,7 @@ export const useOrganizationStore = defineStore('organization', () => {
 
   // ---------- Escrita ----------
 
-  async function run(action: () => Promise<void>, fallback: string): Promise<boolean> {
+  async function run(action: () => Promise<unknown>, fallback: string): Promise<boolean> {
     isBusy.value = true
     actionError.value = null
     try {
@@ -243,36 +245,45 @@ export const useOrganizationStore = defineStore('organization', () => {
 
   // Notas
 
-  function createNote(input: unknown): Promise<boolean> {
-    return run(async () => {
+  /**
+   * Grava um rascunho de nota (ver core/notes/note-draft). Não lança: devolve o resultado para a tela
+   * decidir. Criação usa o identificador já escolhido e não sobrescreve um registro existente.
+   */
+  async function saveNoteDraft(draft: {
+    id: string
+    version: number | null
+    fields: NoteFields
+  }): Promise<NoteSaveOutcome> {
+    try {
       const owner = workspaceOwner()
       const by = currentUid()
-      const draft = parse(NoteDraftSchema, input)
+      const parsed = parse(NoteDraftSchema, draft.fields)
       const now = new Date().toISOString()
-      const id = newRecordId()
-      await createOrg(owner, 'notes', id, {
-        ...controlFields(owner, id, by, now),
-        title: draft.title,
-        body: draft.body,
-        tags: draft.tags,
-        searchKey: noteSearchKey(draft),
-      })
-    }, 'Não foi possível salvar a nota agora.')
+      const changes = {
+        title: parsed.title,
+        body: parsed.body,
+        tags: parsed.tags,
+        searchKey: noteSearchKey(parsed),
+      }
+      if (draft.version === null) {
+        await createOrgIfAbsent(owner, 'notes', draft.id, {
+          ...controlFields(owner, draft.id, by, now),
+          ...changes,
+        })
+        return { kind: 'saved', id: draft.id, version: 0 }
+      }
+      const current = notes.value.find((note) => note.id === draft.id)
+      if (current && current.state !== 'active') return { kind: 'trashed' }
+      const version = await updateOrg(owner, 'notes', draft.id, draft.version, changes, by, now)
+      return { kind: 'saved', id: draft.id, version }
+    } catch (cause) {
+      return cause instanceof ConflictError ? { kind: 'conflict' } : { kind: 'failed' }
+    }
   }
 
-  function updateNote(note: Note, input: unknown): Promise<boolean> {
-    return run(async () => {
-      const draft = parse(NoteDraftSchema, input)
-      await updateOrg(
-        workspaceOwner(),
-        'notes',
-        note.id,
-        note.version,
-        { title: draft.title, body: draft.body, tags: draft.tags, searchKey: noteSearchKey(draft) },
-        currentUid(),
-        new Date().toISOString(),
-      )
-    }, 'Não foi possível salvar a nota agora.')
+  /** Espaço ativo, usado na chave da cópia de recuperação. */
+  function currentWorkspaceId(): string | null {
+    return workspaceId
   }
 
   function setNoteState(note: Note, state: RecordState): Promise<boolean> {
@@ -535,8 +546,8 @@ export const useOrganizationStore = defineStore('organization', () => {
     startPersonal,
     stopPersonal,
     selectCollection,
-    createNote,
-    updateNote,
+    saveNoteDraft,
+    currentWorkspaceId,
     setNoteState,
     createJournal,
     updateJournal,

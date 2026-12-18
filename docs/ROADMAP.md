@@ -76,7 +76,7 @@ Estado: **parcial** (ADR-041 a ADR-044). Entregue no código e testada em unidad
 - [~] Leitor de código de barras e catálogo de livros: campo de código com validação GS1, consulta por ISBN no Open Library com confirmação antes de gravar, leitura pela câmera quando o navegador suporta (ADR-044). Discogs aguardando token; a câmera não foi testada em aparelho real
 - [~] Documentos com vencimento e lembretes: cadastro, situação e avisos na central (ADR-043). Arquivos anexados pendentes (Storage)
 - [ ] Leitor de PDF com anotações persistentes: pendente (depende de Storage e de biblioteca de PDF)
-- [~] Notas em Markdown e diário privado: notas com pré-visualização segura, etiquetas, busca e lixeira; diário privado por data. Pendentes: backlinks, anexos e exportação de notas
+- [~] Notas em Markdown e diário privado: notas com pré-visualização segura, etiquetas, busca e lixeira; diário privado por data. Proteção do texto (ADR-059): salvamento automático a cada 5 s, conflito entre abas sem sobrescrever e cópia de recuperação neste dispositivo. Pendentes: rascunho sem título na conta (exige mudar contrato e regras), limpeza no logout, editor por blocos, histórico, backlinks, anexos e exportação de notas
 
 ## Fase 5 — Evolução e carreira
 

@@ -455,3 +455,21 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Expiração efetiva: já era checada na troca, e continua sendo. O código recusa autorização expirada mesmo que o registro ainda exista.
 - Limpeza automática dos registros expirados (política de TTL do Firestore) não está ativa. A política gera cobrança por exclusão e exige billing habilitado. Fica pendente de autorização explícita.
 - Tradeoffs: o limite de convites é contado dentro da transação de criação. Duas criações simultâneas no limite exato podem passar juntas; para uso pessoal, isso é aceitável.
+
+## ADR-059 — Proteção do texto das notas
+
+- Contexto: o editor perdia texto quando a pessoa digitava durante o primeiro salvamento ou trocava de nota sem salvar, porque o formulário era limpo logo após a criação.
+- Decisão: cada rascunho tem uma sessão própria, sem Vue (`apps/web/src/core/notes/note-draft.ts`). A tela só mostra o estado e liga o relógio e a cópia de recuperação.
+  - Salva sozinho a cada 5 s, só quando há mudança. Uma escrita por vez por nota. Texto digitado durante a escrita continua pendente.
+  - O identificador nasce no primeiro conteúdo e não muda. A criação usa `createOrgIfAbsent`, uma transação que falha se o documento já existe, então repetir a gravação não duplica a nota.
+  - A edição de nota existente leva a versão que a originou. `updateOrg` checa a versão e devolve a nova. Versão diferente vira conflito e nada é sobrescrito.
+  - Conflito: "Usar a versão salva" (o texto local vai para a cópia do dispositivo, então nada se perde) ou "Salvar minha versão como nota nova".
+  - Nota na lixeira deixa de receber gravações. A tela oferece salvar o texto como nota nova.
+  - Cópia de recuperação no `localStorage` (`apps/web/src/core/notes/note-recovery.ts`), com chave por conta, espaço e nota. Atualizada a cada tecla e removida quando a conta confirma a versão. Aparece como "Rascunhos neste dispositivo" em /notas.
+  - Disparam gravação imediata: "Salvar agora", Ctrl/Cmd+S, trocar de nota, "Nova nota" e a aba ficar oculta. Com texto pendente, fechar a aba pede confirmação.
+  - Estados: "Salvando…", "Salvo às HH:MM", "Neste dispositivo", "Conflito", "Falha — tentar novamente". Só conflito e falha são anunciados (`role="alert"`); o salvamento de cada ciclo não é anunciado.
+- Sem título, a nota fica só neste dispositivo. O contrato e as regras do Firestore exigem título. Aceitar rascunho sem título na conta exige mudar contrato e regras, e publicar as regras, com autorização.
+- Pendências: limpeza da cópia local no logout com aviso de pendência (não implementado); editor por blocos, histórico e backlinks (próximos passos da seção 1).
+- Limitação conhecida: texto digitado antes de o espaço carregar fica numa chave "sem espaço" e não aparece no banner depois que o espaço carrega. O texto não se perde do dispositivo, mas precisa ser recuperado pela busca no armazenamento.
+- Medição: não há medição de escritas por minuto em produção. O comportamento de 5 s e de uma escrita por vez é coberto por testes com relógio controlado (`note-draft.test.ts`, 16 s de digitação geram 3 escritas, nunca concorrentes).
+- Testes: unitários em `note-draft.test.ts` e `note-recovery.test.ts`; e2e em `apps/web/e2e/notas-protecao.spec.ts` (salvamento automático, Ctrl/Cmd+S, troca de nota com texto pendente, recarregar com gravação bloqueada, duas abas com conflito) e na nota do `organizacao.spec.ts`.
