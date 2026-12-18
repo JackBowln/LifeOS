@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { SpaceApiError, spacesApi } from '@/core/spaces/spaces.api'
+import { browserStorage, countUnsavedDrafts } from '@/core/notes/note-recovery'
 import { linkableProviders, MIN_PASSWORD_LENGTH } from '@/core/auth/provider-links'
 import Button from '@/shared/ui/Button.vue'
 
@@ -51,13 +52,24 @@ async function refresh(): Promise<void> {
   }
 }
 
+/** Notas com alterações que ainda não chegaram à conta são apagadas ao sair: avisa antes. */
+function confirmDiscardDrafts(): boolean {
+  const pending = countUnsavedDrafts(browserStorage(), auth.user?.uid ?? '')
+  if (pending === 0) return true
+  return window.confirm(
+    `Há ${pending} rascunho(s) de nota que ainda não chegaram à conta. Ao sair, essas cópias são apagadas deste dispositivo. Sair mesmo assim?`,
+  )
+}
+
 async function signOut(): Promise<void> {
+  if (!confirmDiscardDrafts()) return
   if (await auth.signOut()) await goToLogin()
 }
 
 async function revokeEverywhere(): Promise<void> {
   feedback.value = null
   error.value = null
+  if (!confirmDiscardDrafts()) return
   if (
     !window.confirm('Encerrar sessões em todos os dispositivos? Você precisará entrar de novo.')
   ) {

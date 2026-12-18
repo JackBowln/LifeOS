@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { createRecoveryStore, type RecoveryStorage } from './note-recovery'
+import {
+  clearUserDrafts,
+  countUnsavedDrafts,
+  createRecoveryStore,
+  type RecoveryStorage,
+} from './note-recovery'
 
 /** Armazenamento em memória, com opção de falhar para simular navegador bloqueado. */
 function memoryStorage(
@@ -77,5 +82,22 @@ describe('cópia de recuperação de notas', () => {
     expect(store.read('nota-1')).toBeNull()
     expect(() => store.remove('nota-1')).not.toThrow()
     expect(() => createRecoveryStore(null, 'uid-a/ws-1').write('n', FIELDS, 'x')).not.toThrow()
+  })
+
+  it('saída conta e limpa só os rascunhos da própria conta, em todos os espaços', () => {
+    const storage = memoryStorage()
+    createRecoveryStore(storage, 'uid-a/ws-1').write('nota-1', FIELDS, '2026-12-18T10:00:00.000Z')
+    createRecoveryStore(storage, 'uid-a/ws-2').write('local-2', FIELDS, '2026-12-18T10:00:00.000Z')
+    createRecoveryStore(storage, 'uid-b/ws-1').write('nota-3', FIELDS, '2026-12-18T10:00:00.000Z')
+
+    expect(countUnsavedDrafts(storage, 'uid-a')).toBe(2)
+    clearUserDrafts(storage, 'uid-a')
+    expect(countUnsavedDrafts(storage, 'uid-a')).toBe(0)
+    expect(createRecoveryStore(storage, 'uid-b/ws-1').read('nota-3')).not.toBeNull()
+  })
+
+  it('sem armazenamento, contagem é zero e limpeza não falha', () => {
+    expect(countUnsavedDrafts(null, 'uid-a')).toBe(0)
+    expect(() => clearUserDrafts(null, 'uid-a')).not.toThrow()
   })
 })

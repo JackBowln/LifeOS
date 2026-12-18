@@ -469,7 +469,8 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
   - Disparam gravação imediata: "Salvar agora", Ctrl/Cmd+S, trocar de nota, "Nova nota" e a aba ficar oculta. Com texto pendente, fechar a aba pede confirmação.
   - Estados: "Salvando…", "Salvo às HH:MM", "Neste dispositivo", "Conflito", "Falha — tentar novamente". Só conflito e falha são anunciados (`role="alert"`); o salvamento de cada ciclo não é anunciado.
 - Sem título, a nota fica só neste dispositivo. O contrato e as regras do Firestore exigem título. Aceitar rascunho sem título na conta exige mudar contrato e regras, e publicar as regras, com autorização.
-- Pendências: limpeza da cópia local no logout com aviso de pendência (não implementado); editor por blocos, histórico e backlinks (próximos passos da seção 1).
+- Saída da conta: as cópias de rascunho da conta, em todos os espaços, são apagadas ao sair. Se houver alguma, a tela de conta avisa antes e a pessoa pode cancelar. Outra conta neste navegador não é tocada.
+- Pendências: editor por blocos, histórico e backlinks (próximos passos da seção 1).
 - Limitação conhecida: texto digitado antes de o espaço carregar fica numa chave "sem espaço" e não aparece no banner depois que o espaço carrega. O texto não se perde do dispositivo, mas precisa ser recuperado pela busca no armazenamento.
 - Medição: não há medição de escritas por minuto em produção. O comportamento de 5 s e de uma escrita por vez é coberto por testes com relógio controlado (`note-draft.test.ts`, 16 s de digitação geram 3 escritas, nunca concorrentes).
-- Testes: unitários em `note-draft.test.ts` e `note-recovery.test.ts`; e2e em `apps/web/e2e/notas-protecao.spec.ts` (salvamento automático, Ctrl/Cmd+S, troca de nota com texto pendente, recarregar com gravação bloqueada, duas abas com conflito) e na nota do `organizacao.spec.ts`.
+- Testes: unitários em `note-draft.test.ts` e `note-recovery.test.ts`; e2e em `apps/web/e2e/notas-protecao.spec.ts` (salvamento automático, Ctrl/Cmd+S, troca de nota com texto pendente, recarregar com gravação bloqueada, duas abas com conflito, sair com aviso) e na nota do `organizacao.spec.ts`.

@@ -89,4 +89,32 @@ test.describe('Notas: proteção do texto', () => {
     await page.getByRole('button', { name: 'Salvar agora' }).click()
     await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/)
   })
+
+  test('sair com rascunho pendente avisa; confirmar apaga a cópia deste dispositivo', async ({
+    page,
+  }) => {
+    await page.goto('/notas')
+    await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled()
+    await page.route(/google\.firestore\.v1\.Firestore\/Commit/, (route) => route.abort())
+    await page.locator('#nota-titulo').fill('Pendente ao sair')
+    await page.goto('/configuracoes')
+
+    const copies = () =>
+      page.evaluate(
+        () =>
+          Object.keys(localStorage).filter((key) => key.startsWith('lifeos.notas.rascunho.v1:'))
+            .length,
+      )
+    expect(await copies()).toBe(1)
+
+    page.once('dialog', (dialog) => dialog.dismiss())
+    await page.getByRole('button', { name: 'Sair da conta' }).click()
+    await expect(page.getByRole('button', { name: 'Sair da conta' })).toBeVisible()
+    expect(await copies()).toBe(1)
+
+    page.once('dialog', (dialog) => dialog.accept())
+    await page.getByRole('button', { name: 'Sair da conta' }).click()
+    await expect(page).toHaveURL(/\/entrar/)
+    expect(await copies()).toBe(0)
+  })
 })

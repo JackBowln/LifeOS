@@ -12,7 +12,7 @@ import {
   type NoteSnapshot,
   type NoteSyncStatus,
 } from '@/core/notes/note-draft'
-import { createRecoveryStore, type RecoveryStore } from '@/core/notes/note-recovery'
+import { browserStorage, createRecoveryStore, type RecoveryStore } from '@/core/notes/note-recovery'
 import { newRecordId } from '@/core/work/work.repo'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
@@ -129,18 +129,9 @@ function setForm(fields: NoteFields): void {
   loadingForm = false
 }
 
-/** Navegadores podem bloquear o armazenamento; sem ele a tela segue sem cópia de recuperação. */
-function localStorageOrNull(): Storage | null {
-  try {
-    return window.localStorage
-  } catch {
-    return null
-  }
-}
-
 function recoveryStore(): RecoveryStore {
   const scope = `${auth.user?.uid ?? 'anonimo'}/${organization.currentWorkspaceId() ?? 'sem-espaco'}`
-  return createRecoveryStore(localStorageOrNull(), scope)
+  return createRecoveryStore(browserStorage(), scope)
 }
 
 /** Mostra o estado da sessão ativa. Sessões antigas só limpam a cópia de recuperação ao salvar. */

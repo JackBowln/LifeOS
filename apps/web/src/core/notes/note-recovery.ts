@@ -27,6 +27,48 @@ export interface RecoveryStore {
 
 const PREFIX = 'lifeos.notas.rascunho.v1'
 
+/** Navegadores podem bloquear o armazenamento; sem ele a tela segue sem cópia de recuperação. */
+export function browserStorage(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+/** Chaves de todos os espaços de uma conta: a política de saída usa isso, não a lista da tela. */
+function keysOfUser(storage: RecoveryStorage | null, uid: string): string[] {
+  if (!storage) return []
+  const prefix = `${PREFIX}:${uid}/`
+  const keys: string[] = []
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i)
+      if (key?.startsWith(prefix)) keys.push(key)
+    }
+  } catch {
+    return []
+  }
+  return keys
+}
+
+/** Quantas cópias ainda não chegaram à conta, em todos os espaços da pessoa. */
+export function countUnsavedDrafts(storage: RecoveryStorage | null, uid: string): number {
+  return keysOfUser(storage, uid).length
+}
+
+/** Apaga as cópias da conta na saída. Não toca nas cópias de outras contas. */
+export function clearUserDrafts(storage: RecoveryStorage | null, uid: string): void {
+  if (!storage) return
+  for (const key of keysOfUser(storage, uid)) {
+    try {
+      storage.removeItem(key)
+    } catch {
+      // Sem acesso ao armazenamento não há o que limpar.
+    }
+  }
+}
+
 function parseEntry(raw: string | null): RecoveredNote | null {
   if (!raw) return null
   try {

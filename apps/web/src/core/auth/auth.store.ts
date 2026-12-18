@@ -22,6 +22,7 @@ import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { spacesApi } from '@/core/spaces/spaces.api'
 import type { AuthGate } from './guard'
 import { authErrorMessage } from './auth.errors'
+import { browserStorage, clearUserDrafts } from '@/core/notes/note-recovery'
 
 export interface AuthUser {
   uid: string
@@ -220,8 +221,11 @@ export const useAuthStore = defineStore('auth', () => {
     }, 'Não foi possível atualizar agora.')
   }
 
+  /** Sair apaga as cópias de rascunho de notas desta conta neste dispositivo (ADR-059). */
   function signOut() {
     return run(async () => {
+      const uid = user.value?.uid
+      if (uid) clearUserDrafts(browserStorage(), uid)
       await firebaseSignOut(getFirebase().auth)
     }, 'Não foi possível sair agora.')
   }
