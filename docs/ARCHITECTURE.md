@@ -113,7 +113,7 @@ Fluxo no cliente: `core/auth` (sessão e guarda de rotas) → `core/spaces/space
 - Nenhum dado de usuário é enviado a serviço externo.
 - Nenhum segredo no bundle: só `VITE_*` públicas, validadas em `core/config/env.ts`.
 - Service worker pré-cacheia apenas assets públicos; `runtimeCaching` está vazio.
-- Regras do Firestore e do Storage negam por padrão, com testes automatizados (25 testes de regras, inclusive isolamento A/B entre espaços).
+- Regras do Firestore e do Storage negam por padrão, com testes automatizados (113 testes de regras, inclusive isolamento A/B entre espaços e anexos de coleções).
 - Tokens de convite: 256 bits, só o hash é guardado, uso único e validade de 7 dias (ADR-020).
 - Revogação de sessões (`revokeMySessions`) invalida os refresh tokens do usuário.
 - Cabeçalhos de CSP ainda não configurados (previsto na Fase 8; o script inline de tema precisará de hash ou nonce).

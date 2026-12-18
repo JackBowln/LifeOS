@@ -48,6 +48,7 @@ function fileSlug(name: string): string {
 function displayValue(field: CollectionField, value: ItemValues[string]): string {
   if (value === null || value === undefined) return ''
   if (field.type === 'boolean') return value ? 'sim' : 'não'
+  if (Array.isArray(value)) return value.map((file) => file.name).join(', ')
   return String(value)
 }
 
@@ -200,14 +201,16 @@ function planRecords(
   if (records.length > ITEMS_MAX_IMPORT)
     return { rows: [], unmatched, fatal: `Importe até ${ITEMS_MAX_IMPORT} itens por vez` }
 
+  // Imagem e Arquivo não vêm de planilha: o anexo nasce do envio do arquivo (ADR-063).
+  const importable = fields.filter((field) => field.type !== 'image' && field.type !== 'file')
   const known = new Set(existingTitles.map((title) => searchKeyOf(title)))
   const rows: ImportRow[] = records.map((record) => {
     const errors: string[] = []
     const title = record.title.trim()
     if (title === '') errors.push('Título vazio')
     else if (title.length > 200) errors.push('Título com mais de 200 caracteres')
-    const check = checkItemValues(fields, record.raw)
-    for (const field of fields) {
+    const check = checkItemValues(importable, record.raw)
+    for (const field of importable) {
       const message = check.errors[field.key]
       if (message) errors.push(`${field.label}: ${message}`)
     }

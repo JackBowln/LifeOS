@@ -72,7 +72,7 @@ Estado: **parcial** (ADR-039 e ADR-040). Entregue no código e testada em unidad
 
 Estado: **parcial** (ADR-041 a ADR-044). Entregue no código e testada em unidade, regras e E2E: notas, diário privado, documentos com vencimento e avisos, coleções com schema e importação/exportação em CSV, JSON e Markdown. Pendente: XLSX, Discogs, arquivos e PDF.
 
-- [~] Coleções com schema customizável: 6 tipos de campo, até 20 campos, visão em tabela, busca e itens editáveis. Campos só são acrescentados. Pendentes: lista, galeria, agrupamentos, estatísticas, relacionamentos e fotos (dependem de Storage)
+- [~] Coleções com schema customizável: 9 tipos de campo (incluindo Imagem e Arquivo, ADR-063), até 20 campos, visão em tabela, busca e itens editáveis. Campos só são acrescentados. Anexos enviam ao Storage, que ainda não está habilitado no projeto real. Pendentes: cadastro por foto, lista, galeria, agrupamentos, estatísticas, relacionamentos, leitor de PDF e XLSX
 - [~] Importação e exportação: CSV, JSON e Markdown com prévia, erros por linha e gravação tudo ou nada (ADR-042). XLSX pendente (exige decisão de biblioteca)
 - [~] Leitor de código de barras e catálogo de livros: campo de código com validação GS1, consulta por ISBN no Open Library com confirmação antes de gravar, leitura pela câmera quando o navegador suporta (ADR-044). Discogs aguardando token; a câmera não foi testada em aparelho real
 - [~] Documentos com vencimento e lembretes: cadastro, situação e avisos na central (ADR-043). Arquivos anexados pendentes (Storage)

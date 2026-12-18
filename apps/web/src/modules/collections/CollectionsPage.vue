@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import {
   COLLECTION_FIELDS_MAX,
   FIELD_TYPES,
@@ -7,6 +7,7 @@ import {
   searchKeyOf,
   type Collection,
   type CollectionField,
+  type Attachment,
   type FieldType,
   type Item,
 } from '@lifeos/contracts'
@@ -18,6 +19,8 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import CollectionIoPanel from './CollectionIoPanel.vue'
+import AttachmentField from './AttachmentField.vue'
+import { useAttachmentsStore } from '@/core/attachments/attachments.store'
 import BarcodeScanner from './BarcodeScanner.vue'
 import { lookupBook, type CatalogSuggestion } from '@/core/catalog/openlibrary'
 import { suggestionValues } from '@/core/catalog/suggestion-fields'
@@ -37,6 +40,8 @@ const TYPE_LABEL: Record<FieldType, string> = {
   enum: 'Lista de opções',
   url: 'Link',
   barcode: 'Código de barras (EAN ou ISBN)',
+  image: 'Imagem',
+  file: 'Arquivo',
 }
 
 interface FieldDraft {
@@ -147,28 +152,80 @@ const editingItemId = ref<string | null>(null)
 const itemFeedback = ref<string | null>(null)
 const itemError = ref<string | null>(null)
 
+// Imagem e Arquivo (ADR-063): anexos do formulário por campo, os que o item já tem, e os trocados
+// ou tirados que só saem do Storage depois de o item ser salvo.
+const attachments = useAttachmentsStore()
+const itemAttachments = ref<Record<string, Attachment[]>>({})
+const storedAttachments = ref<Attachment[]>([])
+const droppedAttachments = ref<Attachment[]>([])
+const workspaceId = computed(() => organization.currentWorkspaceId() ?? '')
+
+function isAttachmentField(field: CollectionField): boolean {
+  return field.type === 'image' || field.type === 'file'
+}
+
+function attachmentList(value: unknown): Attachment[] {
+  return Array.isArray(value) ? (value as Attachment[]) : []
+}
+
+/** Apaga do Storage os anexos enviados neste formulário que o item ainda não tem. */
+function clearAttachments(): void {
+  attachments.discardPending()
+  const stored = new Set(storedAttachments.value.map((item) => item.id))
+  for (const item of Object.values(itemAttachments.value).flat()) {
+    if (!stored.has(item.id)) void attachments.discardFile(item.path)
+  }
+  itemAttachments.value = {}
+  storedAttachments.value = []
+  droppedAttachments.value = []
+}
+
+onBeforeUnmount(clearAttachments)
+
+/** Anexo tirado do campo: um já salvo só sai do Storage depois de salvar o item. */
+function onRemoved(attachment: Attachment): void {
+  if (storedAttachments.value.some((item) => item.id === attachment.id)) {
+    droppedAttachments.value = [...droppedAttachments.value, attachment]
+  } else void attachments.discardFile(attachment.path)
+}
+
 function resetItemForm(): void {
   lookup.value = { ...IDLE }
   editingItemId.value = null
   itemTitle.value = ''
   itemValues.value = {}
   itemError.value = null
+  clearAttachments()
 }
 
-/** Valor de tela de um campo: booleanos viram sim/não, vazio vira texto vazio. */
+/** Valor de tela de um campo: booleanos viram sim/não, anexos viram os nomes, vazio vira texto vazio. */
 function textOf(field: CollectionField, value: unknown): string {
   if (value === null || value === undefined) return ''
+  if (Array.isArray(value))
+    return attachmentList(value)
+      .map((item) => item.name)
+      .join(', ')
   if (field.type === 'boolean') return value ? 'sim' : 'não'
   return String(value)
 }
 
 function openItem(item: Item): void {
   if (!selected.value) return
+  clearAttachments()
   editingItemId.value = item.id
   itemTitle.value = item.title
+  const fields = selected.value.fields
   itemValues.value = Object.fromEntries(
-    selected.value.fields.map((field) => [field.key, textOf(field, item.values[field.key])]),
+    fields
+      .filter((field) => !isAttachmentField(field))
+      .map((field) => [field.key, textOf(field, item.values[field.key])]),
   )
+  itemAttachments.value = Object.fromEntries(
+    fields
+      .filter(isAttachmentField)
+      .map((field) => [field.key, attachmentList(item.values[field.key])]),
+  )
+  storedAttachments.value = Object.values(itemAttachments.value).flat()
   itemFeedback.value = null
   itemError.value = null
 }
@@ -177,13 +234,21 @@ async function saveItem(): Promise<void> {
   if (!selected.value) return
   itemFeedback.value = null
   itemError.value = null
-  const input = { title: itemTitle.value, values: { ...itemValues.value } }
+  const attachmentValues = Object.fromEntries(
+    selected.value.fields
+      .filter(isAttachmentField)
+      .map((field) => [field.key, itemAttachments.value[field.key] ?? []]),
+  )
+  const input = { title: itemTitle.value, values: { ...itemValues.value, ...attachmentValues } }
   const current = organization.selectedItems.find((item) => item.id === editingItemId.value) ?? null
   const ok = current
     ? await organization.updateItem(current, selected.value, input)
     : await organization.createItem(selected.value, input)
   if (ok) {
     itemFeedback.value = current ? 'Item salvo.' : 'Item adicionado.'
+    // Gravado: os anexos do formulário agora pertencem ao item. Os trocados ou tirados saem do Storage.
+    storedAttachments.value = Object.values(itemAttachments.value).flat()
+    for (const item of droppedAttachments.value) void attachments.discardFile(item.path)
     resetItemForm()
   } else itemError.value = organization.actionError
 }
@@ -535,72 +600,84 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
               />
             </div>
             <div class="grid gap-3 sm:grid-cols-2">
-              <div v-for="field in selected.fields" :key="field.key" class="space-y-1">
-                <label :for="`item-${field.key}`" class="text-sm font-medium">{{
-                  field.label
-                }}</label>
-                <select
-                  v-if="field.type === 'boolean'"
-                  :id="`item-${field.key}`"
-                  v-model="itemValues[field.key]"
-                  :class="fieldClass"
-                >
-                  <option value="">—</option>
-                  <option value="sim">Sim</option>
-                  <option value="não">Não</option>
-                </select>
-                <select
-                  v-else-if="field.type === 'enum'"
-                  :id="`item-${field.key}`"
-                  v-model="itemValues[field.key]"
-                  :class="fieldClass"
-                >
-                  <option value="">—</option>
-                  <option v-for="option in field.options" :key="option" :value="option">
-                    {{ option }}
-                  </option>
-                </select>
-                <input
-                  v-else-if="field.type === 'date'"
-                  :id="`item-${field.key}`"
-                  v-model="itemValues[field.key]"
-                  type="date"
-                  :class="fieldClass"
+              <div v-for="field in selected.fields" :key="field.key">
+                <AttachmentField
+                  v-if="isAttachmentField(field)"
+                  :field-key="field.key"
+                  :label="field.label"
+                  :kind="field.type === 'image' ? 'image' : 'file'"
+                  :workspace-id="workspaceId"
+                  :model-value="itemAttachments[field.key] ?? []"
+                  @update:model-value="(value) => (itemAttachments[field.key] = value)"
+                  @removed="onRemoved"
                 />
-                <input
-                  v-else-if="field.type === 'number'"
-                  :id="`item-${field.key}`"
-                  v-model="itemValues[field.key]"
-                  type="text"
-                  inputmode="decimal"
-                  :class="fieldClass"
-                />
-                <input
-                  v-else-if="field.type === 'url'"
-                  :id="`item-${field.key}`"
-                  v-model="itemValues[field.key]"
-                  type="url"
-                  inputmode="url"
-                  placeholder="https://"
-                  :class="fieldClass"
-                />
-                <input
-                  v-else-if="field.type === 'barcode'"
-                  :id="`item-${field.key}`"
-                  v-model="itemValues[field.key]"
-                  type="text"
-                  inputmode="numeric"
-                  autocomplete="off"
-                  placeholder="Somente números"
-                  :class="fieldClass"
-                />
-                <input
-                  v-else
-                  :id="`item-${field.key}`"
-                  v-model="itemValues[field.key]"
-                  type="text"
-                  :class="fieldClass"
-                />
+                <template v-else>
+                  <label :for="`item-${field.key}`" class="text-sm font-medium">{{
+                    field.label
+                  }}</label>
+                  <select
+                    v-if="field.type === 'boolean'"
+                    :id="`item-${field.key}`"
+                    v-model="itemValues[field.key]"
+                    :class="fieldClass"
+                  >
+                    <option value="">—</option>
+                    <option value="sim">Sim</option>
+                    <option value="não">Não</option>
+                  </select>
+                  <select
+                    v-else-if="field.type === 'enum'"
+                    :id="`item-${field.key}`"
+                    v-model="itemValues[field.key]"
+                    :class="fieldClass"
+                  >
+                    <option value="">—</option>
+                    <option v-for="option in field.options" :key="option" :value="option">
+                      {{ option }}
+                    </option>
+                  </select>
+                  <input
+                    v-else-if="field.type === 'date'"
+                    :id="`item-${field.key}`"
+                    v-model="itemValues[field.key]"
+                    type="date"
+                    :class="fieldClass"
+                  />
+                  <input
+                    v-else-if="field.type === 'number'"
+                    :id="`item-${field.key}`"
+                    v-model="itemValues[field.key]"
+                    type="text"
+                    inputmode="decimal"
+                    :class="fieldClass"
+                  />
+                  <input
+                    v-else-if="field.type === 'url'"
+                    :id="`item-${field.key}`"
+                    v-model="itemValues[field.key]"
+                    type="url"
+                    inputmode="url"
+                    placeholder="https://"
+                    :class="fieldClass"
+                  />
+                  <input
+                    v-else-if="field.type === 'barcode'"
+                    :id="`item-${field.key}`"
+                    v-model="itemValues[field.key]"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="off"
+                    placeholder="Somente números"
+                    :class="fieldClass"
+                  />
+                  <input
+                    v-else
+                    :id="`item-${field.key}`"
+                    v-model="itemValues[field.key]"
+                    type="text"
+                    :class="fieldClass"
+                  />
+                </template>
               </div>
             </div>
             <section

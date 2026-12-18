@@ -145,7 +145,17 @@ export function documentSearchKey(draft: { title: string; holder: string; notes:
 
 // ---------- Coleções com schema ----------
 
-export const FIELD_TYPES = ['text', 'number', 'date', 'boolean', 'enum', 'url', 'barcode'] as const
+export const FIELD_TYPES = [
+  'text',
+  'number',
+  'date',
+  'boolean',
+  'enum',
+  'url',
+  'barcode',
+  'image',
+  'file',
+] as const
 export const FieldTypeSchema = z.enum(FIELD_TYPES)
 export type FieldType = z.infer<typeof FieldTypeSchema>
 
@@ -204,11 +214,80 @@ export const CollectionSchema = RecordBaseSchema.extend({
 }).superRefine((collection, ctx) => UniqueKeys(collection.fields, ctx))
 export type Collection = z.infer<typeof CollectionSchema>
 
+// ---------- Anexos dos campos Imagem e Arquivo (ADR-063) ----------
+
+/** Limites por arquivo e por campo. A cota total do espaço fica para a próxima etapa (ADR-063). */
+export const ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+export const ATTACHMENTS_PER_FIELD_MAX = 10
+export const ATTACHMENT_NAME_MAX = 120
+
+export const IMAGE_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
+export const FILE_CONTENT_TYPES = [
+  'application/pdf',
+  'text/csv',
+  'text/plain',
+  'text/markdown',
+  'application/json',
+] as const
+
+/** Tipos aceitos por campo. A mesma lista vale para o contrato, para a interface e para o Storage. */
+export function acceptedContentTypes(type: 'image' | 'file'): readonly string[] {
+  return type === 'image' ? IMAGE_CONTENT_TYPES : FILE_CONTENT_TYPES
+}
+
+/** Arquivo guardado no Storage. O campo do item guarda só estes metadados, nunca os bytes. */
+export const AttachmentSchema = z
+  .object({
+    id: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[A-Za-z0-9_-]+$/),
+    name: z.string().trim().min(1).max(ATTACHMENT_NAME_MAX),
+    contentType: z.string().max(100),
+    size: z.number().int().nonnegative().max(ATTACHMENT_MAX_BYTES),
+    path: z.string().max(400),
+    uploadedAt: UtcInstantSchema,
+  })
+  .refine(
+    (attachment) =>
+      attachment.path.startsWith('workspaces/') &&
+      attachment.path.includes(`/attachments/${attachment.id}/`),
+    'Caminho do arquivo não confere com o anexo',
+  )
+export type Attachment = z.infer<typeof AttachmentSchema>
+
+/** Nome seguro para o Storage: sem barras nem caracteres de controle, e sem nomes especiais. */
+export function safeFileName(name: string): string {
+  const cleaned = Array.from(name.normalize('NFC'), (char) => {
+    const code = char.codePointAt(0) ?? 0
+    return char === '\\' || char === '/' || code < 32 || code === 127 ? '_' : char
+  })
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const tail =
+    cleaned.length > ATTACHMENT_NAME_MAX
+      ? cleaned.slice(cleaned.length - ATTACHMENT_NAME_MAX)
+      : cleaned
+  return tail === '' || tail === '.' || tail === '..' ? 'arquivo' : tail
+}
+
+/** Caminho do arquivo no Storage: sempre dentro do espaço e da pasta do anexo. */
+export function attachmentPath(
+  workspaceId: string,
+  attachmentId: string,
+  fileName: string,
+): string {
+  return `workspaces/${workspaceId}/attachments/${attachmentId}/${safeFileName(fileName)}`
+}
+
 /** Valor gravado de um campo. Sem valor = null. Tipo real é conferido por checkItemValues. */
 export const ItemValueSchema = z.union([
   z.string().max(ITEM_TEXT_MAX),
   z.number().finite(),
   z.boolean(),
+  z.array(AttachmentSchema).max(ATTACHMENTS_PER_FIELD_MAX),
   z.null(),
 ])
 export type ItemValue = z.infer<typeof ItemValueSchema>
@@ -228,11 +307,15 @@ export const ItemSchema = RecordBaseSchema.extend({
 })
 export type Item = z.infer<typeof ItemSchema>
 
+/** Texto do valor para busca. Anexos entram pelo nome do arquivo. */
+function valueText(value: ItemValue): string {
+  if (value === null) return ''
+  if (Array.isArray(value)) return value.map((attachment) => attachment.name).join(' ')
+  return String(value)
+}
+
 export function itemSearchKey(title: string, values: ItemValues): string {
-  return searchKeyOf(
-    title,
-    ...Object.values(values).map((value) => (value === null ? '' : String(value))),
-  )
+  return searchKeyOf(title, ...Object.values(values).map(valueText))
 }
 
 const TRUE_WORDS = ['sim', 's', 'true', '1', 'yes', 'y']
@@ -307,6 +390,21 @@ export function checkItemValues(
         const value = String(text)
         if (value.length <= ITEM_TEXT_MAX && URL_PATTERN.test(value)) values[field.key] = value
         else errors[field.key] = 'Use um endereço começando por http:// ou https://'
+        break
+      }
+      case 'image':
+      case 'file': {
+        const parsed = z.array(AttachmentSchema).max(ATTACHMENTS_PER_FIELD_MAX).safeParse(input)
+        if (!parsed.success) {
+          errors[field.key] = 'Anexo inválido. Envie o arquivo de novo.'
+        } else if (parsed.data.length === 0) {
+          values[field.key] = null
+        } else {
+          const accepted = acceptedContentTypes(field.type)
+          const wrong = parsed.data.find((attachment) => !accepted.includes(attachment.contentType))
+          if (wrong) errors[field.key] = `Formato não aceito: ${wrong.name}`
+          else values[field.key] = parsed.data
+        }
         break
       }
     }

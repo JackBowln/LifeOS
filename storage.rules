@@ -1,8 +1,33 @@
 rules_version = '2';
 
-// Deny-by-default. Uploads só serão liberados na Fase 4, com ACL por espaço.
+// Deny-by-default. Liberado só para anexos de campos Imagem e Arquivo (ADR-063), dentro do espaço.
 service firebase.storage {
   match /b/{bucket}/o {
+    function memberOf(ws) {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/workspaces/$(ws)/members/$(request.auth.uid));
+    }
+
+    function canWrite(ws) {
+      return memberOf(ws)
+        && firestore.get(/databases/(default)/documents/workspaces/$(ws)/members/$(request.auth.uid)).data.role in ['owner', 'editor'];
+    }
+
+    match /workspaces/{ws}/attachments/{attachmentId}/{fileName} {
+      allow read: if memberOf(ws);
+      // Tamanho e tipo declarado. O tipo real é conferido no navegador antes do envio (ADR-063).
+      allow create: if resource == null
+        && canWrite(ws)
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType in [
+          'image/jpeg', 'image/png', 'image/webp',
+          'application/pdf', 'text/csv', 'text/plain', 'text/markdown', 'application/json'
+        ];
+      allow delete: if canWrite(ws);
+      // Arquivo não é sobrescrito: substituir é enviar outro e remover o antigo.
+      allow update: if false;
+    }
+
     match /{allPaths=**} {
       allow read, write: if false;
     }

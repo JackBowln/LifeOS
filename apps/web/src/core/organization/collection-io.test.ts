@@ -177,3 +177,37 @@ describe('importação', () => {
     ])
   })
 })
+
+describe('imagem e arquivo (ADR-063)', () => {
+  const FOTO: CollectionField = { key: 'foto', label: 'Foto', type: 'image', options: [] }
+  const CAPA = {
+    id: 'a1',
+    name: 'capa.png',
+    contentType: 'image/png',
+    size: 10,
+    path: 'workspaces/ws1/attachments/a1/capa.png',
+    uploadedAt: NOW,
+  }
+
+  it('exportação leva o nome do anexo, não o objeto', () => {
+    const file = exportItems(
+      { ...COLLECTION, fields: [FOTO] },
+      [item('i1', 'Abbey Road', { foto: [CAPA] })],
+      'csv',
+      NOW,
+    )
+    expect(file.content).toContain('capa.png')
+    expect(file.content).not.toContain('object')
+  })
+
+  it('importação não grava coluna de imagem: anexo nasce só do envio do arquivo', () => {
+    const plan = planImport(
+      [...FIELDS, FOTO],
+      'Título,Artista,Foto\nAbbey Road,The Beatles,capa.png',
+      'csv',
+      [],
+    )
+    expect(plan.rows[0]?.errors).toEqual([])
+    expect(plan.rows[0]?.values).not.toHaveProperty('foto')
+  })
+})

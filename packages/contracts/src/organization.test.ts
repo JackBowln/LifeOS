@@ -4,8 +4,10 @@ import {
   DocumentDraftSchema,
   JournalDraftSchema,
   NoteDraftSchema,
+  attachmentPath,
   checkItemValues,
   itemSearchKey,
+  safeFileName,
   type CollectionField,
 } from './organization'
 
@@ -173,5 +175,60 @@ describe('chave de busca do item', () => {
     expect(itemSearchKey('Álbum Ótimo', { artista: 'Caetano', ano: 1979 })).toBe(
       'album otimo caetano 1979',
     )
+  })
+})
+
+describe('anexos de imagem e arquivo (ADR-063)', () => {
+  const ATTACHMENT = {
+    id: 'att_1',
+    name: 'nota fiscal.pdf',
+    contentType: 'application/pdf',
+    size: 2048,
+    path: 'workspaces/ws1/attachments/att_1/nota fiscal.pdf',
+    uploadedAt: '2026-12-18T10:00:00.000Z',
+  }
+  const IMAGE_FIELD: CollectionField = { key: 'foto', label: 'Foto', type: 'image', options: [] }
+  const FILE_FIELD: CollectionField = { key: 'doc', label: 'Doc', type: 'file', options: [] }
+
+  it('aceita anexos do tipo certo e guarda só os metadados', () => {
+    const image = { ...ATTACHMENT, name: 'capa.png', contentType: 'image/png', id: 'att_2' }
+    const check = checkItemValues([IMAGE_FIELD], {
+      foto: [{ ...image, path: 'workspaces/ws1/attachments/att_2/capa.png' }],
+    })
+    expect(check.errors).toEqual({})
+    expect(check.values.foto).toHaveLength(1)
+  })
+
+  it('recusa formato que o campo não aceita e anexo com caminho de outra pasta', () => {
+    expect(checkItemValues([IMAGE_FIELD], { foto: [ATTACHMENT] }).errors.foto).toMatch(
+      /Formato não aceito/,
+    )
+    const forged = { ...ATTACHMENT, path: 'workspaces/ws1/attachments/outro/nota.pdf' }
+    expect(checkItemValues([FILE_FIELD], { doc: [forged] }).errors.doc).toMatch(/Anexo inválido/)
+  })
+
+  it('lista vazia vira valor vazio; limite de dez anexos por campo', () => {
+    expect(checkItemValues([FILE_FIELD], { doc: [] }).values.doc).toBeNull()
+    const many = Array.from({ length: 11 }, (_, index) => ({
+      ...ATTACHMENT,
+      id: `a${index}`,
+      path: `workspaces/ws1/attachments/a${index}/nota fiscal.pdf`,
+    }))
+    expect(checkItemValues([FILE_FIELD], { doc: many }).errors.doc).toBeDefined()
+  })
+
+  it('nome de arquivo seguro: sem barras, sem controle e sem nomes especiais', () => {
+    expect(safeFileName('../../etc/passwd')).not.toContain('/')
+    expect(safeFileName('a\u0000b.png')).toBe('a_b.png')
+    expect(safeFileName('..')).toBe('arquivo')
+    expect(safeFileName('x'.repeat(300) + '.pdf').endsWith('.pdf')).toBe(true)
+    expect(attachmentPath('ws1', 'att_9', 'foto.jpg')).toBe(
+      'workspaces/ws1/attachments/att_9/foto.jpg',
+    )
+  })
+
+  it('a busca encontra o nome do arquivo anexado', () => {
+    const key = itemSearchKey('Garantia', { doc: [{ ...ATTACHMENT, name: 'Recibo Mercado.pdf' }] })
+    expect(key).toContain('recibo')
   })
 })

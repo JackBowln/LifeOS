@@ -2,6 +2,7 @@ import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth'
 import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
 import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions'
+import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage'
 import { env } from '@/core/config/env'
 import { resolveFirebaseMode, type FirebaseMode } from './mode'
 
@@ -9,7 +10,7 @@ import { resolveFirebaseMode, type FirebaseMode } from './mode'
 export const FUNCTIONS_REGION = 'europe-west1'
 
 const EMULATOR_HOST = '127.0.0.1'
-const EMULATOR_PORTS = { auth: 9099, firestore: 8080, functions: 5001 } as const
+const EMULATOR_PORTS = { auth: 9099, firestore: 8080, functions: 5001, storage: 9199 } as const
 
 export const firebaseMode: FirebaseMode = resolveFirebaseMode({
   useEmulators: env.useFirebaseEmulators,
@@ -22,6 +23,7 @@ export interface FirebaseServices {
   auth: Auth
   db: Firestore
   functions: Functions
+  storage: FirebaseStorage
 }
 
 let services: FirebaseServices | undefined
@@ -38,7 +40,13 @@ export function getFirebase(): FirebaseServices {
 
   const config =
     firebaseMode === 'emulator'
-      ? { apiKey: 'demo-api-key', projectId: 'demo-lifeos', appId: 'demo-app' }
+      ? {
+          apiKey: 'demo-api-key',
+          projectId: 'demo-lifeos',
+          appId: 'demo-app',
+          // O emulador aceita qualquer bucket; sem ele o Storage recusa todo envio.
+          storageBucket: 'demo-lifeos.appspot.com',
+        }
       : {
           apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string,
           authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined,
@@ -53,6 +61,7 @@ export function getFirebase(): FirebaseServices {
   const auth = getAuth(app)
   const db = getFirestore(app)
   const functions = getFunctions(app, FUNCTIONS_REGION)
+  const storage = getStorage(app)
 
   if (firebaseMode === 'emulator') {
     connectAuthEmulator(auth, `http://${EMULATOR_HOST}:${EMULATOR_PORTS.auth}`, {
@@ -60,8 +69,9 @@ export function getFirebase(): FirebaseServices {
     })
     connectFirestoreEmulator(db, EMULATOR_HOST, EMULATOR_PORTS.firestore)
     connectFunctionsEmulator(functions, EMULATOR_HOST, EMULATOR_PORTS.functions)
+    connectStorageEmulator(storage, EMULATOR_HOST, EMULATOR_PORTS.storage)
   }
 
-  services = { app, auth, db, functions }
+  services = { app, auth, db, functions, storage }
   return services
 }
