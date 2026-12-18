@@ -6,7 +6,6 @@ import { useFinanceStore } from '@/core/finance/finance.store'
 import {
   KIND_LABEL,
   expensesByCategory,
-  formatCents,
   monthList,
   monthOf,
   parseAmountToCents,
@@ -15,6 +14,7 @@ import {
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
+import { formatMoney } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -29,16 +29,21 @@ const preferences = usePreferencesStore()
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const today = computed(() => todayIn(timeZone.value))
 
-const month = ref(monthOf(todayIn(env.defaultTimeZone)))
+const month = ref(monthOf(today.value))
 const view = ref<'active' | 'deleted'>('active')
 const feedback = ref<string | null>(null)
 const formError = ref<string | null>(null)
 
 const kind = ref<TransactionKind>('despesa')
 const amount = ref('')
-const date = ref(todayIn(env.defaultTimeZone))
+const date = ref(today.value)
 const category = ref('')
 const description = ref('')
+
+/** Valores no formato da conta: moeda e idioma escolhidos em Configurações. */
+function money(cents: number): string {
+  return formatMoney(cents, preferences.prefs.currency, preferences.prefs.locale)
+}
 
 const summary = computed(() => summaryOf(store.transactions, month.value))
 const categories = computed(() => expensesByCategory(store.transactions, month.value))
@@ -51,7 +56,7 @@ function dayText(value: string): string {
 
 function signedText(transaction: Transaction): string {
   const sign = transaction.kind === 'receita' ? '+' : '−'
-  return `${sign} ${formatCents(transaction.amountCents)}`
+  return `${sign} ${money(transaction.amountCents)}`
 }
 
 async function register(): Promise<void> {
@@ -117,15 +122,15 @@ async function toggle(transaction: Transaction): Promise<void> {
       <dl class="grid gap-3 sm:grid-cols-3">
         <div>
           <dt class="text-xs text-muted-foreground">Receitas</dt>
-          <dd class="text-lg font-semibold">{{ formatCents(summary.incomeCents) }}</dd>
+          <dd class="text-lg font-semibold">{{ money(summary.incomeCents) }}</dd>
         </div>
         <div>
           <dt class="text-xs text-muted-foreground">Despesas</dt>
-          <dd class="text-lg font-semibold">{{ formatCents(summary.expenseCents) }}</dd>
+          <dd class="text-lg font-semibold">{{ money(summary.expenseCents) }}</dd>
         </div>
         <div>
           <dt class="text-xs text-muted-foreground">Saldo</dt>
-          <dd class="text-lg font-semibold">{{ formatCents(summary.balanceCents) }}</dd>
+          <dd class="text-lg font-semibold">{{ money(summary.balanceCents) }}</dd>
         </div>
       </dl>
       <div v-if="categories.length" class="space-y-1 border-t border-border pt-3">
@@ -133,7 +138,7 @@ async function toggle(transaction: Transaction): Promise<void> {
         <ol class="space-y-1 text-sm">
           <li v-for="item in categories" :key="item.category" class="flex justify-between gap-2">
             <span>{{ item.category }}</span>
-            <span class="text-muted-foreground">{{ formatCents(item.cents) }}</span>
+            <span class="text-muted-foreground">{{ money(item.cents) }}</span>
           </li>
         </ol>
       </div>

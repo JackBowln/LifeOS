@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Transaction, TransactionKind } from '@lifeos/contracts'
-import {
-  expensesByCategory,
-  formatCents,
-  monthList,
-  parseAmountToCents,
-  summaryOf,
-} from './finance.logic'
+import { expensesByCategory, monthList, parseAmountToCents, summaryOf } from './finance.logic'
 
 function tx(
   id: string,
@@ -56,13 +50,6 @@ describe('parseAmountToCents', () => {
     expect(parseAmountToCents('1,234')).toBeNull()
     expect(parseAmountToCents('12,345')).toBeNull()
     expect(parseAmountToCents('1.234')).toBeNull()
-  })
-})
-
-describe('formatCents', () => {
-  it('formata em reais com separadores brasileiros', () => {
-    expect(formatCents(124950)).toContain('1.249,50')
-    expect(formatCents(0)).toContain('0,00')
   })
 })
 

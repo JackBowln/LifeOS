@@ -5,16 +5,9 @@ import type { Transaction, TransactionKind } from '@lifeos/contracts'
  * para somar valores; a conversão para texto acontece só na exibição.
  */
 
-const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
-
 export const KIND_LABEL: Record<TransactionKind, string> = {
   receita: 'Receita',
   despesa: 'Despesa',
-}
-
-/** Centavos como moeda brasileira, por exemplo 124950 vira R$ 1.249,50. */
-export function formatCents(cents: number): string {
-  return BRL.format(cents / 100)
 }
 
 /**
