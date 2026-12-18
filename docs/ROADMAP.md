@@ -90,7 +90,7 @@ Estado: **parcial** (ADR-041 a ADR-044). Entregue no código e testada em unidad
 
 ## Fase 6 — Família e planejamento
 
-- [ ] Finanças pessoais e compartilhadas em centavos, com divisão de despesas e validação da soma
+- [~] Finanças pessoais em centavos: lançamentos de receita e despesa, resumo do mês, despesas por categoria e lixeira (ADR-054). Pendentes: divisão de despesas entre pessoas em espaços compartilhados, com validação da soma; orçamentos; edição de lançamentos e gráficos
 - [ ] Viagens com roteiro, locais e orçamento
 - [ ] Mapas mentais (Vue Flow)
 - [ ] Vínculos entre entidades

@@ -408,3 +408,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Atualização envia o registro inteiro com a versão seguinte, porque as regras exigem todos os campos (mesmo padrão de candidaturas). Sem exclusão física: `delete` é recusado.
 - Fora deste corte: reagendar, arquivar e lixeira de entrevistas, convite por e-mail, e sincronização com Google Calendar (continua aguardando configuração).
 - Estado: contratos, lógica pura, regras (4 testes nos emuladores) e e2e (nos dois projetos) prontos. As regras foram publicadas no projeto real (deploy só de regras).
+
+## ADR-054 — Finanças pessoais em centavos
+
+- Coleção `users/{uid}/transactions`: lançamentos de receita ou despesa, com valor em centavos inteiros (até R$ 1 bilhão), data civil, categoria livre (até 40 caracteres) e descrição.
+- Dinheiro nunca passa por ponto flutuante: o formulário lê o texto com `parseAmountToCents` (aceita 1.234,56 e 1234.56) e grava inteiros. Soma e saldo são feitas em centavos; a formatação em reais só acontece na exibição.
+- Excluir é ir para a lixeira: o registro muda de estado e guarda o instante, e pode ser restaurado. Não há exclusão física, como nas outras coleções pessoais.
+- Resumo do mês e despesas por categoria consideram só lançamentos ativos. Lixeira não entra em nenhum total.
+- Validação: as regras conferem formato e faixas (tipo, valor inteiro entre 1 e o limite, data no formato AAAA-MM-DD com mês 01 a 12 e dia 01 a 31). A conferência de calendário (30 de fevereiro, por exemplo) fica no contrato do cliente, como nas demais coleções.
+- Fora deste corte: divisão de despesas entre pessoas em espaços compartilhados (com validação de que a soma bate), orçamentos, edição de lançamentos existentes e gráficos. Edição não existe ainda: o que foi registrado fica como está, ou vai para a lixeira.
+- Estado: contratos (7 testes), lógica pura (8), regras (4 nos emuladores) e e2e (nos dois projetos) prontos. **As regras não foram publicadas no projeto real**: aguardam autorização.
