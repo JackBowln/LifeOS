@@ -474,3 +474,16 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Limitação conhecida: texto digitado antes de o espaço carregar fica numa chave "sem espaço" e não aparece no banner depois que o espaço carrega. O texto não se perde do dispositivo, mas precisa ser recuperado pela busca no armazenamento.
 - Medição: não há medição de escritas por minuto em produção. O comportamento de 5 s e de uma escrita por vez é coberto por testes com relógio controlado (`note-draft.test.ts`, 16 s de digitação geram 3 escritas, nunca concorrentes).
 - Testes: unitários em `note-draft.test.ts` e `note-recovery.test.ts`; e2e em `apps/web/e2e/notas-protecao.spec.ts` (salvamento automático, Ctrl/Cmd+S, troca de nota com texto pendente, recarregar com gravação bloqueada, duas abas com conflito, sair com aviso) e na nota do `organizacao.spec.ts`.
+
+## ADR-060 — Colunas do Kanban configuráveis e foco visível
+
+- Contexto: o Kanban de tarefas tinha cinco colunas fixas com os nomes padrão. O prompt de evolução (seção 2) pede colunas configuráveis e foco visível em todos os controles.
+- Decisão: cada coluna guarda nome próprio opcional, cor (tokens do tema), ocultação e limite de trabalho em andamento. A lista fica em `boardColumns` nas preferências da conta, com até cinco entradas, uma por estado canônico (`packages/contracts/src/preferences.ts`). Entradas inválidas são descartadas, estados faltantes voltam no fim, e o quadro nunca fica sem coluna visível.
+- O estado de cada tarefa não muda. Listas, prazos, dependências, recorrência e os seletores de estado continuam com os nomes padrão. A configuração só afeta o quadro.
+- Limite de trabalho em andamento: passou do limite, a coluna mostra o aviso em texto. A movimentação não é bloqueada.
+- Ocultar: a última coluna visível não pode ser ocultada. Tarefas em colunas ocultas ficam fora do quadro, e o quadro mostra quantas são. Nada é apagado.
+- Reordenar: botões Subir e Descer no painel "Colunas do quadro", usáveis só com teclado. Arrastar e soltar não foi feito nesta etapa.
+- Foco visível: as variantes de botão e campo tinham `focus-visible:outline-none`, que apagava o contorno de foco de todos os controles (a regra global de foco fica na camada base e perde para a utilidade). A classe foi removida de nove ocorrências em oito arquivos, e o e2e confere o contorno por teclado.
+- Deploy: a regra de `users/{uid}/preferences/current` ganhou o campo `boardColumns`. A regra precisa ser publicada antes do hosting. Sem a regra nova, o Firestore recusa o documento de preferências inteiro, então também param de sincronizar tema e demais preferências. A publicação de regras não foi feita: depende de autorização.
+- Hallmark: a skill está instalada localmente (`~/.claude/plugins/marketplaces/hallmark`). Rodei o `sloplint` sobre o painel novo: apontou falta de foco (corrigido acima) e estados `:active`/`:disabled` que vêm das variantes compartilhadas. Não rodei o modo de renderização nem a auditoria completa de Hoje, Notas e Música.
+- Testes: `packages/contracts/src/preferences.test.ts` (normalização), `apps/web/src/core/work/board-columns.test.ts` (ordem, ocultação, limite), `tests/rules/spaces.test.ts` (até cinco colunas) e `apps/web/e2e/work.spec.ts` (renomear, aviso, ocultar, recarregar, axe e foco por teclado).

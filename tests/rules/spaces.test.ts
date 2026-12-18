@@ -329,6 +329,24 @@ describe('perfil e preferências do usuário', () => {
     )
   })
 
+  it('colunas do Kanban são uma lista de até 5 itens', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    const column = { status: 'doing', color: 'info', hidden: false, wipLimit: 2 }
+    await assertSucceeds(
+      setDoc(doc(db, 'users/alice/preferences/current'), {
+        schemaVersion: 1,
+        boardColumns: [column],
+      }),
+    )
+    const many = Array.from({ length: 6 }, () => column)
+    await assertFails(
+      setDoc(doc(db, 'users/alice/preferences/current'), {
+        schemaVersion: 1,
+        boardColumns: many,
+      }),
+    )
+  })
+
   it('preferências só existem no documento "current"', async () => {
     const db = env.authenticatedContext('alice').firestore()
     await assertFails(

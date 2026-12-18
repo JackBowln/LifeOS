@@ -128,7 +128,7 @@ async function addOnDay(): Promise<void> {
                   :data-date="cell"
                   :aria-label="dayLabel(cell)"
                   :aria-pressed="cell === selected"
-                  class="flex h-14 w-full flex-col items-start justify-between rounded-md border p-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-20"
+                  class="flex h-14 w-full flex-col items-start justify-between rounded-md border p-1.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring md:h-20"
                   :class="[
                     cell === selected ? 'border-primary bg-accent' : 'border-border hover:bg-muted',
                     cell === today ? 'font-semibold text-primary' : '',

@@ -23,7 +23,7 @@ const destination = computed(() =>
 )
 
 const inputClass =
-  'h-11 w-full rounded-md border border-input bg-card px-3 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-none aria-[invalid=true]:border-destructive'
+  'h-11 w-full rounded-md border border-input bg-card px-3 text-base text-foreground placeholder:text-muted-foreground aria-[invalid=true]:border-destructive'
 
 function clearErrors(): void {
   errors.name = undefined

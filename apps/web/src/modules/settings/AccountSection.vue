@@ -146,7 +146,7 @@ async function revokeEverywhere(): Promise<void> {
               type="password"
               autocomplete="new-password"
               :minlength="MIN_PASSWORD_LENGTH"
-              class="h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none"
+              class="h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground"
             />
           </div>
           <Button type="submit" size="sm" :disabled="auth.isBusy">Definir senha</Button>

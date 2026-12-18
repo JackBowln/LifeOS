@@ -1,6 +1,13 @@
 import { z } from 'zod'
 import { CurrencyCodeSchema, SCHEMA_VERSION, TimeZoneSchema } from './primitives'
-import { SAVED_FILTERS_MAX, SavedTaskFilterSchema, type SavedTaskFilter } from './work'
+import {
+  SAVED_FILTERS_MAX,
+  SavedTaskFilterSchema,
+  TASK_STATUSES,
+  TaskStatusSchema,
+  type SavedTaskFilter,
+  type TaskStatus,
+} from './work'
 
 export const ThemePreferenceSchema = z.enum(['light', 'dark', 'system'])
 export type ThemePreference = z.infer<typeof ThemePreferenceSchema>
@@ -80,6 +87,48 @@ export function normalizeTodayLayout(raw: unknown): TodayLayout {
   return layout
 }
 
+/** Cores das colunas do Kanban: tokens semânticos do tema. O nome da coluna também aparece em texto. */
+export const BOARD_COLORS = ['neutral', 'info', 'success', 'warning', 'danger', 'primary'] as const
+export type BoardColor = (typeof BOARD_COLORS)[number]
+
+export const BOARD_NAME_MAX = 40
+export const BOARD_WIP_MAX = 99
+
+/**
+ * Coluna do Kanban. Ela só muda a apresentação: o estado canônico (`status`) continua o mesmo
+ * para listas, prazos, dependências e recorrência. Uma coluna por estado, no máximo.
+ */
+export const BoardColumnSchema = z.object({
+  status: TaskStatusSchema,
+  name: z.string().trim().min(1).max(BOARD_NAME_MAX).optional(),
+  color: z.enum(BOARD_COLORS).default('neutral'),
+  hidden: z.boolean().default(false),
+  wipLimit: z.number().int().min(1).max(BOARD_WIP_MAX).nullable().default(null),
+})
+export type BoardColumn = z.infer<typeof BoardColumnSchema>
+
+/**
+ * Colunas na ordem escolhida. Entradas inválidas ou repetidas são descartadas, estados faltantes
+ * voltam no fim com o padrão, e o quadro nunca fica sem coluna visível. Nunca lança erro.
+ */
+export function normalizeBoardColumns(raw: unknown): BoardColumn[] {
+  const seen = new Set<TaskStatus>()
+  const columns: BoardColumn[] = []
+  for (const entry of Array.isArray(raw) ? raw : []) {
+    const parsed = BoardColumnSchema.safeParse(entry)
+    if (!parsed.success || seen.has(parsed.data.status)) continue
+    seen.add(parsed.data.status)
+    columns.push(parsed.data)
+  }
+  for (const status of TASK_STATUSES) {
+    if (!seen.has(status)) columns.push(BoardColumnSchema.parse({ status }))
+  }
+  if (columns.every((column) => column.hidden)) {
+    return columns.map((column) => ({ ...column, hidden: false }))
+  }
+  return columns
+}
+
 /**
  * Filtros salvos da tela de tarefas. Entradas inválidas ou repetidas são descartadas; o limite
  * evita crescer sem controle. Nunca lança erro.
@@ -139,6 +188,10 @@ export const UserPreferencesSchema = z.object({
     .unknown()
     .optional()
     .transform((raw) => normalizeDisabledAlertRules(raw)),
+  boardColumns: z
+    .unknown()
+    .optional()
+    .transform((raw) => normalizeBoardColumns(raw)),
 })
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>
 

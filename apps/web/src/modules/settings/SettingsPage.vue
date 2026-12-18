@@ -37,7 +37,7 @@ const timeZoneChoices = computed(() =>
 )
 
 const selectClass =
-  'h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none'
+  'h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground'
 </script>
 
 <template>

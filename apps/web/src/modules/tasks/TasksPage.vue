@@ -29,12 +29,14 @@ import {
 } from '@/core/work/work.logic'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { columnTitle, overWipLimit, visibleColumns } from '@/core/work/board-columns'
 import {
   filtersOfSpace,
   removeFilter,
   saveFilter,
   type TaskScreenState,
 } from '@/core/work/saved-filters'
+import BoardColumnsPanel from './BoardColumnsPanel.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -64,6 +66,7 @@ const history = ref<Record<string, TaskVersion[] | null>>({})
 const historyLoading = ref<Record<string, boolean>>({})
 const formError = ref<string | null>(null)
 const feedback = ref<string | null>(null)
+const showColumns = ref(false)
 const listError = ref<string | null>(null)
 
 const today = computed(() => todayIn(preferences.prefs.timeZone || 'Europe/Lisbon'))
@@ -79,6 +82,22 @@ const visible = computed(() =>
   ),
 )
 const columns = computed(() => groupByStatus(visible.value))
+
+// Colunas do quadro: a configuração fica na conta (ADR-060); o estado de cada tarefa não muda.
+const boardColumns = computed(() => visibleColumns(preferences.prefs.boardColumns))
+const hiddenTasks = computed(() =>
+  preferences.prefs.boardColumns
+    .filter((column) => column.hidden)
+    .reduce((total, column) => total + columns.value[column.status].length, 0),
+)
+const COLOR_BAR = {
+  neutral: 'bg-muted-foreground',
+  info: 'bg-info',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-destructive',
+  primary: 'bg-primary',
+} as const
 
 /** Filtros salvos do espaço ativo. Ficam nas preferências da conta (ADR-038). */
 const savedFilters = computed(() =>
@@ -491,6 +510,24 @@ const PRIORITY_OPTIONS = PRIORITIES
         <p v-if="filterError" role="alert" class="text-sm text-destructive">{{ filterError }}</p>
       </section>
 
+      <div v-if="view === 'board'" class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-controls="colunas-quadro"
+            :aria-expanded="showColumns"
+            @click="showColumns = !showColumns"
+          >
+            Colunas do quadro
+          </Button>
+          <p v-if="hiddenTasks > 0" class="text-xs text-muted-foreground">
+            {{ hiddenTasks }} tarefa(s) em colunas ocultas, fora do quadro.
+          </p>
+        </div>
+        <BoardColumnsPanel v-if="showColumns" id="colunas-quadro" />
+      </div>
+
       <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
         Carregando tarefas…
       </p>
@@ -503,28 +540,36 @@ const PRIORITY_OPTIONS = PRIORITIES
         class="grid gap-3 overflow-x-auto md:grid-cols-5"
       >
         <section
-          v-for="status in STATUS_OPTIONS"
-          :key="status"
-          :aria-labelledby="`coluna-${status}`"
+          v-for="column in boardColumns"
+          :key="column.status"
+          :aria-labelledby="`coluna-${column.status}`"
           class="flex min-w-56 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3"
         >
           <h2
-            :id="`coluna-${status}`"
+            :id="`coluna-${column.status}`"
             class="flex items-center justify-between text-sm font-semibold"
           >
-            {{ STATUS_LABEL[status] }}
-            <span class="text-xs font-normal text-muted-foreground">{{
-              columns[status].length
-            }}</span>
+            {{ columnTitle(column) }}
+            <span class="text-xs font-normal text-muted-foreground"
+              >{{ columns[column.status].length
+              }}{{ column.wipLimit ? ` / ${column.wipLimit}` : '' }}</span
+            >
           </h2>
+          <span aria-hidden="true" class="h-1 rounded-full" :class="COLOR_BAR[column.color]" />
           <p
-            v-if="columns[status].length === 0"
+            v-if="overWipLimit(columns[column.status].length, column.wipLimit)"
+            class="text-xs text-warning"
+          >
+            Acima do limite de {{ column.wipLimit }} em andamento
+          </p>
+          <p
+            v-if="columns[column.status].length === 0"
             class="py-4 text-center text-xs text-muted-foreground"
           >
             Vazia
           </p>
           <article
-            v-for="task in columns[status]"
+            v-for="task in columns[column.status]"
             :key="task.id"
             class="space-y-2 rounded-md border border-border bg-card p-3 text-sm"
           >

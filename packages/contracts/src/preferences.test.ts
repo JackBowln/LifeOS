@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PREFERENCES,
   DEFAULT_TODAY_LAYOUT,
+  normalizeBoardColumns,
   normalizeDisabledAlertRules,
   normalizeSavedTaskFilters,
   normalizeTodayLayout,
@@ -116,5 +117,54 @@ describe('regras de aviso desativadas', () => {
     expect(
       normalizeDisabledAlertRules(['prazo-amanha', 'prazo-amanha', '', 42, 'caixa-parada']),
     ).toEqual(['prazo-amanha', 'caixa-parada'])
+  })
+})
+
+describe('colunas do Kanban', () => {
+  it('sem preferência salva, usa uma coluna por estado, na ordem padrão e visíveis', () => {
+    const columns = normalizeBoardColumns(undefined)
+    expect(columns.map((column) => column.status)).toEqual([
+      'todo',
+      'planned',
+      'doing',
+      'waiting',
+      'done',
+    ])
+    expect(columns.every((column) => !column.hidden && column.wipLimit === null)).toBe(true)
+    expect(DEFAULT_PREFERENCES.boardColumns).toEqual(columns)
+  })
+
+  it('descarta entradas inválidas e repetidas, e completa os estados que faltam no fim', () => {
+    const columns = normalizeBoardColumns([
+      { status: 'doing', name: 'Em curso', wipLimit: 2 },
+      { status: 'doing', name: 'repetida' },
+      { status: 'inexistente' },
+      { status: 'todo', wipLimit: 0 },
+    ])
+    expect(columns.map((column) => column.status)).toEqual([
+      'doing',
+      'todo',
+      'planned',
+      'waiting',
+      'done',
+    ])
+    expect(columns[0]).toMatchObject({ name: 'Em curso', wipLimit: 2 })
+    expect(columns[1]).toMatchObject({ wipLimit: null, hidden: false })
+  })
+
+  it('nunca deixa o quadro sem coluna visível', () => {
+    const columns = normalizeBoardColumns(
+      ['todo', 'planned', 'doing', 'waiting', 'done'].map((status) => ({
+        status,
+        hidden: true,
+      })),
+    )
+    expect(columns.some((column) => !column.hidden)).toBe(true)
+  })
+
+  it('nome em branco ou longo demais e cor fora da lista são descartados', () => {
+    const columns = normalizeBoardColumns([{ status: 'todo', name: '   ', color: 'roxo' }])
+    expect(columns[0]).toMatchObject({ status: 'todo', color: 'neutral' })
+    expect(columns[0]?.name).toBeUndefined()
   })
 })

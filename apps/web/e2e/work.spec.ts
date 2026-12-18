@@ -389,4 +389,47 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
       expect(results.violations, `violações em ${path}`).toEqual([])
     }
   })
+
+  test('Kanban: colunas renomeadas, aviso acima do limite e ocultação sem perder tarefas', async ({
+    page,
+  }) => {
+    await createTask(page, 'Relatório mensal')
+    await createTask(page, 'Revisar contas')
+    await page.goto('/tarefas')
+    // Foco por teclado precisa aparecer: a classe de utilidade não pode apagar o contorno.
+    const toggle = page.getByRole('button', { name: 'Colunas do quadro' })
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+    await toggle.focus()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Tab')
+    await expect(toggle).toBeFocused()
+    expect(await toggle.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid')
+    await toggle.click()
+
+    await page.getByLabel('Nome de "Em andamento"').fill('Em curso')
+    await page.getByLabel('Nome de "Em andamento"').press('Tab')
+    await expect(page.locator('#coluna-doing')).toContainText('Em curso')
+
+    await page.locator('#coluna-wip-doing').fill('1')
+    await page.locator('#coluna-wip-doing').press('Tab')
+    await page.getByLabel('Mover "Relatório mensal"').selectOption('doing')
+    await page.getByLabel('Mover "Revisar contas"').selectOption('doing')
+    await expect(page.getByText('Acima do limite de 1 em andamento')).toBeVisible()
+
+    await page.getByLabel('Mover "Revisar contas"').selectOption('waiting')
+    const row = page.getByRole('listitem').filter({ hasText: 'Nome de "Aguardando"' })
+    await row.getByRole('checkbox', { name: 'Mostrar no quadro' }).uncheck()
+    await expect(page.locator('#coluna-waiting')).toHaveCount(0)
+    await expect(page.getByText('1 tarefa(s) em colunas ocultas, fora do quadro.')).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações no painel de colunas').toEqual([])
+
+    await page.reload()
+    await expect(page.locator('#coluna-doing')).toContainText('Em curso')
+    await expect(page.locator('#coluna-waiting')).toHaveCount(0)
+  })
 })
