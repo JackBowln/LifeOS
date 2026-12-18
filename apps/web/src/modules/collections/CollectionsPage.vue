@@ -25,6 +25,8 @@ import {
   type ItemSort,
 } from '@/core/organization/collection-view'
 import CollectionItemActions from './CollectionItemActions.vue'
+import { UNFILED_VIEW } from '@/core/organization/organization.logic'
+import { rotateImage } from '@/core/attachments/attachment-image'
 import CollectionItemThumb from './CollectionItemThumb.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
@@ -165,6 +167,136 @@ function choose(collection: Collection): void {
   groupKey.value = ''
 }
 
+// Sem coleção (ADR-066): itens avulsos, vistos como filtro e não como coleção.
+const isUnfiled = computed(() => organization.selectedCollectionId === UNFILED_VIEW)
+const unfiledItems = computed(() =>
+  organization.selectedItems.filter(
+    (item) =>
+      item.state === (showTrash.value ? 'deleted' : 'active') &&
+      matchesSearch(item.searchKey, query.value),
+  ),
+)
+function chooseUnfiled(): void {
+  organization.selectCollection(UNFILED_VIEW)
+  resetItemForm()
+  newFieldFeedback.value = null
+  filters.value = {}
+  sort.value = { key: '', dir: 'asc' }
+  groupKey.value = ''
+}
+
+// Cadastro por foto (ADR-066): a foto sobe ao ser escolhida e gira refazendo o envio.
+// Salvar grava o item; cancelar ou trocar de foto apaga a foto enviada que não foi salva.
+const CAPTURE_KEY = 'cadastro-foto'
+const captureFile = ref<File | null>(null)
+const capturePreview = ref<string | null>(null)
+const captureTurns = ref(0)
+const capturePhoto = ref<Attachment | null>(null)
+const captureTitle = ref('')
+const captureDestination = ref('')
+const captureError = ref<string | null>(null)
+const captureFeedback = ref<string | null>(null)
+let captureSeq = 0
+const captureUploads = computed(() =>
+  attachments.uploads.filter((entry) => entry.fieldKey === CAPTURE_KEY),
+)
+
+function dropCapturePhoto(): void {
+  attachments.discardPending(CAPTURE_KEY)
+  if (capturePhoto.value) void attachments.discardFile(capturePhoto.value.path)
+  capturePhoto.value = null
+}
+
+function releaseCapture(): void {
+  if (capturePreview.value) URL.revokeObjectURL(capturePreview.value)
+  captureFile.value = null
+  capturePreview.value = null
+  captureTurns.value = 0
+  captureTitle.value = ''
+  captureError.value = null
+  captureSeq += 1
+  attachments.discardPending(CAPTURE_KEY)
+}
+
+function cancelCapture(): void {
+  dropCapturePhoto()
+  releaseCapture()
+}
+
+/** Envia a foto com os giros atuais. Envio anterior ainda em curso é cancelado. */
+async function sendCapture(): Promise<void> {
+  const original = captureFile.value
+  if (!original) return
+  dropCapturePhoto()
+  captureError.value = null
+  const seq = ++captureSeq
+  try {
+    const file =
+      captureTurns.value === 0
+        ? original
+        : new File([await rotateImage(original, captureTurns.value)], original.name, {
+            type: original.type,
+          })
+    if (seq !== captureSeq) return
+    const message = await attachments.add({
+      workspaceId: workspaceId.value,
+      fieldKey: CAPTURE_KEY,
+      kind: 'image',
+      file,
+      count: 0,
+      onDone: (photo) => {
+        if (seq === captureSeq) capturePhoto.value = photo
+        else void attachments.discardFile(photo.path)
+      },
+    })
+    if (message) captureError.value = message
+  } catch {
+    captureError.value = 'Não foi possível girar esta imagem. Tente outra foto.'
+  }
+}
+
+async function onCapturePicked(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  cancelCapture()
+  captureFile.value = file
+  capturePreview.value = URL.createObjectURL(file)
+  await sendCapture()
+}
+
+function rotateCapture(quarterTurns: number): void {
+  captureTurns.value = (((captureTurns.value + quarterTurns) % 4) + 4) % 4
+  void sendCapture()
+}
+
+async function saveCapture(): Promise<void> {
+  const photo = capturePhoto.value
+  if (!photo) return
+  captureError.value = null
+  captureFeedback.value = null
+  const collection =
+    captureDestination.value === ''
+      ? null
+      : (organization.collections.find((entry) => entry.id === captureDestination.value) ?? null)
+  const ok = await organization.createItem(collection, {
+    title: captureTitle.value,
+    values: {},
+    photos: [photo],
+  })
+  if (!ok) {
+    captureError.value = organization.actionError
+    return
+  }
+  // Gravado: a foto agora pertence ao item, então não é apagada ao limpar o formulário.
+  capturePhoto.value = null
+  captureFeedback.value = collection
+    ? `Cadastro salvo em ${collection.name}.`
+    : 'Cadastro salvo sem coleção.'
+  releaseCapture()
+}
+
 const groups = computed(() =>
   groupItems(visibleItems.value, selected.value?.fields ?? [], groupKey.value),
 )
@@ -182,9 +314,10 @@ function summaryOf(item: Item): string {
 
 /** Primeira imagem de cada campo Imagem: é o que a galeria mostra. */
 function thumbsOf(item: Item): Attachment[] {
-  return (selected.value?.fields ?? [])
+  const fromFields = (selected.value?.fields ?? [])
     .filter((field) => field.type === 'image')
     .flatMap((field) => attachmentList(item.values[field.key]).slice(0, 1))
+  return [...item.photos.slice(0, 1), ...fromFields]
 }
 
 const hasImageField = computed(
@@ -221,7 +354,10 @@ const attachments = useAttachmentsStore()
 const itemAttachments = ref<Record<string, Attachment[]>>({})
 const storedAttachments = ref<Attachment[]>([])
 const droppedAttachments = ref<Attachment[]>([])
-const workspaceId = computed(() => organization.currentWorkspaceId() ?? '')
+// currentWorkspaceId() não é reativo: depender de workspaceReady faz o computed recalcular ao conectar.
+const workspaceId = computed(() =>
+  organization.workspaceReady ? (organization.currentWorkspaceId() ?? '') : '',
+)
 
 function isAttachmentField(field: CollectionField): boolean {
   return field.type === 'image' || field.type === 'file'
@@ -243,7 +379,10 @@ function clearAttachments(): void {
   droppedAttachments.value = []
 }
 
-onBeforeUnmount(clearAttachments)
+onBeforeUnmount(() => {
+  clearAttachments()
+  cancelCapture()
+})
 
 /** Anexo tirado do campo: um já salvo só sai do Storage depois de salvar o item. */
 function onRemoved(attachment: Attachment): void {
@@ -419,6 +558,113 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
     />
 
     <section
+      aria-labelledby="cadastro-foto"
+      class="space-y-4 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="cadastro-foto" class="text-base font-semibold">Cadastrar por foto</h2>
+      <p class="text-sm text-muted-foreground">
+        Escolha ou tire uma foto, gire se precisar e escolha o destino. Sem coleção guarda o item
+        avulso. Recorte ainda não está disponível.
+      </p>
+      <div v-if="!captureFile" class="space-y-1">
+        <label for="foto-arquivo" class="text-sm font-medium">Foto</label>
+        <input
+          id="foto-arquivo"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          capture="environment"
+          :disabled="!organization.workspaceReady"
+          :class="fieldClass"
+          @change="onCapturePicked"
+        />
+      </div>
+      <template v-else>
+        <div class="flex flex-wrap items-start gap-4">
+          <img
+            :src="capturePreview ?? undefined"
+            alt="Prévia da foto"
+            class="max-h-72 max-w-full rounded-md object-contain"
+            :style="{ transform: `rotate(${captureTurns * 90}deg)` }"
+          />
+          <div class="space-y-2">
+            <div class="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" @click="rotateCapture(-1)"
+                >Girar à esquerda</Button
+              >
+              <Button variant="outline" size="sm" @click="rotateCapture(1)">Girar à direita</Button>
+            </div>
+            <ul v-if="captureUploads.length" class="space-y-1 text-sm">
+              <li
+                v-for="entry in captureUploads"
+                :key="entry.id"
+                class="flex flex-wrap items-center gap-2"
+              >
+                <span>{{
+                  entry.status === 'uploading'
+                    ? `Enviando ${Math.round(entry.progress)}%`
+                    : entry.message
+                }}</span>
+                <Button
+                  v-if="entry.status === 'uploading'"
+                  variant="ghost"
+                  size="sm"
+                  @click="attachments.cancel(entry.id)"
+                  >Cancelar envio</Button
+                >
+                <Button v-else variant="ghost" size="sm" @click="attachments.retry(entry.id)"
+                  >Tentar de novo</Button
+                >
+              </li>
+            </ul>
+            <p v-else-if="capturePhoto" class="text-sm text-success">Foto enviada.</p>
+          </div>
+        </div>
+        <form class="grid gap-3 sm:grid-cols-2" novalidate @submit.prevent="saveCapture">
+          <div class="space-y-1">
+            <label for="foto-titulo" class="text-sm font-medium">Título</label>
+            <input
+              id="foto-titulo"
+              v-model="captureTitle"
+              type="text"
+              maxlength="200"
+              :class="fieldClass"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="foto-destino" class="text-sm font-medium">Destino</label>
+            <select id="foto-destino" v-model="captureDestination" :class="fieldClass">
+              <option value="">Sem coleção</option>
+              <option
+                v-for="collection in orderedCollections"
+                :key="collection.id"
+                :value="collection.id"
+              >
+                {{ collection.name }}
+              </option>
+            </select>
+          </div>
+          <p v-if="captureError" role="alert" class="text-sm text-destructive sm:col-span-2">
+            {{ captureError }}
+          </p>
+          <div class="flex flex-wrap gap-2 sm:col-span-2">
+            <Button
+              type="submit"
+              :disabled="
+                !capturePhoto ||
+                captureUploads.some((entry) => entry.status === 'uploading') ||
+                organization.isBusy ||
+                !organization.workspaceReady
+              "
+              >Salvar cadastro</Button
+            >
+            <Button variant="ghost" @click="cancelCapture">Cancelar</Button>
+          </div>
+        </form>
+      </template>
+      <p v-if="captureFeedback" role="status" class="text-sm text-success">{{ captureFeedback }}</p>
+    </section>
+
+    <section
       aria-labelledby="nova-colecao"
       class="space-y-4 rounded-lg border border-border bg-card p-5"
     >
@@ -542,6 +788,15 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
         >
           {{ collection.name }}
         </Button>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button
+          :variant="isUnfiled ? 'default' : 'outline'"
+          size="sm"
+          :aria-pressed="isUnfiled"
+          @click="chooseUnfiled"
+          >Sem coleção</Button
+        >
       </div>
     </section>
 
@@ -742,7 +997,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                 :key="item.id"
                 class="flex flex-col gap-2 rounded-lg border border-border bg-card p-3"
               >
-                <template v-if="hasImageField">
+                <template v-if="hasImageField || item.photos.length > 0">
                   <CollectionItemThumb
                     v-for="thumb in thumbsOf(item)"
                     :key="thumb.id"
@@ -1017,5 +1272,56 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
         </p>
       </section>
     </template>
+
+    <section v-else-if="isUnfiled" aria-labelledby="sem-colecao-titulo" class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="sem-colecao-titulo" class="text-base font-semibold">
+          Sem coleção: {{ showTrash ? 'lixeira' : 'itens' }} ({{ unfiledItems.length }})
+        </h2>
+        <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
+          {{ showTrash ? 'Ver itens' : 'Ver lixeira' }}
+        </Button>
+      </div>
+      <p
+        v-if="unfiledItems.length === 0"
+        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+      >
+        {{
+          showTrash ? 'A lixeira está vazia.' : 'Nenhum item sem coleção. Cadastre por foto acima.'
+        }}
+      </p>
+      <ul v-else class="divide-y divide-border rounded-lg border border-border">
+        <li
+          v-for="item in unfiledItems"
+          :key="item.id"
+          class="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
+        >
+          <div class="flex min-w-0 items-center gap-3">
+            <div v-for="photo in item.photos.slice(0, 1)" :key="photo.id" class="w-20 shrink-0">
+              <CollectionItemThumb :attachment="photo" />
+            </div>
+            <p class="break-words font-medium">{{ item.title }}</p>
+          </div>
+          <Button
+            v-if="!showTrash"
+            variant="ghost"
+            size="sm"
+            :aria-label="`Enviar para a lixeira: ${item.title}`"
+            :disabled="organization.isBusy || !organization.workspaceReady"
+            @click="changeItemState(item, 'deleted')"
+            >Lixeira</Button
+          >
+          <Button
+            v-else
+            variant="outline"
+            size="sm"
+            :aria-label="`Restaurar ${item.title}`"
+            :disabled="organization.isBusy || !organization.workspaceReady"
+            @click="changeItemState(item, 'active')"
+            >Restaurar</Button
+          >
+        </li>
+      </ul>
+    </section>
   </div>
 </template>

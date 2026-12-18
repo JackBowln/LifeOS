@@ -54,6 +54,7 @@ function item(
     title,
     values,
     searchKey: '',
+    photos: [],
     deletedAt: state === 'deleted' ? NOW : null,
   }
 }

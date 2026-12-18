@@ -122,14 +122,15 @@ service cloud.firestore {
         && d.fields is list && d.fields.size() <= 20;
     }
 
-    // Item de coleção: a regra confere formato e tamanho; o tipo de cada valor é conferido pelo contrato (checkItemValues).
+    // Item: a regra confere formato e tamanho; o tipo de cada valor é conferido pelo contrato (checkItemValues).
+    // collectionId null é item avulso (ADR-066). Fotos são opcionais, até 10.
     function validItem(ws, itemId) {
       let d = request.resource.data;
       return commonOk(ws, itemId)
-        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'deletedAt'])
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'photos', 'deletedAt'])
         && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'deletedAt'])
-        && d.collectionId is string
-        && exists(/databases/$(database)/documents/workspaces/$(ws)/collections/$(d.collectionId))
+        && (d.collectionId == null || (d.collectionId is string && exists(/databases/$(database)/documents/workspaces/$(ws)/collections/$(d.collectionId))))
+        && (!d.keys().hasAny(['photos']) || (d.photos is list && d.photos.size() <= 10))
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
         && d.values is map && d.values.size() <= 20;
     }
@@ -671,7 +672,7 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Itens de coleção. O collectionId não muda depois de criado.
+      // Itens. A coleção pode mudar (ADR-066): o destino precisa existir, ou o item fica sem coleção.
       match /items/{itemId} {
         allow read: if isMember(workspaceId);
         allow create: if canWrite(workspaceId) && validItem(workspaceId, itemId)
@@ -682,7 +683,6 @@ service cloud.firestore {
           && request.resource.data.deletedAt == null;
         allow update: if canWrite(workspaceId) && validItem(workspaceId, itemId)
           && resource.data.workspaceId == workspaceId
-          && request.resource.data.collectionId == resource.data.collectionId
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedBy == request.auth.uid

@@ -57,7 +57,7 @@ export function subscribeOrg<S extends z.ZodType>(
     onData(items: z.infer<S>[], invalid: number): void
     onError(message: string): void
   },
-  byField?: { field: string; value: string },
+  byField?: { field: string; value: string | null },
 ): Subscription {
   const { db } = getFirebase()
   const base = collection(db, pathOf(owner, name))

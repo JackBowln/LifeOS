@@ -294,7 +294,8 @@ export type ItemValue = z.infer<typeof ItemValueSchema>
 export type ItemValues = Record<string, ItemValue>
 
 export const ItemSchema = RecordBaseSchema.extend({
-  collectionId: z.string().min(1),
+  /** Sem coleção (null) é um item avulso (ADR-066). */
+  collectionId: z.string().min(1).nullable(),
   title: TitleSchema,
   values: z
     .record(z.string(), ItemValueSchema)
@@ -303,6 +304,8 @@ export const ItemSchema = RecordBaseSchema.extend({
       `Use até ${COLLECTION_FIELDS_MAX} campos por item`,
     ),
   searchKey: z.string(),
+  /** Fotos do cadastro rápido. Ficam no item ao mudar de coleção (ADR-066). */
+  photos: z.array(AttachmentSchema).max(ATTACHMENTS_PER_FIELD_MAX).default([]),
   deletedAt: UtcInstantSchema.nullable(),
 })
 export type Item = z.infer<typeof ItemSchema>

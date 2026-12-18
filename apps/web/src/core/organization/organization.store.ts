@@ -18,6 +18,7 @@ import {
   noteSearchKey,
   documentSearchKey,
   searchKeyOf,
+  type Attachment,
   type Collection,
   type CollectionField,
   type Document,
@@ -38,7 +39,7 @@ import {
 } from './organization.repo'
 import type { NoteFields, NoteSaveOutcome } from '@/core/notes/note-draft'
 import { rowsToWrite, type DuplicatePolicy, type ImportRow } from './collection-io'
-import { byUpdatedDesc, controlFieldsFor } from './organization.logic'
+import { byUpdatedDesc, controlFieldsFor, UNFILED_VIEW } from './organization.logic'
 
 type RecordState = 'active' | 'deleted'
 
@@ -46,6 +47,13 @@ type RecordState = 'active' | 'deleted'
  * Estado da organização pessoal (Fase 4). Notas e coleções seguem o espaço ativo; diário e
  * documentos seguem a conta, porque são privados. Erros de validação chegam em PT-BR.
  */
+/** Entrada de item: título, valores dos campos e fotos do cadastro rápido. */
+export interface ItemInput {
+  title: string
+  values: Record<string, unknown>
+  photos?: Attachment[]
+}
+
 export const useOrganizationStore = defineStore('organization', () => {
   const notes = ref<Note[]>([])
   const collections = ref<Collection[]>([])
@@ -68,9 +76,12 @@ export const useOrganizationStore = defineStore('organization', () => {
   let itemsSub: Subscription | null = null
 
   /** Itens da coleção escolhida. A assinatura pode trazer restos da coleção anterior: filtra aqui. */
-  const selectedItems = computed(() =>
-    byUpdatedDesc(items.value.filter((item) => item.collectionId === selectedCollectionId.value)),
-  )
+  const selectedItems = computed(() => {
+    const id = selectedCollectionId.value
+    if (id === null) return []
+    const target = id === UNFILED_VIEW ? null : id
+    return byUpdatedDesc(items.value.filter((item) => item.collectionId === target))
+  })
 
   function countInvalid(invalid: number): void {
     invalidCount.value += invalid
@@ -170,7 +181,7 @@ export const useOrganizationStore = defineStore('organization', () => {
         },
         onError: reportError,
       },
-      { field: 'collectionId', value: id },
+      { field: 'collectionId', value: id === UNFILED_VIEW ? null : id },
     )
   }
 
@@ -281,7 +292,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     }
   }
 
-  /** Espaço ativo, usado na chave da cópia de recuperação. */
+  /** Espaço ativo, usado na chave da cópia de recuperação. Não é reativo: leia junto de workspaceReady. */
   function currentWorkspaceId(): string | null {
     return workspaceId
   }
@@ -422,10 +433,7 @@ export const useOrganizationStore = defineStore('organization', () => {
   // Itens
 
   /** Confere título e valores contra o schema da coleção. Erro aponta o campo, em PT-BR. */
-  function itemPayload(
-    fields: CollectionField[],
-    input: { title: string; values: Record<string, unknown> },
-  ) {
+  function itemPayload(fields: CollectionField[], input: ItemInput) {
     const title = input.title.trim()
     if (title === '') throw new ValidationError('Informe um título')
     if (title.length > 200) throw new ValidationError('Use até 200 caracteres no título')
@@ -438,17 +446,16 @@ export const useOrganizationStore = defineStore('organization', () => {
     return { title, values: check.values, searchKey: itemSearchKey(title, check.values) }
   }
 
-  function createItem(
-    collection: Collection,
-    input: { title: string; values: Record<string, unknown> },
-  ): Promise<boolean> {
+  /** Sem coleção (null) cria item avulso: só título e fotos. */
+  function createItem(collection: Collection | null, input: ItemInput): Promise<boolean> {
     return run(async () => {
       const owner = workspaceOwner()
-      const payload = itemPayload(collection.fields, input)
+      const payload = itemPayload(collection?.fields ?? [], input)
       const id = newRecordId()
       await createOrg(owner, 'items', id, {
         ...controlFields(owner, id, currentUid(), new Date().toISOString()),
-        collectionId: collection.id,
+        collectionId: collection?.id ?? null,
+        photos: input.photos ?? [],
         ...payload,
       })
     }, 'Não foi possível salvar o item agora.')
@@ -456,8 +463,8 @@ export const useOrganizationStore = defineStore('organization', () => {
 
   function updateItem(
     item: Item,
-    collection: Collection,
-    input: { title: string; values: Record<string, unknown> },
+    collection: Collection | null,
+    input: ItemInput,
   ): Promise<boolean> {
     return run(
       () =>
@@ -466,7 +473,10 @@ export const useOrganizationStore = defineStore('organization', () => {
           'items',
           item.id,
           item.version,
-          itemPayload(collection.fields, input),
+          {
+            ...itemPayload(collection?.fields ?? [], input),
+            ...(input.photos ? { photos: input.photos } : {}),
+          },
           currentUid(),
           new Date().toISOString(),
         ),

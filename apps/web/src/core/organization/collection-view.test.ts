@@ -23,6 +23,7 @@ function item(title: string, values: Item['values']): Item {
     title,
     values,
     searchKey: '',
+    photos: [],
     deletedAt: null,
   }
 }

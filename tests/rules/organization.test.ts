@@ -274,7 +274,7 @@ describe('coleções e itens (espaço)', () => {
     )
   })
 
-  it('não permite trocar a coleção de um item existente', async () => {
+  it('move item para outra coleção do mesmo espaço, sem trocar quem criou', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(
         doc(ctx.firestore(), 'workspaces/ws1/collections/c2'),
@@ -282,12 +282,47 @@ describe('coleções e itens (espaço)', () => {
       )
     })
     const bob = env.authenticatedContext('bob').firestore()
-    await assertFails(
+    await assertSucceeds(
       updateDoc(doc(bob, 'workspaces/ws1/items/i1'), {
         ...itemDoc('ws1', 'i1', 'bob', { collectionId: 'c2' }),
         version: 1,
         createdBy: 'alice',
       }),
+    )
+  })
+
+  it('recusa mover item para coleção que não existe', async () => {
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      updateDoc(doc(bob, 'workspaces/ws1/items/i1'), {
+        ...itemDoc('ws1', 'i1', 'bob', { collectionId: 'nao-existe' }),
+        version: 1,
+        createdBy: 'alice',
+      }),
+    )
+  })
+
+  it('aceita item avulso (sem coleção) e recusa mais de 10 fotos', async () => {
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(
+      setDoc(
+        doc(bob, 'workspaces/ws1/items/avulso'),
+        itemDoc('ws1', 'avulso', 'bob', {
+          collectionId: null,
+          values: {},
+          photos: [{ id: 'a1' }],
+        }),
+      ),
+    )
+    await assertFails(
+      setDoc(
+        doc(bob, 'workspaces/ws1/items/muitas-fotos'),
+        itemDoc('ws1', 'muitas-fotos', 'bob', {
+          collectionId: null,
+          values: {},
+          photos: Array.from({ length: 11 }, (_, i) => ({ id: `a${i}` })),
+        }),
+      ),
     )
   })
 

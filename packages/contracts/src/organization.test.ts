@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CollectionDraftSchema,
   DocumentDraftSchema,
+  ItemSchema,
   JournalDraftSchema,
   NoteDraftSchema,
   attachmentPath,
@@ -230,5 +231,42 @@ describe('anexos de imagem e arquivo (ADR-063)', () => {
   it('a busca encontra o nome do arquivo anexado', () => {
     const key = itemSearchKey('Garantia', { doc: [{ ...ATTACHMENT, name: 'Recibo Mercado.pdf' }] })
     expect(key).toContain('recibo')
+  })
+})
+
+describe('itens avulsos e fotos (ADR-066)', () => {
+  const BASE = {
+    id: 'i1',
+    workspaceId: 'ws1',
+    state: 'active',
+    createdBy: 'u1',
+    updatedBy: 'u1',
+    createdAt: '2026-12-18T10:00:00.000Z',
+    updatedAt: '2026-12-18T10:00:00.000Z',
+    version: 0,
+    schemaVersion: 1,
+    title: 'Caneca azul',
+    values: {},
+    searchKey: 'caneca azul',
+    deletedAt: null,
+  }
+
+  it('aceita item sem coleção e põe fotos vazias quando faltam', () => {
+    const parsed = ItemSchema.parse({ ...BASE, collectionId: null })
+    expect(parsed.collectionId).toBeNull()
+    expect(parsed.photos).toEqual([])
+  })
+
+  it('recusa mais de dez fotos no item', () => {
+    const photo = {
+      id: 'a1',
+      name: 'foto.png',
+      contentType: 'image/png',
+      size: 10,
+      path: 'workspaces/ws1/attachments/a1/foto.png',
+      uploadedAt: '2026-12-18T10:00:00.000Z',
+    }
+    const photos = Array.from({ length: 11 }, () => photo)
+    expect(ItemSchema.safeParse({ ...BASE, collectionId: null, photos }).success).toBe(false)
   })
 })

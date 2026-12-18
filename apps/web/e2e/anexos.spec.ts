@@ -112,4 +112,44 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
       .analyze()
     expect(results.violations, 'violações nas visões da coleção').toEqual([])
   })
+
+  test('cadastro por foto: gira, salva sem coleção e salva em uma coleção', async ({ page }) => {
+    await page.goto('/colecoes')
+    // O campo só fica liberado depois que o espaço conecta.
+    await expect(page.locator('#foto-arquivo')).toBeEnabled()
+    await page
+      .locator('#foto-arquivo')
+      .setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: PNG_1X1 })
+    await expect(page.getByText('Foto enviada.')).toBeVisible()
+    await page.locator('#foto-titulo').fill('Caneca azul')
+    await page.getByRole('button', { name: 'Girar à direita' }).click()
+    await expect(page.getByText('Foto enviada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Salvar cadastro' }).click()
+    await expect(page.getByText('Cadastro salvo sem coleção.')).toBeVisible()
+    await page.getByRole('button', { name: 'Sem coleção', exact: true }).click()
+    await expect(page.getByRole('heading', { name: /Sem coleção: itens \(1\)/ })).toBeVisible()
+    await expect(page.getByText('Caneca azul', { exact: true })).toBeVisible()
+
+    await page.locator('#colecao-nome').fill('Canecas')
+    await page.locator('#campo-rotulo-0').fill('Obs')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+
+    await expect(page.locator('#foto-arquivo')).toBeEnabled()
+    await page
+      .locator('#foto-arquivo')
+      .setInputFiles({ name: 'verde.png', mimeType: 'image/png', buffer: PNG_1X1 })
+    await expect(page.getByText('Foto enviada.')).toBeVisible()
+    await page.locator('#foto-titulo').fill('Caneca verde')
+    await page.locator('#foto-destino').selectOption({ label: 'Canecas' })
+    await page.getByRole('button', { name: 'Salvar cadastro' }).click()
+    await expect(page.getByText('Cadastro salvo em Canecas.')).toBeVisible()
+    await page.getByRole('button', { name: 'Canecas', exact: true }).click()
+    await expect(page.getByRole('row', { name: /Caneca verde/ })).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações no cadastro por foto').toEqual([])
+  })
 })
