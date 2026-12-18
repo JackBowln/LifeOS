@@ -37,6 +37,12 @@ function memoryStore() {
         const found = connections.get(`${uid}:${provider}`)
         return found ? (found.status as never) : null
       },
+      async getSecret(uid: string, provider: string) {
+        return connections.get(`${uid}:${provider}`)?.secret ?? null
+      },
+      async deleteConnection(uid: string, provider: string) {
+        connections.delete(`${uid}:${provider}`)
+      },
     },
   }
 }
@@ -149,6 +155,8 @@ describe('conclusão da conexão', () => {
       connected: true,
       connectedAt: NOW.toISOString(),
       account: null,
+      scopes: ['user-read-currently-playing', 'user-read-recently-played'],
+      issue: null,
     })
     const call = http.calls.at(-1)!
     expect(call.init.body).toContain(
@@ -298,6 +306,8 @@ describe('ListenBrainz (ADR-050)', () => {
       provider: 'listenbrainz',
       connected: true,
       connectedAt: NOW.toISOString(),
+      scopes: [],
+      issue: null,
       account: 'ana',
     })
     expect(memory.connections.get('alice:listenbrainz')?.secret).toEqual({})
@@ -360,5 +370,314 @@ describe('ListenBrainz (ADR-050)', () => {
     await expect(failing.service.listenBrainzRecent('alice')).rejects.toMatchObject({
       code: 'integration.exchange_failed',
     })
+  })
+})
+
+// ---------- Spotify: reprodução, renovação, controle e desconexão (seção 3) ----------
+
+const SPOTIFY_NOW = 'https://api.spotify.com/v1/me/player/currently-playing'
+const SPOTIFY_RECENT = 'https://api.spotify.com/v1/me/player/recently-played'
+const SPOTIFY_TOKEN = 'https://accounts.spotify.com/api/token'
+const READ_SCOPES = ['user-read-currently-playing', 'user-read-recently-played']
+const FUTURE = new Date(NOW.getTime() + 3_600_000).toISOString()
+const PAST = new Date(NOW.getTime() - 1_000).toISOString()
+
+const TRACK = {
+  type: 'track',
+  name: 'Creep',
+  duration_ms: 238000,
+  external_urls: { spotify: 'https://open.spotify.com/track/1' },
+  artists: [{ name: 'Radiohead' }],
+  album: {
+    name: 'Pablo Honey',
+    images: [
+      { url: 'https://i.scdn.co/big', width: 640 },
+      { url: 'https://i.scdn.co/mid', width: 300 },
+      { url: 'https://i.scdn.co/small', width: 64 },
+    ],
+  },
+}
+
+function seedSpotify(
+  memory: ReturnType<typeof build>['memory'],
+  options: { scopes?: string[]; expiresAt?: string; issue?: 'reauth' | null } = {},
+) {
+  memory.connections.set('alice:spotify', {
+    status: {
+      provider: 'spotify',
+      connected: true,
+      connectedAt: NOW.toISOString(),
+      account: null,
+      scopes: options.scopes ?? [...READ_SCOPES],
+      issue: options.issue ?? null,
+    },
+    secret: {
+      accessToken: 'AT-OLD',
+      refreshToken: 'RT',
+      expiresAt: options.expiresAt ?? FUTURE,
+    },
+  })
+}
+
+describe('Spotify: estado da reprodução', () => {
+  it('sem conexão, responde sem chamar o Spotify', async () => {
+    const { service, http } = build()
+    const playback = await service.spotifyPlayback('alice')
+    expect(playback).toMatchObject({ connected: false, state: 'none', track: null })
+    expect(http.calls).toHaveLength(0)
+  })
+
+  it('faixa tocando: estado "playing" com capa de tamanho próximo a 300 px e link', async () => {
+    const { service, memory, http } = build({
+      routes: {
+        [SPOTIFY_NOW]: {
+          body: JSON.stringify({ is_playing: true, progress_ms: 42000, item: TRACK }),
+        },
+      },
+    })
+    seedSpotify(memory)
+    const playback = await service.spotifyPlayback('alice')
+    expect(playback).toMatchObject({
+      connected: true,
+      state: 'playing',
+      canControl: false,
+      track: {
+        name: 'Creep',
+        artist: 'Radiohead',
+        album: 'Pablo Honey',
+        imageUrl: 'https://i.scdn.co/mid',
+        url: 'https://open.spotify.com/track/1',
+        durationMs: 238000,
+        progressMs: 42000,
+      },
+    })
+    expect(http.calls.map((call) => call.url)).toEqual([SPOTIFY_NOW])
+    expect(http.calls[0]!.init.headers['Authorization']).toBe('Bearer AT-OLD')
+  })
+
+  it('faixa pausada: estado "paused", sem consultar o histórico', async () => {
+    const { service, memory, http } = build({
+      routes: { [SPOTIFY_NOW]: { body: JSON.stringify({ is_playing: false, item: TRACK }) } },
+    })
+    seedSpotify(memory)
+    expect(await service.spotifyPlayback('alice')).toMatchObject({ state: 'paused' })
+    expect(http.calls).toHaveLength(1)
+  })
+
+  it('nada tocando: mostra a última faixa do histórico como "last", nunca como ao vivo', async () => {
+    const recent = JSON.stringify({
+      items: [{ played_at: '2026-12-17T09:00:00.000Z', track: TRACK }],
+    })
+    const { service, memory } = build({
+      routes: { [SPOTIFY_NOW]: { status: 204, body: '' }, [SPOTIFY_RECENT]: { body: recent } },
+    })
+    seedSpotify(memory)
+    expect(await service.spotifyPlayback('alice')).toMatchObject({
+      state: 'last',
+      playedAt: '2026-12-17T09:00:00.000Z',
+      track: { name: 'Creep' },
+    })
+  })
+
+  it('sem reprodução nem histórico: "none"', async () => {
+    const { service, memory } = build({
+      routes: {
+        [SPOTIFY_NOW]: { status: 204, body: '' },
+        [SPOTIFY_RECENT]: { body: JSON.stringify({ items: [] }) },
+      },
+    })
+    seedSpotify(memory)
+    expect(await service.spotifyPlayback('alice')).toMatchObject({ state: 'none', track: null })
+  })
+
+  it('episódio de podcast não conta como faixa musical', async () => {
+    const episode = { ...TRACK, type: 'episode' }
+    const { service, memory } = build({
+      routes: {
+        [SPOTIFY_NOW]: { body: JSON.stringify({ is_playing: true, item: episode }) },
+        [SPOTIFY_RECENT]: { body: JSON.stringify({ items: [] }) },
+      },
+    })
+    seedSpotify(memory)
+    expect(await service.spotifyPlayback('alice')).toMatchObject({ state: 'none' })
+  })
+
+  it('conexão sem o escopo de leitura marca "scope" para reconectar, sem chamar o Spotify', async () => {
+    const { service, memory, http } = build()
+    seedSpotify(memory, { scopes: [] })
+    expect(await service.spotifyPlayback('alice')).toMatchObject({
+      connected: true,
+      issue: 'scope',
+    })
+    expect(http.calls).toHaveLength(0)
+  })
+
+  it('limite de chamadas do Spotify vira erro de limite, sem tentar de novo', async () => {
+    const { service, memory } = build({
+      routes: { [SPOTIFY_NOW]: { ok: false, status: 429, body: '' } },
+    })
+    seedSpotify(memory)
+    await expect(service.spotifyPlayback('alice')).rejects.toMatchObject({
+      code: 'integration.rate_limited',
+    })
+  })
+})
+
+describe('Spotify: renovação do token no backend', () => {
+  it('token perto de expirar é renovado com o refresh token, e o novo valor é guardado', async () => {
+    const { service, memory, http } = build({
+      routes: {
+        [SPOTIFY_TOKEN]: {
+          body: JSON.stringify({
+            access_token: 'AT-NEW',
+            expires_in: 3600,
+            scope: READ_SCOPES.join(' '),
+          }),
+        },
+        [SPOTIFY_NOW]: { status: 204, body: '' },
+        [SPOTIFY_RECENT]: { body: JSON.stringify({ items: [] }) },
+      },
+    })
+    seedSpotify(memory, { expiresAt: PAST })
+    await service.spotifyPlayback('alice')
+    const refresh = http.calls[0]!
+    expect(refresh.url).toBe(SPOTIFY_TOKEN)
+    expect(refresh.init.body).toContain('grant_type=refresh_token')
+    expect(refresh.init.body).toContain('refresh_token=RT')
+    expect(http.calls[1]!.init.headers['Authorization']).toBe('Bearer AT-NEW')
+    expect(memory.connections.get('alice:spotify')?.secret).toMatchObject({
+      accessToken: 'AT-NEW',
+      refreshToken: 'RT',
+    })
+  })
+
+  it('renovação recusada (invalid_grant) marca a conexão para reconectar e não chama o Spotify de novo', async () => {
+    const { service, memory, http } = build({
+      routes: {
+        [SPOTIFY_TOKEN]: { ok: false, status: 400, body: '{"error":"invalid_grant"}' },
+      },
+    })
+    seedSpotify(memory, { expiresAt: PAST })
+    expect(await service.spotifyPlayback('alice')).toMatchObject({
+      connected: true,
+      issue: 'reauth',
+    })
+    expect(memory.connections.get('alice:spotify')?.status).toMatchObject({ issue: 'reauth' })
+    expect(await service.spotifyPlayback('alice')).toMatchObject({ issue: 'reauth' })
+    expect(http.calls.filter((call) => call.url === SPOTIFY_TOKEN)).toHaveLength(1)
+  })
+})
+
+describe('Spotify: comandos de reprodução', () => {
+  const PLAY_URL = 'https://api.spotify.com/v1/me/player/play'
+  const NEXT_URL = 'https://api.spotify.com/v1/me/player/next'
+  const CONTROL = ['user-modify-playback-state']
+
+  it('play no dispositivo ativo, depois confere o estado', async () => {
+    const { service, memory, http } = build({
+      routes: {
+        [PLAY_URL]: { status: 204, body: '' },
+        [SPOTIFY_NOW]: { body: JSON.stringify({ is_playing: true, item: TRACK }) },
+      },
+    })
+    seedSpotify(memory, { scopes: [...READ_SCOPES, ...CONTROL] })
+    const playback = await service.spotifyControl('alice', { action: 'play' })
+    expect(http.calls[0]).toMatchObject({ url: PLAY_URL, init: { method: 'PUT' } })
+    expect(http.calls[1]!.url).toBe(SPOTIFY_NOW)
+    expect(playback).toMatchObject({ state: 'playing', canControl: true })
+  })
+
+  it('próxima faixa usa POST', async () => {
+    const { service, memory, http } = build({
+      routes: {
+        [NEXT_URL]: { status: 204, body: '' },
+        [SPOTIFY_NOW]: { status: 204, body: '' },
+        [SPOTIFY_RECENT]: { body: JSON.stringify({ items: [] }) },
+      },
+    })
+    seedSpotify(memory, { scopes: [...READ_SCOPES, ...CONTROL] })
+    await service.spotifyControl('alice', { action: 'next' })
+    expect(http.calls[0]).toMatchObject({ url: NEXT_URL, init: { method: 'POST' } })
+  })
+
+  it('sem dispositivo ativo (404) vira erro próprio', async () => {
+    const { service, memory } = build({
+      routes: { [PLAY_URL]: { ok: false, status: 404, body: '' } },
+    })
+    seedSpotify(memory, { scopes: [...READ_SCOPES, ...CONTROL] })
+    await expect(service.spotifyControl('alice', { action: 'play' })).rejects.toMatchObject({
+      code: 'integration.no_device',
+    })
+  })
+
+  it('sem Premium (403) vira erro de Premium', async () => {
+    const { service, memory } = build({
+      routes: { [PLAY_URL]: { ok: false, status: 403, body: '' } },
+    })
+    seedSpotify(memory, { scopes: [...READ_SCOPES, ...CONTROL] })
+    await expect(service.spotifyControl('alice', { action: 'play' })).rejects.toMatchObject({
+      code: 'integration.premium_required',
+    })
+  })
+
+  it('sem a permissão de controle, não chama o Spotify', async () => {
+    const { service, memory, http } = build()
+    seedSpotify(memory)
+    await expect(service.spotifyControl('alice', { action: 'pause' })).rejects.toMatchObject({
+      code: 'integration.scope_missing',
+    })
+    expect(http.calls).toHaveLength(0)
+  })
+
+  it('pedir controle soma o escopo aos já concedidos, sem apagar a leitura', async () => {
+    const { service, memory } = build({ routes: {} })
+    seedSpotify(memory)
+    const { url } = await service.start('alice', {
+      provider: 'spotify',
+      origin: ORIGIN,
+      access: 'control',
+    })
+    const scope = new URL(url).searchParams.get('scope')?.split(' ') ?? []
+    expect(scope).toEqual(expect.arrayContaining([...READ_SCOPES, ...CONTROL]))
+  })
+})
+
+describe('desconexão', () => {
+  it('apaga o status e os tokens do backend', async () => {
+    const { service, memory } = build()
+    seedSpotify(memory)
+    await service.disconnect('alice', { provider: 'spotify' })
+    expect(memory.connections.has('alice:spotify')).toBe(false)
+    expect(await service.spotifyPlayback('alice')).toMatchObject({ connected: false })
+  })
+})
+
+describe('Spotify: faixas recentes', () => {
+  it('lista as faixas mais novas primeiro e ignora episódios', async () => {
+    const body = JSON.stringify({
+      items: [
+        { played_at: '2026-12-17T09:30:00.000Z', track: TRACK },
+        { played_at: '2026-12-17T09:20:00.000Z', track: { ...TRACK, type: 'episode' } },
+        { played_at: '2026-12-17T09:10:00.000Z', track: { ...TRACK, name: 'Karma Police' } },
+      ],
+    })
+    const { service, memory, http } = build({ routes: { [SPOTIFY_RECENT]: { body } } })
+    seedSpotify(memory)
+    const recent = await service.spotifyRecent('alice', { count: 5 })
+    expect(recent.items.map((item) => item.track.name)).toEqual(['Creep', 'Karma Police'])
+    expect(recent.items[0]!.playedAt).toBe('2026-12-17T09:30:00.000Z')
+    expect(http.calls[0]!.url).toBe(`${SPOTIFY_RECENT}?limit=5`)
+  })
+
+  it('sem conexão, responde vazio sem chamar o Spotify; sem permissão, marca "scope"', async () => {
+    const { service, memory, http } = build()
+    expect(await service.spotifyRecent('alice', { count: 10 })).toEqual({
+      connected: false,
+      items: [],
+      issue: null,
+    })
+    seedSpotify(memory, { scopes: [] })
+    expect(await service.spotifyRecent('alice', { count: 10 })).toMatchObject({ issue: 'scope' })
+    expect(http.calls).toHaveLength(0)
   })
 })

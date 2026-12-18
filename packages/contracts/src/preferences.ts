@@ -24,6 +24,7 @@ export const TODAY_WIDGET_IDS = [
   'hoje',
   'caixa',
   'projetos',
+  'musica',
   'urgentes',
   'preferencias',
 ] as const
@@ -45,6 +46,7 @@ export const DEFAULT_TODAY_WIDTH: Record<TodayWidgetId, TodayWidth> = {
   hoje: 1,
   caixa: 1,
   projetos: 1,
+  musica: 2,
   urgentes: 2,
   preferencias: 2,
 }

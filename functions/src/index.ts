@@ -18,6 +18,10 @@ export {
 export {
   completeIntegrationAuth,
   connectListenBrainz,
+  disconnectIntegration,
   listenBrainzRecent,
+  spotifyControl,
+  spotifyPlayback,
+  spotifyRecent,
   startIntegrationAuth,
 } from './endpoints/integrations'

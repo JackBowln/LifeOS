@@ -1,14 +1,21 @@
 import { httpsCallable } from 'firebase/functions'
+import { doc, getDoc } from 'firebase/firestore'
 import { FirebaseError } from 'firebase/app'
 import {
   IntegrationStatusSchema,
   ListenBrainzRecentSchema,
+  SpotifyPlaybackSchema,
+  SpotifyRecentSchema,
+  type SpotifyRecent,
   type CompleteIntegrationInput,
   type ConnectListenBrainzInput,
+  type DisconnectIntegrationInput,
   type IntegrationProvider,
   type IntegrationStatus,
   type ListenBrainzRecent,
   type ListenBrainzRecentInput,
+  type SpotifyAction,
+  type SpotifyPlayback,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
 
@@ -48,11 +55,14 @@ async function call<I, O>(name: string, input: I): Promise<O> {
  * Pede ao backend a URL de autorização do serviço. A origem atual vai junto: o backend só aceita
  * origens da própria lista, e a rota de retorno é montada a partir dela.
  */
-export async function startIntegrationAuth(provider: IntegrationProvider): Promise<string> {
-  const { url } = await call<{ provider: IntegrationProvider; origin: string }, { url: string }>(
-    'startIntegrationAuth',
-    { provider, origin: window.location.origin },
-  )
+export async function startIntegrationAuth(
+  provider: IntegrationProvider,
+  access: 'read' | 'control' = 'read',
+): Promise<string> {
+  const { url } = await call<
+    { provider: IntegrationProvider; origin: string; access: 'read' | 'control' },
+    { url: string }
+  >('startIntegrationAuth', { provider, origin: window.location.origin, access })
   if (!url.startsWith('https://')) throw new IntegrationApiError(GENERIC)
   return url
 }
@@ -88,4 +98,49 @@ export async function listenBrainzRecent(
   const parsed = ListenBrainzRecentSchema.safeParse(data)
   if (!parsed.success) throw new IntegrationApiError(GENERIC)
   return parsed.data
+}
+
+/**
+ * Status público de uma conexão, lido direto do Firestore (a regra permite só a leitura do próprio
+ * dono). Não chama o serviço externo, então pode ser usado em Configurações sem custo de cota.
+ */
+export async function readIntegrationStatus(
+  provider: IntegrationProvider | 'listenbrainz',
+): Promise<IntegrationStatus | null> {
+  const { db, auth } = getFirebase()
+  const uid = auth.currentUser?.uid
+  if (!uid) return null
+  const snapshot = await getDoc(doc(db, 'users', uid, 'integrations', provider))
+  if (!snapshot.exists()) return null
+  const parsed = IntegrationStatusSchema.safeParse(snapshot.data())
+  return parsed.success ? parsed.data : null
+}
+
+/** Estado atual da reprodução no Spotify: tocando, pausada, última ouvida ou sem dados. */
+export async function spotifyPlayback(): Promise<SpotifyPlayback> {
+  const data = await call<Record<string, never>, unknown>('spotifyPlayback', {})
+  const parsed = SpotifyPlaybackSchema.safeParse(data)
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data
+}
+
+/** Faixas recentes do Spotify, mais novas primeiro. Chamada sob demanda (abrir a tela e "Atualizar"). */
+export async function spotifyRecent(count = 10): Promise<SpotifyRecent> {
+  const data = await call<{ count: number }, unknown>('spotifyRecent', { count })
+  const parsed = SpotifyRecentSchema.safeParse(data)
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data
+}
+
+/** Play, pausa, próxima ou anterior no dispositivo ativo. Devolve o estado confirmado depois do comando. */
+export async function spotifyControl(action: SpotifyAction): Promise<SpotifyPlayback> {
+  const data = await call<{ action: SpotifyAction }, unknown>('spotifyControl', { action })
+  const parsed = SpotifyPlaybackSchema.safeParse(data)
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data
+}
+
+/** Apaga o status e os tokens no backend. Não revoga no serviço externo. */
+export async function disconnectIntegration(input: DisconnectIntegrationInput): Promise<void> {
+  await call<DisconnectIntegrationInput, unknown>('disconnectIntegration', input)
 }

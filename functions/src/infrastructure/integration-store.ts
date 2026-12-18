@@ -17,6 +17,9 @@ interface StoredPending extends Omit<PendingAuth, 'expiresAt'> {
   expiresAt: Timestamp | string
 }
 
+/** Campos de controle gravados junto com os tokens; não são segredos. */
+const METADATA_FIELDS = new Set(['uid', 'provider', 'updatedAt'])
+
 export function createFirestoreIntegrationStore(db: Firestore): IntegrationStore {
   return {
     async savePending(id: string, pending: PendingAuth): Promise<void> {
@@ -48,6 +51,23 @@ export function createFirestoreIntegrationStore(db: Firestore): IntegrationStore
       if (!snapshot.exists) return null
       const parsed = IntegrationStatusSchema.safeParse(snapshot.data())
       return parsed.success ? parsed.data : null
+    },
+
+    async getSecret(uid: string, provider: string): Promise<Record<string, string> | null> {
+      const snapshot = await db.doc(`integrationSecrets/${uid}_${provider}`).get()
+      if (!snapshot.exists) return null
+      const secret: Record<string, string> = {}
+      for (const [key, value] of Object.entries(snapshot.data() ?? {})) {
+        if (typeof value === 'string' && !METADATA_FIELDS.has(key)) secret[key] = value
+      }
+      return secret
+    },
+
+    async deleteConnection(uid: string, provider: string): Promise<void> {
+      const batch = db.batch()
+      batch.delete(db.doc(`users/${uid}/integrations/${provider}`))
+      batch.delete(db.doc(`integrationSecrets/${uid}_${provider}`))
+      await batch.commit()
     },
 
     async saveConnection(

@@ -255,11 +255,17 @@ describe('perfil e preferências do usuário', () => {
     )
   })
 
-  it('disposição do Hoje é uma lista de até 6 blocos', async () => {
+  it('disposição do Hoje é uma lista de até 7 blocos', async () => {
     const db = env.authenticatedContext('alice').firestore()
-    const layout = ['atrasadas', 'hoje', 'caixa', 'projetos', 'urgentes', 'preferencias'].map(
-      (id) => ({ id, visible: true, width: 1 }),
-    )
+    const layout = [
+      'atrasadas',
+      'hoje',
+      'caixa',
+      'projetos',
+      'musica',
+      'urgentes',
+      'preferencias',
+    ].map((id) => ({ id, visible: true, width: 1 }))
     await assertSucceeds(
       setDoc(doc(db, 'users/alice/preferences/current'), {
         schemaVersion: 1,

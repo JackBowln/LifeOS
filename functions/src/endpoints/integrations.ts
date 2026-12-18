@@ -6,7 +6,10 @@ import type { z } from 'zod'
 import {
   CompleteIntegrationInputSchema,
   ConnectListenBrainzInputSchema,
+  DisconnectIntegrationInputSchema,
   ListenBrainzRecentInputSchema,
+  SpotifyControlInputSchema,
+  SpotifyRecentInputSchema,
   StartIntegrationInputSchema,
 } from '@lifeos/contracts'
 import { REGION } from './callables'
@@ -45,7 +48,12 @@ const INTEGRATION_SECRETS = [
 
 const ERROR_MAP: Record<
   IntegrationErrorCode,
-  'failed-precondition' | 'invalid-argument' | 'deadline-exceeded' | 'unavailable' | 'not-found'
+  | 'failed-precondition'
+  | 'invalid-argument'
+  | 'deadline-exceeded'
+  | 'unavailable'
+  | 'not-found'
+  | 'resource-exhausted'
 > = {
   'integration.not_configured': 'failed-precondition',
   'integration.invalid_origin': 'invalid-argument',
@@ -53,6 +61,12 @@ const ERROR_MAP: Record<
   'integration.expired': 'deadline-exceeded',
   'integration.exchange_failed': 'unavailable',
   'integration.user_not_found': 'not-found',
+  'integration.not_connected': 'failed-precondition',
+  'integration.scope_missing': 'failed-precondition',
+  'integration.reauth': 'failed-precondition',
+  'integration.rate_limited': 'resource-exhausted',
+  'integration.no_device': 'failed-precondition',
+  'integration.premium_required': 'failed-precondition',
 }
 
 function config(): IntegrationConfig {
@@ -137,4 +151,29 @@ export const listenBrainzRecent = onCall(publicOptions, (request) => {
   const uid = requireUid(request)
   const input = parseInput(ListenBrainzRecentInputSchema, request.data ?? {})
   return run('listenBrainzRecent', () => service().listenBrainzRecent(uid, input))
+})
+
+/** Estado e controles do Spotify (seção 3). Os tokens ficam no backend; a resposta traz só o estado. */
+export const spotifyPlayback = onCall(options, (request) => {
+  const uid = requireUid(request)
+  return run('spotifyPlayback', () => service().spotifyPlayback(uid))
+})
+
+export const spotifyRecent = onCall(options, (request) => {
+  const uid = requireUid(request)
+  const input = parseInput(SpotifyRecentInputSchema, request.data ?? {})
+  return run('spotifyRecent', () => service().spotifyRecent(uid, input))
+})
+
+export const spotifyControl = onCall(options, (request) => {
+  const uid = requireUid(request)
+  const input = parseInput(SpotifyControlInputSchema, request.data)
+  return run('spotifyControl', () => service().spotifyControl(uid, input))
+})
+
+/** Desconectar não usa segredo: só apaga o status e os tokens guardados. */
+export const disconnectIntegration = onCall(publicOptions, (request) => {
+  const uid = requireUid(request)
+  const input = parseInput(DisconnectIntegrationInputSchema, request.data)
+  return run('disconnectIntegration', () => service().disconnect(uid, input))
 })

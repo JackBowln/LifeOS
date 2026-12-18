@@ -1,30 +1,41 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import type { IntegrationProvider, ListenBrainzRecent } from '@lifeos/contracts'
+import {
+  SPOTIFY_CONTROL_SCOPE,
+  SPOTIFY_READ_SCOPES,
+  type IntegrationProvider,
+  type IntegrationStatus,
+  type ListenBrainzRecent,
+} from '@lifeos/contracts'
 import { INTEGRATIONS, type IntegrationEntry } from '@/core/integrations/status'
 import {
   IntegrationApiError,
   connectListenBrainz,
+  disconnectIntegration,
   listenBrainzRecent,
+  readIntegrationStatus,
   startIntegrationAuth,
 } from '@/core/integrations/integrations.api'
+import { issueText } from '@/core/integrations/spotify.logic'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
 /** Conexões por conta (ADR-047). Só aparecem quando o backend tem os segredos configurados. */
 const CONNECTABLE: { provider: IntegrationProvider; label: string }[] = [
-  { provider: 'spotify', label: 'Spotify' },
   { provider: 'discogs', label: 'Discogs' },
 ]
 const connecting = ref<IntegrationProvider | null>(null)
 const connectError = ref<string | null>(null)
 
-async function connect(provider: IntegrationProvider): Promise<void> {
+async function connect(
+  provider: IntegrationProvider,
+  access: 'read' | 'control' = 'read',
+): Promise<void> {
   connectError.value = null
   connecting.value = provider
   try {
     // Leva o usuário ao serviço para confirmar. O retorno cai em /integracoes/{provider}/callback.
-    window.location.assign(await startIntegrationAuth(provider))
+    window.location.assign(await startIntegrationAuth(provider, access))
   } catch (error) {
     connectError.value =
       error instanceof IntegrationApiError ? error.message : 'Não foi possível conectar agora.'
@@ -33,6 +44,42 @@ async function connect(provider: IntegrationProvider): Promise<void> {
 }
 
 /** ListenBrainz (ADR-050): só o nome de usuário público; nenhum token. */
+/** Spotify (seção 3): status vem do Firestore, sem chamar o serviço. Desconectar pede confirmação. */
+const spotifyStatus = ref<IntegrationStatus | null>(null)
+const spotifyLoaded = ref(false)
+const spotifyError = ref<string | null>(null)
+/** Provedor cuja desconexão aguarda confirmação. */
+const confirming = ref<'spotify' | 'listenbrainz' | null>(null)
+
+async function loadSpotifyStatus(): Promise<void> {
+  spotifyError.value = null
+  try {
+    spotifyStatus.value = await readIntegrationStatus('spotify')
+  } catch {
+    spotifyError.value = 'Não foi possível ler o estado do Spotify agora.'
+  } finally {
+    spotifyLoaded.value = true
+  }
+}
+
+const spotifyScopes = () => spotifyStatus.value?.scopes ?? []
+const hasRead = () => SPOTIFY_READ_SCOPES.every((scope) => spotifyScopes().includes(scope))
+const hasControl = () => spotifyScopes().includes(SPOTIFY_CONTROL_SCOPE)
+
+async function disconnect(provider: 'spotify' | 'listenbrainz'): Promise<void> {
+  confirming.value = null
+  try {
+    await disconnectIntegration({ provider })
+    if (provider === 'spotify') await loadSpotifyStatus()
+    else await loadListenBrainz()
+  } catch (error) {
+    const message =
+      error instanceof IntegrationApiError ? error.message : 'Não foi possível desconectar agora.'
+    if (provider === 'spotify') spotifyError.value = message
+    else listenbrainzError.value = message
+  }
+}
+
 const listenbrainz = ref<ListenBrainzRecent | null>(null)
 const listenbrainzUser = ref('')
 const listenbrainzBusy = ref(false)
@@ -74,7 +121,10 @@ async function connectListenBrainzAccount(): Promise<void> {
   }
 }
 
-onMounted(loadListenBrainz)
+onMounted(() => {
+  void loadListenBrainz()
+  void loadSpotifyStatus()
+})
 
 const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
   disponivel: 'Disponível',
@@ -111,6 +161,71 @@ const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
         </p>
       </li>
     </ul>
+    <section aria-labelledby="spotify-titulo" class="space-y-3 border-t border-border pt-4">
+      <h3 id="spotify-titulo" class="text-sm font-medium">Spotify</h3>
+      <p class="text-xs text-muted-foreground">
+        Leitura do que está tocando e das faixas recentes. O controle de reprodução é pedido à parte
+        e exige Spotify Premium. Os tokens ficam só no servidor.
+      </p>
+
+      <template v-if="spotifyStatus">
+        <p class="text-sm">
+          Conectado desde
+          {{ new Date(spotifyStatus.connectedAt).toLocaleDateString('pt-BR') }}
+        </p>
+        <ul class="space-y-1 text-sm">
+          <li>Leitura: {{ hasRead() ? 'concedida' : 'pendente' }}</li>
+          <li>Controle de reprodução: {{ hasControl() ? 'concedido' : 'não concedido' }}</li>
+        </ul>
+        <p v-if="issueText(spotifyStatus.issue)" role="alert" class="text-sm text-destructive">
+          {{ issueText(spotifyStatus.issue) }}
+        </p>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            v-if="spotifyStatus.issue || !hasRead()"
+            size="sm"
+            :disabled="connecting !== null"
+            @click="connect('spotify', 'read')"
+          >
+            Reconectar Spotify
+          </Button>
+          <Button
+            v-if="!hasControl()"
+            variant="outline"
+            size="sm"
+            :disabled="connecting !== null"
+            @click="connect('spotify', 'control')"
+          >
+            Permitir controle de reprodução
+          </Button>
+          <Button
+            v-if="confirming !== 'spotify'"
+            variant="outline"
+            size="sm"
+            @click="confirming = 'spotify'"
+          >
+            Desconectar Spotify
+          </Button>
+          <template v-else>
+            <Button variant="destructive" size="sm" @click="disconnect('spotify')">
+              Confirmar desconexão
+            </Button>
+            <Button variant="outline" size="sm" @click="confirming = null">Cancelar</Button>
+          </template>
+        </div>
+        <p class="text-xs text-muted-foreground">
+          Para revogar também no Spotify, remova o LifeOS nas configurações de aplicativos da sua
+          conta. A API do Spotify não permite revogar daqui.
+        </p>
+      </template>
+      <div v-else-if="spotifyLoaded">
+        <Button size="sm" :disabled="connecting !== null" @click="connect('spotify')">
+          Conectar Spotify
+        </Button>
+      </div>
+      <p v-if="spotifyError" role="alert" class="text-sm text-destructive">{{ spotifyError }}</p>
+    </section>
+
     <div class="space-y-2 border-t border-border pt-4">
       <h3 class="text-sm font-medium">Conectar conta</h3>
       <p class="text-xs text-muted-foreground">
@@ -160,9 +275,30 @@ const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
           </li>
         </ul>
         <p v-else class="text-sm text-muted-foreground">Nenhuma escuta recente.</p>
-        <Button variant="outline" size="sm" :disabled="listenbrainzBusy" @click="loadListenBrainz">
-          Atualizar
-        </Button>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="listenbrainzBusy"
+            @click="loadListenBrainz"
+          >
+            Atualizar
+          </Button>
+          <Button
+            v-if="confirming !== 'listenbrainz'"
+            variant="outline"
+            size="sm"
+            @click="confirming = 'listenbrainz'"
+          >
+            Desconectar ListenBrainz
+          </Button>
+          <template v-else>
+            <Button variant="destructive" size="sm" @click="disconnect('listenbrainz')">
+              Confirmar desconexão
+            </Button>
+            <Button variant="outline" size="sm" @click="confirming = null">Cancelar</Button>
+          </template>
+        </div>
       </template>
 
       <form

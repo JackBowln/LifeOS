@@ -1,11 +1,18 @@
 import {
   integrationCallbackPath,
+  SPOTIFY_CONTROL_SCOPE,
+  SPOTIFY_READ_SCOPES,
+  type SpotifyRecent,
+  type SpotifyRecentInput,
   type CompleteIntegrationInput,
   type ConnectListenBrainzInput,
+  type DisconnectIntegrationInput,
   type IntegrationProvider,
   type IntegrationStatus,
   type ListenBrainzRecent,
   type ListenBrainzRecentInput,
+  type SpotifyControlInput,
+  type SpotifyPlayback,
   type StartIntegrationInput,
 } from '@lifeos/contracts'
 import {
@@ -19,10 +26,24 @@ import {
   type OAuthNonce,
 } from './providers'
 import { hasListensPayload, listensHeaders, listensUrl, parseListens } from './listenbrainz'
+import {
+  disconnectedPlayback,
+  parseCurrentlyPlaying,
+  parseRecent,
+  parseRecentList,
+  playbackState,
+  SPOTIFY_COMMANDS,
+  spotifyCurrentlyPlayingUrl,
+  spotifyRecentUrl,
+  spotifyRefreshRequest,
+  type CurrentSnapshot,
+  type RecentSnapshot,
+} from './spotify'
 
 /**
- * Conexões OAuth (ADR-047). Regras de negócio: origem da lista permitida, estado vinculado ao
- * usuário que iniciou, validade de 10 minutos e uso único. Não há efeitos fora das portas recebidas.
+ * Conexões OAuth (ADR-047) e Spotify (seção 3). Regras de negócio: origem da lista permitida, estado
+ * vinculado ao usuário que iniciou, validade de 10 minutos e uso único. Não há efeitos fora das
+ * portas recebidas.
  */
 
 export type IntegrationErrorCode =
@@ -32,6 +53,12 @@ export type IntegrationErrorCode =
   | 'integration.expired'
   | 'integration.exchange_failed'
   | 'integration.user_not_found'
+  | 'integration.not_connected'
+  | 'integration.scope_missing'
+  | 'integration.reauth'
+  | 'integration.rate_limited'
+  | 'integration.no_device'
+  | 'integration.premium_required'
 
 /** Mensagens em PT-BR seguras para exibir. Nunca incluem tokens, códigos ou respostas do provedor. */
 const MESSAGES: Record<IntegrationErrorCode, string> = {
@@ -43,6 +70,13 @@ const MESSAGES: Record<IntegrationErrorCode, string> = {
   'integration.exchange_failed': 'O serviço não confirmou a conexão. Tente de novo.',
   'integration.user_not_found':
     'Usuário não encontrado no ListenBrainz. Confira o nome em listenbrainz.org.',
+  'integration.not_connected': 'Conecte o Spotify antes de usar esta função.',
+  'integration.scope_missing': 'Falta uma permissão no Spotify. Conecte de novo para liberá-la.',
+  'integration.reauth': 'A conexão com o Spotify expirou ou foi recusada. Conecte de novo.',
+  'integration.rate_limited': 'Muitas consultas ao Spotify agora. Tente em alguns minutos.',
+  'integration.no_device':
+    'Nenhum dispositivo ativo no Spotify. Abra o Spotify em um aparelho e tente de novo.',
+  'integration.premium_required': 'O controle de reprodução exige Spotify Premium na conta.',
 }
 
 export class IntegrationError extends Error {
@@ -75,6 +109,7 @@ export interface IntegrationStore {
    * de outro usuário fica intacta, para o dono ainda poder concluir. Uma vez usada, não serve de novo.
    */
   takePending(id: string, uid: string, provider: IntegrationProvider): Promise<PendingAuth | null>
+  /** Grava status público e segredos. */
   saveConnection(
     uid: string,
     status: IntegrationStatus,
@@ -82,6 +117,10 @@ export interface IntegrationStore {
   ): Promise<void>
   /** Status público de uma conexão, ou nulo. Não lê segredos. */
   getConnection(uid: string, provider: string): Promise<IntegrationStatus | null>
+  /** Segredos de uma conexão (tokens), ou nulo. Só o backend lê. */
+  getSecret(uid: string, provider: string): Promise<Record<string, string> | null>
+  /** Remove status e segredos. */
+  deleteConnection(uid: string, provider: string): Promise<void>
 }
 
 export interface HttpResponseLike {
@@ -93,7 +132,7 @@ export interface HttpResponseLike {
 
 export type FetchLike = (
   url: string,
-  init: { method: 'GET' | 'POST'; headers: Record<string, string>; body?: string },
+  init: { method: 'GET' | 'POST' | 'PUT'; headers: Record<string, string>; body?: string },
 ) => Promise<HttpResponseLike>
 
 export interface IntegrationDeps {
@@ -108,10 +147,33 @@ export interface IntegrationDeps {
 }
 
 const PENDING_MINUTES = 10
-const SPOTIFY_SCOPE = 'user-read-recently-played'
+/** Renova o token do Spotify quando faltar menos que isto para expirar. */
+const REFRESH_MARGIN_MS = 60_000
 
 export interface StartResult {
   url: string
+}
+
+/** Escopos pedidos ao Spotify: os já concedidos, mais os de leitura e, se pedido, o de controle. */
+function spotifyScopesFor(granted: readonly string[], access: 'read' | 'control'): string[] {
+  const wanted: string[] = [...SPOTIFY_READ_SCOPES]
+  if (access === 'control') wanted.push(SPOTIFY_CONTROL_SCOPE)
+  return [...new Set([...granted, ...wanted])]
+}
+
+/** Escopos que o serviço confirmou; sem resposta clara, vale o que foi pedido. */
+function scopesFrom(granted: unknown, fallback: readonly string[]): string[] {
+  return typeof granted === 'string' && granted.trim() !== ''
+    ? granted.trim().split(/\s+/)
+    : [...fallback]
+}
+
+function spotifyFailure(status: number, command: boolean): IntegrationErrorCode {
+  if (status === 401) return 'integration.reauth'
+  if (status === 403) return command ? 'integration.premium_required' : 'integration.reauth'
+  if (status === 404 && command) return 'integration.no_device'
+  if (status === 429) return 'integration.rate_limited'
+  return 'integration.exchange_failed'
 }
 
 export function createIntegrationService(deps: IntegrationDeps) {
@@ -191,6 +253,8 @@ export function createIntegrationService(deps: IntegrationDeps) {
       connected: true,
       connectedAt: deps.now().toISOString(),
       account: input.username,
+      scopes: [],
+      issue: null,
     }
     await deps.store.saveConnection(uid, status, {})
     return status
@@ -222,11 +286,13 @@ export function createIntegrationService(deps: IntegrationDeps) {
 
     if (input.provider === 'spotify') {
       requireSet([config.spotify.clientId, config.spotify.clientSecret])
+      const current = await deps.store.getConnection(uid, 'spotify')
+      const scopes = spotifyScopesFor(current?.scopes ?? [], input.access).join(' ')
       const state = deps.randomId()
       await deps.store.savePending(`spotify_${state}`, {
         uid,
         provider: 'spotify',
-        data: { redirectUri: callback },
+        data: { redirectUri: callback, scopes },
         expiresAt: expiry(now),
       })
       return {
@@ -234,7 +300,7 @@ export function createIntegrationService(deps: IntegrationDeps) {
           clientId: config.spotify.clientId,
           redirectUri: callback,
           state,
-          scope: SPOTIFY_SCOPE,
+          scope: scopes,
         }),
       }
     }
@@ -282,14 +348,16 @@ export function createIntegrationService(deps: IntegrationDeps) {
       )
       const accessToken = stringField(body, 'access_token')
       if (!accessToken) throw new IntegrationError('integration.exchange_failed')
-      // Valor ausente ou inválido vira uma hora, para a data de expiração nunca ser inválida.
-      const parsedExpiry = Number(body['expires_in'])
-      const expiresIn = Number.isFinite(parsedExpiry) && parsedExpiry > 0 ? parsedExpiry : 3600
-      return save(uid, 'spotify', null, connectedAt, {
-        accessToken,
-        refreshToken: stringField(body, 'refresh_token') ?? '',
-        expiresAt: new Date(now.getTime() + expiresIn * 1000).toISOString(),
-      })
+      const scopes = scopesFrom(body['scope'], (pending.data['scopes'] ?? '').split(' '))
+      return save(
+        uid,
+        { provider: 'spotify', connected: true, connectedAt, account: null, scopes, issue: null },
+        {
+          accessToken,
+          refreshToken: stringField(body, 'refresh_token') ?? '',
+          expiresAt: expiresAt(now, body),
+        },
+      )
     }
 
     const pending = await takeValid(`discogs_${input.oauthToken}`, uid, 'discogs', now)
@@ -308,22 +376,217 @@ export function createIntegrationService(deps: IntegrationDeps) {
     const accessToken = fields['oauth_token']
     const accessSecret = fields['oauth_token_secret']
     if (!accessToken || !accessSecret) throw new IntegrationError('integration.exchange_failed')
-    return save(uid, 'discogs', null, connectedAt, { accessToken, accessSecret })
+    return save(
+      uid,
+      { provider: 'discogs', connected: true, connectedAt, account: null, scopes: [], issue: null },
+      { accessToken, accessSecret },
+    )
   }
 
   async function save(
     uid: string,
-    provider: IntegrationProvider,
-    account: string | null,
-    connectedAt: string,
+    status: IntegrationStatus,
     secret: Record<string, string>,
   ): Promise<IntegrationStatus> {
-    const status: IntegrationStatus = { provider, connected: true, connectedAt, account }
     await deps.store.saveConnection(uid, status, secret)
     return status
   }
 
-  return { start, complete, connectListenBrainz, listenBrainzRecent }
+  // ---------- Spotify: leitura, controle e renovação de token (seção 3) ----------
+
+  function expiresAt(now: Date, body: Record<string, unknown>): string {
+    // Valor ausente ou inválido vira uma hora, para a data de expiração nunca ser inválida.
+    const parsed = Number(body['expires_in'])
+    const seconds = Number.isFinite(parsed) && parsed > 0 ? parsed : 3600
+    return new Date(now.getTime() + seconds * 1000).toISOString()
+  }
+
+  /** Chamada à API do Spotify com o token. 204 (sem conteúdo) vira nulo. */
+  async function spotifyRequest(
+    method: 'GET' | 'PUT' | 'POST',
+    url: string,
+    token: string,
+    command = false,
+  ): Promise<unknown> {
+    let response: HttpResponseLike
+    try {
+      response = await deps.fetch(url, { method, headers: { Authorization: `Bearer ${token}` } })
+    } catch {
+      throw new IntegrationError('integration.exchange_failed')
+    }
+    if (response.status === 204) return null
+    if (!response.ok) throw new IntegrationError(spotifyFailure(response.status ?? 0, command))
+    const text = await response.text()
+    if (text === '') return null
+    try {
+      return JSON.parse(text) as unknown
+    } catch {
+      throw new IntegrationError('integration.exchange_failed')
+    }
+  }
+
+  /** Token pronto para uso. Renova no backend quando perto de expirar; renovação recusada pede nova conexão. */
+  async function spotifyToken(uid: string, status: IntegrationStatus): Promise<string> {
+    if (status.issue === 'reauth') throw new IntegrationError('integration.reauth')
+    const secret = await deps.store.getSecret(uid, 'spotify')
+    if (!secret?.['accessToken'] || !secret['refreshToken']) {
+      throw new IntegrationError('integration.reauth')
+    }
+    if (Date.parse(secret['expiresAt'] ?? '') - REFRESH_MARGIN_MS > deps.now().getTime()) {
+      return secret['accessToken']
+    }
+    const config = deps.config().spotify
+    requireSet([config.clientId, config.clientSecret])
+    const request = spotifyRefreshRequest({
+      refreshToken: secret['refreshToken'],
+      clientId: config.clientId,
+      clientSecret: config.clientSecret,
+    })
+    let response: HttpResponseLike
+    try {
+      response = await deps.fetch(request.url, {
+        method: 'POST',
+        headers: request.headers,
+        body: request.body,
+      })
+    } catch {
+      throw new IntegrationError('integration.exchange_failed')
+    }
+    if (!response.ok) {
+      // Outra chamada pode ter renovado e trocado o refresh token enquanto esta esperava.
+      const latest = await deps.store.getSecret(uid, 'spotify')
+      if (latest?.['refreshToken'] && latest['refreshToken'] !== secret['refreshToken']) {
+        return latest['accessToken'] ?? ''
+      }
+      if (response.status === 400 || response.status === 401) {
+        await deps.store.saveConnection(uid, { ...status, issue: 'reauth' }, secret)
+        throw new IntegrationError('integration.reauth')
+      }
+      throw new IntegrationError('integration.exchange_failed')
+    }
+    const body = await parseJsonObject(response)
+    const accessToken = stringField(body, 'access_token')
+    if (!accessToken) throw new IntegrationError('integration.exchange_failed')
+    const scopes = scopesFrom(body['scope'], status.scopes)
+    await deps.store.saveConnection(
+      uid,
+      { ...status, scopes, issue: null },
+      {
+        ...secret,
+        accessToken,
+        refreshToken: stringField(body, 'refresh_token') ?? secret['refreshToken'],
+        expiresAt: expiresAt(deps.now(), body),
+      },
+    )
+    return accessToken
+  }
+
+  function requireScopes(status: IntegrationStatus, required: readonly string[]): void {
+    if (status.issue === 'reauth') throw new IntegrationError('integration.reauth')
+    if (!required.every((scope) => status.scopes.includes(scope))) {
+      throw new IntegrationError('integration.scope_missing')
+    }
+  }
+
+  /** Lê a reprodução atual; sem ela, a última faixa do histórico. Só chama o histórico se preciso. */
+  async function readPlayback(token: string, canControl: boolean): Promise<SpotifyPlayback> {
+    const current: CurrentSnapshot | null = parseCurrentlyPlaying(
+      await spotifyRequest('GET', spotifyCurrentlyPlayingUrl, token),
+    )
+    const recent: RecentSnapshot | null = current
+      ? null
+      : parseRecent(await spotifyRequest('GET', spotifyRecentUrl(1), token))
+    return playbackState({
+      current,
+      recent,
+      fetchedAt: deps.now().toISOString(),
+      canControl,
+    })
+  }
+
+  /** 'scope' ou 'reauth' quando a conexão precisa de atenção; nulo para os demais erros. */
+  function issueOf(error: unknown): 'scope' | 'reauth' | null {
+    if (!(error instanceof IntegrationError)) return null
+    if (error.code === 'integration.scope_missing') return 'scope'
+    if (error.code === 'integration.reauth') return 'reauth'
+    return null
+  }
+
+  /**
+   * Estado do Spotify para a tela. Sem conexão, responde sem chamar o Spotify. Falta de permissão
+   * ou conexão recusada voltam como `issue`, para a tela pedir a reconexão sem tratar erro.
+   */
+  async function spotifyPlayback(uid: string): Promise<SpotifyPlayback> {
+    const now = deps.now().toISOString()
+    const status = await deps.store.getConnection(uid, 'spotify')
+    if (!status) return disconnectedPlayback(now)
+    try {
+      requireScopes(status, SPOTIFY_READ_SCOPES)
+      const token = await spotifyToken(uid, status)
+      return await readPlayback(token, status.scopes.includes(SPOTIFY_CONTROL_SCOPE))
+    } catch (error) {
+      const issue = issueOf(error)
+      if (issue) return { ...disconnectedPlayback(now), connected: true, issue }
+      throw error
+    }
+  }
+
+  /** Faixas recentes (mais novas primeiro). Sem conexão, lista vazia sem chamar o Spotify. */
+  async function spotifyRecent(uid: string, input: SpotifyRecentInput): Promise<SpotifyRecent> {
+    const status = await deps.store.getConnection(uid, 'spotify')
+    if (!status) return { connected: false, items: [], issue: null }
+    try {
+      requireScopes(status, SPOTIFY_READ_SCOPES)
+      const token = await spotifyToken(uid, status)
+      const body = await spotifyRequest('GET', spotifyRecentUrl(input.count ?? 10), token)
+      const items = parseRecentList(body).map((entry) => ({
+        playedAt: entry.playedAt,
+        track: entry.track,
+      }))
+      return { connected: true, items, issue: null }
+    } catch (error) {
+      const issue = issueOf(error)
+      if (issue) return { connected: true, items: [], issue }
+      throw error
+    }
+  }
+
+  /** Play, pausa, próxima ou anterior no dispositivo ativo. Confere o estado depois do comando. */
+  async function spotifyControl(uid: string, input: SpotifyControlInput): Promise<SpotifyPlayback> {
+    const status = await deps.store.getConnection(uid, 'spotify')
+    if (!status) throw new IntegrationError('integration.not_connected')
+    requireScopes(status, [...SPOTIFY_READ_SCOPES, SPOTIFY_CONTROL_SCOPE])
+    const token = await spotifyToken(uid, status)
+    const command = SPOTIFY_COMMANDS[input.action]
+    await spotifyRequest(command.method, command.url, token, true)
+    return readPlayback(token, true)
+  }
+
+  /** Remove o status e os tokens. Não revoga no serviço: a API do Spotify não oferece essa chamada. */
+  async function disconnect(uid: string, input: DisconnectIntegrationInput): Promise<void> {
+    await deps.store.deleteConnection(uid, input.provider)
+  }
+
+  return {
+    start,
+    complete,
+    connectListenBrainz,
+    listenBrainzRecent,
+    spotifyPlayback,
+    spotifyRecent,
+    spotifyControl,
+    disconnect,
+  }
+}
+
+async function parseJsonObject(response: HttpResponseLike): Promise<Record<string, unknown>> {
+  try {
+    const parsed: unknown = JSON.parse(await response.text())
+    if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>
+  } catch {
+    // Fora do formato: falha abaixo.
+  }
+  throw new IntegrationError('integration.exchange_failed')
 }
 
 function stringField(source: Record<string, unknown>, key: string): string | undefined {

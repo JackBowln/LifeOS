@@ -17,6 +17,8 @@ export function integrationCallbackPath(provider: IntegrationProvider): string {
 
 export const StartIntegrationInputSchema = z.object({
   provider: z.enum(INTEGRATION_PROVIDERS),
+  /** Spotify: leitura (padrão) ou controle de reprodução, pedido à parte (seção 3). */
+  access: z.enum(['read', 'control']).default('read'),
   /** Origem do app (esquema, host e porta). O servidor só aceita origens da própria lista. */
   origin: z
     .string()
@@ -90,5 +92,78 @@ export const IntegrationStatusSchema = z.object({
   connectedAt: UtcInstantSchema,
   /** Nome da conta no serviço, quando o serviço informa. Nulo quando não informa. */
   account: z.string().max(120).nullable(),
+  /** Permissões que o serviço confirmou para este token. Vazio em conexões anteriores aos escopos. */
+  scopes: z.array(z.string().max(100)).max(20).default([]),
+  /** 'reauth': o serviço recusou a renovação; a pessoa precisa conectar de novo. */
+  issue: z.enum(['reauth']).nullable().default(null),
 })
 export type IntegrationStatus = z.infer<typeof IntegrationStatusSchema>
+
+/** Desconecta: apaga o status e os tokens do backend. Não revoga no serviço (a API não oferece isso). */
+export const DisconnectIntegrationInputSchema = z.object({
+  provider: z.enum([...INTEGRATION_PROVIDERS, 'listenbrainz']),
+})
+export type DisconnectIntegrationInput = z.infer<typeof DisconnectIntegrationInputSchema>
+
+// ---------- Spotify: reprodução atual e recentes (seção 3) ----------
+
+/** Leitura não exige Premium. Controle exige Premium e é pedido à parte. */
+export const SPOTIFY_READ_SCOPES = [
+  'user-read-currently-playing',
+  'user-read-recently-played',
+] as const
+export const SPOTIFY_CONTROL_SCOPE = 'user-modify-playback-state'
+
+export const SPOTIFY_ACTIONS = ['play', 'pause', 'next', 'previous'] as const
+
+export type SpotifyAction = (typeof SPOTIFY_ACTIONS)[number]
+
+export const SpotifyControlInputSchema = z.object({ action: z.enum(SPOTIFY_ACTIONS) })
+export type SpotifyControlInput = z.infer<typeof SpotifyControlInputSchema>
+
+export const SpotifyTrackSchema = z.object({
+  name: z.string().max(300),
+  artist: z.string().max(300),
+  album: z.string().max(300).nullable(),
+  /** Capa do álbum, de tamanho próximo a 300 px. Nula quando o Spotify não envia. */
+  imageUrl: z.string().url().max(500).nullable(),
+  /** Link para abrir no Spotify. */
+  url: z.string().url().max(500).nullable(),
+  durationMs: z.number().int().nonnegative(),
+  progressMs: z.number().int().nonnegative().nullable(),
+})
+export type SpotifyTrack = z.infer<typeof SpotifyTrackSchema>
+
+/** Faixas recentes, mais novas primeiro. Até 20 por chamada (limite do Spotify é 50). */
+export const SPOTIFY_RECENT_MAX = 20
+export const SpotifyRecentInputSchema = z.object({
+  count: z.number().int().min(1).max(SPOTIFY_RECENT_MAX).default(10),
+})
+export type SpotifyRecentInput = z.input<typeof SpotifyRecentInputSchema>
+
+export const SpotifyRecentSchema = z.object({
+  connected: z.boolean(),
+  items: z
+    .array(z.object({ playedAt: UtcInstantSchema, track: SpotifyTrackSchema }))
+    .max(SPOTIFY_RECENT_MAX),
+  issue: z.enum(['scope', 'reauth']).nullable(),
+})
+export type SpotifyRecent = z.infer<typeof SpotifyRecentSchema>
+
+/**
+ * Estado mostrado ao usuário. 'playing' e 'paused' vêm da reprodução atual; 'last' é só histórico
+ * (a última faixa tocada) e nunca é apresentado como reprodução ao vivo.
+ */
+export const SpotifyPlaybackSchema = z.object({
+  connected: z.boolean(),
+  state: z.enum(['playing', 'paused', 'last', 'none']),
+  track: SpotifyTrackSchema.nullable(),
+  /** Quando a faixa de 'last' foi ouvida. Nulo nos outros estados. */
+  playedAt: UtcInstantSchema.nullable(),
+  fetchedAt: UtcInstantSchema,
+  /** Verdadeiro quando a conta já concedeu o escopo de controle. */
+  canControl: z.boolean(),
+  /** 'scope': falta permissão de leitura ou de controle. 'reauth': a conexão precisa ser refeita. */
+  issue: z.enum(['scope', 'reauth']).nullable(),
+})
+export type SpotifyPlayback = z.infer<typeof SpotifyPlaybackSchema>

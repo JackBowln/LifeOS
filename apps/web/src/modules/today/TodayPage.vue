@@ -3,6 +3,14 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ThemePreference } from '@lifeos/contracts'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { useMusicStore } from '@/core/music/music.store'
+import { useSpotifyWatch } from '@/core/music/spotify-watch'
+import {
+  SPOTIFY_STATE_LABEL,
+  issueText,
+  primaryAction,
+  showsControls,
+} from '@/core/integrations/spotify.logic'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { dueStateOf, todaySummary, todayIn, type TodaySummary } from '@/core/work/work.logic'
@@ -68,6 +76,10 @@ const urgent = computed(() =>
 // ---------- Disposição dos blocos (guardada na conta, ADR-036) ----------
 
 const layout = computed<TodayLayout>(() => preferences.prefs.todayLayout)
+
+/** Widget de música (seção 3): o Spotify só é consultado enquanto o bloco estiver visível. */
+const music = useMusicStore()
+useSpotifyWatch(() => layout.value.some((item) => item.id === 'musica' && item.visible))
 
 function commitLayout(next: TodayLayout): void {
   preferences.update({ todayLayout: next })
@@ -262,6 +274,50 @@ const preferenceRows = computed(() => [
           <p v-if="work.invalidCount > 0" class="text-xs text-muted-foreground">
             {{ work.invalidCount }} item(ns) não puderam ser lidos e foram ignorados.
           </p>
+        </section>
+
+        <section
+          v-else-if="block.id === 'musica'"
+          aria-labelledby="hoje-musica"
+          :class="block.width === 2 ? 'col-span-2' : 'col-span-1'"
+          class="space-y-3 rounded-lg border border-border bg-card p-5 text-card-foreground"
+          data-testid="widget-musica"
+        >
+          <div class="flex items-center justify-between gap-4">
+            <h2 id="hoje-musica" class="text-base font-semibold">
+              {{ TODAY_WIDGET_LABEL.musica }}
+            </h2>
+            <RouterLink to="/musica" :class="buttonVariants({ variant: 'ghost', size: 'sm' })">
+              Abrir Música
+            </RouterLink>
+          </div>
+          <template v-if="music.spotify?.connected && !music.spotify.issue">
+            <p class="text-xs font-medium text-muted-foreground" data-testid="hoje-musica-estado">
+              {{ SPOTIFY_STATE_LABEL[music.spotify.state] }}
+            </p>
+            <p v-if="music.spotify.track" class="break-words text-sm">
+              <span class="font-medium">{{ music.spotify.track.name }}</span>
+              — {{ music.spotify.track.artist }}
+            </p>
+            <p v-else class="text-sm text-muted-foreground">
+              Nada tocando e sem histórico recente.
+            </p>
+            <Button
+              v-if="showsControls(music.spotify)"
+              size="sm"
+              :disabled="music.spotifyBusy"
+              @click="music.controlSpotify(primaryAction(music.spotify.state))"
+            >
+              {{ primaryAction(music.spotify.state) === 'pause' ? 'Pausar' : 'Reproduzir' }}
+            </Button>
+          </template>
+          <p v-else-if="music.spotify?.issue" class="text-sm text-destructive">
+            {{ issueText(music.spotify.issue) }}
+          </p>
+          <p v-else-if="music.spotify" class="text-sm text-muted-foreground">
+            Spotify não conectado. Conecte em Música para ver o que está tocando.
+          </p>
+          <p v-else class="text-sm text-muted-foreground">Carregando…</p>
         </section>
 
         <section

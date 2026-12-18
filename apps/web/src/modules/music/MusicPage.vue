@@ -2,6 +2,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { useMusicStore } from '@/core/music/music.store'
 import { distinctArtists, topArtists, topTracks } from '@/core/music/music.logic'
+import { IntegrationApiError, startIntegrationAuth } from '@/core/integrations/integrations.api'
+import {
+  SPOTIFY_STATE_LABEL,
+  issueText,
+  primaryAction,
+  showsControls,
+} from '@/core/integrations/spotify.logic'
+import { useSpotifyWatch } from '@/core/music/spotify-watch'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -10,7 +18,10 @@ import { fieldClass } from '@/shared/ui/field.variants'
 const music = useMusicStore()
 const username = ref('')
 const formError = ref<string | null>(null)
+const linkError = ref<string | null>(null)
 const LISTEN_TIME = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+
+useSpotifyWatch()
 
 const artists = computed(() => topArtists(music.listens))
 const tracks = computed(() => topTracks(music.listens))
@@ -18,6 +29,27 @@ const artistCount = computed(() => distinctArtists(music.listens))
 
 function whenText(seconds: number): string {
   return LISTEN_TIME.format(new Date(seconds * 1000))
+}
+
+function isoText(value: string): string {
+  return LISTEN_TIME.format(new Date(value))
+}
+
+/** Atualiza reprodução e recentes, pelo botão "Atualizar". */
+function refreshSpotify(): void {
+  void music.loadSpotify()
+  void music.loadSpotifyRecent()
+}
+
+/** Leva à confirmação no Spotify. Leitura é o padrão; controle é pedido à parte. */
+async function connectSpotify(access: 'read' | 'control'): Promise<void> {
+  linkError.value = null
+  try {
+    window.location.assign(await startIntegrationAuth('spotify', access))
+  } catch (caught) {
+    linkError.value =
+      caught instanceof IntegrationApiError ? caught.message : 'Não foi possível conectar agora.'
+  }
 }
 
 async function connectAccount(): Promise<void> {
@@ -34,6 +66,7 @@ async function connectAccount(): Promise<void> {
 
 onMounted(() => {
   void music.load()
+  void music.loadSpotifyRecent()
 })
 </script>
 
@@ -58,6 +91,167 @@ onMounted(() => {
 
     <p v-if="music.error" role="alert" class="text-sm text-destructive">{{ music.error }}</p>
     <p v-if="!music.loaded && music.loading" class="text-sm text-muted-foreground">Carregando…</p>
+
+    <section
+      aria-labelledby="musica-spotify"
+      class="space-y-4 rounded-lg border border-border bg-card p-5"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="musica-spotify" class="text-base font-semibold">Spotify</h2>
+        <Button
+          v-if="music.spotify?.connected"
+          variant="outline"
+          size="sm"
+          :disabled="music.spotifyBusy"
+          @click="refreshSpotify"
+        >
+          Atualizar
+        </Button>
+      </div>
+
+      <p v-if="!music.spotify" class="text-sm text-muted-foreground">Carregando…</p>
+
+      <template v-else-if="!music.spotify.connected">
+        <p class="text-sm text-muted-foreground">
+          Conecte sua conta para ver o que está tocando e as últimas faixas. Você é levado ao
+          Spotify para confirmar. Nenhuma senha passa pelo LifeOS, e os tokens ficam só no servidor.
+        </p>
+        <Button size="sm" @click="connectSpotify('read')">Conectar Spotify</Button>
+      </template>
+
+      <template v-else>
+        <p v-if="issueText(music.spotify.issue)" role="alert" class="text-sm text-destructive">
+          {{ issueText(music.spotify.issue) }}
+        </p>
+        <Button v-if="music.spotify.issue" size="sm" @click="connectSpotify('read')">
+          Reconectar Spotify
+        </Button>
+
+        <template v-else>
+          <div class="flex flex-col gap-4 sm:flex-row">
+            <img
+              v-if="music.spotify.track?.imageUrl"
+              :src="music.spotify.track.imageUrl"
+              :alt="music.spotify.track.album ? `Capa de ${music.spotify.track.album}` : ''"
+              width="128"
+              height="128"
+              loading="lazy"
+              class="size-32 shrink-0 rounded-md object-cover"
+            />
+            <div v-else aria-hidden="true" class="size-32 shrink-0 rounded-md bg-muted" />
+
+            <div class="min-w-0 space-y-1">
+              <p class="text-xs font-medium text-muted-foreground" data-testid="spotify-estado">
+                {{ SPOTIFY_STATE_LABEL[music.spotify.state] }}
+              </p>
+              <template v-if="music.spotify.track">
+                <p class="break-words font-medium">{{ music.spotify.track.name }}</p>
+                <p class="break-words text-sm">{{ music.spotify.track.artist }}</p>
+                <p
+                  v-if="music.spotify.track.album"
+                  class="break-words text-sm text-muted-foreground"
+                >
+                  {{ music.spotify.track.album }}
+                </p>
+              </template>
+              <p v-else class="text-sm text-muted-foreground">
+                Nada tocando e sem histórico recente.
+              </p>
+              <p
+                v-if="music.spotify.state === 'last' && music.spotify.playedAt"
+                class="text-xs text-muted-foreground"
+              >
+                Ouvida em {{ isoText(music.spotify.playedAt) }}. Não é reprodução ao vivo.
+              </p>
+              <p class="text-xs text-muted-foreground">
+                Atualizado às {{ isoText(music.spotify.fetchedAt) }}
+              </p>
+              <a
+                v-if="music.spotify.track?.url"
+                :href="music.spotify.track.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-block text-sm underline underline-offset-4"
+              >
+                Abrir no Spotify (nova aba)
+              </a>
+            </div>
+          </div>
+
+          <div
+            v-if="showsControls(music.spotify)"
+            class="flex flex-wrap gap-2"
+            role="group"
+            aria-label="Controles de reprodução"
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="music.spotifyBusy"
+              @click="music.controlSpotify('previous')"
+            >
+              Anterior
+            </Button>
+            <Button
+              size="sm"
+              :disabled="music.spotifyBusy"
+              @click="music.controlSpotify(primaryAction(music.spotify.state))"
+            >
+              {{ primaryAction(music.spotify.state) === 'pause' ? 'Pausar' : 'Reproduzir' }}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="music.spotifyBusy"
+              @click="music.controlSpotify('next')"
+            >
+              Próxima
+            </Button>
+          </div>
+          <div v-else-if="!music.spotify.canControl" class="space-y-1">
+            <Button variant="outline" size="sm" @click="connectSpotify('control')">
+              Permitir controle de reprodução
+            </Button>
+            <p class="text-xs text-muted-foreground">
+              Os botões de reproduzir e pausar só aparecem com essa permissão, pedida à parte. Exige
+              Spotify Premium.
+            </p>
+          </div>
+          <a
+            v-else-if="music.spotify.state !== 'playing' && music.spotify.state !== 'paused'"
+            href="https://open.spotify.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-block text-sm underline underline-offset-4"
+          >
+            Abrir o Spotify em um aparelho (nova aba)
+          </a>
+
+          <div
+            v-if="music.recent?.connected && !music.recent.issue"
+            class="space-y-2 border-t border-border pt-4"
+          >
+            <h3 class="text-sm font-medium">Recentes</h3>
+            <ol v-if="music.recent.items.length" class="divide-y divide-border text-sm">
+              <li v-for="item in music.recent.items" :key="item.playedAt" class="py-2">
+                <span class="font-medium">{{ item.track.name }}</span>
+                <span class="text-muted-foreground"> — {{ item.track.artist }}</span>
+                <span class="block text-xs text-muted-foreground">
+                  Ouvida em {{ isoText(item.playedAt) }}
+                </span>
+              </li>
+            </ol>
+            <p v-else class="text-sm text-muted-foreground">Nenhuma faixa recente.</p>
+          </div>
+
+          <p v-if="music.spotifyError" role="alert" class="text-sm text-destructive">
+            {{ music.spotifyError }}
+          </p>
+        </template>
+      </template>
+
+      <p v-if="linkError" role="alert" class="text-sm text-destructive">{{ linkError }}</p>
+    </section>
 
     <section
       v-if="music.loaded && !music.username"

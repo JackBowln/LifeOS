@@ -49,14 +49,15 @@ test.describe('Autenticação e espaços', () => {
     await page.goto('/espacos')
     await page.getByLabel('Nome do espaço').fill('Casa de teste')
     await page.getByRole('button', { name: 'Criar espaço', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Espaço criado/)
+    // Com a suíte completa, o emulador responde mais devagar: 5 s não bastam às vezes.
+    await expect(page.getByRole('status')).toHaveText(/Espaço criado/, { timeout: 15_000 })
 
     await page.getByLabel('E-mail da pessoa').fill(guest)
     await page.getByLabel('Papel').selectOption('editor')
     await page.getByRole('button', { name: 'Criar convite', exact: true }).click()
 
     const link = page.getByLabel('Link do convite')
-    await expect(link).toHaveValue(/\/convite\/[A-Za-z0-9_-]{43}$/)
+    await expect(link).toHaveValue(/\/convite\/[A-Za-z0-9_-]{43}$/, { timeout: 15_000 })
     await expect(page.getByRole('button', { name: 'Revogar', exact: true })).toBeVisible()
   })
 
@@ -72,7 +73,8 @@ test.describe('Autenticação e espaços', () => {
     await page.goto('/espacos')
     await page.getByLabel('Nome do espaço').fill('Casa aceite')
     await page.getByRole('button', { name: 'Criar espaço', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Espaço criado/)
+    // Com a suíte completa, o emulador responde mais devagar: 5 s não bastam às vezes.
+    await expect(page.getByRole('status')).toHaveText(/Espaço criado/, { timeout: 15_000 })
     await page.getByLabel('E-mail da pessoa').fill(guest)
     await page.getByRole('button', { name: 'Criar convite', exact: true }).click()
     const inviteLink = await page.getByLabel('Link do convite').inputValue()

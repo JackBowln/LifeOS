@@ -49,7 +49,8 @@ Nota: a integração de Firebase Hosting está configurada em `firebase.json` ap
 - Para criar um valor: `firebase functions:secrets:set NOME`. Nunca colocar o valor em arquivo versionado nem em variável `VITE_`.
 - Uma função só recebe um segredo se listá-lo na opção `secrets`. Enquanto o valor não existir, a função que o usa não é implantada.
 - Os nomes ficam documentados como comentário em `apps/web/.env.example`. Um teste confere que a lista e o arquivo batem e que nenhum nome começa com `VITE_`.
-- Nenhuma integração chama o serviço ainda. Discogs, Spotify e e-mail seguem "aguardando configuração" até o token ser entregue e a função ser escrita e testada.
+- Spotify (ADR-062) e ListenBrainz chamam o serviço. Discogs e e-mail seguem "aguardando configuração" até o token ser entregue e a função ser escrita e testada.
+- Spotify: leitura da faixa atual e dos recentes, controles de reprodução (pedidos à parte) e renovação de token no backend. Escopos: `user-read-currently-playing`, `user-read-recently-played` e, para controle, `user-modify-playback-state`. Conexões feitas antes do ADR-062 têm só o escopo de histórico: reconectar para liberar a leitura da faixa atual. Não testado contra a API real nesta sessão.
 
 ## Conexões por conta: rotas de retorno (ADR-047)
 

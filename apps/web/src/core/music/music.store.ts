@@ -1,10 +1,18 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import type { ListenBrainzListen } from '@lifeos/contracts'
+import type {
+  ListenBrainzListen,
+  SpotifyAction,
+  SpotifyPlayback,
+  SpotifyRecent,
+} from '@lifeos/contracts'
 import {
   IntegrationApiError,
   connectListenBrainz,
   listenBrainzRecent,
+  spotifyControl,
+  spotifyPlayback,
+  spotifyRecent,
 } from '@/core/integrations/integrations.api'
 import { mergeListens } from './music.logic'
 
@@ -83,5 +91,61 @@ export const useMusicStore = defineStore('music', () => {
     return error.value === null
   }
 
-  return { username, listens, hasMore, loading, loaded, error, load, loadMore, connect }
+  /** Estado do Spotify. Nulo até a primeira resposta. Nada é guardado aqui além disso. */
+  const spotify = ref<SpotifyPlayback | null>(null)
+  const spotifyError = ref<string | null>(null)
+  const spotifyBusy = ref(false)
+
+  async function loadSpotify(): Promise<void> {
+    try {
+      spotify.value = await spotifyPlayback()
+      spotifyError.value = null
+    } catch (caught) {
+      spotifyError.value = messageOf(caught)
+    }
+  }
+
+  /** Faixas recentes. Nulo até a primeira carga; não entra na atualização periódica (cota). */
+  const recent = ref<SpotifyRecent | null>(null)
+
+  async function loadSpotifyRecent(): Promise<void> {
+    try {
+      recent.value = await spotifyRecent()
+      spotifyError.value = null
+    } catch (caught) {
+      spotifyError.value = messageOf(caught)
+    }
+  }
+
+  /** Play, pausa, próxima ou anterior. Se falhar, o erro fica visível e o estado anterior é mantido. */
+  async function controlSpotify(action: SpotifyAction): Promise<void> {
+    spotifyBusy.value = true
+    spotifyError.value = null
+    try {
+      spotify.value = await spotifyControl(action)
+    } catch (caught) {
+      spotifyError.value = messageOf(caught)
+    } finally {
+      spotifyBusy.value = false
+    }
+  }
+
+  return {
+    username,
+    listens,
+    hasMore,
+    loading,
+    loaded,
+    error,
+    load,
+    loadMore,
+    connect,
+    spotify,
+    spotifyError,
+    spotifyBusy,
+    recent,
+    loadSpotify,
+    loadSpotifyRecent,
+    controlSpotify,
+  }
 })

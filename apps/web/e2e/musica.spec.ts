@@ -24,4 +24,32 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
       .analyze()
     expect(results.violations).toEqual([])
   })
+
+  test('Spotify sem conexão oferece conectar, sem chamar o serviço externo', async ({ page }) => {
+    await page.goto('/musica')
+    await expect(page.getByRole('heading', { name: 'Spotify', level: 2 })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Conectar Spotify' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Pausar' })).toHaveCount(0)
+    await expect(page.getByText('Você é levado ao Spotify para confirmar')).toBeVisible()
+  })
+
+  test('Hoje mostra o widget de música com o Spotify desconectado', async ({ page }) => {
+    await page.goto('/hoje')
+    const widget = page.getByTestId('widget-musica')
+    await expect(widget).toBeVisible()
+    await expect(widget.getByText('Spotify não conectado.')).toBeVisible()
+    await expect(widget.getByRole('link', { name: 'Abrir Música' })).toHaveAttribute(
+      'href',
+      '/musica',
+    )
+  })
+
+  test('Configurações: Spotify desconectado mostra conectar e nenhum controle de desconexão', async ({
+    page,
+  }) => {
+    await page.goto('/configuracoes')
+    const section = page.locator('section[aria-labelledby="spotify-titulo"]')
+    await expect(section.getByRole('button', { name: 'Conectar Spotify' })).toBeVisible()
+    await expect(section.getByRole('button', { name: 'Desconectar Spotify' })).toHaveCount(0)
+  })
 })
