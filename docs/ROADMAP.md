@@ -111,7 +111,7 @@ Estado: **parcial** (ADR-041 a ADR-044). Entregue no código e testada em unidad
 - [ ] UX refinada e PWA testado em celulares reais
 - [ ] Acessibilidade revisada além do axe (leitores de tela)
 - [ ] Desempenho medido (Lighthouse ≥ 90 no fluxo principal)
-- [ ] Testes de integração e E2E ampliados (Firefox e WebKit incluídos)
+- [~] Testes de integração e E2E ampliados: Firefox e WebKit no CI (`E2E_TODOS_NAVEGADORES=1`, ADR-082). WebKit passa localmente; Firefox não abre no macOS 27 beta e depende do CI
 - [ ] Backup e restauração
 - [~] Revisão de segurança, CSP e cabeçalhos: CSP em modo de relatório e cabeçalhos no Hosting (ADR-081). Pendentes: coleta das violações, teste de login com Google, PDF e câmera sob a CSP, e imposição
 - [ ] Guia de deploy, custos e capacidades e limitações

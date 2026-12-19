@@ -56,10 +56,12 @@ jobs:
       - name: Build de produção
         run: pnpm build
 
-      - name: Instalar navegador do Playwright
-        run: pnpm --filter @lifeos/web exec playwright install --with-deps chromium
+      - name: Instalar navegadores do Playwright (Chromium, Firefox e WebKit)
+        run: pnpm --filter @lifeos/web exec playwright install --with-deps chromium firefox webkit
 
-      - name: Testes E2E e acessibilidade
+      - name: Testes E2E e acessibilidade (todos os navegadores)
+        env:
+          E2E_TODOS_NAVEGADORES: '1'
         run: pnpm test:e2e
 
       - name: Relatório do Playwright (em falhas)

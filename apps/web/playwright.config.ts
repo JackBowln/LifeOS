@@ -9,7 +9,7 @@ const DEV_PORT = 4273
 const PREVIEW_PORT = 4173
 
 // Os testes E2E rodam com os emuladores do Firebase (ver script test:e2e na raiz).
-// Matriz inicial enxuta (Chromium desktop e Android). Firefox/WebKit entram na Fase 8.
+// Matriz: Chromium desktop e Android (Pixel 5); Firefox e WebKit desktop na Fase 8, no CI.
 export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
@@ -25,6 +25,14 @@ export default defineConfig({
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile-android', use: { ...devices['Pixel 5'] } },
+    // Firefox e WebKit rodam no CI (E2E_TODOS_NAVEGADORES=1). Localmente, o Firefox empacotado
+    // não abre no macOS 27 beta ("Could not find profile folder"); use a variável só se abrir.
+    ...(process.env.E2E_TODOS_NAVEGADORES === '1'
+      ? [
+          { name: 'firefox-desktop', use: { ...devices['Desktop Firefox'] } },
+          { name: 'webkit-desktop', use: { ...devices['Desktop Safari'] } },
+        ]
+      : []),
   ],
   webServer: {
     // Variável de processo sobrescreve apps/web/.env: os testes nunca tocam um projeto real.

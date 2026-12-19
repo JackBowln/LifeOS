@@ -333,8 +333,9 @@ const FORMAT_BUTTONS: { label: string; icon: typeof Bold; make: EditMaker }[] = 
 const bodyField = ref<HTMLTextAreaElement | null>(null)
 
 /**
- * Troca o trecho do corpo pela edição. execCommand mantém o desfazer do campo; sem ele, troca direto
- * e avisa o formulário pelo evento de entrada, para o v-model ler o novo texto.
+ * Troca o trecho do corpo pela edição. execCommand mantém o desfazer do campo, mas só para inserir:
+ * no WebKit, apagar pelo execCommand leva também a quebra de linha vizinha. Remoções e falhas
+ * trocam direto e avisam o formulário pelo evento de entrada, para o v-model ler o novo texto.
  */
 function applyToBody(edit: TextEdit): void {
   const el = bodyField.value
@@ -345,7 +346,7 @@ function applyToBody(edit: TextEdit): void {
   }
   el.focus()
   el.setSelectionRange(edit.from, edit.to)
-  if (!document.execCommand('insertText', false, edit.text)) {
+  if (edit.text === '' || !document.execCommand('insertText', false, edit.text)) {
     el.setRangeText(edit.text, edit.from, edit.to, 'end')
     el.dispatchEvent(new Event('input'))
   }

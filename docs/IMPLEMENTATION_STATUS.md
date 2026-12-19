@@ -137,7 +137,7 @@ Veja `docs/DECISIONS.md` (ADR-001 a ADR-023). Destaques da Fase 1:
 - [x] **Região**: `europe-west1`, confirmada pelo usuário (ADR-017).
 - [ ] **CI** executa `pnpm test:e2e` com os emuladores, mas **nunca rodou no GitHub** (sem push, por instrução).
 - [ ] **Commits**: os da Fase 3 são locais e ainda não foram enviados ao remoto (envio depende de autorização).
-- Pendências da Fase 0 seguem válidas: PWA offline não testado em aparelho; Lighthouse não medido; CSP em modo de relatório desde o ADR-081 (não imposta); Firefox e WebKit entram na Fase 8.
+- Pendências da Fase 0 seguem válidas: PWA offline não testado em aparelho; Lighthouse não medido; CSP em modo de relatório desde o ADR-081 (não imposta); Firefox e WebKit entram no CI desde o ADR-082 (WebKit passa localmente; Firefox não abre neste macOS).
 
 ## Decisões pendentes do usuário
 

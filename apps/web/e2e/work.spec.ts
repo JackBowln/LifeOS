@@ -426,11 +426,10 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await page.goto('/tarefas')
     // Foco por teclado precisa aparecer: a classe de utilidade não pode apagar o contorno.
     const toggle = page.getByRole('button', { name: 'Colunas do quadro' })
-    await page.keyboard.press('Tab')
+    // Tab não alcança botões no WebKit com a configuração padrão do macOS: o foco vem por script,
+    // depois de uma tecla, que já conta como uso do teclado.
     await page.keyboard.press('Shift+Tab')
     await toggle.focus()
-    await page.keyboard.press('Shift+Tab')
-    await page.keyboard.press('Tab')
     await expect(toggle).toBeFocused()
     expect(await toggle.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid')
     await toggle.click()
