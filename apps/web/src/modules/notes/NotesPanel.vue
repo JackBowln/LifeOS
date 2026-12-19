@@ -1,5 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import {
+  Bold,
+  Code,
+  Heading2,
+  Italic,
+  Link as LinkIcon,
+  List,
+  ListChecks,
+  ListOrdered,
+  Quote,
+  Strikethrough,
+} from 'lucide-vue-next'
 import { NOTE_BODY_MAX, type Note } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { useOrganizationStore } from '@/core/organization/organization.store'
@@ -13,6 +25,14 @@ import {
   type NoteSyncStatus,
 } from '@/core/notes/note-draft'
 import { browserStorage, createRecoveryStore, type RecoveryStore } from '@/core/notes/note-recovery'
+import {
+  applyEdit,
+  continueList,
+  insertLink,
+  toggleBlock,
+  toggleInline,
+  type TextEdit,
+} from '@/core/notes/markdown-format'
 import { newRecordId } from '@/core/work/work.repo'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
@@ -290,6 +310,74 @@ function onShortcut(event: KeyboardEvent): void {
   }
 }
 
+type EditMaker = (value: string, from: number, to: number) => TextEdit
+
+/** Botões da barra de formatação (ADR-080). Cada um age sobre a seleção do campo do corpo. */
+const FORMAT_BUTTONS: { label: string; icon: typeof Bold; make: EditMaker }[] = [
+  { label: 'Negrito (Ctrl+B)', icon: Bold, make: (v, f, t) => toggleInline(v, f, t, 'bold') },
+  { label: 'Itálico (Ctrl+I)', icon: Italic, make: (v, f, t) => toggleInline(v, f, t, 'italic') },
+  { label: 'Riscado', icon: Strikethrough, make: (v, f, t) => toggleInline(v, f, t, 'strike') },
+  { label: 'Código', icon: Code, make: (v, f, t) => toggleInline(v, f, t, 'code') },
+  { label: 'Título', icon: Heading2, make: (v, f, t) => toggleBlock(v, f, t, 'heading') },
+  { label: 'Lista', icon: List, make: (v, f, t) => toggleBlock(v, f, t, 'bullet') },
+  {
+    label: 'Lista numerada',
+    icon: ListOrdered,
+    make: (v, f, t) => toggleBlock(v, f, t, 'numbered'),
+  },
+  { label: 'Checklist', icon: ListChecks, make: (v, f, t) => toggleBlock(v, f, t, 'check') },
+  { label: 'Citação', icon: Quote, make: (v, f, t) => toggleBlock(v, f, t, 'quote') },
+  { label: 'Link', icon: LinkIcon, make: (v, f, t) => insertLink(v, f, t) },
+]
+
+const bodyField = ref<HTMLTextAreaElement | null>(null)
+
+/**
+ * Troca o trecho do corpo pela edição. execCommand mantém o desfazer do campo; sem ele, troca direto
+ * e avisa o formulário pelo evento de entrada, para o v-model ler o novo texto.
+ */
+function applyToBody(edit: TextEdit): void {
+  const el = bodyField.value
+  if (!el) return
+  if (applyEdit(el.value, edit).length > NOTE_BODY_MAX) {
+    formError.value = `O texto passa do limite de ${NOTE_BODY_MAX} caracteres.`
+    return
+  }
+  el.focus()
+  el.setSelectionRange(edit.from, edit.to)
+  if (!document.execCommand('insertText', false, edit.text)) {
+    el.setRangeText(edit.text, edit.from, edit.to, 'end')
+    el.dispatchEvent(new Event('input'))
+  }
+  el.setSelectionRange(edit.selectStart, edit.selectEnd)
+}
+
+function editSelection(make: EditMaker): void {
+  const el = bodyField.value
+  if (el) applyToBody(make(el.value, el.selectionStart, el.selectionEnd))
+}
+
+/** Ctrl/⌘+B e Ctrl/⌘+I na caixa de texto; Enter continua a lista da linha atual. */
+function onBodyKeydown(event: KeyboardEvent): void {
+  if (event.isComposing || event.altKey) return
+  const el = bodyField.value
+  if (!el) return
+  const mod = event.metaKey || event.ctrlKey
+  if (mod && (event.key === 'b' || event.key === 'i')) {
+    event.preventDefault()
+    const mark = event.key === 'b' ? 'bold' : 'italic'
+    editSelection((v, f, t) => toggleInline(v, f, t, mark))
+    return
+  }
+  if (event.key === 'Enter' && !mod && !event.shiftKey && el.selectionStart === el.selectionEnd) {
+    const edit = continueList(el.value, el.selectionStart)
+    if (edit) {
+      event.preventDefault()
+      applyToBody(edit)
+    }
+  }
+}
+
 function onBeforeUnload(event: BeforeUnloadEvent): void {
   const status = view.value.status
   if (status === 'pending' || status === 'saving') {
@@ -469,13 +557,33 @@ onBeforeUnmount(() => {
         </div>
         <div class="space-y-1">
           <label for="nota-corpo" class="text-sm font-medium">Texto (Markdown)</label>
+          <div
+            role="toolbar"
+            aria-label="Formatação do texto"
+            aria-controls="nota-corpo"
+            class="flex flex-wrap gap-1"
+          >
+            <Button
+              v-for="item in FORMAT_BUTTONS"
+              :key="item.label"
+              variant="ghost"
+              size="icon-sm"
+              :title="item.label"
+              :aria-label="item.label"
+              @click="editSelection(item.make)"
+            >
+              <component :is="item.icon" :size="16" aria-hidden="true" />
+            </Button>
+          </div>
           <textarea
             id="nota-corpo"
+            ref="bodyField"
             v-model="form.body"
             :class="areaClass"
             :maxlength="NOTE_BODY_MAX"
             rows="8"
             placeholder="# Título&#10;Use **negrito**, *itálico*, - listas e [links](https://)"
+            @keydown="onBodyKeydown"
           />
         </div>
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>

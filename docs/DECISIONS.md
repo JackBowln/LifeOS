@@ -705,3 +705,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Decisão, estado visível: o cartão expõe `data-arrasto` com `segurando` ou `levantado`. Isso serve para teste e para leitores de tela que consultem o estado.
 - Testes: `board-drag.test.ts` (limite de 6 px). E2E em `work.spec.ts`: segurar, mover e ver o estado, nos dois perfis; soltar na coluna só no desktop, porque no celular a coluna de destino fica fora da tela.
 - Limites: a animação não foi revisada visualmente com captura de tela. O teste confere os estados, não a suavidade.
+
+## ADR-080 — Notas: barra de formatação e atalhos em Markdown
+
+- Contexto: a nota já é gravada em Markdown e mostra a pré-visualização, mas criar listas e marcar negrito exigia digitar a sintaxe de cabeça. Ficou decidido manter o Markdown como formato gravado e facilitar a escrita, sem trocar de editor.
+- Decisão: barra acima do texto com negrito, itálico, riscado, código, título, lista, lista numerada, checklist, citação e link. Atalhos: Ctrl/⌘+B e Ctrl/⌘+I na caixa de texto, e Enter numa linha de lista já inicia o próximo item (`- `, `1. `, `- [ ] `, `> `, com a mesma indentação). Enter num item vazio sai da lista.
+- Decisão, funções puras: a lógica fica em `apps/web/src/core/notes/markdown-format.ts` (sem dependência nova). Cada função recebe o texto e a seleção e devolve a troca a fazer. A tela aplica a troca com `execCommand('insertText')`, que mantém o desfazer do campo; se o navegador recusar, troca direto e dispara o evento de entrada.
+- Decisão, marcação: com texto selecionado, o botão aplica a marcação; aplicar de novo com o texto já marcado (por dentro ou por fora) tira a marcação. Sem seleção, insere o par de marcadores com o cursor no meio. O itálico não desfaz o negrito (`**abc**` vira `***abc***`).
+- Decisão, limite: a troca que passa de `NOTE_BODY_MAX` não é aplicada e mostra o aviso do formulário.
+- Não mudou: o formato gravado, o contrato da nota e as regras do Firestore. Nenhuma publicação de regras foi necessária.
+- Testes: `markdown-format.test.ts` (negrito, itálico, desfazer, riscado e código; título, listas, checklist e citação; Enter continua e sai da lista; link). E2E em `apps/web/e2e/notas-formatacao.spec.ts`: botão Negrito, Ctrl+B e Ctrl+I, e Enter na lista, nos dois perfis.
+- Limites: sem pré-visualização do formato dentro da barra; a numeração das listas numeradas não é refeita depois de editar um item do meio; não há editor por blocos (Tiptap ou similar não entrou). Ctrl+I e Ctrl+B não foram testados em teclado de outros idiomas nem em leitor de tela.
