@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ATTACHMENT_QUOTA_BYTES,
   attachmentPath,
   AttachmentSchema,
   attachmentThumbPath,
   checkItemValues,
   CollectionDraftSchema,
   DocumentDraftSchema,
+  fitsQuota,
   ItemSchema,
   itemSearchKey,
   JournalDraftSchema,
@@ -228,6 +230,12 @@ describe('anexos de imagem e arquivo (ADR-063)', () => {
     expect(attachmentPath('ws1', 'att_9', 'foto.jpg')).toBe(
       'workspaces/ws1/attachments/att_9/foto.jpg',
     )
+  })
+
+  it('cota de anexos: cabe até 1 GiB por espaço', () => {
+    expect(fitsQuota(0, 10)).toBe(true)
+    expect(fitsQuota(ATTACHMENT_QUOTA_BYTES - 10, 10)).toBe(true)
+    expect(fitsQuota(ATTACHMENT_QUOTA_BYTES - 9, 10)).toBe(false)
   })
 
   it('miniatura de anexo: mesma pasta do anexo, nunca fora do espaço', () => {

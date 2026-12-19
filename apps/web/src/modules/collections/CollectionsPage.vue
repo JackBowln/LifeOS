@@ -41,6 +41,7 @@ import {
 } from '@/core/attachments/attachment-image'
 import CollectionItemThumb from './CollectionItemThumb.vue'
 import ReaderAttachments from './ReaderAttachments.vue'
+import StoragePanel from './StoragePanel.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -677,6 +678,8 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
       Você lê este espaço: pode ver coleções e itens. Criar, editar, mover, importar e enviar à
       lixeira fica com quem edita.
     </p>
+
+    <StoragePanel v-if="workspaceId" :workspace-id="workspaceId" :can-edit="canEdit" />
 
     <section
       v-if="canEdit"

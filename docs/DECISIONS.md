@@ -673,3 +673,18 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
   - Não há limpeza de órfãos nem cota. Ambas dependem de lógica no servidor (função com acesso administrativo, ou agendamento), e publicar função não foi autorizado. Ficam pendentes com decisão do dono.
   - Extração por IA não foi feita: exige chave de provedor, que o projeto não tem configurada.
   - A região do bucket continua não confirmada no repositório.
+
+## ADR-077 — Cota de anexos por espaço e limpeza de órfãos
+
+- Contexto: com o Storage ativo (ADR-075), faltavam a cota e a limpeza de arquivos sem item, pendências da seção 4. A limpeza precisa listar o Storage e os itens com acesso administrativo, por isso fica no servidor.
+- Decisão, cota: 1 GiB de anexos por espaço (`ATTACHMENT_QUOTA_BYTES`, em `@lifeos/contracts`). É um número de produto; o dono pode mudar na constante.
+- Decisão, funções (europe-west1): `attachmentStorageUsage` mostra o uso e a cota para qualquer membro. `cleanupOrphanAttachments` remove arquivos sem item e só pode ser chamada por owner e editor. Publicadas no projeto real em 2026-12-19 com `firebase deploy --only functions:lifeos:attachmentStorageUsage,functions:lifeos:cleanupOrphanAttachments`. Uma chamada anônima é recusada com `UNAUTHENTICATED`.
+- Decisão, o que é órfão: arquivo em `workspaces/{ws}/attachments/{id}/` cujo id não é citado por nenhum item do espaço, lixeira incluída, e que tem mais de 24 horas. Arquivo de caminho fora do formato nunca é removido.
+- Decisão, no envio: o navegador consulta a cota antes de cada arquivo. Se não houver resposta, o envio não começa. Acima da cota, o envio é recusado com a mensagem do limite.
+- Decisão, painel: a seção "Armazenamento de arquivos" em Coleções mostra o uso e, para quem edita, o botão "Limpar anexos sem item".
+- Testes: `functions/src/domain/attachments.test.ts` e `functions/src/application/attachments.service.test.ts` (regra de órfão, idade, papéis e não membro). `packages/contracts` testa a cota. E2E (`anexos.spec.ts`): o painel mostra o uso e a limpeza não remove anexo de item salvo.
+- Limites conhecidos:
+  - A cota é conferida pelo navegador antes do envio. As regras do Storage não somam bytes, então um cliente alterado pode passar do limite. Uma conferência no servidor exige um gatilho no envio, que tem custo próprio e fica para depois.
+  - A janela de 24 horas é uma aproximação. Um formulário deixado aberto por mais de um dia pode ter o anexo removido antes de ser salvo.
+  - A limpeza é manual, pelo botão. Não há agendamento, porque agendar exige o Cloud Scheduler.
+  - A limpeza lista todos os arquivos e todos os itens do espaço. O custo cresce com o espaço; para espaços grandes, precisa de paginação.

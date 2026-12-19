@@ -69,7 +69,7 @@ interface Caller {
   emailVerified: boolean
 }
 
-function requireCaller(request: CallableRequest<unknown>): Caller {
+export function requireCaller(request: CallableRequest<unknown>): Caller {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Entre na sua conta para continuar.')
   }
@@ -81,14 +81,14 @@ function requireCaller(request: CallableRequest<unknown>): Caller {
   }
 }
 
-function parseInput<T>(schema: z.ZodType<T>, data: unknown): T {
+export function parseInput<T>(schema: z.ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data)
   if (!result.success) throw new HttpsError('invalid-argument', 'Dados inválidos.')
   return result.data
 }
 
 /** Executa um caso de uso convertendo erros de domínio. Logs nunca incluem dados pessoais. */
-async function run<T>(operation: string, work: () => Promise<T>): Promise<T> {
+export async function run<T>(operation: string, work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {

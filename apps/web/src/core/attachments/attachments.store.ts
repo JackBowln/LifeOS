@@ -2,15 +2,18 @@ import { defineStore } from 'pinia'
 import type { UploadTask } from 'firebase/storage'
 import { ref } from 'vue'
 import {
+  ATTACHMENT_QUOTA_BYTES,
   ATTACHMENTS_PER_FIELD_MAX,
   attachmentPath,
   attachmentThumbPath,
+  fitsQuota,
   type Attachment,
 } from '@lifeos/contracts'
 import { newRecordId } from '@/core/work/work.repo'
 import { attachmentName, checkAttachmentFile, type AttachmentKind } from './attachment-files'
 import { makeThumbnail, stripImageMetadata } from './attachment-image'
 import { removeAttachment, startUpload } from './attachments.repo'
+import { fetchAttachmentUsage } from './attachments.api'
 
 /**
  * Envios de anexos em andamento (ADR-063). Cada envio tem uma linha na tela: progresso, cancelar e
@@ -129,6 +132,13 @@ export const useAttachmentsStore = defineStore('attachments', () => {
         : new Blob([bytes], { type: check.contentType })
     } catch {
       return 'Não foi possível ler esta imagem. Tente outro arquivo.'
+    }
+
+    // A cota é conferida antes do envio. Sem resposta do servidor, não há como saber: não envia.
+    const usage = await fetchAttachmentUsage(input.workspaceId).catch(() => null)
+    if (!usage) return 'Não foi possível conferir o espaço disponível agora. Tente de novo.'
+    if (!fitsQuota(usage.usedBytes, blob.size)) {
+      return `Este espaço chegou ao limite de ${ATTACHMENT_QUOTA_BYTES / 1024 ** 3} GB de anexos. Remova arquivos ou limpe os anexos sem item.`
     }
 
     const name = attachmentName(input.file.name)

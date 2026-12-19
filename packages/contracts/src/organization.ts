@@ -282,6 +282,31 @@ export function safeFileName(name: string): string {
   return tail === '' || tail === '.' || tail === '..' ? 'arquivo' : tail
 }
 
+/** Cota de anexos por espaço (ADR-077): 1 GiB. A conta é feita pelo servidor e pelo navegador. */
+export const ATTACHMENT_QUOTA_BYTES = 1024 * 1024 * 1024
+
+/** Cabe mais um arquivo de `addBytes` sem passar da cota do espaço. */
+export function fitsQuota(usedBytes: number, addBytes: number): boolean {
+  return usedBytes + addBytes <= ATTACHMENT_QUOTA_BYTES
+}
+
+export const AttachmentStorageInputSchema = z.object({
+  workspaceId: z.string().min(1).max(64),
+})
+export type AttachmentStorageInput = z.infer<typeof AttachmentStorageInputSchema>
+
+export const AttachmentUsageSchema = z.object({
+  usedBytes: z.number().int().nonnegative(),
+  limitBytes: z.number().int().positive(),
+})
+export type AttachmentUsage = z.infer<typeof AttachmentUsageSchema>
+
+export const CleanupAttachmentsResultSchema = z.object({
+  removed: z.number().int().nonnegative(),
+  kept: z.number().int().nonnegative(),
+})
+export type CleanupAttachmentsResult = z.infer<typeof CleanupAttachmentsResultSchema>
+
 /** Caminho do arquivo no Storage: sempre dentro do espaço e da pasta do anexo. */
 export function attachmentPath(
   workspaceId: string,

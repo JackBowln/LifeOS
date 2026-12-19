@@ -27,6 +27,26 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
     await page.locator('#item-titulo').fill('Abbey Road')
   }
 
+  test('armazenamento: mostra o uso e a limpeza não remove anexo de item salvo (ADR-077)', async ({
+    page,
+  }) => {
+    await createCollectionWithImage(page)
+    const capa = page.getByRole('group', { name: 'Capa' })
+    await capa
+      .getByLabel('Escolher arquivo para Capa')
+      .setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: PNG_1X1 })
+    await expect(capa.getByRole('button', { name: 'Ver capa.png', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await expect(page.getByText('Item adicionado.')).toBeVisible()
+
+    await expect(page.getByText(/Anexos neste espaço: [\d,]+ MB de 1,00 GB\./)).toBeVisible()
+    await page.getByRole('button', { name: 'Limpar anexos sem item' }).click()
+    await expect(page.getByText('Nenhum anexo sem item para remover.')).toBeVisible()
+    await expect(
+      page.getByRole('row', { name: /Abbey Road/ }).getByRole('cell', { name: 'capa.png' }),
+    ).toBeVisible()
+  })
+
   test('imagem válida é enviada, fica no item e aparece na lista', async ({ page }) => {
     await createCollectionWithImage(page)
     const capa = page.getByRole('group', { name: 'Capa' })

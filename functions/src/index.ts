@@ -15,6 +15,7 @@ export {
   revokeInvite,
   revokeMySessions,
 } from './endpoints/callables'
+export { attachmentStorageUsage, cleanupOrphanAttachments } from './endpoints/attachments'
 export {
   completeIntegrationAuth,
   connectListenBrainz,
