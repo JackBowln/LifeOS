@@ -12,7 +12,8 @@ const PREVIEW_PORT = 4173
 // Matriz: Chromium desktop e Android (Pixel 5); Firefox e WebKit desktop na Fase 8, no CI.
 export default defineConfig({
   testDir: './e2e',
-  timeout: 30_000,
+  // No CI (mais lento, um worker) o cadastro inicial de cada teste passa de 30 s em celular.
+  timeout: isCI ? 60_000 : 30_000,
   expect: { timeout: 5_000 },
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
