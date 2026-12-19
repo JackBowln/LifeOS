@@ -21,6 +21,9 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${isCI ? PREVIEW_PORT : DEV_PORT}`,
     trace: 'on-first-retry',
+    // O build de preview registra o service worker do PWA, que intercepta requisições cross-origin
+    // (ex.: Open Library) fora do alcance de page.route no WebKit. Em dev não há SW: o mesmo vale aqui.
+    serviceWorkers: 'block',
   },
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
