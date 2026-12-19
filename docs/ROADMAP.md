@@ -113,5 +113,5 @@ Estado: **parcial** (ADR-041 a ADR-044). Entregue no código e testada em unidad
 - [ ] Desempenho medido (Lighthouse ≥ 90 no fluxo principal)
 - [ ] Testes de integração e E2E ampliados (Firefox e WebKit incluídos)
 - [ ] Backup e restauração
-- [ ] Revisão de segurança, CSP e cabeçalhos
+- [~] Revisão de segurança, CSP e cabeçalhos: CSP em modo de relatório e cabeçalhos no Hosting (ADR-081). Pendentes: coleta das violações, teste de login com Google, PDF e câmera sob a CSP, e imposição
 - [ ] Guia de deploy, custos e capacidades e limitações

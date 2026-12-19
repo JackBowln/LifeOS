@@ -1,3 +1,4 @@
+import '@/core/config/zod-jitless'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import './styles/main.css'

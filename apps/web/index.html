@@ -11,22 +11,7 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>LifeOS</title>
-    <!-- Aplica o tema antes da primeira pintura (evita flash). Lê apenas a preferência local. -->
-    <script>
-      ;(function () {
-        try {
-          var raw = localStorage.getItem('lifeos.preferences.v1')
-          var theme = raw ? JSON.parse(raw).theme : 'system'
-          var dark =
-            theme === 'dark' ||
-            (theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
-          document.documentElement.classList.toggle('dark', dark)
-          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
-        } catch (e) {
-          /* preferências corrompidas: segue com o padrão do sistema */
-        }
-      })()
-    </script>
+    <script src="/tema-inicial.js"></script>
   </head>
   <body>
     <a href="#conteudo" class="skip-link">Ir para o conteúdo</a>
