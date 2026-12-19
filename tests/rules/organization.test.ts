@@ -266,6 +266,14 @@ describe('coleções e itens (espaço)', () => {
     )
   })
 
+  it('leitor lê os itens do espaço, mas não cria, edita nem apaga (importação inclusa)', async () => {
+    const carol = env.authenticatedContext('carol').firestore()
+    await assertSucceeds(getDoc(doc(carol, 'workspaces/ws1/items/i1')))
+    await assertFails(setDoc(doc(carol, 'workspaces/ws1/items/i4'), itemDoc('ws1', 'i4', 'carol')))
+    await assertFails(updateDoc(doc(carol, 'workspaces/ws1/items/i1'), { title: 'Outro' }))
+    await assertFails(deleteDoc(doc(carol, 'workspaces/ws1/items/i1')))
+  })
+
   it('recusa item com mais de 20 valores', async () => {
     const bob = env.authenticatedContext('bob').firestore()
     const values = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`campo${i}`, 'x']))

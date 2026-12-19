@@ -385,4 +385,33 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
     await expect(page.getByRole('row', { name: /Kind of Blue/ })).toBeVisible()
   })
+
+  test('importa .xlsx inválido: recusa com mensagem e não mostra prévia', async ({ page }) => {
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Lote inválido')
+    await page.locator('#campo-rotulo-0').fill('Estado')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Lote inválido', exact: true }).click()
+
+    const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    // Texto qualquer: não é um pacote zip.
+    await page.locator('#colecao-arquivo').setInputFiles({
+      name: 'texto.xlsx',
+      mimeType: xlsxType,
+      buffer: Buffer.from('isto não é uma planilha'),
+    })
+    await expect(page.getByText('Não foi possível ler este .xlsx.')).toBeVisible()
+    // Contêiner OLE: é como o Excel guarda planilhas protegidas por senha (e .xls antigo).
+    await page.locator('#colecao-arquivo').setInputFiles({
+      name: 'protegido.xlsx',
+      mimeType: xlsxType,
+      buffer: Buffer.from(
+        'd0cf11e0a1b11ae1000000000000000000000000000000000000000000000000',
+        'hex',
+      ),
+    })
+    await expect(page.getByText('Não foi possível ler este .xlsx.')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Importar \d+ itens?/ })).toHaveCount(0)
+  })
 })
