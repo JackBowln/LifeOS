@@ -57,6 +57,23 @@ const preferences = usePreferencesStore()
 /** Visão ativa: uma das visões de tarefas (Kanban, lista, prazos, backlog) ou a lixeira. */
 const view = ref<TaskView | 'trash'>('board')
 
+/**
+ * Cartão sendo arrastado (ADR-079): ao segurar, encolhe um pouco; ao começar a arrastar, levanta.
+ * Movimento reduzido: só a sombra e a opacidade mudam.
+ */
+function dragStateOf(task: Task): 'segurando' | 'levantado' | undefined {
+  if (drag.value?.taskId !== task.id) return undefined
+  return drag.value.moving ? 'levantado' : 'segurando'
+}
+
+function liftClass(task: Task): string {
+  const state = dragStateOf(task)
+  if (state === 'levantado')
+    return 'relative z-10 scale-[1.03] rotate-1 shadow-lg opacity-90 motion-reduce:scale-100 motion-reduce:rotate-0'
+  if (state === 'segurando') return 'scale-[0.98] motion-reduce:scale-100'
+  return ''
+}
+
 /** Aparência dos cartões, guardada neste aparelho (ADR-078). */
 const CARD_FIELD_OPTIONS: { key: CardFieldKey; label: string }[] = [
   { key: 'priority', label: 'Prioridade' },
@@ -153,7 +170,7 @@ const dragAnnouncement = computed(() =>
 function onHandleDown(event: PointerEvent, task: Task): void {
   if (!canEdit.value || !work.ready || work.isBusy) return
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-  board.begin(task.id, task.status, 'pointer')
+  board.begin(task.id, task.status, 'pointer', { x: event.clientX, y: event.clientY })
 }
 
 function onHandleKey(event: KeyboardEvent, task: Task): void {
@@ -606,11 +623,12 @@ const PRIORITY_OPTIONS = PRIORITIES
           <article
             v-for="task in columns[column.status]"
             :key="task.id"
-            class="rounded-md border border-border bg-card text-sm transition-opacity duration-150 motion-reduce:transition-none"
+            class="rounded-md border border-border bg-card text-sm transition-[opacity,transform] duration-150 motion-reduce:transition-none"
             :class="[
               cardPrefs.density === 'compact' ? 'space-y-1 p-2' : 'space-y-2 p-3',
-              drag?.taskId === task.id ? 'opacity-60' : '',
+              liftClass(task),
             ]"
+            :data-arrasto="dragStateOf(task)"
           >
             <div class="flex items-start gap-2">
               <button

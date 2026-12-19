@@ -696,3 +696,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Decisão, o que não foi feito: capa, etiquetas e progresso por cartão. Cada um exige campo novo no contrato da tarefa. Esse campo novo mexe nas regras do Firestore, que ainda não foram autorizadas para publicar. O progresso por projeto já existe, nas visões de projeto.
 - Testes: `kanban-card-prefs.test.ts` (leitura tolerante da preferência). E2E em `work.spec.ts` (desmarcar o prazo e trocar a densidade, depois recarregar e ver a escolha mantida), nos dois perfis.
 - Limites: a preferência não sincroniza entre aparelhos. A densidade só muda espaçamento e tamanho do texto do cartão; o seletor de coluna continua em todos.
+
+## ADR-079 — Cartão do Kanban: segurar e levantar ao arrastar
+
+- Contexto: o arraste do Kanban não dava retorno visual ao segurar o cartão nem ao começar o movimento.
+- Decisão: ao pressionar a alça (com mouse ou toque), o cartão encolhe um pouco (`scale-[0.98]`). Depois de um movimento de pelo menos 6 px, ele levanta (`scale-[1.03]`, `rotate-1`, sombra e opacidade 90%). O limite de 6 px evita que um toque comum pareça arrasto. No teclado, o cartão levanta na hora, porque não há gesto de segurar.
+- Decisão, movimento reduzido: o `motion-reduce` mantém só a sombra e a opacidade; não há escala nem rotação.
+- Decisão, estado visível: o cartão expõe `data-arrasto` com `segurando` ou `levantado`. Isso serve para teste e para leitores de tela que consultem o estado.
+- Testes: `board-drag.test.ts` (limite de 6 px). E2E em `work.spec.ts`: segurar, mover e ver o estado, nos dois perfis; soltar na coluna só no desktop, porque no celular a coluna de destino fica fora da tela.
+- Limites: a animação não foi revisada visualmente com captura de tela. O teste confere os estados, não a suavidade.

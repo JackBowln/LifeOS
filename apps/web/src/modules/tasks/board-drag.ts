@@ -14,6 +14,22 @@ export interface BoardDrag {
   from: TaskStatus
   over: TaskStatus
   mode: DragMode
+  /** Onde o ponteiro foi pressionado. Nulo no teclado. */
+  origin: Point | null
+  /** Falso enquanto o cartão só está seguro; verdadeiro depois do primeiro movimento (ADR-079). */
+  moving: boolean
+}
+
+export interface Point {
+  x: number
+  y: number
+}
+
+/** Distância mínima do ponteiro para o cartão levantar. Evita que um toque pareça arrasto. */
+export const LIFT_DISTANCE_PX = 6
+
+export function hasLifted(origin: Point, point: Point): boolean {
+  return Math.hypot(point.x - origin.x, point.y - origin.y) >= LIFT_DISTANCE_PX
 }
 
 interface BoardDragOptions {
@@ -25,9 +41,17 @@ interface BoardDragOptions {
 export function useBoardDrag(options: BoardDragOptions) {
   const state = ref<BoardDrag | null>(null)
 
-  function begin(taskId: string, from: TaskStatus, mode: DragMode): void {
+  function begin(taskId: string, from: TaskStatus, mode: DragMode, origin?: Point): void {
     if (!options.enabled()) return
-    state.value = { taskId, from, over: from, mode }
+    // No teclado o cartão levanta na hora; com ponteiro, só depois de sair do lugar.
+    state.value = {
+      taskId,
+      from,
+      over: from,
+      mode,
+      origin: origin ?? null,
+      moving: mode === 'keyboard',
+    }
   }
 
   function step(delta: -1 | 1): void {
@@ -37,8 +61,13 @@ export function useBoardDrag(options: BoardDragOptions) {
   }
 
   function pointerMove(event: PointerEvent): void {
-    const drag = state.value
+    let drag = state.value
     if (!drag || drag.mode !== 'pointer') return
+    if (!drag.moving) {
+      if (!drag.origin || !hasLifted(drag.origin, { x: event.clientX, y: event.clientY })) return
+      drag = { ...drag, moving: true }
+      state.value = drag
+    }
     const column = document
       .elementFromPoint(event.clientX, event.clientY)
       ?.closest<HTMLElement>('[data-status]')

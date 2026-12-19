@@ -461,6 +461,43 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.locator('#coluna-waiting')).toHaveCount(0)
   })
 
+  test('Kanban: segurar mostra o cartão encolhido; arrastar levanta; soltar grava na coluna (ADR-079)', async ({
+    page,
+    isMobile,
+  }) => {
+    await createTask(page, 'Pagar o seguro')
+    await page.goto('/tarefas')
+    const card = page
+      .locator('article')
+      .filter({ has: page.getByRole('heading', { name: 'Pagar o seguro' }) })
+    const handle = page.getByRole('button', { name: 'Arrastar: Pagar o seguro' })
+    const doing = page.locator('section[aria-labelledby="coluna-doing"]')
+
+    await handle.scrollIntoViewIfNeeded()
+    const from = await handle.boundingBox()
+    if (!from) throw new Error('cartão sem área visível')
+    const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await expect(card).toHaveAttribute('data-arrasto', 'segurando')
+
+    await page.mouse.move(start.x + 2, start.y + 2, { steps: 2 })
+    await expect(card).toHaveAttribute('data-arrasto', 'segurando')
+    await page.mouse.move(start.x + 30, start.y + 10, { steps: 4 })
+    await expect(card).toHaveAttribute('data-arrasto', 'levantado')
+
+    // No celular a coluna de destino fica fora da tela; o soltar na coluna é coberto no desktop.
+    if (isMobile) {
+      await page.mouse.up()
+      return
+    }
+    const to = await doing.boundingBox()
+    if (!to) throw new Error('coluna sem área visível')
+    await page.mouse.move(to.x + to.width / 2, to.y + 60, { steps: 10 })
+    await page.mouse.up()
+    await expect(doing.getByRole('heading', { name: 'Pagar o seguro' })).toBeVisible()
+  })
+
   test('Kanban: arrasta com mouse e com teclado, desfaz, e não conclui tarefa bloqueada', async ({
     page,
   }) => {
