@@ -441,81 +441,6 @@ const PRIORITY_OPTIONS = PRIORITIES
     <p v-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
 
     <template v-if="view !== 'trash'">
-      <section
-        v-if="view === 'board'"
-        aria-labelledby="nova-tarefa"
-        class="space-y-3 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="nova-tarefa" class="text-base font-semibold">Nova tarefa</h2>
-        <form class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" novalidate @submit.prevent="addTask">
-          <div class="space-y-1 sm:col-span-2 lg:col-span-2">
-            <label for="tarefa-titulo" class="text-sm font-medium">Título</label>
-            <input
-              id="tarefa-titulo"
-              v-model="draftTitle"
-              :maxlength="TITLE_MAX"
-              :class="fieldClass"
-            />
-          </div>
-          <div class="space-y-1">
-            <label for="tarefa-status" class="text-sm font-medium">Coluna</label>
-            <select id="tarefa-status" v-model="draftStatus" :class="fieldClass">
-              <option v-for="status in STATUS_OPTIONS" :key="status" :value="status">
-                {{ STATUS_LABEL[status] }}
-              </option>
-            </select>
-          </div>
-          <div class="space-y-1">
-            <label for="tarefa-prioridade" class="text-sm font-medium">Prioridade</label>
-            <select id="tarefa-prioridade" v-model="draftPriority" :class="fieldClass">
-              <option v-for="priority in PRIORITY_OPTIONS" :key="priority" :value="priority">
-                {{ PRIORITY_LABEL[priority] }}
-              </option>
-            </select>
-          </div>
-          <div class="space-y-1">
-            <label for="tarefa-projeto" class="text-sm font-medium">Projeto</label>
-            <select id="tarefa-projeto" v-model="draftProject" :class="fieldClass">
-              <option value="">Nenhum</option>
-              <option v-for="project in activeProjects" :key="project.id" :value="project.id">
-                {{ project.title }}
-              </option>
-            </select>
-          </div>
-          <div class="space-y-1">
-            <label for="tarefa-prazo" class="text-sm font-medium">Prazo</label>
-            <input id="tarefa-prazo" v-model="draftDue" type="date" :class="fieldClass" />
-          </div>
-          <div class="space-y-1">
-            <label for="tarefa-estimativa" class="text-sm font-medium">Minutos estimados</label>
-            <input
-              id="tarefa-estimativa"
-              v-model="draftEstimate"
-              type="number"
-              min="0"
-              max="100000"
-              inputmode="numeric"
-              :class="fieldClass"
-            />
-          </div>
-          <div class="space-y-1">
-            <label for="tarefa-repeticao" class="text-sm font-medium">Repetir</label>
-            <select id="tarefa-repeticao" v-model="draftRepeat" :class="fieldClass">
-              <option value="">Não repete</option>
-              <option value="day">{{ describeRecurrence({ unit: 'day', interval: 1 }) }}</option>
-              <option value="week">{{ describeRecurrence({ unit: 'week', interval: 1 }) }}</option>
-              <option value="month">
-                {{ describeRecurrence({ unit: 'month', interval: 1 }) }}
-              </option>
-            </select>
-          </div>
-          <div class="flex items-end sm:col-span-2 lg:col-span-4">
-            <Button type="submit" :disabled="work.isBusy || !work.ready">Adicionar tarefa</Button>
-          </div>
-        </form>
-        <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-      </section>
-
       <section aria-labelledby="filtros" class="grid gap-3 sm:grid-cols-3">
         <h2 id="filtros" class="sr-only">Filtros</h2>
         <div class="space-y-1">
@@ -546,50 +471,6 @@ const PRIORITY_OPTIONS = PRIORITIES
             </option>
           </select>
         </div>
-      </section>
-
-      <section
-        aria-labelledby="filtros-salvos"
-        class="space-y-3 rounded-lg border border-border bg-card p-4"
-      >
-        <h2 id="filtros-salvos" class="text-sm font-semibold">Filtros salvos</h2>
-        <p v-if="savedFilters.length === 0" class="text-xs text-muted-foreground">
-          Nenhum filtro salvo neste espaço. Ajuste a visão, a busca, a prioridade ou o projeto e
-          salve o filtro.
-        </p>
-        <ul v-else class="flex flex-wrap gap-2">
-          <li v-for="item in savedFilters" :key="item.id" class="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="sm"
-              :aria-label="`Aplicar filtro ${item.name}`"
-              @click="applyFilter(item)"
-            >
-              {{ item.name }}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              :aria-label="`Remover filtro ${item.name}`"
-              @click="deleteFilter(item)"
-            >
-              Remover
-            </Button>
-          </li>
-        </ul>
-        <form class="flex flex-wrap items-end gap-2" novalidate @submit.prevent="saveCurrentFilter">
-          <div class="space-y-1">
-            <label for="filtro-nome" class="text-sm font-medium">Nome do filtro</label>
-            <input
-              id="filtro-nome"
-              v-model="filterName"
-              :maxlength="TITLE_MAX"
-              :class="fieldClass"
-            />
-          </div>
-          <Button type="submit">Salvar filtro atual</Button>
-        </form>
-        <p v-if="filterError" role="alert" class="text-sm text-destructive">{{ filterError }}</p>
       </section>
 
       <div v-if="view === 'board'" class="space-y-3">
@@ -634,12 +515,12 @@ const PRIORITY_OPTIONS = PRIORITIES
           :key="column.status"
           :aria-labelledby="`coluna-${column.status}`"
           :data-status="column.status"
-          class="flex min-w-56 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 transition-colors duration-150 motion-reduce:transition-none"
+          class="flex min-w-44 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 transition-colors duration-150 motion-reduce:transition-none"
           :class="isOver(column.status) ? 'ring-2 ring-ring' : ''"
         >
           <h2
             :id="`coluna-${column.status}`"
-            class="flex items-center justify-between text-sm font-semibold"
+            class="flex min-w-0 items-center justify-between text-sm font-semibold"
           >
             {{ columnTitle(column) }}
             <span class="text-xs font-normal text-muted-foreground"
@@ -1040,6 +921,125 @@ const PRIORITY_OPTIONS = PRIORITIES
       >
         Nenhuma tarefa nesta visão.
       </p>
+
+      <section
+        v-if="view === 'board'"
+        aria-labelledby="nova-tarefa"
+        class="space-y-3 rounded-lg border border-border bg-card p-5"
+      >
+        <h2 id="nova-tarefa" class="text-base font-semibold">Nova tarefa</h2>
+        <form class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" novalidate @submit.prevent="addTask">
+          <div class="space-y-1 sm:col-span-2 lg:col-span-2">
+            <label for="tarefa-titulo" class="text-sm font-medium">Título</label>
+            <input
+              id="tarefa-titulo"
+              v-model="draftTitle"
+              :maxlength="TITLE_MAX"
+              :class="fieldClass"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-status" class="text-sm font-medium">Coluna</label>
+            <select id="tarefa-status" v-model="draftStatus" :class="fieldClass">
+              <option v-for="status in STATUS_OPTIONS" :key="status" :value="status">
+                {{ STATUS_LABEL[status] }}
+              </option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-prioridade" class="text-sm font-medium">Prioridade</label>
+            <select id="tarefa-prioridade" v-model="draftPriority" :class="fieldClass">
+              <option v-for="priority in PRIORITY_OPTIONS" :key="priority" :value="priority">
+                {{ PRIORITY_LABEL[priority] }}
+              </option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-projeto" class="text-sm font-medium">Projeto</label>
+            <select id="tarefa-projeto" v-model="draftProject" :class="fieldClass">
+              <option value="">Nenhum</option>
+              <option v-for="project in activeProjects" :key="project.id" :value="project.id">
+                {{ project.title }}
+              </option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-prazo" class="text-sm font-medium">Prazo</label>
+            <input id="tarefa-prazo" v-model="draftDue" type="date" :class="fieldClass" />
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-estimativa" class="text-sm font-medium">Minutos estimados</label>
+            <input
+              id="tarefa-estimativa"
+              v-model="draftEstimate"
+              type="number"
+              min="0"
+              max="100000"
+              inputmode="numeric"
+              :class="fieldClass"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="tarefa-repeticao" class="text-sm font-medium">Repetir</label>
+            <select id="tarefa-repeticao" v-model="draftRepeat" :class="fieldClass">
+              <option value="">Não repete</option>
+              <option value="day">{{ describeRecurrence({ unit: 'day', interval: 1 }) }}</option>
+              <option value="week">{{ describeRecurrence({ unit: 'week', interval: 1 }) }}</option>
+              <option value="month">
+                {{ describeRecurrence({ unit: 'month', interval: 1 }) }}
+              </option>
+            </select>
+          </div>
+          <div class="flex items-end sm:col-span-2 lg:col-span-4">
+            <Button type="submit" :disabled="work.isBusy || !work.ready">Adicionar tarefa</Button>
+          </div>
+        </form>
+        <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
+      </section>
+
+      <section
+        aria-labelledby="filtros-salvos"
+        class="space-y-3 rounded-lg border border-border bg-card p-4"
+      >
+        <h2 id="filtros-salvos" class="text-sm font-semibold">Filtros salvos</h2>
+        <p v-if="savedFilters.length === 0" class="text-xs text-muted-foreground">
+          Nenhum filtro salvo neste espaço. Ajuste a visão, a busca, a prioridade ou o projeto e
+          salve o filtro.
+        </p>
+        <ul v-else class="flex flex-wrap gap-2">
+          <li v-for="item in savedFilters" :key="item.id" class="flex items-center gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              :aria-label="`Aplicar filtro ${item.name}`"
+              @click="applyFilter(item)"
+            >
+              {{ item.name }}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              :aria-label="`Remover filtro ${item.name}`"
+              @click="deleteFilter(item)"
+            >
+              Remover
+            </Button>
+          </li>
+        </ul>
+        <form class="flex flex-wrap items-end gap-2" novalidate @submit.prevent="saveCurrentFilter">
+          <div class="space-y-1">
+            <label for="filtro-nome" class="text-sm font-medium">Nome do filtro</label>
+            <input
+              id="filtro-nome"
+              v-model="filterName"
+              :maxlength="TITLE_MAX"
+              :class="fieldClass"
+            />
+          </div>
+          <Button type="submit">Salvar filtro atual</Button>
+        </form>
+        <p v-if="filterError" role="alert" class="text-sm text-destructive">{{ filterError }}</p>
+      </section>
     </template>
 
     <section v-else aria-labelledby="lixeira" class="space-y-3">

@@ -631,3 +631,15 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Decisão, o que não mudou: as regras do servidor continuam sendo a barreira real. O teste de regras cobre o leitor sem criar, editar ou apagar itens (`tests/rules/organization.test.ts`).
 - Limite conhecido: o leitor não baixa anexos. Ver e Baixar ficam no formulário de item, que foi escondido para ele. Miniaturas de imagem continuam visíveis na lista. Baixar anexo para leitor exige uma visão de leitura do item, ainda não feita.
 - Testes: `apps/web/e2e/organizacao.spec.ts` ("Leitor de coleções"). O teste troca o papel do próprio usuário para `viewer` no emulador, com o token de administrador do emulador, e confere a tela e o axe nos dois perfis. Também corrige um problema de acessibilidade: a tabela com rolagem horizontal agora é focável pelo teclado (`role="region"`, `tabindex="0"`).
+
+## ADR-074 — Tarefas: quadro Kanban acima da dobra
+
+- Contexto: no Kanban, o quadro começava abaixo de ~880 px, depois do formulário "Nova tarefa" e de "Filtros salvos". Em 1440 px, as cinco colunas (192 px cada, `min-w-56`) se sobrepunham em 32 px, e a costura entre elas parecia um círculo.
+- Decisão: o quadro vem logo após a linha de filtros. "Nova tarefa" e "Filtros salvos" descem para depois do quadro, sem mudar conteúdo nem ligações. A largura mínima da coluna passa a 11 rem (`min-w-44`), e as cinco colunas cabem sem sobreposição em 1440 px.
+- Decisão: títulos h1 a h3 ganham `overflow-wrap: break-word` na camada base (`apps/web/src/styles/main.css`), para um nome de coluna longo não estourar a largura. O título da coluna usa `min-w-0`.
+- Verificação: `pnpm check` (unit 535, rules 116); `work.spec` 38 testes nos dois perfis; `pnpm test:e2e` 177 passaram e 1 pulado. As capturas de antes e depois ficaram na pasta temporária da sessão, fora do repositório.
+- Waivers do Hallmark (`sloplint`), registrados no dia:
+  - Carimbo na primeira linha de CSS: não se aplica ao `main.css` do projeto, que não é folha gerada pela skill.
+  - FAIL 50 em `TasksPage.vue`: o linter lê `{{ columnTitle(column) }}` como palavra longa. Avaliado como falso positivo; a quebra é garantida pela regra global de títulos. A confirmar com `--render` em servidor de desenvolvimento.
+  - REFLEX 26b: estados `:active` dos controles do Kanban ainda não definidos. Pendente, não resolvido nesta fatia.
+- Pendente do redesenho: densidade e capa dos cartões, ordem dentro da coluna, estados vazios com ação, e as telas Hoje, Notas e Música.

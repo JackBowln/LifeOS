@@ -61,6 +61,13 @@
     outline-offset: 2px;
   }
 
+  /* Títulos longos (nomes de coluna, de projeto) quebram em vez de estourar o cartão. */
+  h1,
+  h2,
+  h3 {
+    overflow-wrap: break-word;
+  }
+
   .skip-link {
     @apply sr-only;
   }
