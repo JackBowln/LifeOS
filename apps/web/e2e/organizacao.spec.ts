@@ -1,24 +1,29 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
 
 const FIRESTORE_DOCS = 'http://127.0.0.1:8080/v1/projects/demo-lifeos/databases/(default)/documents'
 
 /**
- * Troca o espaço pessoal do usuário da página para leitor, pelo emulador (token de administrador).
- * O uid vem do módulo de Firebase da própria página. ADR-073.
+ * Troca o espaço pessoal da conta de teste para leitor, pelo emulador (token de administrador).
+ * O uid vem do emulador de Auth, pelo e-mail: a página não importa código de src, porque no CI
+ * ela roda do build de preview. ADR-073.
  */
-async function demoteOwnSpaceToViewer(page: Page): Promise<void> {
-  const uid = await page.evaluate(async () => {
-    const path = '/src/core/firebase/firebase.ts'
-    const mod = (await import(/* @vite-ignore */ path)) as {
-      getFirebase: () => { auth: { currentUser: { uid: string } | null } }
-    }
-    return mod.getFirebase().auth.currentUser?.uid ?? null
-  })
-  if (!uid) throw new Error('usuário de teste não entrou')
+async function demoteOwnSpaceToViewer(email: string): Promise<void> {
+  const lookup = (await (
+    await fetch(
+      'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-lifeos/accounts:lookup',
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: [email] }),
+      },
+    )
+  ).json()) as { users?: { localId: string }[] }
+  const uid = lookup.users?.[0]?.localId
+  if (!uid) throw new Error('usuário de teste não encontrado no Auth do emulador')
   const admin = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }
   const memberships = (await (
     await fetch(`${FIRESTORE_DOCS}/users/${uid}/memberships`, { headers: admin })
@@ -487,7 +492,8 @@ const READER_PNG = Buffer.from(
 test.describe('Leitor de coleções (ADR-073)', () => {
   test('leitor baixa o anexo de um item, sem poder editar (ADR-076)', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await signUpAndEnter(page, uniqueEmail('leitor-anexo'))
+    const email = uniqueEmail('leitor-anexo')
+    await signUpAndEnter(page, email)
     await page.goto('/colecoes')
     await page.locator('#colecao-nome').fill('Capas')
     await page.locator('#campo-rotulo-0').fill('Capa')
@@ -504,7 +510,7 @@ test.describe('Leitor de coleções (ADR-073)', () => {
     await page.getByRole('button', { name: 'Adicionar item' }).click()
     await expect(page.getByRole('row', { name: /Disco/ })).toBeVisible()
 
-    await demoteOwnSpaceToViewer(page)
+    await demoteOwnSpaceToViewer(email)
     await page.reload()
     await page.getByRole('button', { name: 'Capas', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Editar Disco' })).toHaveCount(0)
@@ -533,7 +539,7 @@ test.describe('Leitor de coleções (ADR-073)', () => {
     await page.getByRole('button', { name: 'Adicionar item' }).click()
     await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
 
-    await demoteOwnSpaceToViewer(page)
+    await demoteOwnSpaceToViewer(email)
     await page.reload()
     await page.getByRole('button', { name: 'Leitura', exact: true }).click()
 
