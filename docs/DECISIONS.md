@@ -659,3 +659,17 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
   - A limpeza de órfãos ainda não existe. Um envio que falha no meio pode deixar arquivo sem item, como antes.
   - A região do bucket não foi confirmada pelo repositório. A cota gratuita de 5 GB vale só para `us-central1`, `us-east1` e `us-west1`, segundo a [página de preços](https://firebase.google.com/pricing).
   - Os testes rodaram só no emulador. Nenhum arquivo real foi enviado ao Storage de produção.
+
+## ADR-076 — Leitor baixa anexos, leitor de PDF e paginação da lista
+
+- Contexto: a seção 4 pedia o leitor de PDF, a paginação e a visão de leitura do item. ADR-073 deixou aberto que o leitor não baixava anexos.
+- Decisão, leitor: em tabela, lista e galeria, quem só lê vê os anexos de cada item com Ver e Baixar. A função `openAttachment` (em `attachments.repo.ts`) é a mesma do campo do formulário. Anexos de item ficam visíveis, mas o leitor continua sem editar nada.
+- Decisão, PDF: leitor próprio com uma página por vez, anterior e próxima, botão "Ler" no campo do formulário e na visão do leitor. Biblioteca: `pdfjs-dist` 6.5.438 fixada (Apache-2.0, mantida pela Mozilla). O pdf.js é carregado só quando alguém abre um PDF: o build principal tem 474 KB e o worker tem 1,27 MB, minificados.
+- Decisão, o que o leitor de PDF não faz: não monta a camada de anotações, de links e de texto. Por isso ações do arquivo não são executadas, e não há texto selecionável, busca nem anotações persistentes. As anotações persistentes continuam pendentes.
+- Decisão, paginação: as listas mostram 50 itens por vez, com "Mostrar mais" e a contagem "Mostrando X de Y". Os rótulos dos grupos usam o total real, não o trecho mostrado. Trocar busca, filtro, ordem, grupo, lixeira ou coleção volta para 50.
+- Testes: `collection-view.test.ts` ("paginação da lista"). E2E nos dois perfis: leitor baixa o anexo (`organizacao.spec.ts`), PDF com navegação entre duas páginas (`anexos.spec.ts`) e lista de 55 itens com "Mostrar mais" (`organizacao.spec.ts`). `pnpm check` passou. `pnpm test:e2e`: 185 passaram e 1 pulado.
+- Limites conhecidos:
+  - O botão "Ler" do leitor (visão de leitura) usa o mesmo componente, mas não tem teste de ponta a ponta próprio.
+  - Não há limpeza de órfãos nem cota. Ambas dependem de lógica no servidor (função com acesso administrativo, ou agendamento), e publicar função não foi autorizado. Ficam pendentes com decisão do dono.
+  - Extração por IA não foi feita: exige chave de provedor, que o projeto não tem configurada.
+  - A região do bucket continua não confirmada no repositório.

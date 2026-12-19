@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CollectionField, Item } from '@lifeos/contracts'
-import { filterItems, groupItems, sortItems } from './collection-view'
+import { filterItems, groupItems, sortItems, takeGroups } from './collection-view'
 
 const FIELDS: CollectionField[] = [
   { key: 'ano', label: 'Ano', type: 'number', options: [] },
@@ -152,5 +152,18 @@ describe('filtros de texto, número e data (ADR-069)', () => {
 
   it('agrupamento só usa lista e sim/não', () => {
     expect(groupItems(BOOKS, FIELDS_ALL, 'ano')).toEqual([{ label: '', items: BOOKS }])
+  })
+})
+
+describe('paginação da lista (ADR-076)', () => {
+  it('corta na ordem dos grupos e mantém o total real de cada um', () => {
+    const groups = [
+      { label: 'a', items: [{ id: '1' }, { id: '2' }] as Item[] },
+      { label: 'b', items: [{ id: '3' }] as Item[] },
+    ]
+    const cut = takeGroups(groups, 2)
+    expect(cut.map((group) => group.items.map((item) => item.id))).toEqual([['1', '2'], []])
+    expect(cut.map((group) => group.total)).toEqual([2, 1])
+    expect(takeGroups(groups, 10)[1]?.items.map((item) => item.id)).toEqual(['3'])
   })
 })

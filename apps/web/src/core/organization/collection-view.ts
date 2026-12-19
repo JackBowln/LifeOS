@@ -104,6 +104,19 @@ export interface ItemGroup {
  * Agrupa por um campo de lista ou sim/não, na ordem das opções. Grupos vazios somem; "Sem valor"
  * vem por último. Sem campo válido, devolve um único grupo sem rótulo.
  */
+/**
+ * Mostra no máximo `limit` itens, na ordem dos grupos. `total` é o tamanho real do grupo, para o
+ * rótulo não mentir quando a lista está cortada (ADR-076).
+ */
+export function takeGroups(groups: ItemGroup[], limit: number): (ItemGroup & { total: number })[] {
+  let left = limit
+  return groups.map((group) => {
+    const items = group.items.slice(0, Math.max(0, left))
+    left -= items.length
+    return { ...group, items, total: group.items.length }
+  })
+}
+
 export function groupItems(
   items: Item[],
   fields: CollectionField[],

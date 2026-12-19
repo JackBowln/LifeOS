@@ -26,6 +26,7 @@ import {
   isSortableField,
   MAX_SUFFIX,
   sortItems,
+  takeGroups,
   type FieldFilters,
   type ItemSort,
 } from '@/core/organization/collection-view'
@@ -39,6 +40,7 @@ import {
   type CropInset,
 } from '@/core/attachments/attachment-image'
 import CollectionItemThumb from './CollectionItemThumb.vue'
+import ReaderAttachments from './ReaderAttachments.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -172,6 +174,15 @@ const VIEWS = [
 type CollectionView = (typeof VIEWS)[number]['value']
 const view = ref<CollectionView>('tabela')
 const groupKey = ref('')
+/** Itens mostrados por vez nas listas. Trocar busca, filtro, ordem, grupo ou coleção volta para o início. */
+const PAGE_SIZE = 50
+const shown = ref(PAGE_SIZE)
+const unfiledShown = ref(PAGE_SIZE)
+watch([query, filters, sort, groupKey, showTrash, () => selected.value?.id], () => {
+  shown.value = PAGE_SIZE
+})
+const pagedGroups = computed(() => takeGroups(groups.value, shown.value))
+const pagedUnfiled = computed(() => unfiledItems.value.slice(0, unfiledShown.value))
 
 function choose(collection: Collection): void {
   organization.selectCollection(collection.id)
@@ -1037,6 +1048,13 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
           </div>
         </div>
 
+        <div
+          v-if="visibleItems.length > shown"
+          class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+        >
+          <p>Mostrando {{ shown }} de {{ visibleItems.length }} itens.</p>
+          <Button variant="outline" size="sm" @click="shown += PAGE_SIZE">Mostrar mais</Button>
+        </div>
         <p
           v-if="visibleItems.length === 0"
           class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
@@ -1075,14 +1093,14 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                 <th scope="col" class="px-3 py-2"><span class="sr-only">Ações</span></th>
               </tr>
             </thead>
-            <tbody v-for="group in groups" :key="group.label">
+            <tbody v-for="group in pagedGroups" :key="group.label">
               <tr v-if="groupKey" class="border-t border-border bg-muted/30">
                 <th
                   scope="colgroup"
                   :colspan="selected.fields.length + 2"
                   class="px-3 py-2 text-left text-sm font-semibold"
                 >
-                  {{ group.label }} ({{ group.items.length }})
+                  {{ group.label }} ({{ group.total }})
                 </th>
               </tr>
               <tr
@@ -1106,6 +1124,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                     @trash="changeItemState(item, 'deleted')"
                     @restore="changeItemState(item, 'active')"
                   />
+                  <ReaderAttachments v-else :item="item" />
                 </td>
               </tr>
             </tbody>
@@ -1114,13 +1133,13 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
 
         <div v-else-if="view === 'lista'" class="space-y-4">
           <section
-            v-for="group in groups"
+            v-for="group in pagedGroups"
             :key="group.label"
             class="space-y-2"
             :aria-label="group.label || 'Itens'"
           >
             <h3 v-if="groupKey" class="text-sm font-semibold">
-              {{ group.label }} ({{ group.items.length }})
+              {{ group.label }} ({{ group.total }})
             </h3>
             <ul class="divide-y divide-border rounded-lg border border-border">
               <li
@@ -1143,6 +1162,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                   @trash="changeItemState(item, 'deleted')"
                   @restore="changeItemState(item, 'active')"
                 />
+                <ReaderAttachments v-else :item="item" />
               </li>
             </ul>
           </section>
@@ -1150,13 +1170,13 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
 
         <div v-else class="space-y-4">
           <section
-            v-for="group in groups"
+            v-for="group in pagedGroups"
             :key="group.label"
             class="space-y-2"
             :aria-label="group.label || 'Itens'"
           >
             <h3 v-if="groupKey" class="text-sm font-semibold">
-              {{ group.label }} ({{ group.items.length }})
+              {{ group.label }} ({{ group.total }})
             </h3>
             <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <li
@@ -1191,6 +1211,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                   @trash="changeItemState(item, 'deleted')"
                   @restore="changeItemState(item, 'active')"
                 />
+                <ReaderAttachments v-else :item="item" />
               </li>
             </ul>
           </section>
@@ -1482,7 +1503,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
       </p>
       <ul v-else class="divide-y divide-border rounded-lg border border-border">
         <li
-          v-for="item in unfiledItems"
+          v-for="item in pagedUnfiled"
           :key="item.id"
           class="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
         >
@@ -1512,6 +1533,13 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
           >
         </li>
       </ul>
+      <div
+        v-if="unfiledItems.length > unfiledShown"
+        class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+      >
+        <p>Mostrando {{ unfiledShown }} de {{ unfiledItems.length }} itens.</p>
+        <Button variant="outline" size="sm" @click="unfiledShown += PAGE_SIZE">Mostrar mais</Button>
+      </div>
     </section>
   </div>
 </template>

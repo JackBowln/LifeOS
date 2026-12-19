@@ -218,6 +218,41 @@ test.describe('Cadastrar por foto como ação global (ADR-070)', () => {
 })
 
 test.describe('Recorte no cadastro por foto (ADR-071)', () => {
+  test('PDF: abre no leitor, passa de página e volta (ADR-076)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await signUpAndEnter(page, uniqueEmail('pdf'))
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Documentos')
+    await page.locator('#campo-rotulo-0').fill('Documento')
+    await page.locator('#campo-tipo-0').selectOption('file')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Documentos', exact: true }).click()
+    await page.locator('#item-titulo').fill('Contrato')
+    const campo = page.getByRole('group', { name: 'Documento' })
+    await campo.getByLabel('Escolher arquivo para Documento').setInputFiles({
+      name: 'dois-paginas.pdf',
+      mimeType: 'application/pdf',
+      buffer: readFileSync(join(process.cwd(), 'e2e/fixtures/dois-paginas.pdf')),
+    })
+    await expect(
+      campo.getByRole('button', { name: 'Ver dois-paginas.pdf', exact: true }),
+    ).toBeVisible()
+    await campo.getByRole('button', { name: 'Ler dois-paginas.pdf' }).click()
+
+    const leitor = page.getByRole('region', { name: 'Leitor de dois-paginas.pdf' })
+    await expect(leitor.getByText('Página 1 de 2')).toBeVisible()
+    await expect(leitor.getByRole('img', { name: /página 1 de 2/ })).toBeVisible()
+    await expect(leitor.getByRole('button', { name: 'Página anterior' })).toBeDisabled()
+    await leitor.getByRole('button', { name: 'Próxima página' }).click()
+    await expect(leitor.getByText('Página 2 de 2')).toBeVisible()
+    await expect(leitor.getByRole('button', { name: 'Próxima página' })).toBeDisabled()
+    await leitor.getByRole('button', { name: 'Página anterior' }).click()
+    await expect(leitor.getByText('Página 1 de 2')).toBeVisible()
+    await leitor.getByRole('button', { name: 'Fechar leitor' }).click()
+    await expect(leitor).toHaveCount(0)
+  })
+
   test('foto grande: a galeria mostra a miniatura de 320 px, não a imagem inteira', async ({
     page,
   }) => {

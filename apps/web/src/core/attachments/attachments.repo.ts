@@ -6,6 +6,7 @@ import {
   type UploadTask,
 } from 'firebase/storage'
 import { getFirebase } from '@/core/firebase/firebase'
+import type { Attachment } from '@lifeos/contracts'
 
 /**
  * Armazenamento dos anexos (ADR-063). Os caminhos já vêm validados pelo contrato (`attachmentPath`).
@@ -51,4 +52,25 @@ export async function removeAttachment(path: string): Promise<void> {
       return
     throw error
   }
+}
+
+/**
+ * Ver abre numa aba nova; baixar salva o arquivo. Os bytes são lidos com a sessão da pessoa, então
+ * quem é leitor também consegue (regra de leitura do espaço).
+ */
+export async function openAttachment(
+  attachment: Attachment,
+  mode: 'view' | 'download',
+): Promise<void> {
+  const blob = await readAttachment(attachment.path, attachment.contentType)
+  const url = URL.createObjectURL(blob)
+  if (mode === 'view') {
+    window.open(url, '_blank', 'noopener,noreferrer')
+  } else {
+    const link = document.createElement('a')
+    link.href = url
+    link.download = attachment.name
+    link.click()
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

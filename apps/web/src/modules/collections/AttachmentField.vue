@@ -2,9 +2,10 @@
 import { computed, ref } from 'vue'
 import { ATTACHMENTS_PER_FIELD_MAX, acceptedContentTypes, type Attachment } from '@lifeos/contracts'
 import { useAttachmentsStore } from '@/core/attachments/attachments.store'
-import { readAttachment } from '@/core/attachments/attachments.repo'
+import { openAttachment } from '@/core/attachments/attachments.repo'
 import type { AttachmentKind } from '@/core/attachments/attachment-files'
 import Button from '@/shared/ui/Button.vue'
+import PdfViewer from './PdfViewer.vue'
 
 /**
  * Campo Imagem ou Arquivo do formulário de item (ADR-063). Vários anexos por campo; envio com
@@ -27,6 +28,8 @@ const picker = ref<HTMLInputElement | null>(null)
 const error = ref<string | null>(null)
 /** Anexo que a próxima escolha substitui. Nulo para adicionar. */
 const replacingId = ref<string | null>(null)
+/** PDF aberto no leitor. Nulo quando nenhum está aberto. */
+const reading = ref<string | null>(null)
 
 const ACCEPT = {
   image: acceptedContentTypes('image').join(','),
@@ -99,21 +102,11 @@ function remove(attachment: Attachment): void {
   emit('removed', attachment)
 }
 
-/** Ver abre numa aba nova; baixar salva o arquivo. Os bytes são lidos com a sessão da pessoa. */
+/** Ver e baixar: falha vira mensagem no campo. */
 async function open(attachment: Attachment, mode: 'view' | 'download'): Promise<void> {
   error.value = null
   try {
-    const blob = await readAttachment(attachment.path, attachment.contentType)
-    const url = URL.createObjectURL(blob)
-    if (mode === 'view') {
-      window.open(url, '_blank', 'noopener,noreferrer')
-    } else {
-      const link = document.createElement('a')
-      link.href = url
-      link.download = attachment.name
-      link.click()
-    }
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    await openAttachment(attachment, mode)
   } catch {
     error.value = `Não foi possível abrir "${attachment.name}" agora. Tente de novo.`
   }
@@ -138,6 +131,14 @@ async function open(attachment: Attachment, mode: 'view' | 'download'): Promise<
           <span class="text-xs text-muted-foreground">({{ sizeText(attachment.size) }})</span>
         </span>
         <span class="flex flex-wrap gap-1">
+          <Button
+            v-if="attachment.contentType === 'application/pdf'"
+            variant="ghost"
+            size="sm"
+            :aria-label="`Ler ${attachment.name}`"
+            @click="reading = attachment.id"
+            >Ler</Button
+          >
           <Button
             variant="ghost"
             size="sm"
@@ -167,6 +168,12 @@ async function open(attachment: Attachment, mode: 'view' | 'download'): Promise<
             >Remover</Button
           >
         </span>
+        <PdfViewer
+          v-if="reading === attachment.id"
+          class="w-full"
+          :attachment="attachment"
+          @close="reading = null"
+        />
       </li>
     </ul>
     <p v-else-if="!mine.length" class="text-sm text-muted-foreground">Nenhum arquivo.</p>

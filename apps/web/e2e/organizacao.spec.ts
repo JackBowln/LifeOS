@@ -347,6 +347,33 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     expect(results.violations, 'violações ao mover item').toEqual([])
   })
 
+  test('lista grande: mostra 50 itens e "Mostrar mais" traz o resto (ADR-076)', async ({
+    page,
+  }) => {
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Muitos')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Muitos', exact: true }).click()
+    const linhas = Array.from(
+      { length: 55 },
+      (_, index) => `Item ${String(index + 1).padStart(2, '0')}`,
+    )
+    await page.locator('#colecao-arquivo').setInputFiles({
+      name: 'muitos.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(['Título', ...linhas].join('\n')),
+    })
+    await page.getByRole('button', { name: 'Importar 55 itens', exact: true }).click()
+    await expect(page.getByText('55 itens importados.')).toBeVisible()
+
+    await expect(page.getByText('Mostrando 50 de 55 itens.')).toBeVisible()
+    await expect(page.getByText(/^Item \d{2}$/)).toHaveCount(50)
+    await page.getByRole('button', { name: 'Mostrar mais', exact: true }).click()
+    await expect(page.getByText('Mostrando 50 de 55 itens.')).toHaveCount(0)
+    await expect(page.getByText(/^Item \d{2}$/)).toHaveCount(55)
+  })
+
   test('importa .xlsx: lê a primeira planilha, mostra a prévia e grava como o CSV', async ({
     page,
   }) => {
@@ -452,7 +479,41 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
   })
 })
 
+const READER_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+)
+
 test.describe('Leitor de coleções (ADR-073)', () => {
+  test('leitor baixa o anexo de um item, sem poder editar (ADR-076)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await signUpAndEnter(page, uniqueEmail('leitor-anexo'))
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Capas')
+    await page.locator('#campo-rotulo-0').fill('Capa')
+    await page.locator('#campo-tipo-0').selectOption('image')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Capas', exact: true }).click()
+    await page.locator('#item-titulo').fill('Disco')
+    const capa = page.getByRole('group', { name: 'Capa' })
+    await capa
+      .getByLabel('Escolher arquivo para Capa')
+      .setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: READER_PNG })
+    await expect(capa.getByRole('button', { name: 'Ver capa.png', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await expect(page.getByRole('row', { name: /Disco/ })).toBeVisible()
+
+    await demoteOwnSpaceToViewer(page)
+    await page.reload()
+    await page.getByRole('button', { name: 'Capas', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Editar Disco' })).toHaveCount(0)
+
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Baixar capa.png' }).locator('visible=true').click()
+    expect((await download).suggestedFilename()).toBe('capa.png')
+  })
+
   test('leitor vê coleções e itens, mas não cria, edita nem importa (ADR-073)', async ({
     page,
   }) => {

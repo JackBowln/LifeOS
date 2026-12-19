@@ -76,7 +76,7 @@ Estado: **parcial** (ADR-041 a ADR-044). Entregue no código e testada em unidad
 - [~] Importação e exportação: CSV, JSON e Markdown com prévia, erros por linha e gravação tudo ou nada (ADR-042). Importação de XLSX (ADR-068): só lê a primeira planilha, até 2 MB. Exportação XLSX (ADR-072), não testada no Excel
 - [~] Leitor de código de barras e catálogo de livros: campo de código com validação GS1, consulta por ISBN no Open Library com confirmação antes de gravar, leitura pela câmera quando o navegador suporta (ADR-044). Discogs aguardando token; a câmera não foi testada em aparelho real
 - [~] Documentos com vencimento e lembretes: cadastro, situação e avisos na central (ADR-043). Anexos gravados no Storage do projeto, com miniatura para imagens (ADR-075). Pendentes: limpeza de órfãos, cota e paginação
-- [ ] Leitor de PDF com anotações persistentes: pendente (depende de biblioteca de PDF; o Storage já está ativo)
+- [~] Leitor de PDF (pdf.js, ADR-076): uma página por vez, anterior e próxima. Pendentes: anotações persistentes, texto e busca
 - [~] Notas em Markdown e diário privado: notas com pré-visualização segura, etiquetas, busca e lixeira; diário privado por data. Proteção do texto (ADR-059): salvamento automático a cada 5 s, conflito entre abas sem sobrescrever e cópia de recuperação neste dispositivo. Saída avisa e apaga as cópias da conta. Pendentes: rascunho sem título na conta (exige mudar contrato e regras), editor por blocos, histórico, backlinks, anexos e exportação de notas
 
 ## Fase 5 — Evolução e carreira
