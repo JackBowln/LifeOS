@@ -612,3 +612,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Código: `apps/web/src/core/attachments/attachment-image.ts` (`editImage`, `cropRect`, `cropClipPath`; substitui `rotateImage`), `apps/web/src/modules/collections/CollectionsPage.vue`. Testes: `attachment-image.test.ts` (geometria e prévia), `apps/web/e2e/anexos.spec.ts` (recorte de 40% numa imagem 200×100 gera miniatura de 120 px). Fixture: `apps/web/e2e/fixtures/foto-200x100.png`.
 - Limite conhecido: o recorte não tem seleção livre com o mouse nem proporção fixa. Só recorte por lado, em percentual.
 - Não testado: recorte em celular real (o e2e roda no perfil Pixel 5 do Playwright, sem toque de verdade).
+
+## ADR-072 — Exportar XLSX das coleções
+
+- Contexto: a seção 4 pede XLSX na exportação, reaproveitando as mesmas regras do CSV (proteção contra fórmulas) e carregando a biblioteca sob demanda.
+- Decisão, biblioteca: nenhuma biblioteca de escrita de XLSX entrou. `write-excel-file` depende de `archiver-node`, que é só de Node (ADR-068). A planilha é montada à mão: quatro arquivos XML mínimos, zipados com `fflate` 0.8.4. O `fflate` é MIT, tem zero dependências, já estava no projeto pela leitura de XLSX (ADR-068) e foi fixado na mesma versão.
+- Decisão, carregamento: `fflate` entra por `import()` só quando alguém clica em XLSX. Os demais formatos não mudam.
+- Decisão, conteúdo: uma planilha chamada "Itens", só itens ativos, mesmas linhas do CSV (`exportRows`). Todas as células são texto (número também), como no CSV, para ida e volta exata. Sem estilos. Célula vazia não é gravada.
+- Decisão, segurança: texto que começa com `=`, `+`, `-` ou `@` recebe apóstrofo, como no CSV. Caracteres inválidos em XML são removidos.
+- Código: `apps/web/src/core/organization/xlsx-export.ts` (`exportXlsx`, `xlsxParts`), `collection-io.ts` (`exportRows`, `fileSlug`), `CollectionIoPanel.vue`. Testes: `xlsx-export.test.ts` (ida e volta pelo leitor do projeto), `apps/web/e2e/organizacao.spec.ts` (exporta, baixa e reimporta).
+- Limite conhecido: o arquivo não foi aberto no Excel nem no LibreOffice (nenhum dos dois está disponível aqui). A compatibilidade foi verificada só pelo leitor do projeto. Testar no Excel antes de divulgar.
+- Não feito: exportar a foto e o arquivo anexado (o XLSX traz só o nome do arquivo, como o CSV).

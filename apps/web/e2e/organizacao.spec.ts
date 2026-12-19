@@ -340,4 +340,49 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
       .analyze()
     expect(results.violations, 'violações na importação .xlsx').toEqual([])
   })
+
+  test('exporta XLSX e reimporta em outra coleção com os mesmos itens (ADR-072)', async ({
+    page,
+  }) => {
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Origem xlsx')
+    await page.locator('#campo-rotulo-0').fill('Estado')
+    await page.locator('#campo-tipo-0').selectOption('enum')
+    await page.locator('#campo-opcoes-0').fill('novo, usado')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Origem xlsx', exact: true }).click()
+    const add = async (title: string, state: string): Promise<void> => {
+      await page.locator('#item-titulo').fill(title)
+      await page.locator('#item-estado').selectOption(state)
+      await page.getByRole('button', { name: 'Adicionar item' }).click()
+      await expect(page.locator('#item-titulo')).toHaveValue('')
+    }
+    await add('Abbey Road', 'novo')
+    await add('Kind of Blue', 'usado')
+
+    const downloading = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'XLSX', exact: true }).click()
+    const download = await downloading
+    expect(download.suggestedFilename()).toBe('origem-xlsx.xlsx')
+    const exported = readFileSync(await download.path())
+
+    await page.locator('#colecao-nome').fill('Destino xlsx')
+    await page.locator('#campo-rotulo-0').fill('Estado')
+    await page.locator('#campo-tipo-0').selectOption('enum')
+    await page.locator('#campo-opcoes-0').fill('novo, usado')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Destino xlsx', exact: true }).click()
+    await page.locator('#colecao-arquivo').setInputFiles({
+      name: 'origem-xlsx.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: exported,
+    })
+    await expect(page.getByText('2 linhas lidas · 0 com erro')).toBeVisible()
+    await page.getByRole('button', { name: 'Importar 2 itens', exact: true }).click()
+    await expect(page.getByText('2 itens importados.')).toBeVisible()
+    await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
+    await expect(page.getByRole('row', { name: /Kind of Blue/ })).toBeVisible()
+  })
 })

@@ -15,13 +15,14 @@ import { parseCsv, spreadsheetSafe, writeCsv } from './csv'
  * e a gravação é tudo ou nada: se alguma linha tem erro, nada entra.
  */
 
-export const IO_FORMATS = ['csv', 'json', 'md'] as const
+export const IO_FORMATS = ['csv', 'json', 'md', 'xlsx'] as const
 export type IoFormat = (typeof IO_FORMATS)[number]
 
 export const IO_FORMAT_LABEL: Record<IoFormat, string> = {
   csv: 'CSV',
   json: 'JSON',
   md: 'Markdown (tabela)',
+  xlsx: 'XLSX',
 }
 
 export const DUPLICATE_POLICIES = ['criar', 'ignorar'] as const
@@ -36,7 +37,7 @@ export interface ExportFile {
 export const JSON_FORMAT_ID = 'lifeos-colecao'
 export const JSON_FORMAT_VERSION = 1
 
-function fileSlug(name: string): string {
+export function fileSlug(name: string): string {
   return (
     searchKeyOf(name)
       .replace(/[^a-z0-9]+/g, '-')
@@ -60,10 +61,25 @@ function cellFor(field: CollectionField, value: ItemValues[string]): string {
     : text
 }
 
+/** Cabeçalho e linhas dos itens ativos, já com a proteção de planilha. Base de CSV e XLSX. */
+export function exportRows(collection: Collection, items: Item[]): string[][] {
+  const fields = collection.fields
+  const headers = ['Título', ...fields.map((field) => field.label)]
+  const live = items.filter((item) => item.state === 'active')
+  return [
+    headers,
+    ...live.map((item) => [
+      spreadsheetSafe(item.title),
+      ...fields.map((field) => cellFor(field, item.values[field.key] ?? null)),
+    ]),
+  ]
+}
+
+/** CSV, JSON e Markdown. XLSX fica em `exportXlsx` (carrega a biblioteca de zip sob demanda). */
 export function exportItems(
   collection: Collection,
   items: Item[],
-  format: IoFormat,
+  format: Exclude<IoFormat, 'xlsx'>,
   now: string,
 ): ExportFile {
   const live = items.filter((item) => item.state === 'active')
@@ -112,14 +128,11 @@ export function exportItems(
     }
   }
 
-  const rows = [
-    headers,
-    ...live.map((item) => [
-      spreadsheetSafe(item.title),
-      ...fields.map((field) => cellFor(field, item.values[field.key] ?? null)),
-    ]),
-  ]
-  return { filename: `${slug}.csv`, mime: 'text/csv;charset=utf-8', content: writeCsv(rows) }
+  return {
+    filename: `${slug}.csv`,
+    mime: 'text/csv;charset=utf-8',
+    content: writeCsv(exportRows(collection, items)),
+  }
 }
 
 function escapeMarkdownCell(value: string): string {

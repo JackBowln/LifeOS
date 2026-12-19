@@ -217,6 +217,9 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
       firebase:
         specifier: ^13.5.1
         version: 13.5.1(supports-color@7.2.0)

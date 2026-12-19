@@ -11,11 +11,11 @@ import {
   planImport,
   planTable,
   type DuplicatePolicy,
-  type ExportFile,
   type ImportPlan,
   type IoFormat,
 } from '@/core/organization/collection-io'
 import { readXlsxTable, xlsxTooLarge } from '@/core/organization/xlsx-import'
+import { exportXlsx } from '@/core/organization/xlsx-export'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
@@ -42,7 +42,7 @@ const writable = computed(() =>
 const duplicates = computed(() => plan.value?.rows.filter((row) => row.duplicate).length ?? 0)
 const failedRows = computed(() => plan.value?.rows.filter((row) => row.errors.length > 0) ?? [])
 
-function download(file: ExportFile): void {
+function download(file: { filename: string; mime: string; content: string | Blob }): void {
   const url = URL.createObjectURL(new Blob([file.content], { type: file.mime }))
   const link = document.createElement('a')
   link.href = url
@@ -53,9 +53,12 @@ function download(file: ExportFile): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function exportFormat(format: IoFormat): void {
+async function exportFormat(format: IoFormat): Promise<void> {
   feedback.value = null
-  const file = exportItems(props.collection, props.activeItems, format, new Date().toISOString())
+  const file =
+    format === 'xlsx'
+      ? await exportXlsx(props.collection, props.activeItems)
+      : exportItems(props.collection, props.activeItems, format, new Date().toISOString())
   download(file)
   feedback.value = `Exportado: ${file.filename}`
 }
@@ -139,7 +142,8 @@ async function confirmImport(): Promise<void> {
         </Button>
       </div>
       <p class="text-xs text-muted-foreground">
-        CSV sai em UTF-8 com proteção contra fórmulas. O JSON traz o schema da coleção.
+        CSV sai em UTF-8 com proteção contra fórmulas. O JSON traz o schema da coleção. O XLSX tem
+        uma planilha, com o texto como está no CSV.
       </p>
     </div>
 
