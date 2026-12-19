@@ -688,3 +688,11 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
   - A janela de 24 horas é uma aproximação. Um formulário deixado aberto por mais de um dia pode ter o anexo removido antes de ser salvo.
   - A limpeza é manual, pelo botão. Não há agendamento, porque agendar exige o Cloud Scheduler.
   - A limpeza lista todos os arquivos e todos os itens do espaço. O custo cresce com o espaço; para espaços grandes, precisa de paginação.
+
+## ADR-078 — Cartões do Kanban: densidade e campos visíveis
+
+- Contexto: a seção 2 pede cartões com capa, densidade, campos visíveis, etiquetas e progresso. Uma tarefa tem título, prioridade, projeto, prazo, recorrência e bloqueios. Não tem capa, etiquetas nem progresso por cartão.
+- Decisão: o quadro ganha a escolha de densidade (confortável ou compacta) e a escolha de campos (prioridade, projeto, prazo e recorrência). A escolha fica no aparelho, em `lifeos.kanbanCards.v1`, e não na conta: é uma escolha de tela. Dado salvo inválido volta ao padrão.
+- Decisão, o que não foi feito: capa, etiquetas e progresso por cartão. Cada um exige campo novo no contrato da tarefa. Esse campo novo mexe nas regras do Firestore, que ainda não foram autorizadas para publicar. O progresso por projeto já existe, nas visões de projeto.
+- Testes: `kanban-card-prefs.test.ts` (leitura tolerante da preferência). E2E em `work.spec.ts` (desmarcar o prazo e trocar a densidade, depois recarregar e ver a escolha mantida), nos dois perfis.
+- Limites: a preferência não sincroniza entre aparelhos. A densidade só muda espaçamento e tamanho do texto do cartão; o seletor de coluna continua em todos.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   PRIORITIES,
   TASK_STATUSES,
@@ -39,6 +39,12 @@ import {
   type TaskScreenState,
 } from '@/core/work/saved-filters'
 import BoardColumnsPanel from './BoardColumnsPanel.vue'
+import {
+  CARD_FIELD_KEYS,
+  CARD_PREFS_KEY,
+  parseCardPrefs,
+  type CardFieldKey,
+} from './kanban-card-prefs'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -50,6 +56,33 @@ const preferences = usePreferencesStore()
 
 /** Visão ativa: uma das visões de tarefas (Kanban, lista, prazos, backlog) ou a lixeira. */
 const view = ref<TaskView | 'trash'>('board')
+
+/** Aparência dos cartões, guardada neste aparelho (ADR-078). */
+const CARD_FIELD_OPTIONS: { key: CardFieldKey; label: string }[] = [
+  { key: 'priority', label: 'Prioridade' },
+  { key: 'project', label: 'Projeto' },
+  { key: 'due', label: 'Prazo' },
+  { key: 'recurrence', label: 'Recorrência' },
+]
+function readCardPrefs(): string | null {
+  try {
+    return window.localStorage.getItem(CARD_PREFS_KEY)
+  } catch {
+    return null
+  }
+}
+const cardPrefs = ref(parseCardPrefs(readCardPrefs()))
+watch(
+  cardPrefs,
+  (value) => {
+    try {
+      window.localStorage.setItem(CARD_PREFS_KEY, JSON.stringify(value))
+    } catch {
+      // Armazenamento cheio ou bloqueado: a escolha vale só nesta tela.
+    }
+  },
+  { deep: true },
+)
 const query = ref('')
 const priorityFilter = ref<Priority | 'all'>('all')
 const projectFilter = ref<string | 'all'>('all')
@@ -499,6 +532,32 @@ const PRIORITY_OPTIONS = PRIORITIES
         <p class="sr-only" aria-live="polite">{{ dragAnnouncement }}</p>
       </div>
 
+      <div v-if="view === 'board'" class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+        <div class="flex items-center gap-2">
+          <label for="densidade-cartoes">Densidade dos cartões</label>
+          <select
+            id="densidade-cartoes"
+            v-model="cardPrefs.density"
+            :class="fieldClass"
+            class="h-8 w-auto text-xs"
+          >
+            <option value="comfortable">Confortável</option>
+            <option value="compact">Compacta</option>
+          </select>
+        </div>
+        <fieldset class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <legend class="mr-1">Campos no cartão:</legend>
+          <label
+            v-for="field in CARD_FIELD_OPTIONS"
+            :key="field.key"
+            class="flex items-center gap-1"
+          >
+            <input v-model="cardPrefs.fields[field.key]" type="checkbox" class="size-4" />
+            {{ field.label }}
+          </label>
+        </fieldset>
+      </div>
+
       <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
         Carregando tarefas…
       </p>
@@ -547,8 +606,11 @@ const PRIORITY_OPTIONS = PRIORITIES
           <article
             v-for="task in columns[column.status]"
             :key="task.id"
-            class="space-y-2 rounded-md border border-border bg-card p-3 text-sm transition-opacity duration-150 motion-reduce:transition-none"
-            :class="drag?.taskId === task.id ? 'opacity-60' : ''"
+            class="rounded-md border border-border bg-card text-sm transition-opacity duration-150 motion-reduce:transition-none"
+            :class="[
+              cardPrefs.density === 'compact' ? 'space-y-1 p-2' : 'space-y-2 p-3',
+              drag?.taskId === task.id ? 'opacity-60' : '',
+            ]"
           >
             <div class="flex items-start gap-2">
               <button
@@ -572,15 +634,23 @@ const PRIORITY_OPTIONS = PRIORITIES
                 {{ task.title }}
               </h3>
             </div>
-            <p class="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-              <span>{{ PRIORITY_LABEL[task.priority] }}</span>
-              <span v-if="task.projectId && projectNames.get(task.projectId)">{{
-                projectNames.get(task.projectId)
-              }}</span>
-              <span v-if="dueLabel(task)" :class="dueLabel(task)?.tone">{{
+            <p
+              v-if="CARD_FIELD_KEYS.some((key) => cardPrefs.fields[key])"
+              class="flex flex-wrap gap-x-2 text-xs text-muted-foreground"
+            >
+              <span v-if="cardPrefs.fields.priority">{{ PRIORITY_LABEL[task.priority] }}</span>
+              <span
+                v-if="
+                  cardPrefs.fields.project && task.projectId && projectNames.get(task.projectId)
+                "
+                >{{ projectNames.get(task.projectId) }}</span
+              >
+              <span v-if="cardPrefs.fields.due && dueLabel(task)" :class="dueLabel(task)?.tone">{{
                 dueLabel(task)?.text
               }}</span>
-              <span v-if="task.recurrence">{{ describeRecurrence(task.recurrence) }}</span>
+              <span v-if="cardPrefs.fields.recurrence && task.recurrence">{{
+                describeRecurrence(task.recurrence)
+              }}</span>
             </p>
             <div class="flex flex-wrap items-center gap-2">
               <label class="sr-only" :for="`mover-${task.id}`">Mover "{{ task.title }}"</label>

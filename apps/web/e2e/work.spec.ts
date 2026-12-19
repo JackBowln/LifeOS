@@ -21,6 +21,29 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await signUpAndEnter(page, uniqueEmail('trabalho'))
   })
 
+  test('Kanban: densidade e campos do cartão ficam salvos neste aparelho (ADR-078)', async ({
+    page,
+  }) => {
+    await createTask(page, 'Pagar conta', { due: todayLisbon() })
+    await page.goto('/tarefas')
+    const card = page
+      .locator('article')
+      .filter({ has: page.getByRole('heading', { name: 'Pagar conta' }) })
+    await expect(card.getByText('Vence hoje')).toBeVisible()
+    await expect(card).toHaveClass(/space-y-2/)
+
+    await page.getByRole('checkbox', { name: 'Prazo' }).uncheck()
+    await expect(card.getByText('Vence hoje')).toHaveCount(0)
+    await page.getByLabel('Densidade dos cartões').selectOption('compact')
+    await expect(card).toHaveClass(/space-y-1/)
+
+    await page.reload()
+    await expect(page.getByLabel('Densidade dos cartões')).toHaveValue('compact')
+    await expect(page.getByRole('checkbox', { name: 'Prazo' })).not.toBeChecked()
+    await expect(card.getByText('Vence hoje')).toHaveCount(0)
+    await expect(card.getByRole('heading', { name: 'Pagar conta' })).toBeVisible()
+  })
+
   test('captura, vira tarefa, muda de coluna e vai e volta da lixeira', async ({ page }) => {
     await page.goto('/caixa-de-entrada')
     await page.getByLabel('O que você quer guardar?').fill('Ligar para a escola')
