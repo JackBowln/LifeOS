@@ -623,3 +623,11 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Código: `apps/web/src/core/organization/xlsx-export.ts` (`exportXlsx`, `xlsxParts`), `collection-io.ts` (`exportRows`, `fileSlug`), `CollectionIoPanel.vue`. Testes: `xlsx-export.test.ts` (ida e volta pelo leitor do projeto), `apps/web/e2e/organizacao.spec.ts` (exporta, baixa e reimporta).
 - Limite conhecido: o arquivo não foi aberto no Excel nem no LibreOffice (nenhum dos dois está disponível aqui). A compatibilidade foi verificada só pelo leitor do projeto. Testar no Excel antes de divulgar.
 - Não feito: exportar a foto e o arquivo anexado (o XLSX traz só o nome do arquivo, como o CSV).
+
+## ADR-073 — Leitor de coleções só vê
+
+- Contexto: a tela de coleções mostrava criar, editar, mover, importar e enviar à lixeira mesmo para quem tem papel de leitor (`viewer`). O servidor já recusava a gravação, mas a pessoa só via "Não foi possível salvar".
+- Decisão: a tela usa o mesmo critério de Tarefas (`spaces.activeSpace.role !== 'viewer'`). Para o leitor, somem os formulários de nova coleção, de cadastro por foto, de item, de campo novo, a importação e os botões de editar, lixeira e restaurar. Aparece um aviso de leitura. Exportar continua disponível, porque é leitura.
+- Decisão, o que não mudou: as regras do servidor continuam sendo a barreira real. O teste de regras cobre o leitor sem criar, editar ou apagar itens (`tests/rules/organization.test.ts`).
+- Limite conhecido: o leitor não baixa anexos. Ver e Baixar ficam no formulário de item, que foi escondido para ele. Miniaturas de imagem continuam visíveis na lista. Baixar anexo para leitor exige uma visão de leitura do item, ainda não feita.
+- Testes: `apps/web/e2e/organizacao.spec.ts` ("Leitor de coleções"). O teste troca o papel do próprio usuário para `viewer` no emulador, com o token de administrador do emulador, e confere a tela e o axe nos dois perfis. Também corrige um problema de acessibilidade: a tabela com rolagem horizontal agora é focável pelo teclado (`role="region"`, `tabindex="0"`).

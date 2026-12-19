@@ -23,7 +23,7 @@ import { fieldClass } from '@/shared/ui/field.variants'
  * Importação e exportação (ADR-042). Exportar leva os itens ativos. Importar mostra o plano
  * antes: se houver erro em qualquer linha, nada é gravado.
  */
-const props = defineProps<{ collection: Collection; activeItems: Item[] }>()
+const props = defineProps<{ collection: Collection; activeItems: Item[]; canEdit: boolean }>()
 const organization = useOrganizationStore()
 
 const plan = ref<ImportPlan | null>(null)
@@ -147,7 +147,7 @@ async function confirmImport(): Promise<void> {
       </p>
     </div>
 
-    <div class="space-y-2 border-t border-border pt-4">
+    <div v-if="canEdit" class="space-y-2 border-t border-border pt-4">
       <label for="colecao-arquivo" class="text-sm font-medium"
         >Importar arquivo (CSV, JSON, Markdown ou XLSX)</label
       >

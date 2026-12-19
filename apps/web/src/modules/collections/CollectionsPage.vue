@@ -14,6 +14,7 @@ import {
   type Item,
 } from '@lifeos/contracts'
 import { useOrganizationStore } from '@/core/organization/organization.store'
+import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import { watch } from 'vue'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
@@ -54,6 +55,9 @@ import { suggestionValues } from '@/core/catalog/suggestion-fields'
  */
 useOrganizationData()
 const organization = useOrganizationStore()
+const spaces = useSpacesStore()
+// Leitor (viewer) vê coleções e itens, mas não cria, edita, move, importa nem envia à lixeira (ADR-073).
+const canEdit = computed(() => spaces.activeSpace?.role !== 'viewer')
 
 const TYPE_LABEL: Record<FieldType, string> = {
   text: 'Texto',
@@ -654,7 +658,17 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
       description="Inventários com campos próprios: LPs, livros, equipamentos e o que mais você quiser guardar."
     />
 
+    <p
+      v-if="!canEdit"
+      role="status"
+      class="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground"
+    >
+      Você lê este espaço: pode ver coleções e itens. Criar, editar, mover, importar e enviar à
+      lixeira fica com quem edita.
+    </p>
+
     <section
+      v-if="canEdit"
       aria-labelledby="cadastro-foto"
       class="space-y-4 rounded-lg border border-border bg-card p-5"
     >
@@ -780,6 +794,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
     </section>
 
     <section
+      v-if="canEdit"
       aria-labelledby="nova-colecao"
       class="space-y-4 rounded-lg border border-border bg-card p-5"
     >
@@ -1032,7 +1047,13 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
               : 'Nenhum item ainda. Adicione o primeiro abaixo.'
           }}
         </p>
-        <div v-else-if="view === 'tabela'" class="overflow-x-auto rounded-lg border border-border">
+        <div
+          v-else-if="view === 'tabela'"
+          tabindex="0"
+          role="region"
+          aria-label="Tabela de itens"
+          class="overflow-x-auto rounded-lg border border-border"
+        >
           <table class="w-full min-w-[32rem] text-left text-sm">
             <caption class="sr-only">
               Itens de
@@ -1077,6 +1098,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                 </td>
                 <td class="whitespace-nowrap px-3 py-2">
                   <CollectionItemActions
+                    v-if="canEdit"
                     :item="item"
                     :show-trash="showTrash"
                     :disabled="organization.isBusy || !organization.workspaceReady"
@@ -1113,6 +1135,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                   </p>
                 </div>
                 <CollectionItemActions
+                  v-if="canEdit"
                   :item="item"
                   :show-trash="showTrash"
                   :disabled="organization.isBusy || !organization.workspaceReady"
@@ -1160,6 +1183,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                   </p>
                 </div>
                 <CollectionItemActions
+                  v-if="canEdit"
                   :item="item"
                   :show-trash="showTrash"
                   :disabled="organization.isBusy || !organization.workspaceReady"
@@ -1173,6 +1197,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
         </div>
 
         <section
+          v-if="canEdit"
           aria-labelledby="item-formulario"
           class="space-y-4 rounded-lg border border-border bg-card p-5"
         >
@@ -1371,9 +1396,10 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
         </section>
       </section>
 
-      <CollectionIoPanel :collection="selected" :active-items="activeItems" />
+      <CollectionIoPanel :collection="selected" :active-items="activeItems" :can-edit="canEdit" />
 
       <section
+        v-if="canEdit"
         aria-labelledby="campos-colecao"
         class="space-y-4 rounded-lg border border-border bg-card p-5"
       >
@@ -1467,7 +1493,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
             <p class="break-words font-medium">{{ item.title }}</p>
           </div>
           <Button
-            v-if="!showTrash"
+            v-if="canEdit && !showTrash"
             variant="ghost"
             size="sm"
             :aria-label="`Enviar para a lixeira: ${item.title}`"
@@ -1476,7 +1502,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
             >Lixeira</Button
           >
           <Button
-            v-else
+            v-else-if="canEdit"
             variant="outline"
             size="sm"
             :aria-label="`Restaurar ${item.title}`"

@@ -1,8 +1,44 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+
+const FIRESTORE_DOCS = 'http://127.0.0.1:8080/v1/projects/demo-lifeos/databases/(default)/documents'
+
+/**
+ * Troca o espaço pessoal do usuário da página para leitor, pelo emulador (token de administrador).
+ * O uid vem do módulo de Firebase da própria página. ADR-073.
+ */
+async function demoteOwnSpaceToViewer(page: Page): Promise<void> {
+  const uid = await page.evaluate(async () => {
+    const path = '/src/core/firebase/firebase.ts'
+    const mod = (await import(/* @vite-ignore */ path)) as {
+      getFirebase: () => { auth: { currentUser: { uid: string } | null } }
+    }
+    return mod.getFirebase().auth.currentUser?.uid ?? null
+  })
+  if (!uid) throw new Error('usuário de teste não entrou')
+  const admin = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }
+  const memberships = (await (
+    await fetch(`${FIRESTORE_DOCS}/users/${uid}/memberships`, { headers: admin })
+  ).json()) as { documents?: { name: string }[] }
+  const body = JSON.stringify({ fields: { role: { stringValue: 'viewer' } } })
+  for (const doc of memberships.documents ?? []) {
+    const workspaceId = doc.name.split('/').pop() ?? ''
+    for (const path of [
+      `users/${uid}/memberships/${workspaceId}`,
+      `workspaces/${workspaceId}/members/${uid}`,
+    ]) {
+      const response = await fetch(`${FIRESTORE_DOCS}/${path}?updateMask.fieldPaths=role`, {
+        method: 'PATCH',
+        headers: admin,
+        body,
+      })
+      if (!response.ok) throw new Error(`não trocou o papel em ${path}: ${response.status}`)
+    }
+  }
+}
 
 test.describe('Fase 4: notas, diário, documentos e coleções', () => {
   test.beforeEach(async ({ page }) => {
@@ -413,5 +449,46 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     })
     await expect(page.getByText('Não foi possível ler este .xlsx.')).toBeVisible()
     await expect(page.getByRole('button', { name: /Importar \d+ itens?/ })).toHaveCount(0)
+  })
+})
+
+test.describe('Leitor de coleções (ADR-073)', () => {
+  test('leitor vê coleções e itens, mas não cria, edita nem importa (ADR-073)', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const email = uniqueEmail('leitor')
+    await signUpAndEnter(page, email)
+    await page.goto('/colecoes')
+    await page.locator('#colecao-nome').fill('Leitura')
+    await page.locator('#campo-rotulo-0').fill('Estado')
+    await page.locator('#campo-tipo-0').selectOption('enum')
+    await page.locator('#campo-opcoes-0').fill('novo, usado')
+    await page.getByRole('button', { name: 'Criar coleção' }).click()
+    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await page.getByRole('button', { name: 'Leitura', exact: true }).click()
+    await page.locator('#item-titulo').fill('Abbey Road')
+    await page.locator('#item-estado').selectOption('novo')
+    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
+
+    await demoteOwnSpaceToViewer(page)
+    await page.reload()
+    await page.getByRole('button', { name: 'Leitura', exact: true }).click()
+
+    await expect(page.getByRole('status').filter({ hasText: 'Você lê este espaço' })).toBeVisible()
+    await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'XLSX', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Criar coleção' })).toHaveCount(0)
+    await expect(page.locator('#item-titulo')).toHaveCount(0)
+    await expect(page.locator('#colecao-arquivo')).toHaveCount(0)
+    await expect(page.locator('#foto-arquivo')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Editar Abbey Road' })).toHaveCount(0)
+
+    await page.mouse.move(0, 0)
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações na visão de leitor').toEqual([])
   })
 })
