@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  attachmentPath,
+  AttachmentSchema,
+  attachmentThumbPath,
+  checkItemValues,
   CollectionDraftSchema,
   DocumentDraftSchema,
   ItemSchema,
+  itemSearchKey,
   JournalDraftSchema,
   NoteDraftSchema,
-  attachmentPath,
-  checkItemValues,
-  itemSearchKey,
   safeFileName,
   type CollectionField,
 } from './organization'
@@ -226,6 +228,20 @@ describe('anexos de imagem e arquivo (ADR-063)', () => {
     expect(attachmentPath('ws1', 'att_9', 'foto.jpg')).toBe(
       'workspaces/ws1/attachments/att_9/foto.jpg',
     )
+  })
+
+  it('miniatura de anexo: mesma pasta do anexo, nunca fora do espaço', () => {
+    expect(attachmentThumbPath('ws1', 'att_1')).toBe(
+      'workspaces/ws1/attachments/att_1/miniatura-att_1.jpg',
+    )
+    expect(
+      AttachmentSchema.safeParse({ ...ATTACHMENT, thumbPath: attachmentThumbPath('ws1', 'att_1') })
+        .success,
+    ).toBe(true)
+    expect(
+      AttachmentSchema.safeParse({ ...ATTACHMENT, thumbPath: 'workspaces/ws1/outra/x.jpg' })
+        .success,
+    ).toBe(false)
   })
 
   it('a busca encontra o nome do arquivo anexado', () => {

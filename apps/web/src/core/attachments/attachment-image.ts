@@ -91,3 +91,42 @@ export async function editImage(
     bitmap.close()
   }
 }
+
+/** Lado maior da miniatura da galeria, em pixels. */
+export const THUMB_MAX_SIDE = 320
+
+/** Tamanho da miniatura: o lado maior vai até `max`. Nunca aumenta a imagem. */
+export function thumbSize(
+  width: number,
+  height: number,
+  max: number,
+): { width: number; height: number } {
+  const scale = Math.min(1, max / Math.max(width, height))
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  }
+}
+
+/** Miniatura JPEG para a galeria. Redesenhada num canvas, então sem EXIF; fundo branco no lugar da transparência. */
+export async function makeThumbnail(file: Blob, max = THUMB_MAX_SIDE): Promise<Blob> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  try {
+    const size = thumbSize(bitmap.width, bitmap.height, max)
+    const canvas = document.createElement('canvas')
+    canvas.width = size.width
+    canvas.height = size.height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('canvas-indisponivel')
+    context.fillStyle = '#ffffff'
+    context.fillRect(0, 0, size.width, size.height)
+    context.drawImage(bitmap, 0, 0, size.width, size.height)
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, 'image/jpeg', 0.8),
+    )
+    if (!blob) throw new Error('codificacao-falhou')
+    return blob
+  } finally {
+    bitmap.close()
+  }
+}

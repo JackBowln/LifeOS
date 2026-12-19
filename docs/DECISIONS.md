@@ -643,3 +643,19 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
   - FAIL 50 em `TasksPage.vue`: o linter lê `{{ columnTitle(column) }}` como palavra longa. Avaliado como falso positivo; a quebra é garantida pela regra global de títulos. A confirmar com `--render` em servidor de desenvolvimento.
   - REFLEX 26b: estados `:active` dos controles do Kanban ainda não definidos. Pendente, não resolvido nesta fatia.
 - Pendente do redesenho: densidade e capa dos cartões, ordem dentro da coluna, estados vazios com ação, e as telas Hoje, Notas e Música.
+
+## ADR-075 — Storage ativo e miniatura de imagem
+
+- Contexto: o dono ativou o Storage do projeto real. O bucket padrão é `life-os-c856a.firebasestorage.app`; o bundle publicado aponta para ele. As regras de `storage.rules` foram publicadas com `firebase deploy --only storage`, em 2026-12-19, sem mudança de texto em relação ao repositório. A galeria carregava a foto inteira (limite de ADR-070 e ADR-071).
+- Decisão: imagens ganham uma miniatura JPEG de até 320 px no lado maior. Ela é gerada no navegador antes do envio e fica na mesma pasta do anexo, em `workspaces/{ws}/attachments/{id}/miniatura-{id}.jpg`. O nome leva o id do anexo, para não colidir com o arquivo enviado pela pessoa.
+- Decisão, contrato: `AttachmentSchema` ganha `thumbPath` opcional, com a mesma verificação de pasta do `path`. Anexos antigos não têm miniatura e a galeria mostra a imagem inteira, sem migração.
+- Decisão, falhas: se a miniatura não for gerada ou não for enviada, o anexo segue sem ela. A imagem continua valendo.
+- Decisão, remoção: `discardFile` recebe o anexo e apaga o arquivo e a miniatura. Os cinco pontos de remoção do `CollectionsPage` passaram a passar o anexo inteiro.
+- Regras: a regra existente de `attachments/{id}/{fileName}` já cobre a miniatura (tipo `image/jpeg`, tamanho até 10 MB, sem sobrescrever). Por isso nenhuma regra nova foi publicada.
+- Testes: `attachment-image.test.ts` (tamanho da miniatura), `organization.test.ts` (caminho e verificação de `thumbPath`) e `anexos.spec.ts` ("foto grande": 800 px na foto, 320 px na galeria, nos dois perfis). `pnpm check` passou (unit web 328, contratos 128, functions 82; rules 116). `pnpm test:e2e`: 179 passaram e 1 pulado.
+- Limites conhecidos:
+  - Só uploads novos ganham miniatura. Anexos antigos continuam com a imagem inteira.
+  - A miniatura não tem cancelar próprio: é pequena e começa depois da imagem.
+  - A limpeza de órfãos ainda não existe. Um envio que falha no meio pode deixar arquivo sem item, como antes.
+  - A região do bucket não foi confirmada pelo repositório. A cota gratuita de 5 GB vale só para `us-central1`, `us-east1` e `us-west1`, segundo a [página de preços](https://firebase.google.com/pricing).
+  - Os testes rodaram só no emulador. Nenhum arquivo real foi enviado ao Storage de produção.

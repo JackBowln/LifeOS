@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cropClipPath, cropRect, NO_CROP } from './attachment-image'
+import { cropClipPath, cropRect, NO_CROP, thumbSize } from './attachment-image'
 
 describe('recorte da imagem (ADR-071)', () => {
   it('sem giro, o recorte tira os lados indicados da imagem original', () => {
@@ -37,5 +37,16 @@ describe('recorte da imagem (ADR-071)', () => {
     // Girando 90° no sentido horário, o lado direito visto é o lado de cima da imagem original.
     expect(cropClipPath({ ...NO_CROP, right: 50 }, 1)).toBe('inset(50% 0% 0% 0%)')
     expect(cropClipPath({ ...NO_CROP, top: 20 }, 1)).toBe('inset(0% 0% 0% 20%)')
+  })
+})
+
+describe('miniatura (galeria)', () => {
+  it('reduz o lado maior até o limite e mantém a proporção', () => {
+    expect(thumbSize(1200, 600, 320)).toEqual({ width: 320, height: 160 })
+    expect(thumbSize(600, 1200, 320)).toEqual({ width: 160, height: 320 })
+  })
+
+  it('imagem pequena não é aumentada', () => {
+    expect(thumbSize(200, 100, 320)).toEqual({ width: 200, height: 100 })
   })
 })

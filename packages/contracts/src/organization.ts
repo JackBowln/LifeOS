@@ -247,6 +247,8 @@ export const AttachmentSchema = z
     contentType: z.string().max(100),
     size: z.number().int().nonnegative().max(ATTACHMENT_MAX_BYTES),
     path: z.string().max(400),
+    /** Só imagens têm miniatura. Anexos antigos não têm. */
+    thumbPath: z.string().max(400).optional(),
     uploadedAt: UtcInstantSchema,
   })
   .refine(
@@ -254,6 +256,13 @@ export const AttachmentSchema = z
       attachment.path.startsWith('workspaces/') &&
       attachment.path.includes(`/attachments/${attachment.id}/`),
     'Caminho do arquivo não confere com o anexo',
+  )
+  .refine(
+    (attachment) =>
+      attachment.thumbPath === undefined ||
+      (attachment.thumbPath.startsWith('workspaces/') &&
+        attachment.thumbPath.includes(`/attachments/${attachment.id}/`)),
+    'Caminho da miniatura não confere com o anexo',
   )
 export type Attachment = z.infer<typeof AttachmentSchema>
 
@@ -280,6 +289,14 @@ export function attachmentPath(
   fileName: string,
 ): string {
   return `workspaces/${workspaceId}/attachments/${attachmentId}/${safeFileName(fileName)}`
+}
+
+/**
+ * Miniatura JPEG de uma imagem, na mesma pasta do anexo. O nome leva o id do anexo, para não
+ * colidir com o arquivo enviado pela pessoa.
+ */
+export function attachmentThumbPath(workspaceId: string, attachmentId: string): string {
+  return `workspaces/${workspaceId}/attachments/${attachmentId}/miniatura-${attachmentId}.jpg`
 }
 
 /** Valor gravado de um campo. Sem valor = null. Tipo real é conferido por checkItemValues. */

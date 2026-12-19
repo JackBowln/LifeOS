@@ -242,7 +242,7 @@ const captureUploads = computed(() =>
 
 function dropCapturePhoto(): void {
   attachments.discardPending(CAPTURE_KEY)
-  if (capturePhoto.value) void attachments.discardFile(capturePhoto.value.path)
+  if (capturePhoto.value) void attachments.discardFile(capturePhoto.value)
   capturePhoto.value = null
 }
 
@@ -289,7 +289,7 @@ async function sendCapture(): Promise<void> {
       count: 0,
       onDone: (photo) => {
         if (seq === captureSeq) capturePhoto.value = photo
-        else void attachments.discardFile(photo.path)
+        else void attachments.discardFile(photo)
       },
     })
     if (message) captureError.value = message
@@ -415,7 +415,7 @@ function clearAttachments(): void {
   attachments.discardPending()
   const stored = new Set(storedAttachments.value.map((item) => item.id))
   for (const item of Object.values(itemAttachments.value).flat()) {
-    if (!stored.has(item.id)) void attachments.discardFile(item.path)
+    if (!stored.has(item.id)) void attachments.discardFile(item)
   }
   itemAttachments.value = {}
   storedAttachments.value = []
@@ -431,7 +431,7 @@ onBeforeUnmount(() => {
 function onRemoved(attachment: Attachment): void {
   if (storedAttachments.value.some((item) => item.id === attachment.id)) {
     droppedAttachments.value = [...droppedAttachments.value, attachment]
-  } else void attachments.discardFile(attachment.path)
+  } else void attachments.discardFile(attachment)
 }
 
 // Mover item (ADR-067): a coleção pode ser trocada no formulário de edição. Valores de campos que
@@ -551,7 +551,7 @@ async function saveItem(): Promise<void> {
         : 'Item adicionado.'
     // Gravado: os anexos do formulário agora pertencem ao item. Os trocados ou tirados saem do Storage.
     storedAttachments.value = Object.values(itemAttachments.value).flat()
-    for (const item of droppedAttachments.value) void attachments.discardFile(item.path)
+    for (const item of droppedAttachments.value) void attachments.discardFile(item)
     resetItemForm()
   } else itemError.value = organization.actionError
 }

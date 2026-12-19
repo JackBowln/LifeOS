@@ -1,10 +1,15 @@
 import { defineStore } from 'pinia'
 import type { UploadTask } from 'firebase/storage'
 import { ref } from 'vue'
-import { ATTACHMENTS_PER_FIELD_MAX, attachmentPath, type Attachment } from '@lifeos/contracts'
+import {
+  ATTACHMENTS_PER_FIELD_MAX,
+  attachmentPath,
+  attachmentThumbPath,
+  type Attachment,
+} from '@lifeos/contracts'
 import { newRecordId } from '@/core/work/work.repo'
 import { attachmentName, checkAttachmentFile, type AttachmentKind } from './attachment-files'
-import { stripImageMetadata } from './attachment-image'
+import { makeThumbnail, stripImageMetadata } from './attachment-image'
 import { removeAttachment, startUpload } from './attachments.repo'
 
 /**
@@ -28,6 +33,8 @@ export interface UploadEntry {
   path: string
   blob: Blob
   contentType: string
+  // Miniatura de imagens. Sem ela, a galeria mostra a imagem inteira.
+  thumb: { path: string; blob: Blob } | null
   onDone: (attachment: Attachment) => void
   task: UploadTask | null
 }
@@ -67,20 +74,24 @@ export const useAttachmentsStore = defineStore('attachments', () => {
     const { task, done } = started
     patch(entry.id, { task })
     done.then(
-      () => {
+      async () => {
+        // A miniatura vai depois da imagem e é pequena, então não tem cancelar próprio. Se falhar,
+        // o anexo vale sem ela.
+        const thumbPath = entry.thumb ? await uploadThumb(entry.thumb) : undefined
         const attachment: Attachment = {
           id: entry.attachmentId,
           name: entry.name,
           contentType: entry.contentType,
           size: entry.blob.size,
           path: entry.path,
+          ...(thumbPath ? { thumbPath } : {}),
           uploadedAt: new Date().toISOString(),
         }
         // Se o formulário foi descartado durante o envio, o arquivo não tem para onde ir.
         const wanted = uploads.value.some((item) => item.id === entry.id)
         uploads.value = uploads.value.filter((item) => item.id !== entry.id)
         if (wanted) entry.onDone(attachment)
-        else void discardFile(entry.path)
+        else void discardFile(attachment)
       },
       (error: unknown) => {
         if (isCode(error, 'storage/canceled')) {
@@ -122,6 +133,16 @@ export const useAttachmentsStore = defineStore('attachments', () => {
 
     const name = attachmentName(input.file.name)
     const attachmentId = newRecordId()
+    // Sem miniatura (falha ao gerar), o anexo continua valendo com a imagem inteira.
+    const thumb = check.contentType.startsWith('image/')
+      ? await makeThumbnail(blob).then(
+          (thumbBlob) => ({
+            path: attachmentThumbPath(input.workspaceId, attachmentId),
+            blob: thumbBlob,
+          }),
+          () => null,
+        )
+      : null
     const entry: UploadEntry = {
       id: newRecordId(),
       fieldKey: input.fieldKey,
@@ -134,6 +155,7 @@ export const useAttachmentsStore = defineStore('attachments', () => {
       path: attachmentPath(input.workspaceId, attachmentId, name),
       blob,
       contentType: blob.type || check.contentType,
+      thumb,
       onDone: input.onDone,
       task: null,
     }
@@ -166,12 +188,25 @@ export const useAttachmentsStore = defineStore('attachments', () => {
     uploads.value = uploads.value.filter((item) => !affected.includes(item))
   }
 
-  /** Remove um arquivo do Storage, ignorando erro de rede (o item fica sem o anexo de qualquer jeito). */
-  async function discardFile(path: string): Promise<void> {
+  /** Remove o arquivo e a miniatura do Storage, ignorando erro de rede (o item fica sem o anexo de qualquer jeito). */
+  async function discardFile(file: Pick<Attachment, 'path' | 'thumbPath'>): Promise<void> {
+    const paths = [file.path, file.thumbPath].filter((path): path is string => Boolean(path))
+    await Promise.all(
+      paths.map((path) =>
+        removeAttachment(path).catch(() => {
+          // Órfão: fica no Storage até uma limpeza futura (ADR-063).
+        }),
+      ),
+    )
+  }
+
+  /** Envia a miniatura. Falha vira nulo: o anexo segue sem ela. */
+  async function uploadThumb(thumb: { path: string; blob: Blob }): Promise<string | undefined> {
     try {
-      await removeAttachment(path)
+      await startUpload(thumb.path, thumb.blob, 'image/jpeg', () => undefined).done
+      return thumb.path
     } catch {
-      // Órfão: fica no Storage até uma limpeza futura (ADR-063).
+      return undefined
     }
   }
 

@@ -218,6 +218,36 @@ test.describe('Cadastrar por foto como ação global (ADR-070)', () => {
 })
 
 test.describe('Recorte no cadastro por foto (ADR-071)', () => {
+  test('foto grande: a galeria mostra a miniatura de 320 px, não a imagem inteira', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await signUpAndEnter(page, uniqueEmail('miniatura'))
+    await page.goto('/colecoes')
+    await expect(page.locator('#foto-arquivo')).toBeEnabled()
+    // Imagem de 800 px gerada no próprio navegador, sem fixture binária a mais.
+    const bytes = await page.evaluate(async () => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 800
+      canvas.height = 400
+      canvas.getContext('2d')?.fillRect(0, 0, 800, 400)
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+      return Array.from(new Uint8Array(await (blob as Blob).arrayBuffer()))
+    })
+    await page.locator('#foto-arquivo').setInputFiles({
+      name: 'grande.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(bytes),
+    })
+    await expect(page.getByText('Foto enviada.')).toBeVisible()
+    await page.locator('#foto-titulo').fill('Foto grande')
+    await page.getByRole('button', { name: 'Salvar cadastro' }).click()
+    await expect(page.getByText('Cadastro salvo sem coleção.')).toBeVisible()
+    await page.getByRole('button', { name: 'Sem coleção', exact: true }).click()
+    const thumb = page.getByRole('img', { name: 'grande.png' }).first()
+    await expect.poll(() => thumb.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(320)
+  })
+
   test('recorta 40% da direita antes de salvar e a lista de itens sem coleção mostra só o recorte', async ({
     page,
   }) => {

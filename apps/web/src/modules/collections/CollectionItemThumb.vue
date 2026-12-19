@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { Attachment } from '@lifeos/contracts'
 import { readAttachment } from '@/core/attachments/attachments.repo'
 
 /**
  * Prévia de uma imagem na galeria. Lê os bytes com a sessão da pessoa e mostra por endereço local,
- * sem link público. shortcut: usa a imagem inteira, sem miniatura gerada; miniatura quando a galeria
- * ficar pesada para coleções grandes.
+ * sem link público. Usa a miniatura quando ela existe; anexos antigos mostram a imagem inteira.
  */
 const props = defineProps<{ attachment: Attachment }>()
 
+const source = computed(() =>
+  props.attachment.thumbPath
+    ? { path: props.attachment.thumbPath, type: 'image/jpeg' }
+    : { path: props.attachment.path, type: props.attachment.contentType },
+)
 const url = ref<string | null>(null)
 const failed = ref(false)
 let current: string | null = null
@@ -20,15 +24,15 @@ function release(): void {
 }
 
 watch(
-  () => props.attachment.path,
+  () => source.value.path,
   async (path) => {
     release()
     url.value = null
     failed.value = false
     try {
-      const next = URL.createObjectURL(await readAttachment(path, props.attachment.contentType))
+      const next = URL.createObjectURL(await readAttachment(path, source.value.type))
       // A prop pode ter trocado enquanto a imagem carregava.
-      if (path !== props.attachment.path) URL.revokeObjectURL(next)
+      if (path !== source.value.path) URL.revokeObjectURL(next)
       else {
         current = next
         url.value = next
