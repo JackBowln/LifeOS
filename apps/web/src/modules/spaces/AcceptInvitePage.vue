@@ -30,6 +30,7 @@ async function accept(): Promise<void> {
     message.value = result.alreadyMember
       ? 'Você já faz parte deste espaço. Ele está selecionado.'
       : 'Convite aceito. O espaço já está selecionado para você.'
+    if (result.casaLinked) message.value += ' Sua conta foi vinculada ao seu cadastro na Casa.'
   } catch (error) {
     status.value = 'error'
     needsVerification.value =

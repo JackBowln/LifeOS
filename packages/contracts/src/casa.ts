@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { CivilDateSchema, CurrencyCodeSchema, SCHEMA_VERSION, UtcInstantSchema } from './primitives'
-import { WorkspaceIdSchema } from './spaces'
+import { UidSchema, WorkspaceIdSchema } from './spaces'
 
 /**
  * Módulo Casa (Casa 6 migrada para o LifeOS). Dados ficam no espaço compartilhado.
@@ -27,6 +27,25 @@ export const CasaPersonSchema = z.object({
   version: z.number().int().nonnegative(),
 })
 export type CasaPerson = z.infer<typeof CasaPersonSchema>
+
+/**
+ * Vínculo de uma pessoa da Casa com uma conta (ADR-089). Escrito só pelo servidor, no máximo um por
+ * pessoa e um por conta em cada espaço. Compras e acertos usam a pessoa, nunca a conta.
+ */
+export const CasaPersonLinkSchema = z.object({
+  personId: WorkspaceIdSchema,
+  workspaceId: WorkspaceIdSchema,
+  uid: UidSchema,
+  linkedAt: UtcInstantSchema,
+  schemaVersion: z.literal(SCHEMA_VERSION),
+})
+export type CasaPersonLink = z.infer<typeof CasaPersonLinkSchema>
+
+export const CasaPersonLinkInputSchema = z.object({
+  workspaceId: WorkspaceIdSchema,
+  personId: WorkspaceIdSchema,
+})
+export type CasaPersonLinkInput = z.infer<typeof CasaPersonLinkInputSchema>
 
 export const CASA_SHOPPING_STATES = ['to_buy', 'bought', 'removed'] as const
 export const CasaShoppingItemSchema = z.object({

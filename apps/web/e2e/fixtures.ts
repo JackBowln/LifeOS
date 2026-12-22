@@ -48,12 +48,28 @@ export async function acionarBotao(alvo: Locator): Promise<void> {
 /** Acesso de administrador aos emuladores: não passa pelas regras. Só existe em teste. */
 export const EMULATOR_ADMIN = { authorization: 'Bearer owner' }
 
+const AUTH_ADMIN =
+  'http://localhost:9099/identitytoolkit.googleapis.com/v1/projects/demo-lifeos/accounts'
+
+async function uidOf(page: Page, email: string): Promise<string> {
+  const response = await page.request.post(`${AUTH_ADMIN}:lookup`, {
+    headers: EMULATOR_ADMIN,
+    data: { email: [email] },
+  })
+  return ((await response.json()) as { users: { localId: string }[] }).users[0]!.localId
+}
+
+/** Confirma o e-mail da conta, como faria o link recebido por ela. */
+export async function confirmEmail(page: Page, email: string): Promise<void> {
+  const response = await page.request.post(`${AUTH_ADMIN}:update`, {
+    headers: EMULATOR_ADMIN,
+    data: { localId: await uidOf(page, email), emailVerified: true },
+  })
+  expect(response.ok(), 'e-mail confirmado no emulador').toBe(true)
+}
+
 /** Endereço REST de um documento da conta no emulador do Firestore. */
 export async function accountDoc(page: Page, email: string, path: string): Promise<string> {
-  const response = await page.request.post(
-    'http://localhost:9099/identitytoolkit.googleapis.com/v1/projects/demo-lifeos/accounts:lookup',
-    { headers: EMULATOR_ADMIN, data: { email: [email] } },
-  )
-  const uid = ((await response.json()) as { users: { localId: string }[] }).users[0]!.localId
+  const uid = await uidOf(page, email)
   return `http://localhost:8080/v1/projects/demo-lifeos/databases/(default)/documents/users/${uid}/${path}`
 }

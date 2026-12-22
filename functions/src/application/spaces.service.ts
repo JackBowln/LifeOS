@@ -34,13 +34,19 @@ export interface SpaceService {
     workspaceId: string
     email: string
     role: InvitableRole
+    casaPersonId?: string | undefined
   }): Promise<{ inviteId: string; token: string; expiresAt: string }>
   acceptInvite(input: {
     uid: string
     authEmail: string | undefined
     emailVerified: boolean
     token: string
-  }): Promise<{ workspaceId: string; role: WorkspaceRole; alreadyMember: boolean }>
+  }): Promise<{
+    workspaceId: string
+    role: WorkspaceRole
+    alreadyMember: boolean
+    casaLinked: boolean
+  }>
   revokeInvite(input: { actorUid: string; workspaceId: string; inviteId: string }): Promise<void>
   changeMemberRole(input: {
     actorUid: string
@@ -50,6 +56,14 @@ export interface SpaceService {
   }): Promise<void>
   removeMember(input: { actorUid: string; workspaceId: string; targetUid: string }): Promise<void>
   leaveSpace(input: { uid: string; workspaceId: string }): Promise<void>
+  /** O dono vincula a própria conta. Os demais só se vinculam aceitando um convite (ADR-089). */
+  linkOwnCasaPerson(input: { uid: string; workspaceId: string; personId: string }): Promise<void>
+  /** A própria pessoa ou o dono desfaz. Pessoa, compras e acertos não mudam. */
+  unlinkCasaPerson(input: {
+    actorUid: string
+    workspaceId: string
+    personId: string
+  }): Promise<void>
   getRole(input: { uid: string; workspaceId: string }): Promise<WorkspaceRole | null>
 }
 
@@ -76,6 +90,21 @@ async function requireOwner(
   return workspace
 }
 
+/** A pessoa da Casa precisa existir, estar ativa e não representar outra conta. */
+async function requireFreePerson(
+  tx: SpaceTx,
+  workspaceId: string,
+  personId: string,
+  uid?: string,
+): Promise<void> {
+  const person = await tx.getCasaPerson(workspaceId, personId)
+  if (!person?.active) throw new DomainError('casa.person_invalid')
+  const link = await tx.getCasaLink(workspaceId, personId)
+  if (link && link.uid !== uid) throw new DomainError('casa.person_linked')
+  const own = uid === undefined ? null : await tx.findCasaLinkOf(workspaceId, uid)
+  if (own && own.personId !== personId) throw new DomainError('casa.account_linked')
+}
+
 /**
  * Casos de uso de espaços e convites. Não importa Firebase: recebe a porta de persistência.
  * Convenção: todas as leituras de uma transação vêm antes das escritas.
@@ -86,6 +115,18 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
 
   function audit(tx: SpaceTx, entry: Omit<AuditEntry, 'at'>): void {
     tx.addAudit({ ...entry, at: iso(now()) })
+  }
+
+  function linkPerson(tx: SpaceTx, workspaceId: string, personId: string, uid: string): void {
+    const linkedAt = iso(now())
+    tx.setCasaLink({ personId, workspaceId, uid, linkedAt, schemaVersion: SCHEMA_VERSION })
+    audit(tx, {
+      action: 'casa.person_linked',
+      actorUid: uid,
+      workspaceId,
+      targetUid: uid,
+      metadata: { personId },
+    })
   }
 
   return {
@@ -174,12 +215,13 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
       })
     },
 
-    async createInvite({ actorUid, workspaceId, email, role }) {
+    async createInvite({ actorUid, workspaceId, email, role, casaPersonId }) {
       // Token gerado fora da transação; só o hash é persistido.
       const token = deps.newToken()
       const inviteId = hashInviteToken(token)
       return store.transaction(async (tx) => {
         await requireOwner(tx, workspaceId, actorUid)
+        if (casaPersonId) await requireFreePerson(tx, workspaceId, casaPersonId)
         const createdAt = now()
         const open = (await tx.listPendingInvites(workspaceId)).filter(
           (item) => Date.parse(item.expiresAt) > createdAt.getTime(),
@@ -196,6 +238,7 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
           expiresAt: iso(expiresAt),
           acceptedBy: null,
           acceptedAt: null,
+          casaPersonId: casaPersonId ?? null,
           schemaVersion: SCHEMA_VERSION,
         }
         tx.setInvite(inviteId, invite)
@@ -220,9 +263,14 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
         const existing = await tx.getMember(workspace.id, uid)
 
         assertInviteAcceptable(invite, { now: now(), authEmail, emailVerified })
+        // Vínculo impossível recusa o aceite inteiro: o convite continua valendo.
+        const { casaPersonId } = invite
+        if (casaPersonId) await requireFreePerson(tx, workspace.id, casaPersonId, uid)
+        const casaLinked = casaPersonId !== null
 
         const at = iso(now())
         tx.setInvite(inviteId, { ...invite, status: 'accepted', acceptedBy: uid, acceptedAt: at })
+        if (casaPersonId) linkPerson(tx, workspace.id, casaPersonId, uid)
 
         if (existing) {
           // Quem já é membro mantém o papel atual; o convite apenas se encerra.
@@ -233,7 +281,7 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
             targetUid: uid,
             metadata: { alreadyMember: 'true' },
           })
-          return { workspaceId: workspace.id, role: existing.role, alreadyMember: true }
+          return { workspaceId: workspace.id, role: existing.role, alreadyMember: true, casaLinked }
         }
 
         tx.setMember(workspace.id, {
@@ -256,7 +304,7 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
           targetUid: uid,
           metadata: { role: invite.role },
         })
-        return { workspaceId: workspace.id, role: invite.role, alreadyMember: false }
+        return { workspaceId: workspace.id, role: invite.role, alreadyMember: false, casaLinked }
       })
     },
 
@@ -309,6 +357,8 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
         if (!target || targetUid === actorUid || target.role === 'owner') {
           throw new DomainError('space.invalid_target')
         }
+        const link = await tx.findCasaLinkOf(workspaceId, targetUid)
+        if (link) tx.deleteCasaLink(workspaceId, link.personId)
         tx.deleteMember(workspaceId, targetUid)
         tx.deleteMembership(targetUid, workspaceId)
         audit(tx, { action: 'member.removed', actorUid, workspaceId, targetUid, metadata: {} })
@@ -323,6 +373,8 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
         if (!member) throw new DomainError('space.not_found')
         // Sem transferência de propriedade nesta fase, o owner não pode sair.
         if (member.role === 'owner') throw new DomainError('space.last_owner')
+        const link = await tx.findCasaLinkOf(workspaceId, uid)
+        if (link) tx.deleteCasaLink(workspaceId, link.personId)
         tx.deleteMember(workspaceId, uid)
         tx.deleteMembership(uid, workspaceId)
         audit(tx, {
@@ -331,6 +383,34 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
           workspaceId,
           targetUid: uid,
           metadata: {},
+        })
+      })
+    },
+
+    async linkOwnCasaPerson({ uid, workspaceId, personId }) {
+      return store.transaction(async (tx) => {
+        await requireOwner(tx, workspaceId, uid)
+        await requireFreePerson(tx, workspaceId, personId, uid)
+        linkPerson(tx, workspaceId, personId, uid)
+      })
+    },
+
+    async unlinkCasaPerson({ actorUid, workspaceId, personId }) {
+      return store.transaction(async (tx) => {
+        const actor = await tx.getMember(workspaceId, actorUid)
+        const link = await tx.getCasaLink(workspaceId, personId)
+        if (!actor) throw new DomainError('space.forbidden')
+        if (!link) return
+        if (link.uid !== actorUid && !canManageMembers(actor.role)) {
+          throw new DomainError('space.forbidden')
+        }
+        tx.deleteCasaLink(workspaceId, personId)
+        audit(tx, {
+          action: 'casa.person_unlinked',
+          actorUid,
+          workspaceId,
+          targetUid: link.uid,
+          metadata: { personId },
         })
       })
     },

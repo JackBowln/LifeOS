@@ -576,6 +576,12 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // Vínculo pessoa -> conta (ADR-089): só o servidor escreve, ao aceitar convite.
+      match /casaPersonLinks/{personId} {
+        allow read: if isMember(workspaceId);
+        allow write: if false;
+      }
+
       match /casaPurchases/{purchaseId} {
         allow read: if isMember(workspaceId);
         allow write: if false;

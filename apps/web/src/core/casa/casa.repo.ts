@@ -1,13 +1,22 @@
-import { collection, doc, onSnapshot, setDoc, type QueryDocumentSnapshot } from 'firebase/firestore'
+import {
+  collection,
+  doc,
+  getDocs,
+  onSnapshot,
+  setDoc,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore'
 import { FirebaseError } from 'firebase/app'
 import { httpsCallable } from 'firebase/functions'
 import type { z } from 'zod'
 import {
+  CasaPersonLinkSchema,
   CasaPersonSchema,
   CasaPurchaseSchema,
   CasaSettlementSchema,
   CasaShoppingItemSchema,
   type CasaPerson,
+  type CasaPersonLinkInput,
   type CasaPurchase,
   type CasaSettlement,
   type CasaShoppingItem,
@@ -21,6 +30,7 @@ import { getFirebase } from '@/core/firebase/firebase'
 /** Coleções do módulo Casa dentro do espaço. Nomes espelham firestore.rules. */
 export const CASA_COLLECTIONS = {
   people: 'casaPeople',
+  links: 'casaPersonLinks',
   shopping: 'casaShopping',
   purchases: 'casaPurchases',
   settlements: 'casaSettlements',
@@ -62,6 +72,7 @@ export function subscribeCasa<S extends z.ZodType>(
 
 export const casaSchemas = {
   people: CasaPersonSchema,
+  links: CasaPersonLinkSchema,
   shopping: CasaShoppingItemSchema,
   purchases: CasaPurchaseSchema,
   settlements: CasaSettlementSchema,
@@ -95,6 +106,30 @@ export function savePurchaseCall(input: SavePurchaseInput): Promise<CasaPurchase
 
 export function saveSettlementCall(input: SaveSettlementInput): Promise<CasaSettlement> {
   return callCasa<SaveSettlementInput, CasaSettlement>('saveCasaSettlement', input)
+}
+
+/** Vincula a conta de quem está usando o app (só o dono do espaço; os demais, por convite). */
+export function linkOwnPersonCall(input: CasaPersonLinkInput): Promise<void> {
+  return callCasa<CasaPersonLinkInput, void>('linkOwnCasaPerson', input)
+}
+
+export function unlinkPersonCall(input: CasaPersonLinkInput): Promise<void> {
+  return callCasa<CasaPersonLinkInput, void>('unlinkCasaPerson', input)
+}
+
+/** Pessoas ativas da Casa ainda sem conta vinculada, para escolher no convite. */
+export async function loadUnlinkedPeople(workspaceId: string): Promise<CasaPerson[]> {
+  const { db } = getFirebase()
+  const [people, links] = await Promise.all(
+    [CASA_COLLECTIONS.people, CASA_COLLECTIONS.links].map((name) =>
+      getDocs(collection(db, `workspaces/${workspaceId}/${name}`)),
+    ),
+  )
+  const linked = new Set(links!.docs.map((document) => document.id))
+  return people!.docs
+    .flatMap((document) => CasaPersonSchema.safeParse(document.data()).data ?? [])
+    .filter((person) => person.active && !linked.has(person.id))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
 }
 
 /** Lê uma foto de recibo no servidor. Devolve um rascunho; nada é gravado. */

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import {
   CASA_MAX_ITEMS,
   CASA_MAX_PARTICIPANTS,
@@ -20,6 +21,7 @@ import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import { buttonVariants } from '@/shared/ui/button.variants'
 import { fieldClass } from '@/shared/ui/field.variants'
 
 const casa = useCasaStore()
@@ -134,6 +136,39 @@ async function togglePerson(person: CasaPerson): Promise<void> {
     message.value = person.active ? `${person.name} foi desativada.` : `${person.name} voltou.`
   } catch {
     message.value = 'Não foi possível atualizar a pessoa. Tente de novo.'
+  }
+}
+
+// Vínculo com a conta (ADR-089): o dono vincula a própria conta; os demais, aceitando um convite.
+const isOwner = computed(() => spaces.activeSpace?.role === 'owner')
+const canLink = computed(() => isOwner.value && spaces.activeSpace?.type === 'shared')
+const linkByPerson = computed(() => new Map(casa.links?.map((link) => [link.personId, link])))
+const iAmLinked = computed(() => casa.links?.some((link) => link.uid === uid.value) ?? false)
+const linkBusy = ref<string | null>(null)
+
+async function changeLink(person: CasaPerson, action: 'link' | 'unlink'): Promise<void> {
+  if (
+    action === 'unlink' &&
+    !window.confirm(
+      `Desfazer o vínculo de ${person.name} com a conta? Compras, saldos e acertos não mudam.`,
+    )
+  ) {
+    return
+  }
+  linkBusy.value = person.id
+  message.value = ''
+  try {
+    if (action === 'link') await casa.linkMe(person)
+    else await casa.unlink(person)
+    message.value =
+      action === 'link'
+        ? `${person.name} agora representa a sua conta.`
+        : `Vínculo de ${person.name} desfeito.`
+  } catch (error) {
+    message.value =
+      error instanceof CasaApiError ? error.message : 'Não foi possível concluir agora.'
+  } finally {
+    linkBusy.value = null
   }
 }
 
@@ -515,14 +550,53 @@ const historySettlements = computed(() =>
         <li
           v-for="person in casa.people"
           :key="person.id"
-          class="flex items-center justify-between gap-3 py-2"
+          class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2"
         >
-          <span :class="person.active ? '' : 'text-muted-foreground line-through'">{{
-            person.name
-          }}</span>
-          <Button variant="ghost" size="sm" @click="togglePerson(person)">
-            {{ person.active ? 'Desativar' : 'Reativar' }} {{ person.name }}
-          </Button>
+          <span class="flex min-w-0 flex-wrap items-center gap-2">
+            <span :class="person.active ? '' : 'text-muted-foreground line-through'">{{
+              person.name
+            }}</span>
+            <span
+              v-if="linkByPerson.has(person.id)"
+              class="rounded-sm bg-accent px-1.5 text-xs text-accent-foreground"
+            >
+              {{ linkByPerson.get(person.id)?.uid === uid ? 'Você' : 'Conta vinculada' }}
+            </span>
+          </span>
+          <span class="flex flex-wrap gap-1">
+            <Button
+              v-if="
+                linkByPerson.has(person.id) && (isOwner || linkByPerson.get(person.id)?.uid === uid)
+              "
+              variant="ghost"
+              size="sm"
+              :busy="linkBusy === person.id"
+              @click="changeLink(person, 'unlink')"
+            >
+              Desfazer vínculo de {{ person.name }}
+            </Button>
+            <template v-else-if="canLink && casa.links && person.active">
+              <Button
+                v-if="!iAmLinked"
+                variant="ghost"
+                size="sm"
+                :aria-label="`Sou eu: vincular minha conta a ${person.name}`"
+                :busy="linkBusy === person.id"
+                @click="changeLink(person, 'link')"
+              >
+                Sou eu
+              </Button>
+              <RouterLink
+                :to="{ path: '/espacos', query: { pessoa: person.id } }"
+                :class="buttonVariants({ variant: 'ghost', size: 'sm' })"
+              >
+                Convidar {{ person.name }}
+              </RouterLink>
+            </template>
+            <Button variant="ghost" size="sm" @click="togglePerson(person)">
+              {{ person.active ? 'Desativar' : 'Reativar' }} {{ person.name }}
+            </Button>
+          </span>
         </li>
       </ul>
       <p v-else class="text-sm text-muted-foreground">Nenhuma pessoa cadastrada ainda.</p>

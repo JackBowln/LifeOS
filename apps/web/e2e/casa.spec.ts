@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { acionarBotao, signUpAndEnter, uniqueEmail } from './fixtures'
+import { acionarBotao, confirmEmail, signUpAndEnter, uniqueEmail } from './fixtures'
 
 /** Dois cliques no mesmo instante, antes de a tela conseguir desabilitar o botão. */
 async function cliqueDuplo(botao: Locator): Promise<void> {
@@ -22,6 +22,13 @@ async function perderPrimeiraResposta(page: Page, funcao: string): Promise<() =>
     await route.abort('connectionreset')
   })
   return () => envios
+}
+
+/** A tela só aceita escrita depois que o espaço ativo carrega: espera o título e depois o aviso sumir. */
+async function abrirCasa(page: Page): Promise<void> {
+  await page.goto('/casa')
+  await expect(page.getByRole('heading', { name: 'Casa', level: 1 })).toBeVisible()
+  await expect(page.getByText('Carregando a Casa…')).toBeHidden()
 }
 
 async function adicionarPessoas(page: Page, nomes: string[]): Promise<void> {
@@ -53,10 +60,7 @@ test.describe('Casa: pessoas, lista e divisão', () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await signUpAndEnter(page, uniqueEmail('casa'))
-    await page.goto('/casa')
-    // A tela só aceita escrita depois que o espaço ativo carrega: espera o título e depois o aviso sumir.
-    await expect(page.getByRole('heading', { name: 'Casa', level: 1 })).toBeVisible()
-    await expect(page.getByText('Carregando a Casa…')).toBeHidden()
+    await abrirCasa(page)
   })
 
   test('compra de 10,00 dividida igualmente gera saldos e um acerto que zera a dívida', async ({
@@ -261,4 +265,81 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     historico = await abrirHistorico(page)
     await expect(historico.getByText(/3,00/)).toHaveCount(1)
   })
+})
+
+test('Casa: morador se vincula por convite, e desfazer preserva os saldos (LIFE-73)', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const convidado = uniqueEmail('morador')
+  await signUpAndEnter(page, uniqueEmail('dono-casa'))
+  await page.goto('/espacos')
+  await page.getByLabel('Nome do espaço').fill('Casa vinculada')
+  await acionarBotao(page.getByRole('button', { name: 'Criar espaço', exact: true }))
+  await expect(page.getByRole('status')).toHaveText(/Espaço criado/, { timeout: 15_000 })
+
+  await abrirCasa(page)
+  await adicionarPessoas(page, ['Ana', 'Bruno', 'Clara'])
+  const pessoas = page.getByRole('region', { name: 'Pessoas' })
+  const linha = (alvo: Locator, nome: string) =>
+    alvo.getByRole('listitem').filter({ hasText: nome })
+
+  await acionarBotao(pessoas.getByRole('button', { name: /Sou eu.*Ana/ }))
+  await expect(linha(pessoas, 'Ana').getByText('Você')).toBeVisible({ timeout: 15_000 })
+  await expect(pessoas.getByRole('button', { name: /Sou eu/ })).toHaveCount(0)
+
+  // Compra entre todos: Bruno e Clara ainda não têm conta.
+  await abrirNovaCompra(page)
+  await preencherCompra(page, 'Mercado')
+  await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+  await expect(page.getByText(/Compra .*registrada/)).toBeVisible({ timeout: 15_000 })
+  const saldos = async () => {
+    await acionarBotao(page.getByRole('tab', { name: 'Acertos' }))
+    const regiao = page.getByRole('region', { name: 'Saldos' })
+    await expect(regiao.getByText(/a receber/).first()).toBeVisible()
+    return regiao.innerText()
+  }
+  const antes = await saldos()
+
+  await acionarBotao(page.getByRole('tab', { name: 'Pessoas' }))
+  await pessoas.getByRole('link', { name: 'Convidar Bruno' }).click()
+  await expect(page.getByLabel('Quem é na Casa').locator('option:checked')).toHaveText('Bruno')
+  await expect(page.getByLabel('Quem é na Casa')).not.toContainText('Ana')
+  const acessivel = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+    .analyze()
+  expect(acessivel.violations, 'violações em /espacos').toEqual([])
+  await page.getByLabel('E-mail da pessoa').fill(convidado)
+  await acionarBotao(page.getByRole('button', { name: 'Criar convite', exact: true }))
+  await expect(page.getByLabel('Link do convite')).toHaveValue(/convite/, { timeout: 15_000 })
+  const convite = await page.getByLabel('Link do convite').inputValue()
+
+  const outro = await browser.newContext()
+  const morador = await outro.newPage()
+  await signUpAndEnter(morador, convidado)
+  await confirmEmail(morador, convidado)
+  await morador.goto(convite)
+  await morador.getByRole('button', { name: 'Já confirmei o e-mail' }).click()
+  await expect(morador.getByRole('status')).toContainText('vinculada ao seu cadastro na Casa', {
+    timeout: 15_000,
+  })
+  await abrirCasa(morador)
+  const doMorador = morador.getByRole('region', { name: 'Pessoas' })
+  await expect(linha(doMorador, 'Bruno').getByText('Você')).toBeVisible()
+  await expect(linha(doMorador, 'Ana').getByText('Conta vinculada')).toBeVisible()
+  // O morador só mexe no próprio vínculo.
+  await expect(doMorador.getByRole('button', { name: 'Desfazer vínculo de Ana' })).toHaveCount(0)
+  await expect(doMorador.getByRole('link', { name: /Convidar/ })).toHaveCount(0)
+
+  morador.on('dialog', (dialogo) => void dialogo.accept())
+  await acionarBotao(doMorador.getByRole('button', { name: 'Desfazer vínculo de Bruno' }))
+  await expect(linha(doMorador, 'Bruno').getByText('Você')).toHaveCount(0, { timeout: 15_000 })
+  await outro.close()
+
+  await abrirCasa(page)
+  await expect(linha(pessoas, 'Bruno').getByText('Conta vinculada')).toHaveCount(0)
+  await expect(pessoas.getByRole('link', { name: 'Convidar Bruno' })).toBeVisible()
+  expect(await saldos()).toBe(antes)
 })

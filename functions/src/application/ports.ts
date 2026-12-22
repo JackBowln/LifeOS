@@ -1,4 +1,4 @@
-import type { Invite, Member, Membership, Workspace } from '@lifeos/contracts'
+import type { CasaPersonLink, Invite, Member, Membership, Workspace } from '@lifeos/contracts'
 
 /** Registro de auditoria. Nunca contém e-mail, token ou conteúdo de registro. */
 export interface AuditEntry {
@@ -20,12 +20,20 @@ export interface SpaceTx {
   /** Convites com status pending do espaço (inclui expirados; quem chama filtra pela validade). */
   listPendingInvites(workspaceId: string): Promise<Invite[]>
 
+  /** Pessoa da Casa do espaço, ou nulo quando não existe. */
+  getCasaPerson(workspaceId: string, personId: string): Promise<{ active: boolean } | null>
+  getCasaLink(workspaceId: string, personId: string): Promise<CasaPersonLink | null>
+  /** Vínculo da conta no espaço: no máximo um. */
+  findCasaLinkOf(workspaceId: string, uid: string): Promise<CasaPersonLink | null>
+
   setWorkspace(workspace: Workspace): void
   setMember(workspaceId: string, member: Member): void
   deleteMember(workspaceId: string, uid: string): void
   setMembership(uid: string, membership: Membership): void
   deleteMembership(uid: string, workspaceId: string): void
   setInvite(inviteId: string, invite: Invite): void
+  setCasaLink(link: CasaPersonLink): void
+  deleteCasaLink(workspaceId: string, personId: string): void
   addAudit(entry: AuditEntry): void
 }
 

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   WorkspaceNameSchema,
   EmailSchema,
+  type CasaPerson,
   type InvitableRole,
   type Member,
 } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
+import { loadUnlinkedPeople } from '@/core/casa/casa.repo'
 import { useSpacesStore, type SpaceSummary } from '@/core/spaces/spaces.store'
 import { SpaceApiError, spacesApi, type CreatedInvite } from '@/core/spaces/spaces.api'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -30,6 +33,12 @@ const inviteEmail = ref('')
 const inviteRole = ref<InvitableRole>('viewer')
 const invite = ref<(CreatedInvite & { link: string }) | null>(null)
 
+/** Pessoas da Casa sem conta: quem aceitar o convite passa a ser a escolhida (ADR-089). */
+const route = useRoute()
+const casaPeople = ref<CasaPerson[]>([])
+const casaPeopleError = ref(false)
+const invitePersonId = ref('')
+
 const members = ref<Member[]>([])
 const membersError = ref<string | null>(null)
 
@@ -52,11 +61,30 @@ async function loadMembers(): Promise<void> {
   }
 }
 
+async function loadCasaPeople(): Promise<void> {
+  const spaceId = active.value?.id
+  casaPeople.value = []
+  casaPeopleError.value = false
+  invitePersonId.value = ''
+  if (!spaceId || !isOwnerOfActive.value) return
+  try {
+    const people = await loadUnlinkedPeople(spaceId)
+    // Trocar de espaço durante a leitura descarta a resposta antiga.
+    if (active.value?.id !== spaceId) return
+    casaPeople.value = people
+    // Vindo da Casa, a pessoa já chega escolhida.
+    invitePersonId.value = people.find((person) => person.id === route.query.pessoa)?.id ?? ''
+  } catch {
+    if (active.value?.id === spaceId) casaPeopleError.value = true
+  }
+}
+
 watch(
-  () => active.value?.id,
+  () => `${active.value?.id}/${active.value?.type}`,
   () => {
     invite.value = null
     void loadMembers()
+    void loadCasaPeople()
   },
   { immediate: true },
 )
@@ -109,12 +137,14 @@ async function createInvite(): Promise<void> {
       workspaceId: active.value!.id,
       email: parsed.data,
       role: inviteRole.value,
+      ...(invitePersonId.value ? { casaPersonId: invitePersonId.value } : {}),
     })
   }, 'Convite criado. Copie o link agora: ele só é mostrado uma vez.')
   if (ok && created) {
     const result = created as CreatedInvite
     invite.value = { ...result, link: `${window.location.origin}/convite/${result.token}` }
     inviteEmail.value = ''
+    invitePersonId.value = ''
   }
 }
 
@@ -340,10 +370,26 @@ const inputClass =
                 </option>
               </select>
             </div>
+
+            <div v-if="casaPeople.length" class="space-y-1 sm:order-last sm:col-span-3">
+              <label for="convite-pessoa" class="text-sm font-medium">Quem é na Casa</label>
+              <select id="convite-pessoa" v-model="invitePersonId" :class="inputClass">
+                <option value="">Ninguém: só acesso ao espaço</option>
+                <option v-for="person in casaPeople" :key="person.id" :value="person.id">
+                  {{ person.name }}
+                </option>
+              </select>
+              <p class="text-xs text-muted-foreground">
+                Ao aceitar, a conta fica vinculada a essa pessoa. Compras e saldos não mudam.
+              </p>
+            </div>
             <div class="flex items-end">
               <Button type="submit" class="w-full sm:w-auto" :busy="busy">Criar convite</Button>
             </div>
           </form>
+          <p v-if="casaPeopleError" role="alert" class="text-sm text-destructive">
+            Não foi possível carregar as pessoas da Casa. O convite ainda dá acesso ao espaço.
+          </p>
           <p class="text-xs text-muted-foreground">
             O convite vale por 7 dias, funciona uma única vez e só é aceito pelo e-mail informado,
             com e-mail confirmado. Envio automático por e-mail chega na Fase 3; por enquanto, copie

@@ -39,7 +39,7 @@ Consequências para a migração:
 | `members/{uid}` com `role: member`                 | membro com papel `editor`                                                   | lê e escreve no dia a dia (compras, lista, acertos, inventário, cardápio) | Mantém a regra original.                         |
 | Convidado (sem vínculo de morador)                 | membro com papel `viewer`                                                   | lê, sem escrever                                                          | Novo: a origem não tinha leitor.                 |
 | Pessoa da casa (`config`: pessoas, casais, grupos) | entidade `person` ou `group` dentro do espaço                               | não é conta; pode existir sem conta                                       | Spec §5: não fixar seis moradores.               |
-| Vínculo `links/{uid}`                              | `casa/personLinks/{personId}` → uid do LifeOS                               | a pessoa só vincula a própria conta                                       | Ligação feita por convite.                       |
+| Vínculo `links/{uid}`                              | `casaPersonLinks/{personId}` → uid do LifeOS                                | a pessoa só vincula a própria conta                                       | Feito (ADR-089): por convite; o dono se vincula. |
 
 ## 2. Matriz
 

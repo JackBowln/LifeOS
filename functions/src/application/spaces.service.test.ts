@@ -194,7 +194,7 @@ describe('aceite de convites', () => {
     const workspaceId = await sharedSpaceWithOwner(h)
     const result = await joinAs(h, workspaceId, 'viewer')
 
-    expect(result).toEqual({ workspaceId, role: 'viewer', alreadyMember: false })
+    expect(result).toEqual({ workspaceId, role: 'viewer', alreadyMember: false, casaLinked: false })
     expect(await h.service.getRole({ uid: RODRIGO, workspaceId })).toBe('viewer')
     expect(h.state.memberships.get(`${RODRIGO}/${workspaceId}`)?.role).toBe('viewer')
   })
@@ -300,7 +300,7 @@ describe('aceite de convites', () => {
     const workspaceId = await sharedSpaceWithOwner(h)
     await joinAs(h, workspaceId, 'viewer')
     const second = await joinAs(h, workspaceId, 'editor')
-    expect(second).toEqual({ workspaceId, role: 'viewer', alreadyMember: true })
+    expect(second).toEqual({ workspaceId, role: 'viewer', alreadyMember: true, casaLinked: false })
   })
 })
 
@@ -514,5 +514,114 @@ describe('auditoria', () => {
       'member.removed',
     ])
     expect(JSON.stringify(h.state.audit)).not.toContain(RODRIGO_EMAIL)
+  })
+})
+
+describe('vínculo com a pessoa da Casa (ADR-089)', () => {
+  async function house() {
+    const h = harness()
+    const workspaceId = await sharedSpaceWithOwner(h)
+    h.state.casaPeople.set(`${workspaceId}/ana`, { active: true })
+    h.state.casaPeople.set(`${workspaceId}/bia`, { active: true })
+    h.state.casaPeople.set(`${workspaceId}/caio`, { active: false })
+    const invite = (casaPersonId?: string) =>
+      h.service.createInvite({
+        actorUid: OWNER,
+        workspaceId,
+        email: RODRIGO_EMAIL,
+        role: 'editor',
+        casaPersonId,
+      })
+    const accept = (token: string, uid = RODRIGO, authEmail = RODRIGO_EMAIL) =>
+      h.service.acceptInvite({ uid, authEmail, emailVerified: true, token })
+    const linkOf = (personId: string) => h.state.casaLinks.get(`${workspaceId}/${personId}`)
+    return { ...h, workspaceId, invite, accept, linkOf }
+  }
+
+  it('quem aceita o convite é vinculado à pessoa escolhida; sem pessoa, ninguém é', async () => {
+    const h = await house()
+    expect(await h.accept((await h.invite()).token)).toMatchObject({ casaLinked: false })
+    expect(h.state.casaLinks.size).toBe(0)
+    // Quem já é membro também se vincula por convite.
+    const result = await h.accept((await h.invite('ana')).token)
+    expect(result).toMatchObject({ alreadyMember: true, casaLinked: true })
+    expect(h.linkOf('ana')).toMatchObject({ uid: RODRIGO, personId: 'ana' })
+  })
+
+  it('convite de outra pessoa não vincula nem gasta o convite', async () => {
+    const h = await house()
+    const { token } = await h.invite('ana')
+    expect(await codeOf(h.accept(token, 'mallory', 'mallory@example.com'))).toBe(
+      'invite.email_mismatch',
+    )
+    expect(h.state.casaLinks.size).toBe(0)
+    expect(await h.accept(token)).toMatchObject({ casaLinked: true })
+  })
+
+  it('recusa pessoa inexistente, inativa ou já vinculada, sem dar acesso ao espaço', async () => {
+    const h = await house()
+    expect(await codeOf(h.invite('ninguem'))).toBe('casa.person_invalid')
+    expect(await codeOf(h.invite('caio'))).toBe('casa.person_invalid')
+    const { token } = await h.invite('ana')
+    await h.service.linkOwnCasaPerson({
+      uid: OWNER,
+      workspaceId: h.workspaceId,
+      personId: 'ana',
+    })
+    expect(await codeOf(h.invite('ana'))).toBe('casa.person_linked')
+    expect(await codeOf(h.accept(token))).toBe('casa.person_linked')
+    expect(h.state.members.has(`${h.workspaceId}/${RODRIGO}`)).toBe(false)
+  })
+
+  it('uma conta representa só uma pessoa por espaço', async () => {
+    const h = await house()
+    await h.accept((await h.invite('ana')).token)
+    expect(await codeOf(h.accept((await h.invite('bia')).token))).toBe('casa.account_linked')
+    expect(h.linkOf('bia')).toBeUndefined()
+  })
+
+  it('só o dono se vincula sem convite', async () => {
+    const h = await house()
+    await h.accept((await h.invite()).token)
+    const input = { workspaceId: h.workspaceId, personId: 'ana' }
+    expect(await codeOf(h.service.linkOwnCasaPerson({ uid: RODRIGO, ...input }))).toBe(
+      'space.forbidden',
+    )
+    await h.service.linkOwnCasaPerson({ uid: OWNER, ...input })
+    expect(h.linkOf('ana')?.uid).toBe(OWNER)
+  })
+
+  it('a própria pessoa ou o dono desfaz; outro membro não. O cadastro continua', async () => {
+    const h = await house()
+    await h.accept((await h.invite('ana')).token)
+    const unlink = (actorUid: string, personId = 'ana') =>
+      h.service.unlinkCasaPerson({ actorUid, workspaceId: h.workspaceId, personId })
+    expect(await codeOf(unlink('mallory'))).toBe('space.forbidden')
+    await unlink(RODRIGO)
+    expect(h.state.casaLinks.size).toBe(0)
+    expect(h.state.casaPeople.has(`${h.workspaceId}/ana`)).toBe(true)
+    await h.service.linkOwnCasaPerson({
+      uid: OWNER,
+      workspaceId: h.workspaceId,
+      personId: 'bia',
+    })
+    expect(await codeOf(unlink(RODRIGO, 'bia'))).toBe('space.forbidden')
+    await h.accept((await h.invite('ana')).token)
+    await unlink(OWNER)
+    expect(h.linkOf('ana')).toBeUndefined()
+  })
+
+  it('sair ou ser removido do espaço desfaz o vínculo', async () => {
+    const h = await house()
+    await h.accept((await h.invite('ana')).token)
+    await h.service.leaveSpace({ uid: RODRIGO, workspaceId: h.workspaceId })
+    expect(h.state.casaLinks.size).toBe(0)
+    await h.accept((await h.invite('ana')).token)
+    await h.service.removeMember({
+      actorUid: OWNER,
+      workspaceId: h.workspaceId,
+      targetUid: RODRIGO,
+    })
+    expect(h.state.casaLinks.size).toBe(0)
   })
 })

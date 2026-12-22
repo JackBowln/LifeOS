@@ -4,6 +4,7 @@ import {
   computeBalances,
   suggestTransfers,
   type CasaPerson,
+  type CasaPersonLink,
   type CasaPurchase,
   type CasaSettlement,
   type CasaShoppingItem,
@@ -15,10 +16,12 @@ import {
 import {
   CASA_COLLECTIONS,
   casaSchemas,
+  linkOwnPersonCall,
   readReceiptCall,
   savePurchaseCall,
   saveSettlementCall,
   subscribeCasa,
+  unlinkPersonCall,
   writeCasaRecord,
 } from './casa.repo'
 
@@ -28,6 +31,8 @@ type Subscription = () => void
 export const useCasaStore = defineStore('casa', () => {
   const workspaceId = ref<string | null>(null)
   const people = ref<CasaPerson[]>([])
+  /** Vínculos pessoa -> conta. Nulo enquanto não se sabe: a tela não oferece vincular. */
+  const links = ref<CasaPersonLink[] | null>(null)
   const shopping = ref<CasaShoppingItem[]>([])
   const purchases = ref<CasaPurchase[]>([])
   const settlements = ref<CasaSettlement[]>([])
@@ -71,6 +76,15 @@ export const useCasaStore = defineStore('casa', () => {
       loading.value = false
     }
     subscriptions = [
+      // Fora da contagem de carga: sem os vínculos, o resto da Casa funciona igual.
+      subscribeCasa(id, CASA_COLLECTIONS.links, casaSchemas.links, {
+        onData: (items) => {
+          links.value = items
+        },
+        onError: () => {
+          links.value = null
+        },
+      }),
       subscribeCasa(id, CASA_COLLECTIONS.people, casaSchemas.people, {
         onData: (items, invalid) => {
           people.value = items
@@ -108,6 +122,7 @@ export const useCasaStore = defineStore('casa', () => {
     subscriptions = []
     workspaceId.value = null
     people.value = []
+    links.value = null
     shopping.value = []
     purchases.value = []
     settlements.value = []
@@ -144,6 +159,14 @@ export const useCasaStore = defineStore('casa', () => {
       updatedAt: new Date().toISOString(),
       version: person.version + 1,
     })
+  }
+
+  function linkMe(person: CasaPerson): Promise<void> {
+    return linkOwnPersonCall({ workspaceId: requireSpace(), personId: person.id })
+  }
+
+  function unlink(person: CasaPerson): Promise<void> {
+    return unlinkPersonCall({ workspaceId: requireSpace(), personId: person.id })
   }
 
   async function addShoppingItem(name: string, qty: string, uid: string): Promise<void> {
@@ -193,6 +216,7 @@ export const useCasaStore = defineStore('casa', () => {
   return {
     workspaceId,
     people,
+    links,
     shopping,
     purchases,
     settlements,
@@ -208,6 +232,8 @@ export const useCasaStore = defineStore('casa', () => {
     stop,
     addPerson,
     setPersonActive,
+    linkMe,
+    unlink,
     addShoppingItem,
     setShoppingState,
     savePurchase,

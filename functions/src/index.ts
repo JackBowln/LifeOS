@@ -11,9 +11,11 @@ export {
   createSharedSpace,
   ensurePersonalSpace,
   leaveSpace,
+  linkOwnCasaPerson,
   removeMember,
   revokeInvite,
   revokeMySessions,
+  unlinkCasaPerson,
 } from './endpoints/callables'
 export { attachmentStorageUsage, cleanupOrphanAttachments } from './endpoints/attachments'
 export { readReceipt } from './endpoints/receipts'

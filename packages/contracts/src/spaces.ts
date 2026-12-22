@@ -71,6 +71,8 @@ export const InviteSchema = z.object({
   expiresAt: UtcInstantSchema,
   acceptedBy: UidSchema.nullable(),
   acceptedAt: UtcInstantSchema.nullable(),
+  /** Pessoa da Casa que passa a representar quem aceitar (ADR-089). Nulo: convite só para o espaço. */
+  casaPersonId: WorkspaceIdSchema.nullable().default(null),
   schemaVersion: z.literal(SCHEMA_VERSION),
 })
 export type Invite = z.infer<typeof InviteSchema>
@@ -86,6 +88,7 @@ export const CreateInviteInputSchema = z.object({
   workspaceId: WorkspaceIdSchema,
   email: EmailSchema,
   role: InvitableRoleSchema,
+  casaPersonId: WorkspaceIdSchema.optional(),
 })
 
 export const AcceptInviteInputSchema = z.object({ token: InviteTokenSchema })
@@ -130,5 +133,7 @@ export const SpaceErrorCodes = [
   'casa.item_invalid',
   'casa.total_invalid',
   'casa.person_invalid',
+  'casa.person_linked',
+  'casa.account_linked',
 ] as const
 export type SpaceErrorCode = (typeof SpaceErrorCodes)[number]

@@ -25,6 +25,9 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'casa.item_invalid': 'Um item tem desconto maior que o próprio valor.',
   'casa.total_invalid': 'O total da compra é alto demais.',
   'casa.person_invalid': 'Uma das pessoas não existe ou está inativa neste espaço.',
+  'casa.person_linked': 'Esta pessoa da Casa já está vinculada a uma conta.',
+  'casa.account_linked':
+    'Sua conta já está vinculada a outra pessoa desta Casa. Desfaça esse vínculo antes.',
 }
 
 /** Erro de regra de negócio. O código é estável; a mensagem é segura para exibir. */

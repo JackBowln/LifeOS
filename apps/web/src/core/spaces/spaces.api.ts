@@ -62,11 +62,18 @@ export const spacesApi = {
 
   createSharedSpace: (name: string) => call<{ workspaceId: string }>('createSharedSpace', { name }),
 
-  createInvite: (input: { workspaceId: string; email: string; role: InvitableRole }) =>
-    call<CreatedInvite>('createInvite', input),
+  createInvite: (input: {
+    workspaceId: string
+    email: string
+    role: InvitableRole
+    casaPersonId?: string
+  }) => call<CreatedInvite>('createInvite', input),
 
   acceptInvite: (token: string) =>
-    call<{ workspaceId: string; role: string; alreadyMember: boolean }>('acceptInvite', { token }),
+    call<{ workspaceId: string; role: string; alreadyMember: boolean; casaLinked?: boolean }>(
+      'acceptInvite',
+      { token },
+    ),
 
   revokeInvite: (input: { workspaceId: string; inviteId: string }) =>
     call<void>('revokeInvite', input),

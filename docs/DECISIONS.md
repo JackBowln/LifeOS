@@ -807,3 +807,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Estados iguais são regravados no máximo a cada 5 minutos, porque a tela consulta o Spotify a cada 30 segundos. O horário mostrado pode ter até 5 minutos de atraso.
 - Atualizações do status e do token só valem se a conexão ainda for a mesma (`connectedAt`), em transação. Uma resposta atrasada não recria uma conta desconectada nem altera a que entrou no lugar.
 - A autorização do Spotify usa `show_dialog`, para permitir trocar de conta. As regras não mudaram: o cliente continua só lendo o status.
+
+## ADR-089 — Vínculo entre pessoa da Casa e conta
+
+- Decisão: o vínculo fica em `workspaces/{id}/casaPersonLinks/{personId}`, separado do cadastro. Membros leem; só o servidor escreve. Compras, acertos e saldos continuam ligados à pessoa, então vincular ou desfazer não altera dinheiro.
+- O vínculo nasce do convite do espaço, que pode levar uma pessoa da Casa. Vale a conta que aceita, com o e-mail convidado e confirmado. Nenhuma função recebe o uid de quem será vinculado.
+- O dono vincula a própria conta sem convite (`linkOwnCasaPerson`), porque ele é quem emite os convites.
+- Cada pessoa tem no máximo uma conta, e cada conta, uma pessoa por espaço. Se o vínculo não for possível, o aceite inteiro é recusado e o convite continua válido.
+- A própria pessoa ou o dono desfaz. Sair ou ser removido do espaço também desfaz. A pessoa continua na Casa, sem conta.
+- Ordem de publicação: regras, funções e hosting. Com as funções antigas, o convite daria só acesso ao espaço, sem vincular.

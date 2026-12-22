@@ -1,4 +1,4 @@
-import type { Invite, Member, Membership, Workspace } from '@lifeos/contracts'
+import type { CasaPersonLink, Invite, Member, Membership, Workspace } from '@lifeos/contracts'
 import type { AuditEntry, SpaceStore, SpaceTx } from '../application/ports'
 
 /** Estado em memória, usado pelos testes de unidade e pelo modo de desenvolvimento sem emuladores. */
@@ -7,6 +7,8 @@ export interface MemoryState {
   members: Map<string, Member>
   memberships: Map<string, Membership>
   invites: Map<string, Invite>
+  casaPeople: Map<string, { active: boolean }>
+  casaLinks: Map<string, CasaPersonLink>
   audit: AuditEntry[]
 }
 
@@ -16,6 +18,8 @@ export function createMemoryState(): MemoryState {
     members: new Map(),
     memberships: new Map(),
     invites: new Map(),
+    casaPeople: new Map(),
+    casaLinks: new Map(),
     audit: [],
   }
 }
@@ -55,6 +59,16 @@ export function createMemoryStore(
             (invite) => invite.workspaceId === workspaceId && invite.status === 'pending',
           )
         },
+        async getCasaPerson(workspaceId, personId) {
+          return state.casaPeople.get(`${workspaceId}/${personId}`) ?? null
+        },
+        async getCasaLink(workspaceId, personId) {
+          return state.casaLinks.get(`${workspaceId}/${personId}`) ?? null
+        },
+        async findCasaLinkOf(workspaceId, uid) {
+          const links = [...state.casaLinks.values()]
+          return links.find((link) => link.workspaceId === workspaceId && link.uid === uid) ?? null
+        },
         setWorkspace(workspace) {
           state.workspaces.set(workspace.id, workspace)
         },
@@ -72,6 +86,12 @@ export function createMemoryStore(
         },
         setInvite(inviteId, invite) {
           state.invites.set(inviteId, invite)
+        },
+        setCasaLink(link) {
+          state.casaLinks.set(`${link.workspaceId}/${link.personId}`, link)
+        },
+        deleteCasaLink(workspaceId, personId) {
+          state.casaLinks.delete(`${workspaceId}/${personId}`)
         },
         addAudit(entry) {
           state.audit.push(entry)

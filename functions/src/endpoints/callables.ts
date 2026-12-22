@@ -6,6 +6,7 @@ import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/
 import { logger } from 'firebase-functions'
 import {
   AcceptInviteInputSchema,
+  CasaPersonLinkInputSchema,
   ChangeMemberRoleInputSchema,
   CreateInviteInputSchema,
   CreateSharedSpaceInputSchema,
@@ -54,6 +55,8 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'casa.item_invalid': 'invalid-argument',
   'casa.total_invalid': 'invalid-argument',
   'casa.person_invalid': 'failed-precondition',
+  'casa.person_linked': 'failed-precondition',
+  'casa.account_linked': 'failed-precondition',
 }
 
 let service: SpaceService | undefined
@@ -135,6 +138,7 @@ export const createInvite = onCall(callableOptions, (request) => {
       workspaceId: input.workspaceId,
       email: input.email,
       role: input.role,
+      casaPersonId: input.casaPersonId,
     }),
   )
 })
@@ -194,6 +198,21 @@ export const leaveSpace = onCall(callableOptions, (request) => {
   const input = parseInput(LeaveSpaceInputSchema, request.data)
   return run('leaveSpace', () =>
     spaces().leaveSpace({ uid: caller.uid, workspaceId: input.workspaceId }),
+  )
+})
+
+/** Vincula a conta de quem chama. O uid nunca vem do pedido (ADR-089). */
+export const linkOwnCasaPerson = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(CasaPersonLinkInputSchema, request.data)
+  return run('linkOwnCasaPerson', () => spaces().linkOwnCasaPerson({ uid: caller.uid, ...input }))
+})
+
+export const unlinkCasaPerson = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(CasaPersonLinkInputSchema, request.data)
+  return run('unlinkCasaPerson', () =>
+    spaces().unlinkCasaPerson({ actorUid: caller.uid, ...input }),
   )
 })
 

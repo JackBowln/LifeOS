@@ -1,9 +1,11 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore'
 import {
+  CasaPersonLinkSchema,
   InviteSchema,
   MemberSchema,
   MembershipSchema,
   WorkspaceSchema,
+  type CasaPersonLink,
   type Invite,
   type Member,
   type Membership,
@@ -19,6 +21,9 @@ const paths = {
   membershipsOf: (uid: string) => `users/${uid}/memberships`,
   membership: (uid: string, id: string) => `users/${uid}/memberships/${id}`,
   invite: (id: string) => `invites/${id}`,
+  casaPerson: (id: string, personId: string) => `workspaces/${id}/casaPeople/${personId}`,
+  casaLinks: (id: string) => `workspaces/${id}/casaPersonLinks`,
+  casaLink: (id: string, personId: string) => `workspaces/${id}/casaPersonLinks/${personId}`,
   audit: () => 'securityAudit',
 }
 
@@ -76,6 +81,22 @@ export function createFirestoreStore(db: Firestore): SpaceStore {
             )
             return snap.docs.map((d) => parseStored(InviteSchema, d.data(), d.ref.path))
           },
+          async getCasaPerson(workspaceId, personId) {
+            const snap = await t.get(db.doc(paths.casaPerson(workspaceId, personId)))
+            return snap.exists ? { active: snap.get('active') === true } : null
+          },
+          async getCasaLink(workspaceId, personId) {
+            const path = paths.casaLink(workspaceId, personId)
+            const snap = await t.get(db.doc(path))
+            return snap.exists ? parseStored(CasaPersonLinkSchema, snap.data(), path) : null
+          },
+          async findCasaLinkOf(workspaceId, uid) {
+            const snap = await t.get(
+              db.collection(paths.casaLinks(workspaceId)).where('uid', '==', uid).limit(1),
+            )
+            const found = snap.docs[0]
+            return found ? parseStored(CasaPersonLinkSchema, found.data(), found.ref.path) : null
+          },
           setWorkspace(workspace: Workspace) {
             t.set(db.doc(paths.workspace(workspace.id)), workspace)
           },
@@ -93,6 +114,12 @@ export function createFirestoreStore(db: Firestore): SpaceStore {
           },
           setInvite(inviteId: string, invite: Invite) {
             t.set(db.doc(paths.invite(inviteId)), invite)
+          },
+          setCasaLink(link: CasaPersonLink) {
+            t.set(db.doc(paths.casaLink(link.workspaceId, link.personId)), link)
+          },
+          deleteCasaLink(workspaceId: string, personId: string) {
+            t.delete(db.doc(paths.casaLink(workspaceId, personId)))
           },
           addAudit(entry: AuditEntry) {
             t.set(db.collection(paths.audit()).doc(), entry)

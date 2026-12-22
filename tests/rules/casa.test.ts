@@ -132,3 +132,43 @@ describe('Casa — compras e acertos (só leitura para o cliente)', () => {
     await assertFails(setDoc(doc(db, 'workspaces/ws1/casaSettlements/s1'), { id: 's1' }))
   })
 })
+
+describe('Casa — vínculo pessoa e conta (ADR-089)', () => {
+  const link = (personId: string, uid: string) => ({
+    personId,
+    workspaceId: 'ws1',
+    uid,
+    linkedAt: NOW,
+    schemaVersion: 1,
+  })
+  const PATH = 'workspaces/ws1/casaPersonLinks'
+
+  it('ninguém grava vínculo pelo cliente: nem de outra conta, nem da própria, nem o dono', async () => {
+    for (const uid of ['alice', 'bob', 'carol', 'mallory']) {
+      const db = env.authenticatedContext(uid).firestore()
+      await assertFails(setDoc(doc(db, `${PATH}/a1`), link('a1', 'bob')))
+      await assertFails(setDoc(doc(db, `${PATH}/a1`), link('a1', uid)))
+    }
+  })
+
+  it('vínculo existente não pode ser trocado para outra conta nem apagado pelo cliente', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `${PATH}/a1`), link('a1', 'bob'))
+    })
+    for (const uid of ['alice', 'bob', 'carol']) {
+      const db = env.authenticatedContext(uid).firestore()
+      await assertFails(updateDoc(doc(db, `${PATH}/a1`), { uid }))
+      await assertFails(deleteDoc(doc(db, `${PATH}/a1`)))
+      await assertSucceeds(getDocs(collection(db, PATH)))
+    }
+    const outsider = env.authenticatedContext('mallory').firestore()
+    await assertFails(getDocs(collection(outsider, PATH)))
+  })
+
+  it('o cadastro da pessoa não aceita conta dentro dele', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      setDoc(doc(db, 'workspaces/ws1/casaPeople/a1'), { ...personDoc('a1', 'bob'), uid: 'alice' }),
+    )
+  })
+})
