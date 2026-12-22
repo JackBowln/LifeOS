@@ -4,15 +4,19 @@ title: Adicionar capa, etiquetas e progresso aos cartões do Kanban
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:39Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.236Z'
 labels:
   - pedido
   - kanban
+milestone: m-1
 dependencies:
   - LIFE-1
 references:
   - docs/ROADMAP_PENDENTE.md
   - packages/contracts/src/work.ts
-priority: high
+priority: medium
 type: feature
 ordinal: 8000
 workflow_history:

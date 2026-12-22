@@ -4,12 +4,16 @@ title: Pesquisar todo o conteúdo pela paleta de comandos
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:41Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.619Z'
 labels:
   - busca
+milestone: m-2
 dependencies: []
 references:
   - docs/ROADMAP_PENDENTE.md
-priority: medium
+priority: low
 type: feature
 ordinal: 28000
 workflow_history:

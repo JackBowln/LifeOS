@@ -4,12 +4,16 @@ title: Remover a repetição de Espaço ativo no Hoje
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:41Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.099Z'
 labels:
   - hoje
+milestone: m-0
 dependencies: []
 references:
   - docs/ROADMAP_PENDENTE.md
-priority: medium
+priority: high
 type: feature
 ordinal: 25000
 workflow_history:

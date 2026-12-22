@@ -4,13 +4,17 @@ title: Enviar notificações push e e-mails
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:44Z'
+updated_date: '2026-12-22T16:33:14Z'
+field_updated_at:
+  content: '2026-12-22T16:33:14.057Z'
 labels:
   - conexoes
+milestone: m-2
 dependencies:
   - LIFE-62
 references:
   - docs/ROADMAP_PENDENTE.md
-priority: medium
+priority: low
 type: feature
 ordinal: 48000
 workflow_history:

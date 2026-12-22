@@ -4,9 +4,13 @@ title: Integrar o iCloud via CalDAV
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:43Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.848Z'
 labels:
   - conexoes
   - agenda
+milestone: m-2
 dependencies: []
 references:
   - docs/ROADMAP_PENDENTE.md

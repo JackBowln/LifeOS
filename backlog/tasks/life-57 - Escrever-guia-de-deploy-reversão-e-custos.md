@@ -4,8 +4,12 @@ title: Escrever guia de deploy, reversão e custos
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:44Z'
+updated_date: '2026-12-22T16:33:14Z'
+field_updated_at:
+  content: '2026-12-22T16:33:14.007Z'
 labels:
   - qualidade
+milestone: m-2
 dependencies: []
 references:
   - docs/ROADMAP_PENDENTE.md

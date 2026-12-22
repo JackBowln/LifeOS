@@ -4,14 +4,18 @@ title: Adicionar índice, modo foco e busca dentro da nota
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:40Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.557Z'
 labels:
   - pedido
   - notas
+milestone: m-2
 dependencies:
   - LIFE-10
 references:
   - docs/ROADMAP_PENDENTE.md
-priority: medium
+priority: low
 type: feature
 ordinal: 22000
 workflow_history:

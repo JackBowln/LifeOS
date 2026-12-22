@@ -4,8 +4,12 @@ title: Adicionar busca, texto e anotações ao leitor de PDF
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:41Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.684Z'
 labels:
   - colecoes
+milestone: m-2
 dependencies: []
 references:
   - docs/ROADMAP.md

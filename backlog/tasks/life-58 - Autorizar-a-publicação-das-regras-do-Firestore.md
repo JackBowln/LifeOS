@@ -5,9 +5,13 @@ status: To Do
 assignee:
   - '@dono'
 created_date: '2026-12-22T16:27:44Z'
+updated_date: '2026-12-22T16:33:20Z'
+field_updated_at:
+  content: '2026-12-22T16:33:20.412Z'
 labels:
   - acao-do-dono
   - casa
+milestone: m-0
 dependencies: []
 references:
   - docs/DECISIONS.md
@@ -23,7 +27,7 @@ workflow_history:
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Segundo o ADR-084, sem as regras a Casa recusa pessoas e lista em produção. O Claude pode publicar após autorização explícita.
+Segundo o ADR-084, sem as regras a Casa recusa pessoas e lista em produção. O Claude pode publicar após autorização explícita. Os novos blocos do Hoje (LIFE-3) exigem outra publicação depois.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria

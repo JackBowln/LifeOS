@@ -5,13 +5,17 @@ status: To Do
 assignee:
   - '@dono'
 created_date: '2026-12-22T16:27:44Z'
+updated_date: '2026-12-22T16:33:14Z'
+field_updated_at:
+  content: '2026-12-22T16:33:14.020Z'
 labels:
   - acao-do-dono
   - pedido
+milestone: m-2
 dependencies: []
 references:
   - docs/CASA_PARIDADE.md
-priority: high
+priority: low
 type: task
 ordinal: 63000
 workflow_history:

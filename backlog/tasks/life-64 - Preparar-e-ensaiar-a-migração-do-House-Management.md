@@ -4,9 +4,13 @@ title: Preparar e ensaiar a migração do House Management
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:44Z'
+updated_date: '2026-12-22T16:33:14Z'
+field_updated_at:
+  content: '2026-12-22T16:33:14.044Z'
 labels:
   - pedido
   - casa
+milestone: m-2
 dependencies:
   - LIFE-12
   - LIFE-13
@@ -15,7 +19,7 @@ dependencies:
   - LIFE-15
 references:
   - docs/CASA_PARIDADE.md
-priority: high
+priority: low
 type: feature
 ordinal: 19000
 workflow_history:

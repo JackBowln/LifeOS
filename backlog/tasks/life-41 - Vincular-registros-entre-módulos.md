@@ -4,8 +4,12 @@ title: Vincular registros entre módulos
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:42Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.822Z'
 labels:
   - planejamento
+milestone: m-2
 dependencies: []
 references:
   - docs/ROADMAP_PENDENTE.md

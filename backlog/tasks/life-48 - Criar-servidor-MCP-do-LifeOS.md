@@ -4,8 +4,12 @@ title: Criar servidor MCP do LifeOS
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:43Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.911Z'
 labels:
   - ia
+milestone: m-2
 dependencies: []
 references:
   - docs/ROADMAP_PENDENTE.md

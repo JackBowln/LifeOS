@@ -4,10 +4,15 @@ title: Mostrar resumo de despesas do mês no Hoje
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:39Z'
+updated_date: '2026-12-22T16:33:20Z'
+field_updated_at:
+  content: '2026-12-22T16:33:20.342Z'
 labels:
   - hoje
   - financas
-dependencies: []
+milestone: m-0
+dependencies:
+  - LIFE-3
 references:
   - docs/ROADMAP_PENDENTE.md
   - apps/web/src/modules/today/TodayPage.vue

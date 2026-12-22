@@ -4,14 +4,18 @@ title: Criar editor de notas visual por blocos
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:39Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.266Z'
 labels:
   - pedido
   - notas
+milestone: m-1
 dependencies: []
 references:
   - docs/ROADMAP_PENDENTE.md
   - docs/PROMPT_EVOLUCAO_LIFEOS.md
-priority: high
+priority: medium
 type: feature
 ordinal: 10000
 workflow_history:

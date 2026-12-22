@@ -4,8 +4,12 @@ title: Mostrar issues e PRs do GitHub
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:43Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.887Z'
 labels:
   - conexoes
+milestone: m-2
 dependencies: []
 references:
   - docs/ROADMAP_PENDENTE.md

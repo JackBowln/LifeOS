@@ -4,9 +4,13 @@ title: Adicionar metas e gráficos de leitura e violão
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:42Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.771Z'
 labels:
   - evolucao
   - musica
+milestone: m-2
 dependencies:
   - LIFE-36
 references:

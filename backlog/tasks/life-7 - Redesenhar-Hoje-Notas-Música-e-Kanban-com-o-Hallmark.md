@@ -4,13 +4,17 @@ title: Redesenhar Hoje, Notas, Música e Kanban com o Hallmark
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:39Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.222Z'
 labels:
   - pedido
   - design
+milestone: m-1
 dependencies: []
 references:
   - docs/ROADMAP_PENDENTE.md
-priority: high
+priority: medium
 type: feature
 ordinal: 7000
 workflow_history:

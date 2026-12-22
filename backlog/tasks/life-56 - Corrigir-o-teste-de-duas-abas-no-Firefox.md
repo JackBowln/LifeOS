@@ -4,8 +4,12 @@ title: Corrigir o teste de duas abas no Firefox
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:44Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.996Z'
 labels:
   - qualidade
+milestone: m-2
 dependencies: []
 references:
   - docs/DECISIONS.md

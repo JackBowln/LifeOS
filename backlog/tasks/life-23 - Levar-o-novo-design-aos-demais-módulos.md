@@ -4,14 +4,18 @@ title: Levar o novo design aos demais módulos
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:41Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.594Z'
 labels:
   - pedido
   - design
+milestone: m-2
 dependencies:
   - LIFE-7
 references:
   - docs/ROADMAP_PENDENTE.md
-priority: medium
+priority: low
 type: feature
 ordinal: 26000
 workflow_history:

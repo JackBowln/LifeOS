@@ -4,13 +4,17 @@ title: Integrar o Google Calendar para leitura
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:42Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.835Z'
 labels:
   - conexoes
   - agenda
+milestone: m-2
 dependencies: []
 references:
   - docs/ROADMAP_PENDENTE.md
-priority: medium
+priority: low
 type: feature
 ordinal: 45000
 workflow_history:

@@ -4,14 +4,18 @@ title: Extrair dados de itens por foto com IA
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:44Z'
+updated_date: '2026-12-22T16:33:14Z'
+field_updated_at:
+  content: '2026-12-22T16:33:14.032Z'
 labels:
   - pedido
   - colecoes
+milestone: m-2
 dependencies:
   - LIFE-59
 references:
   - docs/ROADMAP_PENDENTE.md
-priority: high
+priority: low
 type: feature
 ordinal: 11000
 workflow_history:

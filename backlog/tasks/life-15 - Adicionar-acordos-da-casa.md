@@ -4,13 +4,17 @@ title: Adicionar acordos da casa
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:40Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.503Z'
 labels:
   - pedido
   - casa
+milestone: m-2
 dependencies: []
 references:
   - docs/CASA_PARIDADE.md
-priority: medium
+priority: low
 type: feature
 ordinal: 17000
 workflow_history:

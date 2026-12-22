@@ -4,14 +4,18 @@ title: Dividir compras por casais e grupos na Casa
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:40Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.292Z'
 labels:
   - pedido
   - casa
+milestone: m-1
 dependencies: []
 references:
   - docs/CASA_PARIDADE.md
   - packages/contracts/src/casa.ts
-priority: high
+priority: medium
 type: feature
 ordinal: 13000
 workflow_history:

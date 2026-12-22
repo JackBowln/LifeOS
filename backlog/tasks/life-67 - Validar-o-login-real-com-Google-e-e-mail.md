@@ -5,9 +5,13 @@ status: To Do
 assignee:
   - '@dono'
 created_date: '2026-12-22T16:27:45Z'
+updated_date: '2026-12-22T16:33:13Z'
+field_updated_at:
+  content: '2026-12-22T16:33:13.383Z'
 labels:
   - acao-do-dono
   - seguranca
+milestone: m-1
 dependencies: []
 references:
   - docs/IMPLEMENTATION_STATUS.md
