@@ -27,19 +27,19 @@ test.describe('Fase 5: entrevistas de candidaturas', () => {
     await panel.locator('#entrevista-candidatura').selectOption({ label: 'Gama — Analista' })
     await panel.locator('#entrevista-quando').fill(localDateTime(3))
     await panel.locator('#entrevista-local').fill('Sala 2')
-    await panel.getByRole('button', { name: 'Agendar entrevista' }).click()
+    await acionarBotao(panel.getByRole('button', { name: 'Agendar entrevista' }))
     await expect(page.getByText('Entrevista agendada.', { exact: true })).toBeVisible()
     await expect(panel.locator('li', { hasText: 'Gama — Analista' }).first()).toBeVisible()
     await expect(panel.getByText('Sala 2')).toBeVisible()
 
     await panel.locator('#entrevista-candidatura').selectOption({ label: 'Gama — Analista' })
     await panel.locator('#entrevista-quando').fill(localDateTime(-2))
-    await panel.getByRole('button', { name: 'Agendar entrevista' }).click()
+    await acionarBotao(panel.getByRole('button', { name: 'Agendar entrevista' }))
     await expect(page.getByText('Entrevista agendada.', { exact: true })).toBeVisible()
 
     const pending = panel.getByRole('heading', { name: 'Aguardando o registro do desfecho' })
     await expect(pending).toBeVisible()
-    await panel.getByRole('button', { name: 'Marcar realizada' }).click()
+    await acionarBotao(panel.getByRole('button', { name: 'Marcar realizada' }))
     await expect(page.getByText(/marcada como realizada/)).toBeVisible()
     await expect(pending).toHaveCount(0)
 
@@ -52,7 +52,7 @@ test.describe('Fase 5: entrevistas de candidaturas', () => {
   test('sem data válida, o agendamento não grava', async ({ page }) => {
     const panel = page.getByRole('region', { name: 'Entrevistas' })
     await panel.locator('#entrevista-candidatura').selectOption({ label: 'Gama — Analista' })
-    await panel.getByRole('button', { name: 'Agendar entrevista' }).click()
+    await acionarBotao(panel.getByRole('button', { name: 'Agendar entrevista' }))
     await expect(page.getByText('Informe a data e a hora da entrevista.')).toBeVisible()
     await expect(page.getByText('Entrevista agendada.', { exact: true })).toHaveCount(0)
   })

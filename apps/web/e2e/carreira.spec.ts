@@ -42,9 +42,9 @@ test.describe('Fase 5: candidaturas', () => {
     await expect(page.getByText('Beta: etapa atualizada para Entrevista.')).toBeVisible()
     await expect(page.getByText('100% (1 de 1 envios)')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Arquivar candidatura Beta' }).click()
+    await acionarBotao(page.getByRole('button', { name: 'Arquivar candidatura Beta' }))
     await expect(page.getByText('Beta foi arquivada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Arquivadas' }).click()
+    await acionarBotao(page.getByRole('button', { name: 'Arquivadas' }))
     await expect(page.getByRole('button', { name: 'Reativar candidatura Beta' })).toBeVisible()
 
     const results = await new AxeBuilder({ page })
