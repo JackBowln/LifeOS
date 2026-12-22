@@ -189,6 +189,8 @@ test.describe('Notas: editor visual', () => {
   }) => {
     await page.locator('#nota-titulo').fill('Com imagem')
     await editor(page).click()
+    // Ligada antes da tecla: a interceptação demora um instante, e o seletor aberto antes dela se perde.
+    page.on('filechooser', () => {})
     await page.keyboard.type('/imagem')
     const chooser = page.waitForEvent('filechooser')
     await page.keyboard.press('Enter')
