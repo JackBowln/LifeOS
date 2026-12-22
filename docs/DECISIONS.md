@@ -842,3 +842,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
   - REFLEX 26b em `ExpensesWidget.vue`: o estado `:active` está em `button.variants.ts`.
   - WARN 28a: a capa continua com carga adiada, porque quase sempre está em lista.
 - Não executado do roteiro do Hallmark: a varredura com `--render` (as telas exigem login; as capturas vieram do Playwright), a revisão por um segundo agente e o registro em `.hallmark/`.
+
+## ADR-092 — Músicas guardadas: cifra própria e letra da LRCLIB
+
+- Cada música fica em `users/{uid}/songs`, privada: título, artista, cifra em texto, origem e licença da cifra, identificador da letra na LRCLIB e da faixa no Spotify. A lixeira é um estado, sem exclusão física. A regra recusa cifra sem origem e campo fora da lista, inclusive o texto da letra.
+- **Letra:** vem da LRCLIB, base aberta e sem chave, direto do navegador. Só título e artista saem do app, e só quando a pessoa pede a busca. Depois da escolha, abrir a música consulta pelo identificador. A LRCLIB não informa a licença das letras: por isso o texto nunca é gravado, e a tela mostra a origem e o aviso. As consultas saem uma por vez, com o cabeçalho `Lrclib-Client: LifeOS`, e param durante o `Retry-After`.
+- **Cifra:** não foi encontrada base aberta de cifras brasileiras. A pessoa digita ou cola a sua. Extratores do Cifra Club ficam de fora: não são API oficial, e os termos não puderam ser lidos.
+- **Leitor próprio** (`chart.logic.ts`): aceita acordes na linha acima da letra ou entre colchetes (ChordPro). ChordSheetJS é GPL-2.0 e chordproject-parser é AGPL-3.0; o repositório não tem licença definida, e usá-los traria obrigações para o código do app. O texto guardado nunca muda: a troca de tom vale só na tela.
+- **Reprodução:** `spotifyControl` passa a aceitar `trackId`, só com `play`. O áudio continua no aparelho da pessoa. **Uma função antiga ignora o campo e retoma a faixa anterior**: publicar regras e funções antes do hosting.
+- Fora deste corte: partituras e tablaturas (LIFE-78), desenho dos acordes (LIFE-79), favoritos e listas (LIFE-36), letra sincronizada com a reprodução, rolagem automática e tom guardado por música.

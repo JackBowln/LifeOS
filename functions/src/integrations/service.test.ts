@@ -653,6 +653,24 @@ describe('Spotify: comandos de reprodução', () => {
     expect(playback).toMatchObject({ state: 'playing', canControl: true })
   })
 
+  it('play com faixa pede só essa faixa; sem faixa, não envia corpo (LIFE-76)', async () => {
+    const { service, memory, http } = build({
+      routes: {
+        [PLAY_URL]: { status: 204, body: '' },
+        [SPOTIFY_NOW]: { body: JSON.stringify({ is_playing: true, item: TRACK }) },
+      },
+    })
+    seedSpotify(memory, { scopes: [...READ_SCOPES, ...CONTROL] })
+    const trackId = '4uLU6hMCjMI75M1A2tKUQC'
+    await service.spotifyControl('alice', { action: 'play', trackId })
+    expect(JSON.parse(http.calls[0]!.init?.body as string)).toEqual({
+      uris: [`spotify:track:${trackId}`],
+    })
+    await service.spotifyControl('alice', { action: 'play' })
+    const resume = http.calls.filter((call) => call.url === PLAY_URL)[1]!
+    expect(resume.init?.body).toBeUndefined()
+  })
+
   it('próxima faixa usa POST', async () => {
     const { service, memory, http } = build({
       routes: {

@@ -137,7 +137,20 @@ export const SPOTIFY_ACTIONS = ['play', 'pause', 'next', 'previous'] as const
 
 export type SpotifyAction = (typeof SPOTIFY_ACTIONS)[number]
 
-export const SpotifyControlInputSchema = z.object({ action: z.enum(SPOTIFY_ACTIONS) })
+export const SpotifyTrackIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9]{22}$/, 'Link de faixa do Spotify inválido')
+
+export const SpotifyControlInputSchema = z
+  .object({
+    action: z.enum(SPOTIFY_ACTIONS),
+    /** Toca esta faixa em vez de retomar a atual (ADR-092). */
+    trackId: SpotifyTrackIdSchema.optional(),
+  })
+  .refine((input) => input.trackId === undefined || input.action === 'play', {
+    path: ['trackId'],
+    message: 'A faixa só vale para reproduzir',
+  })
 export type SpotifyControlInput = z.infer<typeof SpotifyControlInputSchema>
 
 /** Artista principal da faixa. A foto só vem na reprodução atual (ADR-090). */

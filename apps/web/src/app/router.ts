@@ -32,6 +32,12 @@ export function buildRoutes(): RouteRecordRaw[] {
           component: () => import('@/modules/integrations/IntegrationCallbackPage.vue'),
           meta: { title: 'Conexão' },
         },
+        {
+          path: 'musica/:songId',
+          name: 'song',
+          component: () => import('@/modules/music/SongPage.vue'),
+          meta: { title: 'Música' },
+        },
         ...MODULES.map<RouteRecordRaw>((module) => ({
           path: module.path.slice(1),
           name: module.id,

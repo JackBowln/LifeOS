@@ -11,6 +11,7 @@ import {
   showsControls,
 } from '@/core/integrations/spotify.logic'
 import { useSpotifyWatch } from '@/core/music/spotify-watch'
+import SongsSection from './SongsSection.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import CoverImage from '@/shared/ui/CoverImage.vue'
@@ -82,7 +83,7 @@ onMounted(() => {
   <div class="space-y-10">
     <PageHeader
       title="Música"
-      description="Histórico de escuta do ListenBrainz. O repertório é calculado sobre as escutas carregadas."
+      description="Suas músicas com cifra e letra, o que toca no Spotify e o histórico do ListenBrainz."
     />
 
     <p v-if="music.error" role="alert" class="text-sm text-destructive">{{ music.error }}</p>
@@ -310,6 +311,8 @@ onMounted(() => {
       <p v-if="linkError" role="alert" class="text-sm text-destructive">{{ linkError }}</p>
     </section>
 
+    <SongsSection :track="music.spotify?.track ?? null" />
+
     <section
       v-if="music.loaded && !music.username"
       aria-labelledby="musica-conectar"
@@ -369,7 +372,8 @@ onMounted(() => {
           </div>
         </dl>
         <p class="text-xs text-muted-foreground">
-          Resumo, rankings e histórico: ListenBrainz. Capas: Cover Art Archive.
+          Resumo, rankings e histórico: ListenBrainz. Capas: Cover Art Archive. Os números contam só
+          as escutas carregadas.
         </p>
       </section>
 

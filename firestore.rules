@@ -299,6 +299,22 @@ service cloud.firestore {
         && d.note is string && d.note.size() <= 500;
     }
 
+    // Música guardada (ADR-092): cifra sempre com origem. Da letra, só o identificador na LRCLIB.
+    function validSong(uid, songId) {
+      let d = request.resource.data;
+      return personalOk(uid, songId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'artist', 'chart', 'chartSource', 'chartLicense', 'lyricsId', 'spotifyTrackId', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'artist', 'chart', 'chartSource', 'chartLicense', 'lyricsId', 'spotifyTrackId', 'searchKey', 'deletedAt'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.artist is string && d.artist.size() <= 200
+        && d.chart is string && d.chart.size() <= 20000
+        && d.chartSource is string && d.chartSource.size() <= 300
+        && (d.chart.trim() == '' || d.chartSource.size() > 0)
+        && d.chartLicense in ['desconhecida', 'propria', 'livre', 'dominio-publico', 'protegida']
+        && (d.lyricsId == null || (d.lyricsId is int && d.lyricsId > 0))
+        && (d.spotifyTrackId == null || (d.spotifyTrackId is string && d.spotifyTrackId.matches('^[A-Za-z0-9]{22}$')));
+    }
+
     // Entrevista (ADR-053): ligada a uma candidatura existente; instante UTC; situação agendada, realizada ou cancelada.
     function validInterview(uid, interviewId) {
       let d = request.resource.data;
@@ -462,6 +478,24 @@ service cloud.firestore {
           && request.resource.data.deletedAt == null;
         allow update: if false;
         allow delete: if signedIn() && request.auth.uid == uid && resource.data.ownerId == uid;
+      }
+
+      // Músicas guardadas (ADR-092): privadas. Sem exclusão física; a lixeira é um estado.
+      match /songs/{songId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validSong(uid, songId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validSong(uid, songId)
+          && resource.data.ownerId == uid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
       }
 
       // Entrevistas (ADR-053): privadas, sem exclusão física. Mesmo contrato de candidaturas.

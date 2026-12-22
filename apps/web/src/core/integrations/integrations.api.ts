@@ -15,6 +15,7 @@ import {
   type ListenBrainzRecent,
   type ListenBrainzRecentInput,
   type SpotifyAction,
+  type SpotifyControlInput,
   type SpotifyPlayback,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
@@ -133,8 +134,14 @@ export async function spotifyRecent(count = 10): Promise<SpotifyRecent> {
 }
 
 /** Play, pausa, próxima ou anterior no dispositivo ativo. Devolve o estado confirmado depois do comando. */
-export async function spotifyControl(action: SpotifyAction): Promise<SpotifyPlayback> {
-  const data = await call<{ action: SpotifyAction }, unknown>('spotifyControl', { action })
+export async function spotifyControl(
+  action: SpotifyAction,
+  trackId?: string,
+): Promise<SpotifyPlayback> {
+  const data = await call<SpotifyControlInput, unknown>('spotifyControl', {
+    action,
+    ...(trackId ? { trackId } : {}),
+  })
   const parsed = SpotifyPlaybackSchema.safeParse(data)
   if (!parsed.success) throw new IntegrationApiError(GENERIC)
   return parsed.data

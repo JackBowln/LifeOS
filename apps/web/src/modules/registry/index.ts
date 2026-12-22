@@ -260,7 +260,7 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'music',
     label: 'Música',
-    description: 'Histórico de escuta e repertório pelo ListenBrainz.',
+    description: 'Cifras, letras e histórico de escuta.',
     path: '/musica',
     icon: Music,
     group: 'vida',

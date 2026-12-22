@@ -31,6 +31,13 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     requirement: '',
   },
   {
+    id: 'lrclib',
+    label: 'Letras de música (LRCLIB)',
+    phase: 5,
+    state: 'disponivel',
+    requirement: '',
+  },
+  {
     id: 'discogs',
     label: 'Catálogo de discos (Discogs)',
     phase: 4,

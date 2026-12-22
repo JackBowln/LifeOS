@@ -827,6 +827,57 @@ describe('prática privada (ADR-051)', () => {
   })
 })
 
+describe('músicas guardadas (ADR-092)', () => {
+  const songDoc = (owner: string, id: string, overrides: Record<string, unknown> = {}) => ({
+    ...personalControl(owner, id),
+    title: 'Asa Branca',
+    artist: 'Luiz Gonzaga',
+    chart: '',
+    chartSource: '',
+    chartLicense: 'desconhecida',
+    lyricsId: null,
+    spotifyTrackId: null,
+    ...overrides,
+  })
+
+  it('dono cria, edita na versão seguinte e não apaga; outro usuário não lê nem grava', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    const ref = doc(alice, 'users/alice/songs/m1')
+    await assertSucceeds(setDoc(ref, songDoc('alice', 'm1')))
+    await assertFails(getDoc(doc(bob, 'users/alice/songs/m1')))
+    await assertFails(setDoc(doc(bob, 'users/alice/songs/m2'), songDoc('bob', 'm2')))
+    const edited = {
+      chart: 'C G',
+      chartSource: 'Eu tirei',
+      chartLicense: 'propria',
+      lyricsId: 42,
+      spotifyTrackId: '4uLU6hMCjMI75M1A2tKUQC',
+    }
+    await assertFails(updateDoc(ref, { ...edited, version: 5 }))
+    await assertSucceeds(updateDoc(ref, { ...edited, version: 1 }))
+    await assertFails(deleteDoc(ref))
+  })
+
+  it('recusa cifra sem origem, licença fora da lista, identificador inválido e campo extra', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const invalid = [
+      { chart: 'C G' },
+      { chart: 'a'.repeat(20001), chartSource: 'x' },
+      { chartLicense: 'outra' },
+      { lyricsId: 0 },
+      { lyricsId: '42' },
+      { spotifyTrackId: 'a/../b' },
+      { lyrics: 'texto da letra' },
+    ]
+    for (const overrides of invalid) {
+      await assertFails(
+        setDoc(doc(alice, 'users/alice/songs/m3'), songDoc('alice', 'm3', overrides)),
+      )
+    }
+  })
+})
+
 describe('entrevistas privadas (ADR-053)', () => {
   function interviewDoc(owner: string, id: string, overrides: Record<string, unknown> = {}) {
     return {

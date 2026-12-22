@@ -117,12 +117,12 @@ export const useMusicStore = defineStore('music', () => {
     }
   }
 
-  /** Play, pausa, próxima ou anterior. Se falhar, o erro fica visível e o estado anterior é mantido. */
-  async function controlSpotify(action: SpotifyAction): Promise<void> {
+  /** Play (retoma ou toca `trackId`), pausa, próxima ou anterior. Se falhar, o erro fica visível e o estado anterior é mantido. */
+  async function controlSpotify(action: SpotifyAction, trackId?: string): Promise<void> {
     spotifyBusy.value = true
     spotifyError.value = null
     try {
-      spotify.value = await spotifyControl(action)
+      spotify.value = await spotifyControl(action, trackId)
     } catch (caught) {
       spotifyError.value = messageOf(caught)
     } finally {

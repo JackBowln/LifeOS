@@ -494,10 +494,18 @@ export function createIntegrationService(deps: IntegrationDeps) {
     url: string,
     token: string,
     command = false,
+    body?: unknown,
   ): Promise<unknown> {
     let response: HttpResponseLike
     try {
-      response = await deps.fetch(url, { method, headers: { Authorization: `Bearer ${token}` } })
+      response = await deps.fetch(url, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
     } catch {
       throw new IntegrationError('integration.exchange_failed')
     }
@@ -678,7 +686,8 @@ export function createIntegrationService(deps: IntegrationDeps) {
     return tracked(uid, status, async () => {
       const token = await spotifyToken(uid, status)
       const command = SPOTIFY_COMMANDS[input.action]
-      await spotifyRequest(command.method, command.url, token, true)
+      const body = input.trackId ? { uris: [`spotify:track:${input.trackId}`] } : undefined
+      await spotifyRequest(command.method, command.url, token, true, body)
       return readPlayback(token, true)
     })
   }

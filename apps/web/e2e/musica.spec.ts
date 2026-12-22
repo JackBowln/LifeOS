@@ -146,4 +146,153 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     const widget = page.getByTestId('widget-musica')
     await expect(widget.getByRole('link', { name: /Atual \(abre no Spotify/ })).toBeVisible()
   })
+
+  test('cifra e letra: guardar, mudar o tom e buscar na LRCLIB (LIFE-76)', async ({ page }) => {
+    // Versos inventados: nenhuma letra real entra no repositório.
+    const lyrics = {
+      id: 42,
+      trackName: 'Barco de papel',
+      artistName: 'Banda Teste',
+      albumName: 'Disco de teste',
+      duration: 200,
+      instrumental: false,
+      plainLyrics: 'Barco na água\nVai sem parar',
+      syncedLyrics: null,
+    }
+    const requests: string[] = []
+    let offline = true
+    await page.route('https://lrclib.net/**', (route) => {
+      requests.push(route.request().url())
+      if (offline) return route.abort()
+      return route.fulfill({
+        headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+        json: route.request().url().includes('/search') ? [lyrics] : lyrics,
+      })
+    })
+
+    await page.goto('/musica')
+    const songs = page.getByRole('region', { name: 'Minhas músicas' })
+    await expect(songs.getByText('Nenhuma música guardada.')).toBeVisible()
+    await songs.getByRole('button', { name: 'Adicionar música' }).click()
+    await expect(songs.getByRole('alert')).toHaveText('Informe o título')
+    await songs.getByLabel('Título').fill('Barco de papel')
+    await songs.getByLabel('Artista (opcional)').fill('Banda Teste')
+    await songs.getByRole('button', { name: 'Adicionar música' }).click()
+
+    await expect(page.getByRole('heading', { name: 'Barco de papel', level: 1 })).toBeVisible()
+    expect(requests, 'nada sai do app sem pedir').toEqual([])
+
+    // Cifra: a origem é obrigatória.
+    await page.getByRole('button', { name: 'Adicionar cifra' }).click()
+    const chart = page.getByLabel('Cifra ou letra')
+    await expect(chart).toBeFocused()
+    await chart.fill('[Refrão]\nC     G7/B\nBarco na água\n\ne|--3--2-|')
+    await page.getByRole('button', { name: 'Salvar música' }).click()
+    await expect(page.getByRole('alert')).toHaveText('Informe de onde veio a cifra')
+
+    // Sair com mudanças pede confirmação, e recusar mantém o texto.
+    page.once('dialog', (dialog) => void dialog.dismiss())
+    await page.getByRole('link', { name: 'Todas as músicas' }).click()
+    await expect(chart).toHaveValue(/Barco na água/)
+
+    await page.getByLabel('Origem da cifra').fill('Tirei de ouvido')
+    await page.getByLabel('Licença da cifra').selectOption({ label: 'Feita por mim' })
+    await page.getByRole('button', { name: 'Salvar música' }).click()
+
+    const cifra = page.getByTestId('cifra')
+    await expect(cifra.getByRole('heading', { name: 'Refrão' })).toBeVisible()
+    await expect(cifra.getByText('G7/B', { exact: true })).toBeVisible()
+    await expect(page.getByText('Origem: Tirei de ouvido. Licença: Feita por mim.')).toBeVisible()
+    await page.getByRole('button', { name: 'Subir meio tom' }).click()
+    await page.getByRole('button', { name: 'Subir meio tom' }).click()
+    await expect(cifra.getByText('A7/C#', { exact: true })).toBeVisible()
+    await expect(page.getByText('2 semitons acima')).toBeVisible()
+    await page.getByRole('button', { name: 'Voltar ao original' }).click()
+    await expect(cifra.getByText('G7/B', { exact: true })).toBeVisible()
+
+    // Letra: falha visível, nova tentativa, escolha e origem.
+    await page.getByRole('button', { name: 'Buscar letra' }).click()
+    await expect(page.getByRole('alert')).toContainText('Não foi possível falar com a LRCLIB')
+    offline = false
+    await page.getByRole('button', { name: 'Buscar letra' }).click()
+    await page.getByRole('button', { name: /^Usar Barco de papel/ }).click()
+    await expect(page.getByTestId('letra')).toContainText('Vai sem parar')
+    await expect(page.getByRole('link', { name: 'LRCLIB (nova aba)' })).toBeVisible()
+    await expect(page.getByText(/Licença: a LRCLIB não informa/)).toBeVisible()
+
+    // Recarregar busca de novo pelo identificador: o texto não estava guardado.
+    requests.length = 0
+    await page.reload()
+    await expect(page.getByTestId('letra')).toContainText('Vai sem parar')
+    expect(requests).toEqual(['https://lrclib.net/api/get/42'])
+
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+      // Recarrega: trocar o tema com a página aberta faz o axe medir cores no meio da transição.
+      await page.reload()
+      await expect(page.getByTestId('letra')).toBeVisible()
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze()
+      expect(results.violations).toEqual([])
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      'sem rolagem lateral',
+    ).toBe(true)
+
+    // Lixeira e volta.
+    await page.getByRole('button', { name: 'Lixeira' }).click()
+    await expect(page).toHaveURL(/\/musica$/)
+    await songs.getByText('Lixeira (1)').click()
+    await songs.getByRole('button', { name: 'Restaurar Barco de papel' }).click()
+    await expect(songs.getByRole('link', { name: /Barco de papel/ })).toContainText('Cifra e Letra')
+  })
+
+  test('guarda a faixa do Spotify e toca essa mesma faixa (LIFE-76)', async ({ page }) => {
+    const ID = '4uLU6hMCjMI75M1A2tKUQC'
+    const playback = (state: string) => ({
+      connected: true,
+      state,
+      track: {
+        name: 'Barco de papel',
+        artist: 'Banda Teste',
+        album: null,
+        imageUrl: null,
+        url: `https://open.spotify.com/track/${ID}`,
+        durationMs: 1000,
+        progressMs: null,
+      },
+      playedAt: state === 'last' ? '2026-12-22T09:00:00.000Z' : null,
+      fetchedAt: '2026-12-22T10:00:00.000Z',
+      canControl: true,
+      issue: null,
+    })
+    await mockFunction(page, 'spotifyPlayback', async () => playback('last'))
+    await mockFunction(page, 'spotifyControl', async () => playback('playing'))
+
+    await page.goto('/musica')
+    await page.getByRole('button', { name: 'Guardar Barco de papel' }).click()
+    await expect(page.getByRole('heading', { name: 'Barco de papel', level: 1 })).toBeVisible()
+    await expect(page.getByRole('link', { name: /Abrir no Spotify/ })).toHaveAttribute(
+      'href',
+      `https://open.spotify.com/track/${ID}`,
+    )
+
+    const command = page.waitForRequest(
+      (request) => request.url().endsWith('/spotifyControl') && request.method() === 'POST',
+    )
+    await page.getByRole('button', { name: 'Tocar no Spotify' }).click()
+    expect((await command).postDataJSON()).toEqual({ data: { action: 'play', trackId: ID } })
+    await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible()
+
+    // Já guardada: o botão não aparece de novo.
+    await page.getByRole('link', { name: 'Todas as músicas' }).click()
+    await expect(
+      page.getByRole('region', { name: 'Minhas músicas' }).getByRole('link', {
+        name: /Barco de papel/,
+      }),
+    ).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Guardar Barco de papel' })).toHaveCount(0)
+  })
 })
