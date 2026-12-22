@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /** Gera um e-mail único por teste, para que cada cenário tenha a própria conta no emulador. */
 export function uniqueEmail(label: string): string {
@@ -33,4 +33,13 @@ export function todayLisbon(offsetDays = 0): string {
     month: '2-digit',
     day: '2-digit',
   }).format(date)
+}
+
+/**
+ * Centraliza o alvo antes de clicar. No celular (Pixel 5) no CI, a barra inferior fixa e um texto de
+ * ajuda cobriam o botão quando o Playwright o rolava até a borda da tela. ADR-082.
+ */
+export async function clicarCentralizado(alvo: Locator): Promise<void> {
+  await alvo.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }))
+  await alvo.click()
 }
