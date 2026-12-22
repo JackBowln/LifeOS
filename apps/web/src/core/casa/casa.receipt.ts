@@ -1,4 +1,4 @@
-import { CASA_MAX_ITEMS, RECEIPT_MAX_BYTES, type ReceiptDraft } from '@lifeos/contracts'
+import { CASA_MAX_ITEMS, type ReceiptDraft } from '@lifeos/contracts'
 import { centsToAmountText } from '@/core/finance/finance.logic'
 
 /** Linha editável do formulário de compra, em texto como o usuário digita. */
@@ -30,12 +30,17 @@ export function receiptFileProblem(file: File): string | null {
   if (file.type !== 'image/jpeg' && file.type !== 'image/png') {
     return 'Envie uma foto em JPEG ou PNG.'
   }
-  if (file.size > RECEIPT_MAX_BYTES) return 'A foto passa de 4 MB. Tire outra com menos resolução.'
   return null
 }
 
+/**
+ * Lado maior da foto enviada, em pixels. Foto de celular costuma passar dos 4 MB aceitos: ela é
+ * reduzida no aparelho, o que também tira a localização e os demais metadados.
+ */
+export const RECEIPT_MAX_SIDE = 3000
+
 /** Lê o arquivo como base64 puro, sem o prefixo data: que o servidor não espera. */
-export function fileToBase64(file: File): Promise<string> {
+export function fileToBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {

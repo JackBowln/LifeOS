@@ -784,6 +784,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Pelo cliente, a tela recusa outro tipo de arquivo e foto acima de 4 MB antes de enviar, e o botão só libera com foto e autorização marcadas.
 - Verificado: testes unitários do mapeamento de linhas e das regras de arquivo (6); E2E que cobre o bloqueio do botão em desktop e mobile.
 - Não verificado: leitura de um recibo real. O Vision não roda nos emuladores, então o E2E não chama a leitura. O parser continua heurístico.
+- Atualização (LIFE-11): a tela não recusa mais foto acima de 4 MB. A foto é regravada no aparelho em JPEG, com até 3000 pixels no lado maior, antes do envio. Isso também tira a localização e os demais metadados. O limite de 4 MB continua na função.
 
 ## ADR-086 — Hábitos no Hoje: só os check-ins do dia
 

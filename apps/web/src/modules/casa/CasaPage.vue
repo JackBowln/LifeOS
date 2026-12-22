@@ -15,7 +15,13 @@ import { useAuthStore } from '@/core/auth/auth.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { parseAmountToCents } from '@/core/finance/finance.logic'
-import { fileToBase64, receiptFileProblem, receiptRowsFromDraft } from '@/core/casa/casa.receipt'
+import { makeThumbnail } from '@/core/attachments/attachment-image'
+import {
+  RECEIPT_MAX_SIDE,
+  fileToBase64,
+  receiptFileProblem,
+  receiptRowsFromDraft,
+} from '@/core/casa/casa.receipt'
 import { isSamePurchase } from '@/core/casa/casa.retry'
 import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
@@ -392,8 +398,8 @@ async function readReceiptPhoto(): Promise<void> {
   try {
     const draft = await casa.readReceipt({
       workspaceId: casa.workspaceId,
-      imageBase64: await fileToBase64(file),
-      mimeType: file.type as 'image/jpeg' | 'image/png',
+      imageBase64: await fileToBase64(await makeThumbnail(file, RECEIPT_MAX_SIDE)),
+      mimeType: 'image/jpeg',
       consent: true,
     })
     const rows = receiptRowsFromDraft(draft)

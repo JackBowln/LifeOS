@@ -1,17 +1,21 @@
 ---
 id: LIFE-11
 title: Revisar recibos lidos por foto no módulo Casa
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22T16:27:40Z'
-updated_date: '2026-12-22T17:14:17Z'
+updated_date: '2026-12-22T21:12:55Z'
 field_updated_at:
-  content: '2026-12-22T17:14:17.769Z'
+  status: '2026-12-22T21:10:59.341Z'
+  assignee: '2026-12-22T21:10:59.341Z'
+  content: '2026-12-22T21:12:55.217Z'
 labels:
   - pedido
   - casa
 milestone: m-1
-dependencies: []
+dependencies:
+  - LIFE-58
 references:
   - docs/CASA_PARIDADE.md
   - functions/src/endpoints/receipts.ts
@@ -27,6 +31,11 @@ workflow_history:
     checked: {ac: [2]}
   - at: '2026-12-22T17:14:17Z'
     checked: {ac: [1, 3]}
+  - at: '2026-12-22T21:10:59Z'
+    from: To Do
+    status: In Progress
+  - at: '2026-12-22T21:12:55Z'
+    checked: {dod: [1, 2, 3]}
 ---
 
 ## Description
@@ -45,7 +54,13 @@ A tela existe (ADR-085): em Compras > Nova compra, a foto autorizada preenche os
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 pnpm check passa
-- [ ] #2 Fluxo com tela coberto por E2E em desktop e celular
-- [ ] #3 docs/IMPLEMENTATION_STATUS.md atualizado
+- [x] #1 pnpm check passa
+- [x] #2 Fluxo com tela coberto por E2E em desktop e celular
+- [x] #3 docs/IMPLEMENTATION_STATUS.md atualizado
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Foto reduzida no aparelho antes do envio (até 3000 px, JPEG, sem metadados): foto de celular acima de 4 MB era recusada. Falta só o critério 4. O formulário de compra exige uma pessoa cadastrada, e em produção isso depende das regras (LIFE-58). Risco a observar no teste: o analisador lê item e preço na mesma linha; se o Vision devolver as colunas separadas, os itens não serão reconhecidos.
+<!-- SECTION:NOTES:END -->

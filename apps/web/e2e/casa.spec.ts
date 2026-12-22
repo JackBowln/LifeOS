@@ -229,30 +229,36 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     page,
   }) => {
     // Resposta simulada: o Cloud Vision não roda nos emuladores.
-    await page.route('**/readReceipt', (route) =>
-      route.request().method() === 'POST'
-        ? route.fulfill({
-            headers: { 'access-control-allow-origin': '*' },
-            json: {
-              result: {
-                rawText: 'ARROZ 2,50',
-                lines: [{ text: 'ARROZ', amountCents: 250 }],
-                totalCents: 250,
-                warnings: [],
-              },
-            },
-          })
-        : route.continue(),
-    )
+    let enviado = { mimeType: '', imageBase64: '' }
+    await page.route('**/readReceipt', (route) => {
+      if (route.request().method() !== 'POST') return route.continue()
+      enviado = route.request().postDataJSON().data
+      return route.fulfill({
+        headers: { 'access-control-allow-origin': '*' },
+        json: {
+          result: {
+            rawText: 'ARROZ 2,50',
+            lines: [{ text: 'ARROZ', amountCents: 250 }],
+            totalCents: 250,
+            warnings: [],
+          },
+        },
+      })
+    })
     await adicionarPessoas(page, ['Ana'])
     await abrirNovaCompra(page)
     await page
       .locator('#casa-recibo-arquivo')
-      .setInputFiles({ name: 'recibo.png', mimeType: 'image/png', buffer: Buffer.from('x') })
+      .setInputFiles({ name: 'recibo.png', mimeType: 'image/png', buffer: await fotoGrande(page) })
     await page.getByLabel('Autorizo enviar esta foto para leitura').check()
     await acionarBotao(page.getByRole('button', { name: 'Ler recibo' }))
     await expect(page.locator('#casa-item-0-nome')).toHaveValue('ARROZ')
     await expect(page.locator('#casa-item-0-preco')).toHaveValue('2,50')
+    // A foto passa de 4 MB; o que sai do aparelho é um JPEG dentro do limite da função.
+    expect(enviado.mimeType).toBe('image/jpeg')
+    const bytes = Buffer.from(enviado.imageBase64, 'base64')
+    expect(bytes.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]))
+    expect(bytes.length).toBeLessThan(LIMITE_DA_FOTO)
 
     let historico = await abrirHistorico(page)
     await expect(historico.getByText('Nada registrado ainda.')).toBeVisible()
@@ -266,6 +272,26 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await expect(historico.getByText(/3,00/)).toHaveCount(1)
   })
 })
+
+const LIMITE_DA_FOTO = 4 * 1024 * 1024
+
+/** PNG de ruído acima de 4 MB, como uma foto de celular. */
+async function fotoGrande(page: Page): Promise<Buffer> {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1600
+    canvas.height = 1200
+    const context = canvas.getContext('2d')!
+    const image = context.createImageData(1600, 1200)
+    for (let i = 0; i < image.data.length; i += 1)
+      image.data[i] = i % 4 === 3 ? 255 : Math.random() * 256
+    context.putImageData(image, 0, 0)
+    return canvas.toDataURL('image/png').split(',')[1] ?? ''
+  })
+  const foto = Buffer.from(base64, 'base64')
+  expect(foto.length).toBeGreaterThan(LIMITE_DA_FOTO)
+  return foto
+}
 
 test('Casa: morador se vincula por convite, e desfazer preserva os saldos (LIFE-73)', async ({
   page,

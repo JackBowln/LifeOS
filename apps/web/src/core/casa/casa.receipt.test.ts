@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CASA_MAX_ITEMS, RECEIPT_MAX_BYTES, type ReceiptDraft } from '@lifeos/contracts'
+import { CASA_MAX_ITEMS, type ReceiptDraft } from '@lifeos/contracts'
 import { receiptFileProblem, receiptRowsFromDraft } from './casa.receipt'
 
 function draft(lines: ReceiptDraft['lines']): ReceiptDraft {
@@ -34,7 +34,7 @@ describe('receiptRowsFromDraft', () => {
 })
 
 describe('receiptFileProblem', () => {
-  it('aceita JPEG e PNG pequenos', () => {
+  it('aceita JPEG e PNG', () => {
     expect(receiptFileProblem(new File(['x'], 'a.jpg', { type: 'image/jpeg' }))).toBeNull()
     expect(receiptFileProblem(new File(['x'], 'a.png', { type: 'image/png' }))).toBeNull()
   })
@@ -43,11 +43,5 @@ describe('receiptFileProblem', () => {
     expect(receiptFileProblem(new File(['x'], 'a.pdf', { type: 'application/pdf' }))).toMatch(
       /JPEG ou PNG/,
     )
-  })
-
-  it('recusa foto acima de 4 MB', () => {
-    const file = new File(['x'], 'grande.jpg', { type: 'image/jpeg' })
-    Object.defineProperty(file, 'size', { value: RECEIPT_MAX_BYTES + 1 })
-    expect(receiptFileProblem(file)).toMatch(/4 MB/)
   })
 })
