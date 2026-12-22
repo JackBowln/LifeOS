@@ -9,7 +9,7 @@ import {
   completionRate,
   currentStreak,
   dayState,
-  isScheduled,
+  habitsFor,
   lastDays,
   progressText,
   type DayState,
@@ -20,6 +20,7 @@ import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
 /**
@@ -76,11 +77,7 @@ const visible = computed(() =>
 )
 
 /** Hábitos ativos que valem hoje, na ordem em que foram criados ou alterados. */
-const todayList = computed(() =>
-  byUpdatedDesc(
-    habits.habits.filter((habit) => habit.state === 'active' && isScheduled(habit, today.value)),
-  ),
-)
+const todayList = computed(() => habitsFor(habits.habits, today.value))
 
 function todayCheckin(habit: Habit) {
   return habits.checkinsOf(habit.id).get(today.value)
@@ -236,8 +233,9 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
 
     <section aria-labelledby="habitos-hoje" class="space-y-3">
       <h2 id="habitos-hoje" class="text-base font-semibold">Hoje ({{ todayList.length }})</h2>
+      <Skeleton v-if="!habits.loaded && !habits.error" label="Carregando hábitos…" />
       <p
-        v-if="todayList.length === 0"
+        v-else-if="todayList.length === 0"
         class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
       >
         Nenhum hábito programado para hoje.
@@ -347,8 +345,9 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
           </div>
         </div>
 
+        <Skeleton v-if="!habits.loaded && !habits.error" label="Carregando a lista de hábitos…" />
         <p
-          v-if="visible.length === 0"
+          v-else-if="visible.length === 0"
           class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
         >
           {{

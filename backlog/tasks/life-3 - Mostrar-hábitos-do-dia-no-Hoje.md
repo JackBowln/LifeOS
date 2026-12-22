@@ -1,12 +1,15 @@
 ---
 id: LIFE-3
 title: Mostrar hábitos do dia no Hoje
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@claude'
 created_date: '2026-12-22T16:27:39Z'
-updated_date: '2026-12-22T16:33:20Z'
+updated_date: '2026-12-22T17:41:22Z'
 field_updated_at:
-  content: '2026-12-22T16:33:20.204Z'
+  status: '2026-12-22T17:41:22.993Z'
+  assignee: '2026-12-22T17:32:12.616Z'
+  content: '2026-12-22T17:41:22.993Z'
 labels:
   - hoje
 milestone: m-0
@@ -16,12 +19,31 @@ references:
   - apps/web/src/modules/today/TodayPage.vue
   - firestore.rules
   - packages/contracts/src/preferences.ts
+modified_files:
+  - apps/web/src/modules/today/HabitsWidget.vue
+  - apps/web/src/modules/today/TodayPage.vue
+  - apps/web/src/core/habits
+  - apps/web/src/core/preferences/preferences.store.ts
+  - apps/web/src/core/auth/auth.store.ts
+  - packages/contracts/src/preferences.ts
+  - firestore.rules
+  - tests/rules/spaces.test.ts
+  - apps/web/e2e/habitos.spec.ts
+  - docs/DECISIONS.md
+  - docs/IMPLEMENTATION_STATUS.md
 priority: high
 type: feature
 ordinal: 3000
 workflow_history:
   - at: '2026-12-22T16:27:39Z'
     status: To Do
+  - at: '2026-12-22T17:32:12Z'
+    from: To Do
+    status: In Progress
+  - at: '2026-12-22T17:41:22Z'
+    from: In Progress
+    status: Done
+    checked: {ac: [1, 2, 3], dod: [1, 2, 3]}
 ---
 
 ## Description
@@ -32,14 +54,20 @@ Os dados já existem no módulo Hábitos (ADR-045). Falta o widget. As regras ac
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 O widget mostra os hábitos do dia e permite fazer o check-in
-- [ ] #2 O widget pode ser ocultado e reordenado como os demais
-- [ ] #3 Testes de regras cobrem 9 blocos no Hoje
+- [x] #1 O widget mostra os hábitos do dia e permite fazer o check-in
+- [x] #2 O widget pode ser ocultado e reordenado como os demais
+- [x] #3 Testes de regras cobrem 9 blocos no Hoje
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 pnpm check passa
-- [ ] #2 Fluxo com tela coberto por E2E em desktop e celular
-- [ ] #3 docs/IMPLEMENTATION_STATUS.md atualizado
+- [x] #1 pnpm check passa
+- [x] #2 Fluxo com tela coberto por E2E em desktop e celular
+- [x] #3 docs/IMPLEMENTATION_STATUS.md atualizado
 <!-- DOD:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Bloco Hábitos de hoje com check-in, valor e desfazer; pode ser ocultado, movido e alargado. Lê só os check-ins do dia (ADR-086). Regras aceitam 9 blocos, NÃO publicadas: publicar antes do hosting (LIFE-58), senão o site novo não salva preferências na conta. Corrigido também: mudanças de preferência feitas enquanto a conta carregava se perdiam. Verificado: etapas do pnpm check (regras 126, contratos 144, web 365, funções 107), E2E completo em desktop e celular (231 passaram, 1 pulado) e 40 repetições do teste novo.
+<!-- SECTION:FINAL_SUMMARY:END -->

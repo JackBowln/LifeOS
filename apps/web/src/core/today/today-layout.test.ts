@@ -13,6 +13,8 @@ describe('disposição do Hoje', () => {
       'projetos',
       'musica',
       'urgentes',
+      'habitos',
+      'despesas',
       'preferencias',
     ])
     expect(DEFAULT_TODAY_LAYOUT.every((item) => item.visible)).toBe(true)
@@ -35,7 +37,7 @@ describe('disposição do Hoje', () => {
   it('oculta e mostra um bloco sem alterar os demais', () => {
     const hidden = setWidgetVisible(DEFAULT_TODAY_LAYOUT, 'caixa', false)
     expect(hidden.find((item) => item.id === 'caixa')?.visible).toBe(false)
-    expect(hidden.filter((item) => item.visible)).toHaveLength(6)
+    expect(hidden.filter((item) => item.visible)).toHaveLength(DEFAULT_TODAY_LAYOUT.length - 1)
     expect(DEFAULT_TODAY_LAYOUT.find((item) => item.id === 'caixa')?.visible).toBe(true)
   })
 

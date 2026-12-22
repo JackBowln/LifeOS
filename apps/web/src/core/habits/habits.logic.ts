@@ -1,4 +1,5 @@
 import type { Habit, HabitCheckin, HabitKind } from '@lifeos/contracts'
+import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { addDaysTo } from '@/core/work/work.logic'
 
 /**
@@ -31,6 +32,13 @@ export function weekdayOf(date: string): number {
 
 export function isScheduled(habit: Pick<Habit, 'weekdays'>, date: string): boolean {
   return habit.weekdays.includes(weekdayOf(date))
+}
+
+/** Hábitos ativos que valem na data, do alterado há menos tempo para o mais antigo. */
+export function habitsFor(habits: Habit[], date: string): Habit[] {
+  return byUpdatedDesc(
+    habits.filter((habit) => habit.state === 'active' && isScheduled(habit, date)),
+  )
 }
 
 /** Concluído quando o check-in está como feito e atinge a meta. */

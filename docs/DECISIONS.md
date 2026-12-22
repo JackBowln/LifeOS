@@ -784,3 +784,17 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Pelo cliente, a tela recusa outro tipo de arquivo e foto acima de 4 MB antes de enviar, e o botão só libera com foto e autorização marcadas.
 - Verificado: testes unitários do mapeamento de linhas e das regras de arquivo (6); E2E que cobre o bloqueio do botão em desktop e mobile.
 - Não verificado: leitura de um recibo real. O Vision não roda nos emuladores, então o E2E não chama a leitura. O parser continua heurístico.
+
+## ADR-086 — Hábitos no Hoje: só os check-ins do dia
+
+- Decisão: o bloco "Hábitos de hoje" assina apenas os check-ins da data atual. O módulo Hábitos continua carregando tudo (ADR-055), e abrir o módulo troca a assinatura do dia pela completa.
+- Motivo: o Hoje é a tela inicial. Carregar todo o histórico a cada abertura cresceria sem limite com o uso. Com o bloco oculto, nada é lido.
+- `todayLayout` passa a aceitar 9 blocos nas regras: os 7 anteriores, hábitos e o futuro bloco de despesas (LIFE-4).
+- Ordem de publicação: regras antes do hosting. As preferências são gravadas em um documento só, então as regras antigas recusariam qualquer preferência enviada pelo site novo.
+
+## ADR-087 — Despesas no Hoje: só o mês atual, mascaradas em espaço compartilhado
+
+- Decisão: o bloco "Despesas do mês" assina só os lançamentos do mês civil atual (intervalo em `date`, um campo só, sem índice composto). O módulo Finanças troca pela lista completa, como nos hábitos (ADR-086).
+- Os lançamentos são sempre da conta, nunca do espaço. A máscara protege de quem olha a tela enquanto o espaço ativo é compartilhado; não é controle de acesso, que continua nas regras.
+- Mascarado, nem o total nem as categorias entram no HTML. Enquanto o tipo do espaço não é conhecido, vale como compartilhado. O pedido para mostrar não é guardado: trocar de espaço, sair do Hoje ou recarregar volta a ocultar.
+- A página Finanças não mascara: abri-la já é o pedido para ver.

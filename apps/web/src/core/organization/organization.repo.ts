@@ -47,7 +47,7 @@ function pathOf(owner: Owner, name: OrgName): string {
 
 /**
  * Assina uma coleção em tempo real. Documentos que não passam no contrato são descartados e
- * contados (ADR-027). Itens são lidos por coleção (filtro de igualdade, sem índice composto).
+ * contados (ADR-027). O filtro usa um campo só, por igualdade ou intervalo: sem índice composto.
  */
 export function subscribeOrg<S extends z.ZodType>(
   owner: Owner,
@@ -57,13 +57,19 @@ export function subscribeOrg<S extends z.ZodType>(
     onData(items: z.infer<S>[], invalid: number): void
     onError(message: string): void
   },
-  byField?: { field: string; value: string | null },
+  byField?: { field: string; value: string | null } | { field: string; from: string; to: string },
 ): Subscription {
   const { db } = getFirebase()
   const base = collection(db, pathOf(owner, name))
-  const ref = byField
-    ? query(base, where(byField.field, '==', byField.value))
-    : query(base, orderBy('updatedAt', 'desc'))
+  const ref = !byField
+    ? query(base, orderBy('updatedAt', 'desc'))
+    : 'from' in byField
+      ? query(
+          base,
+          where(byField.field, '>=', byField.from),
+          where(byField.field, '<=', byField.to),
+        )
+      : query(base, where(byField.field, '==', byField.value))
   return onSnapshot(
     ref,
     (snapshot) => {

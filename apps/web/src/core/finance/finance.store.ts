@@ -27,26 +27,43 @@ export const useFinanceStore = defineStore('finance', () => {
   const actionError = ref<string | null>(null)
   const isBusy = ref(false)
   const ready = ref(false)
+  /** Verdadeiro quando a primeira resposta da lista já chegou. */
+  const loaded = ref(false)
   let uid: string | null = null
+  /** Mês (AAAA-MM) dos lançamentos carregados; nulo quando todos foram carregados. */
+  let onlyMonth: string | null = null
   let subs: Subscription[] = []
 
   function reportError(message: string): void {
     error.value = message
   }
 
-  function start(id: string): void {
-    if (id === uid) return
+  /**
+   * Abre a assinatura da conta, com todos os lançamentos ou só os de `month` (ADR-087). Não faz nada
+   * se o que já está aberto cobre o pedido.
+   */
+  function start(id: string, month: string | null = null): void {
+    if (id === uid && (onlyMonth === null || onlyMonth === month)) return
     stop()
     uid = id
+    onlyMonth = month
     ready.value = true
     const owner: Owner = { uid: id }
     subs = [
-      subscribeOrg(owner, 'transactions', TransactionSchema, {
-        onData(list) {
-          transactions.value = list
+      subscribeOrg(
+        owner,
+        'transactions',
+        TransactionSchema,
+        {
+          onData(list) {
+            transactions.value = list
+            loaded.value = true
+          },
+          onError: reportError,
         },
-        onError: reportError,
-      }),
+        // Datas civis AAAA-MM-DD ordenam como texto: o dia 31 cobre qualquer mês.
+        month ? { field: 'date', from: `${month}-01`, to: `${month}-31` } : undefined,
+      ),
     ]
   }
 
@@ -56,6 +73,8 @@ export const useFinanceStore = defineStore('finance', () => {
     uid = null
     ready.value = false
     transactions.value = []
+    loaded.value = false
+    error.value = null
   }
 
   async function run(action: () => Promise<void>, fallback: string): Promise<boolean> {
@@ -148,6 +167,7 @@ export const useFinanceStore = defineStore('finance', () => {
     actionError,
     isBusy,
     ready,
+    loaded,
     start,
     stop,
     createTransaction,

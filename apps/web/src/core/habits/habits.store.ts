@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import type { z } from 'zod'
 import {
   CheckinDraftSchema,
@@ -41,7 +41,12 @@ export const useHabitsStore = defineStore('habits', () => {
   const isBusy = ref(false)
   /** Verdadeiro quando as assinaturas da conta estão abertas. */
   const ready = ref(false)
+  const received = reactive({ habits: false, checkins: false })
+  /** Verdadeiro quando a primeira resposta das duas listas já chegou. */
+  const loaded = computed(() => received.habits && received.checkins)
   let uid: string | null = null
+  /** Data única dos check-ins carregados; nulo quando todos foram carregados. */
+  let onlyDate: string | null = null
   let subs: Subscription[] = []
 
   /** Índice de check-ins por hábito e data, para leituras rápidas nas telas. */
@@ -63,26 +68,38 @@ export const useHabitsStore = defineStore('habits', () => {
     error.value = message
   }
 
-  /** Abre as assinaturas da conta. Repetir com a mesma conta não faz nada. */
-  function start(id: string): void {
-    if (id === uid) return
+  /**
+   * Abre as assinaturas da conta, com todos os check-ins ou só os de `date` (ADR-086). Não faz nada
+   * se o que já está aberto cobre o pedido.
+   */
+  function start(id: string, date: string | null = null): void {
+    if (id === uid && (onlyDate === null || onlyDate === date)) return
     stop()
     uid = id
+    onlyDate = date
     ready.value = true
     const owner: Owner = { uid: id }
     subs = [
       subscribeOrg(owner, 'habits', HabitSchema, {
         onData(list) {
           habits.value = list
+          received.habits = true
         },
         onError: reportError,
       }),
-      subscribeOrg(owner, 'habitCheckins', HabitCheckinSchema, {
-        onData(list) {
-          checkins.value = list
+      subscribeOrg(
+        owner,
+        'habitCheckins',
+        HabitCheckinSchema,
+        {
+          onData(list) {
+            checkins.value = list
+            received.checkins = true
+          },
+          onError: reportError,
         },
-        onError: reportError,
-      }),
+        date ? { field: 'date', value: date } : undefined,
+      ),
     ]
   }
 
@@ -93,6 +110,7 @@ export const useHabitsStore = defineStore('habits', () => {
     ready.value = false
     habits.value = []
     checkins.value = []
+    received.habits = received.checkins = false
   }
 
   // ---------- Escrita ----------
@@ -227,6 +245,7 @@ export const useHabitsStore = defineStore('habits', () => {
     actionError,
     isBusy,
     ready,
+    loaded,
     checkinsOf,
     start,
     stop,

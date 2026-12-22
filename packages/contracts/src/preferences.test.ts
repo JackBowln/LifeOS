@@ -39,6 +39,8 @@ describe('disposição do Hoje nas preferências', () => {
       { id: 'projetos', visible: true, width: 1 },
       { id: 'musica', visible: true, width: 2 },
       { id: 'urgentes', visible: true, width: 2 },
+      { id: 'habitos', visible: true, width: 2 },
+      { id: 'despesas', visible: true, width: 2 },
       { id: 'preferencias', visible: true, width: 2 },
     ])
   })

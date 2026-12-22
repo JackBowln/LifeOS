@@ -18,6 +18,7 @@ import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
 /**
@@ -146,7 +147,8 @@ async function toggle(transaction: Transaction): Promise<void> {
       class="space-y-3 rounded-lg border border-border bg-card p-5"
     >
       <h2 id="financas-resumo-titulo" class="text-base font-semibold">Resumo do mês</h2>
-      <dl class="grid gap-3 sm:grid-cols-3">
+      <Skeleton v-if="!store.loaded && !store.error" label="Carregando resumo…" :count="1" />
+      <dl v-else class="grid gap-3 sm:grid-cols-3">
         <div>
           <dt class="text-xs text-muted-foreground">Receitas</dt>
           <dd class="text-lg font-semibold">{{ money(summary.incomeCents) }}</dd>
@@ -260,7 +262,8 @@ async function toggle(transaction: Transaction): Promise<void> {
           </select>
         </div>
       </div>
-      <ul v-if="list.length" class="divide-y divide-border text-sm">
+      <Skeleton v-if="!store.loaded && !store.error" label="Carregando lançamentos…" />
+      <ul v-else-if="list.length" class="divide-y divide-border text-sm">
         <li
           v-for="transaction in list"
           :key="transaction.id"

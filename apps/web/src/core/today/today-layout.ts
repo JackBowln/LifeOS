@@ -18,6 +18,8 @@ export const TODAY_WIDGET_LABEL: Record<TodayWidgetId, string> = {
   projetos: 'Projetos em andamento',
   musica: 'Música',
   urgentes: 'Atrasadas e para hoje',
+  habitos: 'Hábitos de hoje',
+  despesas: 'Despesas do mês',
   preferencias: 'Preferências ativas',
 }
 

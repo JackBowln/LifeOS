@@ -87,10 +87,12 @@ export const useAuthStore = defineStore('auth', () => {
   async function onSignedIn(uid: string, displayName: string | null): Promise<void> {
     const preferences = usePreferencesStore()
     const spaces = useSpacesStore()
+    // Começa já: não depende do perfil nem do espaço, e a tela aceita mudanças desde o início.
+    const preferencesBound = preferences.bindRemote(uid)
     try {
       await ensureProfile(uid, displayName)
       await spacesApi.ensurePersonalSpace()
-      await preferences.bindRemote(uid)
+      await preferencesBound
       spaces.start(uid)
     } catch {
       actionError.value = 'Não foi possível carregar sua conta agora. Tente novamente.'

@@ -37,10 +37,15 @@ export const usePreferencesStore = defineStore('preferences', () => {
   const prefs = ref<UserPreferences>(parsePreferencesSafely(readStorage()))
   const systemDark = ref(systemPrefersDark())
 
+  /** Mudanças feitas enquanto a conta carrega: aplicadas por cima do que vier dela. */
+  let loadingRemote = false
+  let pending: Partial<UserPreferences> = {}
+
   const resolvedTheme = computed(() => resolveTheme(prefs.value.theme, systemDark.value))
 
   function update(patch: Partial<Omit<UserPreferences, 'schemaVersion'>>): void {
     prefs.value = UserPreferencesSchema.parse({ ...prefs.value, ...patch })
+    if (loadingRemote) pending = { ...pending, ...patch }
   }
 
   function reset(): void {
@@ -61,7 +66,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
       writeStorage(value)
       const uid = remoteUid.value
       const json = JSON.stringify(value)
-      if (uid && json !== lastRemoteJson) {
+      if (uid && !loadingRemote && json !== lastRemoteJson) {
         lastRemoteJson = json
         void saveRemotePreferences(uid, value).catch(() => {
           // Falha de rede: o valor local continua válido e será enviado na próxima alteração.
@@ -72,24 +77,30 @@ export const usePreferencesStore = defineStore('preferences', () => {
     { deep: true },
   )
 
-  /** Ao entrar: a conta vence o dispositivo. Sem preferências na conta, envia as locais. */
+  /** Ao entrar: a conta vence o dispositivo, menos no que a pessoa mudou durante o carregamento. */
   async function bindRemote(uid: string): Promise<void> {
     remoteUid.value = uid
+    loadingRemote = true
+    pending = {}
     try {
       const remote = await loadRemotePreferences(uid)
-      if (remote) {
+      if (remoteUid.value !== uid) return
+      lastRemoteJson = remote ? JSON.stringify(remote) : ''
+      if (Object.keys(pending).length > 0) {
+        prefs.value = UserPreferencesSchema.parse({ ...(remote ?? prefs.value), ...pending })
+      } else if (remote) {
         prefs.value = remote
-        lastRemoteJson = JSON.stringify(remote)
-      } else {
-        lastRemoteJson = ''
       }
     } catch {
       // Sem acesso à conta agora: mantém as preferências locais.
+    } finally {
+      if (remoteUid.value === uid) loadingRemote = false
     }
   }
 
   function unbindRemote(): void {
     remoteUid.value = null
+    loadingRemote = false
     lastRemoteJson = ''
   }
   watch(resolvedTheme, (theme) => applyTheme(theme), { immediate: true })

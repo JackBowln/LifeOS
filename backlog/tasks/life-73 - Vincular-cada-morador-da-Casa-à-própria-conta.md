@@ -4,15 +4,18 @@ title: Vincular cada morador da Casa à própria conta
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:47:26Z'
+updated_date: '2026-12-22T17:50:40Z'
+field_updated_at:
+  content: '2026-12-22T17:50:40.999Z'
 labels:
   - pedido
   - casa
-milestone: m-2
+milestone: m-0
 dependencies: []
 references:
   - docs/CASA_PARIDADE.md
   - packages/contracts/src/casa.ts
-priority: low
+priority: high
 type: feature
 ordinal: 73000
 workflow_history:

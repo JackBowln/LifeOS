@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, uniqueEmail } from './fixtures'
+import { signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
 
 test.describe('Fase 6: finanças pessoais', () => {
   test.beforeEach(async ({ page }) => {
@@ -75,5 +75,77 @@ test.describe('Fase 6: finanças pessoais', () => {
     await expect(page.getByText('Lançamento atualizado.', { exact: true })).toBeVisible()
     await expect(despesas.locator('dd', { hasText: /300,00/ })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Registrar lançamento' })).toBeVisible()
+  })
+
+  test('Hoje: despesas do mês, mascaradas em espaço compartilhado (LIFE-4)', async ({ page }) => {
+    const [ano, mes] = todayLisbon().split('-').map(Number) as [number, number]
+    const mesPassado = new Date(Date.UTC(ano, mes - 2, 15)).toISOString().slice(0, 10)
+    const lancamentos = [
+      ['despesa', '250,50', 'Moradia', 'Aluguel', todayLisbon()],
+      ['despesa', '49,50', 'Mercado', 'Feira', todayLisbon()],
+      ['receita', '1500,00', 'Salário', 'Freela', todayLisbon()],
+      ['despesa', '999,00', 'Viagem', 'Passagem', mesPassado],
+    ] as const
+    for (const [tipo, valor, categoria, descricao, data] of lancamentos) {
+      await page.locator('#financas-tipo').selectOption(tipo)
+      await page.locator('#financas-valor').fill(valor)
+      await page.locator('#financas-categoria').fill(categoria)
+      await page.locator('#financas-descricao').fill(descricao)
+      await page.locator('#financas-data').fill(data)
+      await page.getByRole('button', { name: 'Registrar lançamento' }).click()
+      // O formulário só esvazia quando a gravação termina.
+      await expect(page.locator('#financas-descricao')).toHaveValue('')
+    }
+
+    await page.goto('/hoje')
+    const bloco = page.getByTestId('widget-despesas')
+    const total = page.getByTestId('despesas-total')
+    await expect(total).toContainText('300,00')
+    await expect(bloco.getByRole('listitem')).toHaveText([/Moradia.*250,50/, /Mercado.*49,50/])
+    await expect(bloco.getByRole('button', { name: 'Mostrar valores' })).toHaveCount(0)
+
+    // Do Hoje para Finanças sem recarregar: o mês passado também precisa estar lá.
+    await bloco.getByRole('link', { name: 'Abrir Finanças' }).click()
+    await page.locator('#financas-mes').fill(mesPassado.slice(0, 7))
+    await expect(page.getByRole('button', { name: 'Editar: Passagem' })).toBeVisible()
+
+    await page.goto('/espacos')
+    await page.getByLabel('Nome do espaço').fill('Casa dividida')
+    await page.getByRole('button', { name: 'Criar espaço', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Espaço criado/, { timeout: 15_000 })
+    // Criar o espaço já o torna ativo.
+    await page.goto('/hoje')
+    await expect(total).toContainText('Valor oculto')
+    await expect(bloco).not.toContainText(/300,00|250,50|Moradia/)
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações em /hoje com valores ocultos').toEqual([])
+
+    await bloco.getByRole('button', { name: 'Mostrar valores' }).click()
+    await expect(total).toContainText('300,00')
+    await bloco.getByRole('button', { name: 'Ocultar valores' }).click()
+    await expect(total).toContainText('Valor oculto')
+    await bloco.getByRole('button', { name: 'Mostrar valores' }).click()
+    await page.reload()
+    await expect(total).toContainText('Valor oculto')
+
+    await page.getByText('Personalizar o Hoje').click()
+    await page.getByRole('button', { name: 'Subir Despesas do mês' }).click()
+    const ordem = () =>
+      page
+        .locator('[data-testid^="widget-"]')
+        .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')))
+    await expect
+      .poll(async () => {
+        const ids = await ordem()
+        return ids.indexOf('widget-habitos') - ids.indexOf('widget-despesas')
+      })
+      .toBe(1)
+    await page.getByRole('checkbox', { name: 'Despesas do mês' }).uncheck()
+    await expect(bloco).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByTestId('widget-habitos')).toBeVisible()
+    await expect(bloco).toHaveCount(0)
   })
 })

@@ -11,6 +11,9 @@ import {
   primaryAction,
   showsControls,
 } from '@/core/integrations/spotify.logic'
+import { monthOf } from '@/core/finance/finance.logic'
+import { useFinanceData } from '@/core/finance/useFinanceData'
+import { useHabitsData } from '@/core/habits/useHabitsData'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { dueStateOf, todaySummary, todayIn, type TodaySummary } from '@/core/work/work.logic'
@@ -31,6 +34,8 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
+import ExpensesWidget from './ExpensesWidget.vue'
+import HabitsWidget from './HabitsWidget.vue'
 
 const spaces = useSpacesStore()
 const preferences = usePreferencesStore()
@@ -81,6 +86,17 @@ const layout = computed<TodayLayout>(() => preferences.prefs.todayLayout)
 /** Widget de música (seção 3): o Spotify só é consultado enquanto o bloco estiver visível. */
 const music = useMusicStore()
 useSpotifyWatch(() => layout.value.some((item) => item.id === 'musica' && item.visible))
+
+/** Só os check-ins de hoje, e só com o bloco visível: o histórico completo fica para o módulo Hábitos. */
+useHabitsData(() =>
+  layout.value.some((item) => item.id === 'habitos' && item.visible) ? today.value : null,
+)
+
+/** Só os lançamentos do mês, e só com o bloco visível. */
+const month = computed(() => monthOf(today.value))
+useFinanceData(() =>
+  layout.value.some((item) => item.id === 'despesas' && item.visible) ? month.value : null,
+)
 
 function commitLayout(next: TodayLayout): void {
   preferences.update({ todayLayout: next })
@@ -334,6 +350,42 @@ const preferenceRows = computed(() => [
             {{ music.spotifyError }}
           </p>
           <Skeleton v-else label="Carregando música…" :count="2" block-class="h-5" />
+        </section>
+
+        <section
+          v-else-if="block.id === 'habitos'"
+          aria-labelledby="hoje-habitos"
+          :class="block.width === 2 ? 'col-span-2' : 'col-span-1'"
+          class="space-y-3 rounded-lg border border-border bg-card p-5 text-card-foreground"
+          data-testid="widget-habitos"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <h2 id="hoje-habitos" class="text-base font-semibold">
+              {{ TODAY_WIDGET_LABEL.habitos }}
+            </h2>
+            <RouterLink to="/habitos" :class="buttonVariants({ variant: 'ghost', size: 'sm' })">
+              Abrir Hábitos
+            </RouterLink>
+          </div>
+          <HabitsWidget :today="today" />
+        </section>
+
+        <section
+          v-else-if="block.id === 'despesas'"
+          aria-labelledby="hoje-despesas"
+          :class="block.width === 2 ? 'col-span-2' : 'col-span-1'"
+          class="space-y-3 rounded-lg border border-border bg-card p-5 text-card-foreground"
+          data-testid="widget-despesas"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <h2 id="hoje-despesas" class="text-base font-semibold">
+              {{ TODAY_WIDGET_LABEL.despesas }}
+            </h2>
+            <RouterLink to="/financas" :class="buttonVariants({ variant: 'ghost', size: 'sm' })">
+              Abrir Finanças
+            </RouterLink>
+          </div>
+          <ExpensesWidget :month="month" />
         </section>
 
         <section
