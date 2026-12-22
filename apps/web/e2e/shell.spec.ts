@@ -17,6 +17,27 @@ test.describe('Shell e navegação', () => {
     await expect(page).toHaveTitle('Hoje · LifeOS')
   })
 
+  test('o espaço ativo aparece uma vez no Hoje, com ou sem o seletor (LIFE-22)', async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto('/hoje')
+    const linha = page.getByTestId('hoje-espaco')
+    const seletor = page.getByLabel('Espaço ativo', { exact: true })
+    await expect(linha).toContainText('Pessoal')
+    if (isMobile) {
+      await expect(linha).toBeVisible()
+      await expect(seletor).toBeHidden()
+      return
+    }
+    await expect(seletor).toBeVisible()
+    await expect(linha).toBeHidden()
+    // Recolhida, a barra esconde o seletor: a linha volta para o espaço continuar identificável.
+    await page.getByRole('button', { name: 'Recolher menu lateral' }).click()
+    await expect(seletor).toHaveCount(0)
+    await expect(linha).toBeVisible()
+  })
+
   test('Ctrl+Shift+S recolhe e expande o menu, sem disparar ao digitar', async ({
     page,
     isMobile,

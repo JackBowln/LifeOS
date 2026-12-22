@@ -169,7 +169,12 @@ const preferenceRows = computed(() => [
   <div class="space-y-8">
     <PageHeader :title="`${greeting}!`" :description="dateLabel" />
 
-    <p class="text-sm text-muted-foreground">
+    <!-- Só quando o seletor da barra lateral não está na tela: no celular ou com a barra recolhida. -->
+    <p
+      class="text-sm text-muted-foreground"
+      :class="{ 'md:hidden': !preferences.prefs.sidebarCollapsed }"
+      data-testid="hoje-espaco"
+    >
       Espaço ativo:
       <span class="font-medium text-foreground">{{ spaces.activeSpace?.name ?? 'Pessoal' }}</span>
     </p>
