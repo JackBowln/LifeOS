@@ -2,11 +2,13 @@
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
+  CASA_CATEGORIES,
   CASA_MAX_ITEMS,
   CASA_MAX_PARTICIPANTS,
   itemsWithExtras,
   purchaseLines,
   purchaseTotalCents,
+  type CasaCategory,
   type CasaPerson,
   type CasaPurchase,
   type CasaShoppingItem,
@@ -44,11 +46,13 @@ import {
   type DraftItemRow,
   type SimpleMethod,
 } from '@/core/casa/casa.form'
+import { CATEGORY_LABEL, budgetUsage } from '@/core/casa/casa.report'
 import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
 import CasaAgreements from './CasaAgreements.vue'
 import CasaGroups from './CasaGroups.vue'
 import CasaMenu from './CasaMenu.vue'
+import CasaReport from './CasaReport.vue'
 import CasaShares from './CasaShares.vue'
 import CasaSplitFields from './CasaSplitFields.vue'
 import CasaStock from './CasaStock.vue'
@@ -70,6 +74,10 @@ const EXTRA_LABEL = {
   bags: 'Sacolas',
 } as const
 
+const defaultCurrency = computed(() => {
+  const { currency } = preferences.prefs
+  return (CURRENCIES as readonly string[]).includes(currency) ? currency : 'EUR'
+})
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const uid = computed(() => auth.user?.uid ?? '')
 // Sem espaço carregado, escrever falharia: as ações ficam desligadas até o espaço chegar.
@@ -107,6 +115,7 @@ const TABS: TabDef[] = [
       { id: 'historico', label: 'Histórico' },
     ],
   },
+  { id: 'relatorios', label: 'Relatórios' },
 ]
 /** Leitor só vê: as regras e as funções recusam qualquer alteração dele. */
 const canEdit = computed(() => spaces.activeSpace?.role !== 'viewer')
@@ -147,6 +156,14 @@ onUnmounted(() => casa.stop())
 function money(cents: number, currency: string): string {
   return formatMoney(cents, currency, preferences.prefs.locale)
 }
+
+/** O aviso de orçamento aparece em qualquer aba: ninguém precisa abrir o relatório para saber. */
+const thisMonth = computed(() => todayIn(timeZone.value).slice(0, 7))
+const budgetAlerts = computed(() =>
+  budgetUsage(casa.purchases, casa.budgets ?? [], thisMonth.value).filter(
+    ({ state }) => state !== 'ok',
+  ),
+)
 
 function nameOf(personId: string): string {
   return casa.peopleById.get(personId)?.name ?? 'Pessoa removida'
@@ -252,6 +269,7 @@ async function setItemState(
 
 const purchase = reactive({
   description: '',
+  category: '' as CasaCategory | '',
   date: '',
   currency: '',
   payerId: '',
@@ -300,12 +318,12 @@ let purchaseId: string = crypto.randomUUID()
 const purchaseBusy = ref(false)
 
 function resetPurchase(): void {
-  const currency = preferences.prefs.currency
   editing.value = null
   purchaseId = crypto.randomUUID()
   purchase.description = ''
+  purchase.category = ''
   purchase.date = todayIn(timeZone.value, new Date())
-  purchase.currency = (CURRENCIES as readonly string[]).includes(currency) ? currency : 'EUR'
+  purchase.currency = defaultCurrency.value
   purchase.payerId = activeIds.value[0] ?? ''
   purchase.manyPayers = false
   purchase.paid = {}
@@ -330,6 +348,7 @@ function startEdit(entry: CasaPurchase): void {
   editing.value = entry
   purchaseId = entry.id
   purchase.description = entry.description
+  purchase.category = entry.category ?? ''
   purchase.date = entry.date
   purchase.currency = entry.currency
   purchase.payerId = entry.payerId
@@ -515,6 +534,7 @@ function buildPurchaseInput(): SavePurchaseInput | string {
     purchaseId,
     date: purchase.date,
     description,
+    ...(purchase.category ? { category: purchase.category } : {}),
     currency: purchase.currency,
     ...paid,
     ...(purchase.groupId ? { groupId: purchase.groupId } : {}),
@@ -744,6 +764,21 @@ const historySettlements = computed(() =>
       Você tem acesso de leitura neste espaço.
     </p>
     <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
+    <ul v-if="budgetAlerts.length" aria-label="Avisos de orçamento" class="space-y-1 text-sm">
+      <li
+        v-for="{ budget, spentCents, percent, state } in budgetAlerts"
+        :key="budget.id"
+        :class="state === 'over' ? 'text-destructive' : ''"
+      >
+        {{ CATEGORY_LABEL[budget.category] }}:
+        {{
+          state === 'over'
+            ? `passou ${money(spentCents - budget.cents, budget.currency)} do orçamento do mês`
+            : `${percent}% do orçamento do mês já usado`
+        }}
+        ({{ money(spentCents, budget.currency) }} de {{ money(budget.cents, budget.currency) }}).
+      </li>
+    </ul>
 
     <nav aria-label="Seções da Casa" class="space-y-2">
       <div role="tablist" aria-label="Seções" class="flex flex-wrap gap-1 border-b border-border">
@@ -898,6 +933,17 @@ const historySettlements = computed(() =>
       :time-zone="timeZone"
     />
 
+    <CasaReport
+      v-if="tab === 'relatorios' && ready && !casa.loading"
+      :key="casa.workspaceId ?? ''"
+      :uid="uid"
+      :this-month="thisMonth"
+      :currencies="CURRENCIES"
+      :default-currency="defaultCurrency"
+      :locale="preferences.prefs.locale"
+      :can-edit="canEdit"
+    />
+
     <CasaGroups v-if="tab === 'pessoas' && ready && !casa.loading" :uid="uid" :can-edit="canEdit" />
 
     <section
@@ -992,6 +1038,22 @@ const historySettlements = computed(() =>
               class="w-64"
               maxlength="120"
             />
+          </div>
+          <div class="space-y-1">
+            <label for="casa-compra-categoria" class="text-sm font-medium"
+              >Categoria (opcional)</label
+            >
+            <select
+              id="casa-compra-categoria"
+              v-model="purchase.category"
+              :class="fieldClass"
+              class="w-52"
+            >
+              <option value="">Sem categoria</option>
+              <option v-for="kind in CASA_CATEGORIES" :key="kind" :value="kind">
+                {{ CATEGORY_LABEL[kind] }}
+              </option>
+            </select>
           </div>
           <div class="space-y-1">
             <label for="casa-compra-data" class="text-sm font-medium">Data</label>
@@ -1392,7 +1454,9 @@ const historySettlements = computed(() =>
           class="flex flex-wrap justify-between gap-2 py-2"
         >
           <span
-            >{{ entry.date }} · {{ entry.description }} · pago por {{ payersText(entry)
+            >{{ entry.date }} · {{ entry.description
+            }}{{ entry.category ? ` · ${CATEGORY_LABEL[entry.category]}` : '' }} · pago por
+            {{ payersText(entry)
             }}{{
               entry.groupId ? ` · dividido por ${groupNames.get(entry.groupId) ?? 'um grupo'}` : ''
             }}</span

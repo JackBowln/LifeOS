@@ -301,6 +301,40 @@ describe('Casa — cardápio (LIFE-63)', () => {
   })
 })
 
+describe('Casa — orçamentos (LIFE-16)', () => {
+  const ref = (uid: string, id = 'EUR-groceries') =>
+    doc(env.authenticatedContext(uid).firestore(), `workspaces/ws1/casaBudgets/${id}`)
+  const budget = (by: string, over: Record<string, unknown> = {}) => {
+    const meta: Record<string, unknown> = personDoc('EUR-groceries', by)
+    delete meta.name
+    return { ...meta, category: 'groceries', currency: 'EUR', cents: 40000, ...over }
+  }
+
+  it('editor cria e altera; leitor só vê; de fora, nada; ninguém apaga', async () => {
+    await assertFails(setDoc(ref('carol'), budget('carol')))
+    await assertSucceeds(setDoc(ref('bob'), budget('bob')))
+    await assertSucceeds(getDoc(ref('carol')))
+    await assertFails(getDoc(ref('mallory')))
+    await assertFails(updateDoc(ref('carol'), { cents: 1, updatedBy: 'carol', version: 1 }))
+    await assertFails(updateDoc(ref('alice'), { cents: 50000, updatedBy: 'alice', version: 2 }))
+    await assertSucceeds(updateDoc(ref('alice'), { cents: 50000, updatedBy: 'alice', version: 1 }))
+    await assertFails(deleteDoc(ref('alice')))
+  })
+
+  it('recusa valor inválido, categoria desconhecida e id que não é o par moeda-categoria', async () => {
+    for (const over of [
+      { cents: 0 },
+      { cents: 1.5 },
+      { category: 'inventada' },
+      { currency: 'USD' },
+      { extra: 1 },
+    ]) {
+      await assertFails(setDoc(ref('bob'), budget('bob', over)))
+    }
+    await assertFails(setDoc(ref('bob', 'outro'), budget('bob', { id: 'outro' })))
+  })
+})
+
 describe('Casa — acordos (LIFE-15)', () => {
   const AGREEMENTS = 'workspaces/ws1/casaAgreements'
   const dbOf = (uid: string) => env.authenticatedContext(uid).firestore()

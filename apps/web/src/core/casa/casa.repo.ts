@@ -14,6 +14,7 @@ import { httpsCallable } from 'firebase/functions'
 import type { z } from 'zod'
 import {
   CasaAgreementSchema,
+  CasaBudgetSchema,
   CasaGroupSchema,
   CasaMenuSchema,
   CasaMenuSendSchema,
@@ -25,6 +26,7 @@ import {
   CasaShoppingItemSchema,
   CasaStockEntrySchema,
   type CasaAgreement,
+  type CasaBudget,
   type CasaGroup,
   type CasaMenu,
   type CasaPerson,
@@ -54,6 +56,7 @@ export const CASA_COLLECTIONS = {
   menus: 'casaMenus',
   menuSends: 'casaMenuSends',
   agreements: 'casaAgreements',
+  budgets: 'casaBudgets',
   purchases: 'casaPurchases',
   settlements: 'casaSettlements',
 } as const
@@ -105,15 +108,17 @@ export const casaSchemas = {
   menus: CasaMenuSchema,
   menuSends: CasaMenuSendSchema,
   agreements: CasaAgreementSchema,
+  budgets: CasaBudgetSchema,
   purchases: CasaPurchaseSchema,
   settlements: CasaSettlementSchema,
 }
 
-/** Grava pessoa, grupo, item da lista, cardápio ou acordo (escrita direta, com versão otimista nas regras). */
+/** Grava pessoa, grupo, item da lista, cardápio, acordo ou orçamento (escrita direta, com versão otimista nas regras). */
 export async function writeCasaRecord(
   workspaceId: string,
-  name: (typeof CASA_COLLECTIONS)['people' | 'groups' | 'shopping' | 'menus' | 'agreements'],
-  record: CasaPerson | CasaGroup | CasaShoppingItem | CasaMenu | CasaAgreement,
+  name: (typeof CASA_COLLECTIONS)[
+    'people' | 'groups' | 'shopping' | 'menus' | 'agreements' | 'budgets'],
+  record: CasaPerson | CasaGroup | CasaShoppingItem | CasaMenu | CasaAgreement | CasaBudget,
 ): Promise<void> {
   const { db } = getFirebase()
   await setDoc(doc(db, `workspaces/${workspaceId}/${name}/${record.id}`), record)

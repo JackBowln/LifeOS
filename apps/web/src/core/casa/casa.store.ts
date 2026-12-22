@@ -1,9 +1,11 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import {
+  casaBudgetId,
   computeBalances,
   suggestTransfers,
   type CasaAgreement,
+  type CasaBudget,
   type CasaGroup,
   type CasaMenu,
   type CasaMenuSend,
@@ -55,6 +57,8 @@ export const useCasaStore = defineStore('casa', () => {
   const menuSends = ref<CasaMenuSend[] | null>(null)
   /** Acordos de que esta conta participa. Nulo enquanto não se sabe. */
   const agreements = ref<CasaAgreement[] | null>(null)
+  /** Limites de gasto por categoria. Nulo enquanto não se sabe. */
+  const budgets = ref<CasaBudget[] | null>(null)
   const shopping = ref<CasaShoppingItem[]>([])
   const purchases = ref<CasaPurchase[]>([])
   const settlements = ref<CasaSettlement[]>([])
@@ -98,7 +102,7 @@ export const useCasaStore = defineStore('casa', () => {
       loading.value = false
     }
     subscriptions = [
-      // Vínculos, grupos, estoque, cardápio e acordos ficam fora da contagem de carga: sem eles, o resto da Casa funciona igual.
+      // Vínculos, grupos, estoque, cardápio, acordos e orçamentos ficam fora da contagem de carga: sem eles, o resto da Casa funciona igual.
       subscribeCasa(id, CASA_COLLECTIONS.links, casaSchemas.links, {
         onData: (items) => {
           links.value = items
@@ -161,6 +165,14 @@ export const useCasaStore = defineStore('casa', () => {
         },
         uid,
       ),
+      subscribeCasa(id, CASA_COLLECTIONS.budgets, casaSchemas.budgets, {
+        onData: (items) => {
+          budgets.value = items
+        },
+        onError: () => {
+          budgets.value = null
+        },
+      }),
       subscribeCasa(id, CASA_COLLECTIONS.people, casaSchemas.people, {
         onData: (items, invalid) => {
           people.value = items
@@ -205,6 +217,7 @@ export const useCasaStore = defineStore('casa', () => {
     menus.value = null
     menuSends.value = null
     agreements.value = null
+    budgets.value = null
     shopping.value = []
     purchases.value = []
     settlements.value = []
@@ -399,6 +412,28 @@ export const useCasaStore = defineStore('casa', () => {
     })
   }
 
+  /** Cria ou altera o limite mensal de uma categoria numa moeda. */
+  async function saveBudget(
+    fields: Pick<CasaBudget, 'category' | 'currency' | 'cents' | 'active'>,
+    uid: string,
+  ): Promise<void> {
+    const ws = requireSpace()
+    const now = new Date().toISOString()
+    const id = casaBudgetId(fields.currency, fields.category)
+    const current = budgets.value?.find((budget) => budget.id === id)
+    await writeCasaRecord(ws, CASA_COLLECTIONS.budgets, {
+      id,
+      workspaceId: ws,
+      ...fields,
+      schemaVersion: 1,
+      createdBy: current?.createdBy ?? uid,
+      updatedBy: uid,
+      createdAt: current?.createdAt ?? now,
+      updatedAt: now,
+      version: current ? current.version + 1 : 0,
+    })
+  }
+
   /** Põe ingredientes na lista, menos os que já estão lá. Devolve quantos entraram. */
   async function addMenuItems(weekStart: string, items: MenuItem[], uid: string): Promise<number> {
     const ws = requireSpace()
@@ -457,6 +492,7 @@ export const useCasaStore = defineStore('casa', () => {
     menus,
     menuSends,
     agreements,
+    budgets,
     shopping,
     purchases,
     settlements,
@@ -480,6 +516,7 @@ export const useCasaStore = defineStore('casa', () => {
     setShoppingState,
     saveMenu,
     saveAgreement,
+    saveBudget,
     addMenuItems,
     sendMenu,
     savePurchase,

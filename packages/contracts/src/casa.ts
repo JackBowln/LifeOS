@@ -230,6 +230,43 @@ export const CasaMenuSendSchema = z.object({
 })
 export type CasaMenuSend = z.infer<typeof CasaMenuSendSchema>
 
+export const CASA_CATEGORIES = [
+  'groceries',
+  'cleaning',
+  'bills',
+  'rent',
+  'home',
+  'meals',
+  'transport',
+  'health',
+  'leisure',
+  'other',
+] as const
+export type CasaCategory = (typeof CASA_CATEGORIES)[number]
+
+/** Limite de gasto por mês numa categoria e moeda (ADR-103). O id impede dois para o mesmo par. */
+export const CasaBudgetSchema = z
+  .object({
+    id: WorkspaceIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    category: z.enum(CASA_CATEGORIES),
+    currency: CurrencyCodeSchema,
+    cents: z.number().int().min(1).max(CASA_MAX_CENTS),
+    active: z.boolean(),
+    schemaVersion: z.literal(SCHEMA_VERSION),
+    createdBy: z.string().min(1),
+    updatedBy: z.string().min(1),
+    createdAt: UtcInstantSchema,
+    updatedAt: UtcInstantSchema,
+    version: z.number().int().nonnegative(),
+  })
+  .refine(({ id, currency, category }) => id === casaBudgetId(currency, category), 'Id inválido')
+export type CasaBudget = z.infer<typeof CasaBudgetSchema>
+
+export function casaBudgetId(currency: string, category: CasaCategory): string {
+  return `${currency}-${category}`
+}
+
 /** Partes em milésimos inteiros (1,5 = 1500), para não usar ponto flutuante. */
 export const CASA_PART_SCALE = 1000
 export const CASA_MAX_PART = CASA_MAX_QTY * CASA_PART_SCALE
@@ -321,6 +358,7 @@ export const SavePurchaseInputSchema = z.object({
   purchaseId: WorkspaceIdSchema,
   date: CivilDateSchema,
   description: z.string().trim().min(1).max(120),
+  category: z.enum(CASA_CATEGORIES).optional(),
   currency: CurrencyCodeSchema,
   items: z.array(CasaPurchaseItemSchema).min(1).max(CASA_MAX_ITEMS),
   extras: CasaExtrasSchema.optional(),
@@ -351,6 +389,8 @@ export const CasaPurchaseSchema = z.object({
   workspaceId: WorkspaceIdSchema,
   date: CivilDateSchema,
   description: z.string().min(1).max(120),
+  /** Ausente nas compras sem categoria. */
+  category: z.enum(CASA_CATEGORIES).optional(),
   currency: CurrencyCodeSchema,
   items: z.array(CasaPurchaseItemSchema).min(1).max(CASA_MAX_ITEMS),
   totalCents: z.number().int().min(-CASA_MAX_CENTS).max(CASA_MAX_CENTS),

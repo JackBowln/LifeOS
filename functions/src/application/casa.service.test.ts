@@ -68,6 +68,15 @@ describe('casa.service — compras', () => {
     expect(written.casaPurchases!['buy-1']).toBeDefined()
   })
 
+  it('guarda a categoria, e editar sem ela a retira (LIFE-16)', async () => {
+    const { store } = fakeStore()
+    const service = createCasaService({ store, now: () => NOW })
+    const saved = await service.savePurchase(purchase({ category: 'groceries' }), 'bob')
+    expect(saved.category).toBe('groceries')
+    const edited = await service.savePurchase(purchase({ baseVersion: 0 }), 'bob')
+    expect(edited).not.toHaveProperty('category')
+  })
+
   it('reenviar o mesmo pedido não cria outra despesa', async () => {
     const { store, written } = fakeStore()
     const service = createCasaService({ store, now: () => NOW })

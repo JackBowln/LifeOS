@@ -436,6 +436,83 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await expect(page.getByText('Nenhuma compra registrada ainda.')).toBeVisible()
   })
 
+  test('relatórios: gastos por pessoa, casal e período, e orçamento com aviso (LIFE-16)', async ({
+    page,
+  }) => {
+    await adicionarPessoas(page, ['Ana', 'Bruno', 'Clara'])
+    await page.getByLabel('Nome do casal ou grupo').fill('Casal AB')
+    const casais = page.getByRole('region', { name: 'Casais e grupos' })
+    await casais.getByRole('checkbox', { name: 'Ana' }).check()
+    await casais.getByRole('checkbox', { name: 'Bruno' }).check()
+    await acionarBotao(page.getByRole('button', { name: 'Adicionar casal ou grupo' }))
+    await expect(page.getByRole('button', { name: 'Editar Casal AB' })).toBeVisible()
+
+    await abrirNovaCompra(page)
+    await preencherCompra(page, 'Feira')
+    await page.getByLabel('Categoria (opcional)').selectOption('Mercado')
+    await page.getByLabel('Dividir entre').selectOption('Casal AB')
+    await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+    await expect(page.getByText('Compra registrada.')).toBeVisible()
+    await preencherCompra(page, 'Luz antiga')
+    await page.locator('#casa-compra-data').fill('2024-03-10')
+    await page.locator('#casa-item-0-preco').fill('30,00')
+    await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+    await expect(page.locator('#casa-compra-descricao')).toHaveValue('')
+
+    await acionarBotao(page.getByRole('tab', { name: 'Relatórios' }))
+    const relatorio = page.getByRole('region', { name: 'Relatório de gastos' })
+    const total = page.getByTestId('casa-relatorio-total')
+    await expect(total).toHaveText(/10[,.]00/)
+    const pessoas = relatorio.getByRole('table', { name: 'Por pessoa' })
+    await expect(pessoas.getByRole('row', { name: /^Ana .*10[,.]00.*5[,.]00/ })).toBeVisible()
+    await expect(pessoas.getByRole('row', { name: /^Bruno .*0[,.]00.*5[,.]00/ })).toBeVisible()
+    await expect(pessoas.getByRole('row', { name: /^Clara/ })).toHaveCount(0)
+
+    await relatorio.getByLabel('Período').selectOption('Todo o período')
+    await expect(total).toHaveText(/40[,.]00/)
+    await expect(relatorio.getByText('Sem categoria')).toBeVisible()
+    await expect(
+      relatorio
+        .getByRole('table', { name: 'Por casal e grupo' })
+        .getByRole('row', { name: /^Casal AB .*10[,.]00.*30[,.]00/ }),
+    ).toBeVisible()
+    await relatorio.getByLabel('Período').selectOption('2024-03')
+    await expect(total).toHaveText(/30[,.]00/)
+    await relatorio.getByLabel('Período').selectOption('Todo o período')
+
+    const orcamentos = page.getByRole('region', { name: /Orçamentos de/ })
+    const avisos = page.getByRole('list', { name: 'Avisos de orçamento' })
+    const definir = async (valor: string) => {
+      await orcamentos.getByLabel(/Limite por mês/).fill(valor)
+      await acionarBotao(orcamentos.getByRole('button', { name: 'Salvar orçamento' }))
+      await expect(orcamentos.getByText('Orçamento de Mercado salvo.')).toBeVisible()
+    }
+    await orcamentos.getByLabel(/Limite por mês/).fill('0')
+    await acionarBotao(orcamentos.getByRole('button', { name: 'Salvar orçamento' }))
+    await expect(orcamentos.getByRole('alert')).toContainText('Informe o limite por mês')
+    await definir('20,00')
+    await expect(orcamentos.getByText(/Restam .*10[,.]00/)).toBeVisible()
+    await expect(avisos).toHaveCount(0)
+    await definir('12,00')
+    await expect(avisos).toContainText('Mercado: 83% do orçamento do mês já usado')
+    await definir('8,00')
+    await expect(orcamentos.getByText(/Passou .*2[,.]00 do limite/)).toBeVisible()
+    await expect(avisos).toContainText(/Mercado: passou .*2[,.]00 do orçamento do mês/)
+    const acessivel = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(acessivel.violations).toEqual([])
+
+    // O aviso acompanha a Casa em qualquer aba e some com o orçamento.
+    await acionarBotao(page.getByRole('tab', { name: 'Estoque' }))
+    await expect(avisos).toBeVisible()
+    await page.reload()
+    await expect(avisos).toBeVisible()
+    await acionarBotao(page.getByRole('tab', { name: 'Relatórios' }))
+    await acionarBotao(orcamentos.getByRole('button', { name: 'Remover orçamento de Mercado' }))
+    await expect(avisos).toHaveCount(0)
+  })
+
   test('cardápio: salvar, sugerir para a lista sem duplicar, histórico e e-mail (LIFE-63)', async ({
     page,
   }) => {
@@ -892,5 +969,10 @@ test('Casa: o leitor vê tudo, sem formulários nem botões que seriam recusados
   await conferir('Saldos', [/Bruno paga .*5[,.]00/])
   await acionarBotao(leitor.getByRole('tab', { name: 'Histórico' }))
   await conferir('Histórico', [/Mercado/, 'Como foi dividida'])
+  // No relatório, só os filtros: nada de formulário de orçamento.
+  await acionarBotao(leitor.getByRole('tab', { name: 'Relatórios' }))
+  await expect(leitor.getByTestId('casa-relatorio-total')).toHaveText(/10[,.]00/)
+  await expect(main.locator('form')).toHaveCount(0)
+  await expect(main.getByRole('button')).toHaveCount(0)
   await leitor.context().close()
 })

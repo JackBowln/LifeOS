@@ -962,3 +962,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Histórico:** mudar texto ou data guarda a versão anterior, e as regras conferem que ela é exatamente a que estava gravada. São até 50 versões. Quem é incluído depois vê também as versões anteriores.
 - **Diferença da Casa 6:** lá todos os moradores liam todos os acordos, com ordem manual e exclusão. A origem não tem acordos gravados, então não há o que migrar.
 - **Publicação:** regras antes do site. Sem elas, a aba avisa que os acordos não estão disponíveis.
+
+## ADR-103 — Casa: relatórios e orçamentos
+
+- **Categoria na compra:** `category` é opcional e vale para a compra inteira, numa lista fixa de dez. Compras antigas ficam "Sem categoria" até serem editadas. A Casa 6 tinha categoria por produto; aqui isso pertence à LIFE-80.
+- **Relatório:** calculado no navegador, com as compras que a Casa já carrega. Filtra por mês, ano ou tudo e por moeda, sem converter. Acertos não são gasto; devoluções diminuem o total; compras excluídas não entram.
+- **Pessoa:** "Pagou" é o que saiu do bolso; "Parte na divisão" é o que coube a ela.
+- **Casal e grupo:** "Compras só dele" soma as compras registradas com o grupo. "Parte dos membros" soma o que coube aos membros de hoje em todas as compras.
+- **Orçamento:** `casaBudgets/{moeda}-{categoria}`, limite por mês, gravado por dono e editor. Remover só desativa. Avisa a partir de 80% e quando passa do limite, no topo da Casa, em qualquer aba. Não há e-mail nem notificação.
+- **Limite conhecido:** o valor atual do orçamento vale também ao olhar meses passados.
+- **Acessibilidade:** as barras têm uma cor só e repetem o nome e o valor escritos em cada linha; ficam fora do leitor de tela. Pessoas e casais são tabelas. O estado do orçamento é escrito, não só colorido.
+- **Publicação:** regras, funções e site, nesta ordem. A função antiga descarta a categoria sem avisar. Uma aba com o site antigo aberta que edite uma compra também apaga a categoria dela.
