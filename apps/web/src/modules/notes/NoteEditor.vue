@@ -1,14 +1,27 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useId, watch, type Component } from 'vue'
 import { Extension, type Range } from '@tiptap/core'
 import Image from '@tiptap/extension-image'
-import { Plugin } from '@tiptap/pm/state'
+import type { Node as DocNode } from '@tiptap/pm/model'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { Suggestion } from '@tiptap/suggestion'
 import { Editor, EditorContent, VueNodeViewRenderer } from '@tiptap/vue-3'
-import { Bold, Code, Italic, Link as LinkIcon, Redo2, Strikethrough, Undo2 } from 'lucide-vue-next'
-import { NOTE_BODY_MAX, acceptedContentTypes, noteImageUrl } from '@lifeos/contracts'
+import {
+  Bold,
+  Code,
+  FileText,
+  Italic,
+  Link as LinkIcon,
+  Redo2,
+  Strikethrough,
+  Undo2,
+} from 'lucide-vue-next'
+import { NOTE_BODY_MAX, acceptedContentTypes, noteImageUrl, searchKeyOf } from '@lifeos/contracts'
 import { useAttachmentsStore } from '@/core/attachments/attachments.store'
 import { NoteDocument, noteExtensions } from '@/core/notes/note-document'
+import { NOTE_LINK, canLinkTo, notesByTitle } from '@/core/notes/note-links'
+import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import Button from '@/shared/ui/Button.vue'
 import { compactFieldClass } from '@/shared/ui/field.variants'
@@ -20,6 +33,7 @@ import { NOTE_BLOCKS, findBlocks, type NoteBlock } from './note-blocks'
  * como estavam. O texto é lido só na montagem: para abrir outra nota, quem usa troca a `key`.
  */
 const props = defineProps<{ inputId: string; labelledby: string }>()
+const emit = defineEmits<{ openLink: [title: string] }>()
 const body = defineModel<string>({ required: true })
 
 const id = useId()
@@ -27,11 +41,16 @@ const organization = useOrganizationStore()
 const uploads = useAttachmentsStore()
 const message = ref<string | null>(null)
 
-// ---------- Menu da barra (/) ----------
+// ---------- Menus do texto: / insere bloco, [[ liga a outra nota ----------
+interface MenuItem {
+  label: string
+  icon: Component
+}
 interface Menu {
+  name: string
   query: string
-  items: NoteBlock[]
-  choose: (block: NoteBlock) => void
+  items: MenuItem[]
+  choose: (index: number) => void
   style: Record<string, string>
 }
 const MENU_HEIGHT = 256
@@ -59,8 +78,7 @@ function onMenuKey(event: KeyboardEvent): boolean {
   if (event.key === 'ArrowDown') menuIndex.value = (menuIndex.value + 1) % count
   else if (event.key === 'ArrowUp') menuIndex.value = (menuIndex.value + count - 1) % count
   else if (event.key === 'Enter' || event.key === 'Tab') {
-    const block = current.items[menuIndex.value]
-    if (block) current.choose(block)
+    current.choose(menuIndex.value)
   } else return false
   return true
 }
@@ -80,6 +98,39 @@ function runBlock(block: NoteBlock, range?: Range): void {
   }
 }
 
+/** Desenha as opções que combinam com o que foi digitado depois do sinal. */
+function menuRenderer<T extends MenuItem>(name: string, find: (query: string) => T[]) {
+  return () => {
+    const show = (suggestion: {
+      query: string
+      command: (item: T) => void
+      clientRect?: (() => DOMRect | null) | null
+    }) => {
+      // A lista sai daqui, na hora: pela opção `items` ela fica vazia por um instante a cada
+      // tecla, e um Enter rápido só quebraria a linha.
+      const { query } = suggestion
+      const items = find(query)
+      if (menu.value?.query !== query) menuIndex.value = 0
+      menu.value = {
+        name,
+        query,
+        items,
+        choose: (index) => {
+          const item = items[index]
+          if (item) suggestion.command(item)
+        },
+        style: menuStyle(suggestion.clientRect?.()),
+      }
+    }
+    return {
+      onStart: show,
+      onUpdate: show,
+      onKeyDown: ({ event }: { event: KeyboardEvent }) => onMenuKey(event),
+      onExit: () => (menu.value = null),
+    }
+  }
+}
+
 const SlashMenu = Extension.create({
   name: 'slashMenu',
   addProseMirrorPlugins() {
@@ -89,30 +140,82 @@ const SlashMenu = Extension.create({
         char: '/',
         allow: ({ state }) => !state.selection.$from.parent.type.spec.code,
         command: ({ range, props: block }) => runBlock(block, range),
-        render: () => {
-          const show = (suggestion: {
-            query: string
-            command: (block: NoteBlock) => void
-            clientRect?: (() => DOMRect | null) | null
-          }) => {
-            // A lista sai daqui, na hora: pela opção `items` ela fica vazia por um instante a cada
-            // tecla, e um Enter rápido só quebraria a linha.
-            const { query } = suggestion
-            if (menu.value?.query !== query) menuIndex.value = 0
-            menu.value = {
-              query,
-              items: findBlocks(query),
-              choose: suggestion.command,
-              style: menuStyle(suggestion.clientRect?.()),
-            }
-          }
-          return {
-            onStart: show,
-            onUpdate: show,
-            onKeyDown: ({ event }) => onMenuKey(event),
-            onExit: () => (menu.value = null),
-          }
+        render: menuRenderer('Inserir bloco', findBlocks),
+      }),
+    ]
+  },
+})
+
+// ---------- Links entre notas ----------
+const NOTE_OPTIONS_MAX = 20
+const noteLinkKey = new PluginKey<DecorationSet>('noteLinks')
+
+/** Notas para ligar, da mais recente para a mais antiga. Título repetido aparece uma vez. */
+function findNotes(query: string): MenuItem[] {
+  const wanted = searchKeyOf(query)
+  return byUpdatedDesc([...notesByTitle(organization.notes).values()])
+    .filter(({ title }) => canLinkTo(title) && searchKeyOf(title).includes(wanted))
+    .slice(0, NOTE_OPTIONS_MAX)
+    .map(({ title }) => ({ label: title, icon: FileText }))
+}
+
+/** Marca `[[nota]]` no texto sem mudar o documento: o Markdown gravado é o que está escrito. */
+function linkMarks(doc: DocNode): DecorationSet {
+  const marks: Decoration[] = []
+  doc.descendants((node, position, parent) => {
+    if (!node.isText || parent?.type.spec.code || node.marks.some(({ type }) => type.spec.code))
+      return
+    for (const match of (node.text ?? '').matchAll(NOTE_LINK)) {
+      const from = position + match.index
+      const title = match[1]?.trim() ?? ''
+      marks.push(
+        Decoration.inline(from, from + match[0].length, {
+          class: 'note-link',
+          title: `Abrir nota ${title}`,
+          'data-note': title,
+        }),
+      )
+    }
+  })
+  return DecorationSet.create(doc, marks)
+}
+
+const NoteLinking = Extension.create({
+  name: 'noteLinking',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DecorationSet>({
+        key: noteLinkKey,
+        state: {
+          init: (_, state) => linkMarks(state.doc),
+          apply: (transaction, marks) =>
+            transaction.docChanged ? linkMarks(transaction.doc) : marks,
         },
+        props: {
+          decorations: (state) => noteLinkKey.getState(state),
+          handleClick: (_view, _position, event) => {
+            const link = (event.target as Element).closest<HTMLElement>('.note-link')
+            if (!link?.dataset.note) return false
+            emit('openLink', link.dataset.note)
+            return true
+          },
+        },
+      }),
+      Suggestion<MenuItem, MenuItem>({
+        editor: this.editor,
+        pluginKey: new PluginKey('noteLinkMenu'),
+        char: '[[',
+        allowSpaces: true,
+        allowedPrefixes: null,
+        allow: ({ state }) => !state.selection.$from.parent.type.spec.code,
+        // Nó de texto: como string, um título com < seria lido como HTML.
+        command: ({ range, props: item }) =>
+          void editor
+            .chain()
+            .focus()
+            .insertContentAt(range, { type: 'text', text: `[[${item.label}]]` })
+            .run(),
+        render: menuRenderer('Ligar a uma nota', findNotes),
       }),
     ]
   },
@@ -140,7 +243,7 @@ const extensions = noteExtensions(
 )
 const note = new NoteDocument(body.value, extensions)
 const editor = new Editor({
-  extensions: [...extensions, SlashMenu, BodyLimit],
+  extensions: [...extensions, SlashMenu, NoteLinking, BodyLimit],
   content: note.content,
   editorProps: {
     // O cursor não pode parar atrás do cabeçalho e da barra fixa.
@@ -446,27 +549,28 @@ onBeforeUnmount(() => {
         :id="`${id}-menu`"
         role="listbox"
         tabindex="0"
-        aria-label="Inserir bloco"
+        :aria-label="menu.name"
         class="absolute z-20 max-h-64 w-56 overflow-y-auto rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg"
         :style="menu.style"
       >
         <li
-          v-for="(block, index) in menu.items"
+          v-for="(item, index) in menu.items"
           :id="`${id}-bloco-${index}`"
-          :key="block.label"
+          :key="item.label"
           role="option"
           :aria-selected="index === menuIndex"
           class="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 aria-selected:bg-accent aria-selected:text-accent-foreground pointer-coarse:py-3"
           @mousemove="onHover($event, index)"
           @mousedown.prevent
-          @click="menu.choose(block)"
+          @click="menu.choose(index)"
         >
-          <component :is="block.icon" :size="16" aria-hidden="true" />{{ block.label }}
+          <component :is="item.icon" :size="16" class="shrink-0" aria-hidden="true" />
+          <span class="min-w-0 wrap-anywhere">{{ item.label }}</span>
         </li>
       </ul>
     </div>
     <p :id="`${id}-ajuda`" class="text-xs text-muted-foreground">
-      Digite / para inserir títulos, listas, tabelas e outros blocos.
+      Digite / para inserir títulos, listas, tabelas e outros blocos, ou [[ para ligar a outra nota.
     </p>
     <p v-if="message" role="alert" class="text-sm text-destructive">{{ message }}</p>
   </div>
@@ -545,7 +649,10 @@ onBeforeUnmount(() => {
   padding-left: 1rem;
   color: var(--muted-foreground);
 }
-.note-doc a {
+.note-doc .note-link {
+  cursor: pointer;
+}
+.note-doc :is(a, .note-link) {
   color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 4px;

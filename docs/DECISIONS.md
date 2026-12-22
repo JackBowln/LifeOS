@@ -983,3 +983,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Imagens:** a limpeza de anexos conta também as imagens citadas nas versões. Por isso, tirar uma imagem de uma nota já guardada no histórico não libera mais o espaço dela.
 - **Limites:** notas antigas começam sem histórico. A tela mostra as 50 versões mais novas e não compara duas versões. Nada é apagado com o tempo. O diário não tem histórico.
 - **Publicação:** regras, funções e site, nesta ordem. Com o site novo e as regras antigas, uma edição que guarda versão seria recusada. Com a função antiga, a limpeza poderia apagar uma imagem citada só no histórico.
+
+## ADR-105 — Notas: links `[[nota]]` e quem aponta para ela
+
+- Completa a ADR-095. O link é o texto `[[título]]` no Markdown, como no Obsidian. Nada novo é gravado: contrato, regras e funções não mudam.
+- **Destino:** nota ativa do mesmo espaço com aquele título, sem diferenciar maiúsculas e acentos. Com títulos repetidos, vale a mais antiga, para o destino não mudar a cada edição. Dentro de código, `[[x]]` é só texto.
+- **Escrever:** `[[` abre a lista de notas no editor visual, com o mesmo teclado do menu `/`. No modo Markdown, escreve-se à mão.
+- **Abrir:** clique no texto, no editor visual, ou botão em "Links desta nota", que serve também ao teclado e ao modo Markdown. A nota atual é salva antes da troca.
+- **Quem aponta:** calculado na tela a partir das notas já carregadas. Título sem nota aparece como aviso.
+- **Limites:** renomear uma nota quebra os links para ela (LIFE-86). Clicar num link inexistente não cria a nota. Título com colchetes não pode ser ligado. Não há apelido (`[[nota|texto]]`) nem link para um título dentro da nota. O diário fica de fora.

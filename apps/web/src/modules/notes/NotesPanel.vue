@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   Bold,
   Code,
@@ -17,7 +17,7 @@ import {
   Strikethrough,
   Trash2,
 } from 'lucide-vue-next'
-import { NOTE_BODY_MAX, type Note, type NoteVersion } from '@lifeos/contracts'
+import { NOTE_BODY_MAX, searchKeyOf, type Note, type NoteVersion } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { env } from '@/core/config/env'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
@@ -32,6 +32,7 @@ import {
   type NoteSnapshot,
   type NoteSyncStatus,
 } from '@/core/notes/note-draft'
+import { notesByTitle } from '@/core/notes/note-links'
 import { browserStorage, createRecoveryStore, type RecoveryStore } from '@/core/notes/note-recovery'
 import {
   applyEdit,
@@ -53,6 +54,7 @@ import {
 } from '@/shared/ui/section.variants'
 import NoteEditor from './NoteEditor.vue'
 import NoteHistory from './NoteHistory.vue'
+import NoteLinks from './NoteLinks.vue'
 
 /**
  * Notas com salvamento automático (docs/PROMPT_EVOLUCAO_LIFEOS.md, seção 1). A regra de gravação fica
@@ -273,6 +275,22 @@ async function openNote(note: Note): Promise<void> {
   formError.value = null
   startSession({ id: note.id, version: latest.version, fields: latest.fields, synced: true })
   refreshDrafts()
+}
+
+const editorHeading = ref<HTMLElement | null>(null)
+
+/** O link clicado some com a troca de nota: o foco vai para o início da que abriu. */
+async function followLink(note: Note): Promise<void> {
+  feedback.value = ''
+  await openNote(note)
+  await nextTick()
+  editorHeading.value?.focus()
+}
+
+async function openLinkedTitle(title: string): Promise<void> {
+  const note = notesByTitle(organization.notes).get(searchKeyOf(title))
+  if (note) await followLink(note)
+  else feedback.value = `Nenhuma nota com o título "${title}".`
 }
 
 /**
@@ -570,7 +588,13 @@ onBeforeUnmount(() => {
       class="space-y-4"
       @keydown="onShortcut"
     >
-      <h2 id="notas-editor" :class="sectionTitleClass">
+      <h2
+        id="notas-editor"
+        ref="editorHeading"
+        tabindex="-1"
+        :class="sectionTitleClass"
+        class="scroll-mt-24"
+      >
         <PenLine aria-hidden="true" />
         {{ editingExisting ? 'Editar nota' : 'Nova nota' }}
       </h2>
@@ -651,6 +675,7 @@ onBeforeUnmount(() => {
             v-model="form.body"
             input-id="nota-corpo"
             labelledby="nota-corpo-rotulo"
+            @open-link="openLinkedTitle"
           />
           <template v-else>
             <div
@@ -736,6 +761,13 @@ onBeforeUnmount(() => {
           </Button>
         </div>
       </form>
+
+      <NoteLinks
+        :note-id="view.id"
+        :body="form.body"
+        :notes="organization.notes"
+        @open="followLink"
+      />
 
       <NoteHistory
         v-if="editingExisting && view.id"
