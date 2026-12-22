@@ -40,34 +40,36 @@ onUnmounted(() => mediaQuery?.removeEventListener('change', onMediaChange))
       <span class="hidden md:inline">{{ pageTitle }}</span>
     </p>
 
-    <Button
-      variant="outline"
-      size="sm"
-      class="hidden w-56 justify-between text-muted-foreground sm:inline-flex"
-      aria-haspopup="dialog"
-      @click="emit('open-palette')"
-    >
-      <span class="flex items-center gap-2">
+    <!-- Quem esconde é a caixa de fora: no botão, `hidden` perde para o `inline-flex` da base. -->
+    <div class="hidden sm:block">
+      <Button
+        variant="outline"
+        size="sm"
+        class="text-muted-foreground"
+        aria-haspopup="dialog"
+        @click="emit('open-palette')"
+      >
         <Search class="size-4" aria-hidden="true" />
         Buscar ou executar ação
-      </span>
-      <kbd
-        v-if="showShortcutHint && preferences.prefs.shortcutsEnabled"
-        class="rounded-sm border border-border px-1.5 font-sans text-[11px]"
-      >
-        Ctrl K
-      </kbd>
-    </Button>
+        <kbd
+          v-if="showShortcutHint && preferences.prefs.shortcutsEnabled"
+          class="ml-4 rounded-sm border border-border px-1.5 font-sans text-xs"
+        >
+          Ctrl K
+        </kbd>
+      </Button>
+    </div>
 
-    <Button
-      variant="ghost"
-      size="icon"
-      class="sm:hidden"
-      aria-label="Buscar ou executar ação"
-      @click="emit('open-palette')"
-    >
-      <Search class="size-5" aria-hidden="true" />
-    </Button>
+    <div class="sm:hidden">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Buscar ou executar ação"
+        @click="emit('open-palette')"
+      >
+        <Search class="size-5" aria-hidden="true" />
+      </Button>
+    </div>
 
     <Button
       variant="ghost"

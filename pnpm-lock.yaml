@@ -208,6 +208,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource-variable/schibsted-grotesk':
+        specifier: 5.3.1
+        version: 5.3.1
       '@lifeos/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -1379,6 +1382,9 @@ packages:
     resolution: {integrity: sha512-043dyEKD9TDSfz080YH2vobubgg+NIo/9Fw4RAl7sEMpD8Am1DNrrSTl/GpMBjyGHoD/FbJY2QLawY+HSQsEIA==}
     peerDependencies:
       vue: '>=3.3.0'
+
+  '@fontsource-variable/schibsted-grotesk@5.3.1':
+    resolution: {integrity: sha512-DGwLap+tg8ssTRMU7ih/qbg9HKKWTe9AXGTbrJS9ikk/6YWUpSSiWPhTK0DpaQoTAuMlPoJEmn9RKP7fioBgSQ==}
 
   '@google-cloud/cloud-sql-connector@1.13.2':
     resolution: {integrity: sha512-eDrP18VXRwJ5k6XflHwDW2wpydO6cF5Kuyyvku7bFKH3rpsL2dkXqCMUmsFVZ5IfhIgdLCWsSZrAdrwodWjoBA==}
@@ -7399,6 +7405,8 @@ snapshots:
       '@floating-ui/dom': 1.8.0
       '@floating-ui/utils': 0.2.12
       vue: 3.5.47(typescript@6.0.3)
+
+  '@fontsource-variable/schibsted-grotesk@5.3.1': {}
 
   '@google-cloud/cloud-sql-connector@1.13.2(supports-color@7.2.0)':
     dependencies:

@@ -150,7 +150,7 @@ test.describe('Acessibilidade (WCAG 2.2 AA via axe)', () => {
     await signUpAndEnter(page, uniqueEmail('shell'))
   })
 
-  for (const path of ['/hoje', '/configuracoes', '/financas']) {
+  for (const path of ['/hoje', '/notas', '/musica', '/configuracoes', '/financas']) {
     for (const scheme of ['light', 'dark'] as const) {
       test(`sem violações em ${path} (${scheme})`, async ({ page }) => {
         await page.emulateMedia({ colorScheme: scheme })
@@ -162,5 +162,30 @@ test.describe('Acessibilidade (WCAG 2.2 AA via axe)', () => {
         expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
       })
     }
+  }
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`sem violações no Kanban com tarefas (${scheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.goto('/tarefas')
+      const add = page.getByRole('button', { name: 'Adicionar tarefa', exact: true })
+      for (const [title, status] of [
+        ['Renovar passaporte', 'todo'],
+        ['Marcar dentista', 'done'],
+      ] as const) {
+        await page.locator('#tarefa-titulo').fill(title)
+        await page.locator('#tarefa-prazo').fill('2026-01-10')
+        await page.locator('#tarefa-status').selectOption(status)
+        await expect(add).toBeEnabled({ timeout: 15_000 })
+        await add.click()
+        await expect(page.locator('article').getByRole('heading', { name: title })).toBeVisible()
+        // O formulário limpa depois de gravar: preencher antes disso perderia o próximo título.
+        await expect(page.locator('#tarefa-titulo')).toHaveValue('')
+      }
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze()
+      expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
+    })
   }
 })

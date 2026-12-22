@@ -825,3 +825,20 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - ListenBrainz: a capa vem do Cover Art Archive, pelo `caa_id` e `caa_release_mbid` que já chegam em cada escuta. Não há chamada extra no servidor. Os identificadores são validados antes de montar o endereço.
 - O ListenBrainz não envia foto de artista. O ranking de artistas fica só com texto: buscar a foto no Spotify pelo nome misturaria as fontes e poderia trocar a pessoa.
 - Privacidade: o navegador baixa as imagens direto de `i.scdn.co`, `coverartarchive.org` e `archive.org`, sem enviar a página de origem.
+
+## ADR-091 — Folha pautada: o design de Hoje, Notas, Música e Kanban
+
+- O skill Hallmark (v2.0.0) foi executado em 2026-12-22, no modo `redesign`, profundidade completa, escopo de aplicativo: leitura do projeto, `sloplint` e capturas de antes, redesenho, `sloplint` e capturas de depois. Conservados: links, campos, ids, ações, rotas, a marca verde-petróleo e a barra lateral.
+- **Hierarquia:** título da página em 30/36 px, título de seção em 18 px e número de destaque em 48 px usam Schibsted Grotesk (licença OFL, servida pelo próprio site e guardada para uso offline). O resto usa a fonte do sistema: 14 px no texto e 12 px nos metadados. Campos têm 16 px no celular, para o iOS não ampliar a tela.
+- **Superfícies:** uma linha forte de 2 px abre cada seção, sem caixa (`sectionClass`). Fios separam itens de lista (`ruledListClass`). Fundo `muted` marca coluna, painel e estado vazio. Cartão com borda fica só para o que se move, como no Kanban. Nunca cartão dentro de cartão.
+- **Espaçamento:** 32 a 40 px entre seções, 24 px entre blocos lado a lado, 12 a 16 px dentro da seção.
+- **Ícones:** sempre do lucide, com 16 px, ao lado do rótulo visível e com `aria-hidden`. Só ícone apenas em ação repetida por linha ou cartão (lixeira, formatação, arrastar), com `aria-label` e `title`. Linhas de tabela e de lista de tarefas usam só texto.
+- **Cor de destaque:** ação principal, aba ativa, seleção e links. Número zerado recua; atrasada usa a cor de erro, sempre com texto. Abas usam a variante `tab` do botão.
+- **Kanban:** complementa a ADR-074. Densidade, campos e ajuda de teclado descem para depois do quadro, e "Colunas do quadro" entra na linha dos filtros. "Nova tarefa" no cabeçalho leva ao formulário. "Sem prioridade" deixa de aparecer no cartão. A repetição fica em um detalhe.
+- **Contraste:** o teste de tokens dizia exigir 3:1 nos campos, mas cobrava 1,5. Agora cobra 3:1 no contorno de campo e de foco sobre os três fundos, e 4,5:1 em mais pares de texto. `--input` e o `--warning` claro mudaram para passar.
+- Os tokens, o botão, os campos e o cabeçalho são comuns: os demais módulos já herdam fonte, raio e contraste. A composição deles fica para a LIFE-23.
+- `sloplint` depois: 7 FAIL, 1 REFLEX, 1 WARN (antes: 10, 1, 3).
+  - FAIL 50 (7): falso positivo. O linter lê a expressão `{{ … }}` como palavra longa. A quebra vem da regra global de h1 a h3.
+  - REFLEX 26b em `ExpensesWidget.vue`: o estado `:active` está em `button.variants.ts`.
+  - WARN 28a: a capa continua com carga adiada, porque quase sempre está em lista.
+- Não executado do roteiro do Hallmark: a varredura com `--render` (as telas exigem login; as capturas vieram do Playwright), a revisão por um segundo agente e o registro em `.hallmark/`.

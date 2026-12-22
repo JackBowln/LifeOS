@@ -39,7 +39,7 @@ export default defineConfig({
       workbox: {
         // Somente o shell público (assets e HTML) é pré-cacheado. Respostas autenticadas
         // e dados do usuário nunca entram no cache do service worker.
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         navigateFallback: '/index.html',
         runtimeCaching: [],
       },

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Eye, EyeOff } from 'lucide-vue-next'
 import { useFinanceStore } from '@/core/finance/finance.store'
 import { expensesByCategory, summaryOf } from '@/core/finance/finance.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
@@ -40,7 +41,7 @@ function money(cents: number): string {
   <Skeleton v-else-if="!finance.loaded" label="Carregando despesas…" block-class="h-8" />
   <template v-else>
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <p class="text-2xl font-semibold" data-testid="despesas-total">
+      <p class="font-display text-3xl font-bold tracking-tight" data-testid="despesas-total">
         <template v-if="showValues">{{ money(summary.expenseCents) }}</template>
         <template v-else>
           <span aria-hidden="true">••••</span>
@@ -48,6 +49,8 @@ function money(cents: number): string {
         </template>
       </p>
       <Button v-if="!isPrivate" variant="outline" size="sm" @click="toggle">
+        <EyeOff v-if="revealed" class="size-4" aria-hidden="true" />
+        <Eye v-else class="size-4" aria-hidden="true" />
         {{ revealed ? 'Ocultar valores' : 'Mostrar valores' }}
       </Button>
     </div>
@@ -57,10 +60,10 @@ function money(cents: number): string {
     <p v-else-if="categories.length === 0" class="text-sm text-muted-foreground">
       Nenhuma despesa neste mês.
     </p>
-    <ul v-else aria-label="Maiores categorias" class="space-y-1 text-sm">
-      <li v-for="item in categories" :key="item.category" class="flex justify-between gap-2">
+    <ul v-else aria-label="Maiores categorias" class="divide-y divide-border text-sm">
+      <li v-for="item in categories" :key="item.category" class="flex justify-between gap-2 py-2">
         <span class="min-w-0 break-words">{{ item.category }}</span>
-        <span class="shrink-0 text-muted-foreground">{{ money(item.cents) }}</span>
+        <span class="shrink-0 text-muted-foreground tabular-nums">{{ money(item.cents) }}</span>
       </li>
     </ul>
   </template>

@@ -31,8 +31,18 @@ function contrast(a: string, b: string): number {
 const TEXT_PAIRS: [string, string][] = [
   ['foreground', 'background'],
   ['card-foreground', 'card'],
+  ['foreground', 'muted'],
   ['muted-foreground', 'background'],
   ['muted-foreground', 'muted'],
+  ['muted-foreground', 'card'],
+  ['primary', 'background'],
+  ['primary', 'card'],
+  ['destructive', 'background'],
+  ['destructive', 'card'],
+  ['destructive', 'muted'],
+  ['success', 'background'],
+  ['warning', 'background'],
+  ['warning', 'muted'],
   ['primary-foreground', 'primary'],
   ['secondary-foreground', 'secondary'],
   ['accent-foreground', 'accent'],
@@ -63,10 +73,14 @@ describe.each([
     }
   })
 
-  it('bordas e campos de formulário têm contraste ≥ 3:1 com o fundo (componentes de UI)', () => {
-    expect(contrast(tokens.input as string, tokens.background as string)).toBeGreaterThanOrEqual(
-      1.5,
-    )
-    expect(contrast(tokens.ring as string, tokens.background as string)).toBeGreaterThanOrEqual(3)
-  })
+  it.each(['background', 'card', 'muted'])(
+    'contorno de campo e de foco sobre %s tem contraste ≥ 3:1 (componentes de UI)',
+    (surface) => {
+      for (const line of ['input', 'ring'])
+        expect(
+          contrast(tokens[line] as string, tokens[surface] as string),
+          `--${line}`,
+        ).toBeGreaterThanOrEqual(3)
+    },
+  )
 })

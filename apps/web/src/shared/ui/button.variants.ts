@@ -6,18 +6,23 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        outline: 'border border-input bg-card hover:bg-accent hover:text-accent-foreground',
-        ghost: 'hover:bg-muted hover:text-foreground',
-        destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+        default: 'bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80',
+        secondary:
+          'bg-secondary text-secondary-foreground hover:bg-secondary/80 active:bg-secondary/70',
+        outline:
+          'border border-border bg-card hover:bg-accent hover:text-accent-foreground active:border-input',
+        ghost: 'hover:bg-muted hover:text-foreground active:bg-border',
+        destructive:
+          'bg-destructive text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/80',
+        /** Aba (role="tab"): o estado vem de aria-selected. Contorno de foco para dentro, pois a barra rola. */
+        tab: 'rounded-none border-b-2 border-transparent text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 active:bg-muted aria-selected:border-primary aria-selected:text-foreground',
       },
       size: {
-        sm: 'h-8 px-3',
-        md: 'h-10 px-4',
+        sm: 'h-8 px-3 pointer-coarse:h-11',
+        md: 'h-10 px-4 pointer-coarse:h-11',
         lg: 'h-11 px-6',
-        icon: 'size-10',
-        'icon-sm': 'size-8',
+        icon: 'size-10 pointer-coarse:size-11',
+        'icon-sm': 'size-8 pointer-coarse:size-11',
       },
     },
     defaultVariants: {

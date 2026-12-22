@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { History, ListMusic, Pause, Play, RefreshCw, SkipBack, SkipForward } from 'lucide-vue-next'
 import { useMusicStore } from '@/core/music/music.store'
 import { distinctArtists, topArtists, topTracks } from '@/core/music/music.logic'
 import { IntegrationApiError, startIntegrationAuth } from '@/core/integrations/integrations.api'
@@ -16,6 +17,7 @@ import CoverImage from '@/shared/ui/CoverImage.vue'
 import SpotifyIcon from '@/shared/ui/SpotifyIcon.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
 /** Música (ADR-052): histórico do ListenBrainz e repertório calculado sobre as escutas carregadas. */
 const music = useMusicStore()
@@ -77,23 +79,11 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-10">
     <PageHeader
       title="Música"
       description="Histórico de escuta do ListenBrainz. O repertório é calculado sobre as escutas carregadas."
-    >
-      <template #actions>
-        <Button
-          v-if="music.username"
-          variant="outline"
-          size="sm"
-          :busy="music.loading"
-          @click="music.load"
-        >
-          Atualizar
-        </Button>
-      </template>
-    </PageHeader>
+    />
 
     <p v-if="music.error" role="alert" class="text-sm text-destructive">{{ music.error }}</p>
     <Skeleton
@@ -103,14 +93,9 @@ onMounted(() => {
       block-class="h-32"
     />
 
-    <section
-      aria-labelledby="musica-spotify"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
-    >
+    <section aria-labelledby="musica-spotify" :class="sectionClass" class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="musica-spotify" class="flex items-center gap-2 text-base font-semibold">
-          <SpotifyIcon />Spotify
-        </h2>
+        <h2 id="musica-spotify" :class="sectionTitleClass"><SpotifyIcon />Spotify</h2>
         <Button
           v-if="music.spotify?.connected"
           variant="outline"
@@ -118,6 +103,7 @@ onMounted(() => {
           :busy="music.spotifyBusy"
           @click="refreshSpotify"
         >
+          <RefreshCw class="size-4" aria-hidden="true" />
           Atualizar
         </Button>
       </div>
@@ -149,22 +135,24 @@ onMounted(() => {
         </Button>
 
         <template v-else>
-          <div class="flex flex-col gap-4 sm:flex-row">
+          <div class="flex flex-col gap-5 sm:flex-row sm:gap-8">
             <CoverImage
               v-if="music.spotify.track"
               :src="music.spotify.track.imageUrl"
               :label="`Capa de ${music.spotify.track.album ?? music.spotify.track.name}`"
               missing-label="Sem capa"
-              class="size-32"
+              class="size-48 md:size-56"
             />
 
-            <div class="min-w-0 space-y-1">
-              <p class="text-xs font-medium text-muted-foreground" data-testid="spotify-estado">
+            <div class="min-w-0 flex-1 space-y-2">
+              <p class="text-sm text-muted-foreground" data-testid="spotify-estado">
                 {{ SPOTIFY_STATE_LABEL[music.spotify.state] }}
               </p>
               <template v-if="music.spotify.track">
-                <p class="break-words font-medium">{{ music.spotify.track.name }}</p>
-                <div class="flex items-center gap-2 py-1 text-sm">
+                <p class="font-display text-3xl font-bold tracking-tight text-balance break-words">
+                  {{ music.spotify.track.name }}
+                </p>
+                <div class="flex items-center gap-3 py-1 text-sm">
                   <CoverImage
                     :src="music.spotify.track.mainArtist?.imageUrl ?? null"
                     :label="`Foto de ${music.spotify.track.mainArtist?.name}`"
@@ -172,7 +160,9 @@ onMounted(() => {
                     class="size-12"
                   />
                   <span class="min-w-0">
-                    <span class="block break-words">{{ music.spotify.track.artist }}</span>
+                    <span class="block text-base font-medium break-words">{{
+                      music.spotify.track.artist
+                    }}</span>
                     <a
                       v-if="music.spotify.track.mainArtist"
                       :href="music.spotify.track.mainArtist.url"
@@ -227,6 +217,7 @@ onMounted(() => {
               :disabled="music.spotifyBusy"
               @click="music.controlSpotify('previous')"
             >
+              <SkipBack class="size-4" aria-hidden="true" />
               Anterior
             </Button>
             <Button
@@ -234,6 +225,12 @@ onMounted(() => {
               :disabled="music.spotifyBusy"
               @click="music.controlSpotify(primaryAction(music.spotify.state))"
             >
+              <Pause
+                v-if="primaryAction(music.spotify.state) === 'pause'"
+                class="size-4"
+                aria-hidden="true"
+              />
+              <Play v-else class="size-4" aria-hidden="true" />
               {{ primaryAction(music.spotify.state) === 'pause' ? 'Pausar' : 'Reproduzir' }}
             </Button>
             <Button
@@ -242,6 +239,7 @@ onMounted(() => {
               :disabled="music.spotifyBusy"
               @click="music.controlSpotify('next')"
             >
+              <SkipForward class="size-4" aria-hidden="true" />
               Próxima
             </Button>
           </div>
@@ -264,12 +262,12 @@ onMounted(() => {
             Abrir o Spotify em um aparelho (nova aba)
           </a>
 
-          <div
-            v-if="music.recent?.connected && !music.recent.issue"
-            class="space-y-2 border-t border-border pt-4"
-          >
-            <h3 class="text-sm font-medium">Recentes</h3>
-            <ol v-if="music.recent.items.length" class="divide-y divide-border text-sm">
+          <div v-if="music.recent?.connected && !music.recent.issue" class="space-y-2 pt-4">
+            <h3 class="font-display text-base font-semibold">Recentes</h3>
+            <ol
+              v-if="music.recent.items.length"
+              class="divide-y divide-border border-y border-border text-sm"
+            >
               <li
                 v-for="item in music.recent.items"
                 :key="item.playedAt"
@@ -292,7 +290,7 @@ onMounted(() => {
                     }}<span class="sr-only"> (abre no Spotify, em nova aba)</span></a
                   >
                   <span v-else class="font-medium">{{ item.track.name }}</span>
-                  <span class="text-muted-foreground"> — {{ item.track.artist }}</span>
+                  <span class="block text-muted-foreground">{{ item.track.artist }}</span>
                   <span class="block text-xs text-muted-foreground">
                     Ouvida em {{ isoText(item.playedAt) }}
                   </span>
@@ -315,9 +313,10 @@ onMounted(() => {
     <section
       v-if="music.loaded && !music.username"
       aria-labelledby="musica-conectar"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
+      :class="sectionClass"
+      class="space-y-3"
     >
-      <h2 id="musica-conectar" class="text-base font-semibold">Conectar ListenBrainz</h2>
+      <h2 id="musica-conectar" :class="sectionTitleClass">Conectar ListenBrainz</h2>
       <p class="text-sm text-muted-foreground">
         Informe seu usuário público do ListenBrainz. Só ele é guardado: nenhuma senha ou token é
         pedido. As escutas ficam públicas por padrão no ListenBrainz, sob licença CC0.
@@ -343,23 +342,30 @@ onMounted(() => {
     </section>
 
     <template v-if="music.username">
-      <section
-        aria-labelledby="musica-resumo"
-        class="space-y-2 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="musica-resumo" class="text-base font-semibold">Resumo</h2>
-        <dl class="flex flex-wrap gap-x-8 gap-y-3 text-sm">
+      <section aria-labelledby="musica-resumo" :class="sectionClass" class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="musica-resumo" :class="sectionTitleClass">Resumo</h2>
+          <Button variant="outline" size="sm" :busy="music.loading" @click="music.load">
+            <RefreshCw class="size-4" aria-hidden="true" />
+            Atualizar
+          </Button>
+        </div>
+        <dl class="flex flex-wrap items-start gap-x-10 gap-y-3 text-sm">
           <div>
             <dt class="text-muted-foreground">Conta</dt>
             <dd class="font-medium">{{ music.username }}</dd>
           </div>
           <div>
             <dt class="text-muted-foreground">Escutas carregadas</dt>
-            <dd class="font-medium">{{ music.listens.length }}</dd>
+            <dd class="font-display text-3xl font-bold tracking-tight tabular-nums">
+              {{ music.listens.length }}
+            </dd>
           </div>
           <div>
             <dt class="text-muted-foreground">Artistas diferentes</dt>
-            <dd class="font-medium">{{ artistCount }}</dd>
+            <dd class="font-display text-3xl font-bold tracking-tight tabular-nums">
+              {{ artistCount }}
+            </dd>
           </div>
         </dl>
         <p class="text-xs text-muted-foreground">
@@ -367,31 +373,33 @@ onMounted(() => {
         </p>
       </section>
 
-      <div class="grid gap-6 md:grid-cols-2">
-        <section
-          aria-labelledby="musica-artistas"
-          class="space-y-2 rounded-lg border border-border bg-card p-5"
-        >
-          <h2 id="musica-artistas" class="text-base font-semibold">Artistas mais tocados</h2>
-          <ol v-if="artists.length" class="space-y-1 text-sm">
-            <li v-for="item in artists" :key="item.artist" class="flex justify-between gap-2">
+      <div class="grid gap-x-6 gap-y-10 md:grid-cols-2">
+        <section aria-labelledby="musica-artistas" :class="sectionClass" class="space-y-2">
+          <h2 id="musica-artistas" :class="sectionTitleClass">
+            <ListMusic aria-hidden="true" />Artistas mais tocados
+          </h2>
+          <ol v-if="artists.length" class="divide-y divide-border text-sm">
+            <li
+              v-for="item in artists"
+              :key="item.artist"
+              class="flex justify-between gap-2 py-2.5"
+            >
               <span>{{ item.artist }}</span>
-              <span class="text-muted-foreground">{{ item.plays }}</span>
+              <span class="font-medium tabular-nums">{{ item.plays }}</span>
             </li>
           </ol>
           <p v-else class="text-sm text-muted-foreground">Nenhuma escuta carregada.</p>
         </section>
 
-        <section
-          aria-labelledby="musica-faixas"
-          class="space-y-2 rounded-lg border border-border bg-card p-5"
-        >
-          <h2 id="musica-faixas" class="text-base font-semibold">Faixas mais tocadas</h2>
-          <ol v-if="tracks.length" class="space-y-1 text-sm">
+        <section aria-labelledby="musica-faixas" :class="sectionClass" class="space-y-2">
+          <h2 id="musica-faixas" :class="sectionTitleClass">
+            <ListMusic aria-hidden="true" />Faixas mais tocadas
+          </h2>
+          <ol v-if="tracks.length" class="divide-y divide-border text-sm">
             <li
               v-for="item in tracks"
               :key="`${item.artist}-${item.track}`"
-              class="flex items-center gap-3 py-1"
+              class="flex items-center gap-3 py-2"
             >
               <CoverImage
                 :src="item.coverUrl"
@@ -403,18 +411,17 @@ onMounted(() => {
                 >{{ item.track }}
                 <span class="block text-xs text-muted-foreground">{{ item.artist }}</span></span
               >
-              <span class="text-muted-foreground">{{ item.plays }}</span>
+              <span class="font-medium tabular-nums">{{ item.plays }}</span>
             </li>
           </ol>
           <p v-else class="text-sm text-muted-foreground">Nenhuma escuta carregada.</p>
         </section>
       </div>
 
-      <section
-        aria-labelledby="musica-historico"
-        class="space-y-3 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="musica-historico" class="text-base font-semibold">Histórico</h2>
+      <section aria-labelledby="musica-historico" :class="sectionClass" class="space-y-3">
+        <h2 id="musica-historico" :class="sectionTitleClass">
+          <History aria-hidden="true" />Histórico
+        </h2>
         <ul v-if="music.listens.length" class="divide-y divide-border text-sm">
           <li
             v-for="(listen, index) in music.listens"
@@ -428,7 +435,8 @@ onMounted(() => {
               class="size-12"
             />
             <div class="min-w-0 break-words">
-              <span class="font-medium">{{ listen.artist }}</span> — {{ listen.track }}
+              <span class="font-medium">{{ listen.track }}</span>
+              <span class="block text-muted-foreground">{{ listen.artist }}</span>
               <span class="block text-xs text-muted-foreground">{{
                 whenText(listen.listenedAt)
               }}</span>

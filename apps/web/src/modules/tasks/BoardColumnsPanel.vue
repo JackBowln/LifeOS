@@ -51,21 +51,20 @@ function restoreDefault(): void {
 </script>
 
 <template>
-  <section
-    aria-labelledby="colunas-titulo"
-    class="space-y-3 rounded-lg border border-border bg-card p-4"
-  >
-    <h2 id="colunas-titulo" class="text-base font-semibold">Colunas do quadro</h2>
+  <section aria-labelledby="colunas-titulo" class="space-y-3 rounded-lg bg-muted p-4">
+    <h2 id="colunas-titulo" class="font-display text-lg font-semibold tracking-tight">
+      Colunas do quadro
+    </h2>
     <p class="text-sm text-muted-foreground">
       Nome, cor, ordem, visibilidade e limite de trabalho em andamento. Listas, prazos e a escolha
       de estado de cada tarefa continuam com os nomes padrão.
     </p>
 
-    <ol class="space-y-3">
+    <ol class="divide-y divide-border">
       <li
         v-for="(column, index) in columns"
         :key="column.status"
-        class="grid gap-3 rounded-md border border-border p-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto] md:items-end"
+        class="grid gap-3 py-3 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto] md:items-end"
       >
         <div class="min-w-0 space-y-1">
           <label :for="`coluna-nome-${column.status}`" class="text-sm font-medium">
@@ -121,6 +120,7 @@ function restoreDefault(): void {
           <label class="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
+              class="size-4 accent-primary"
               :checked="!column.hidden"
               :disabled="!column.hidden && !canHideColumn(columns)"
               @change="

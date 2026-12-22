@@ -21,7 +21,7 @@
   --accent: #dff3ef;
   --accent-foreground: #0b4a45;
   --border: #d9dee6;
-  --input: #c5cdd8;
+  --input: #7f8a9b;
   --ring: #0f6b64;
 
   /* Estados de feedback: texto/ícone e cor de preenchimento têm contraste próprio. */
@@ -29,7 +29,7 @@
   --destructive-foreground: #ffffff;
   --success: #056b4a;
   --success-foreground: #ffffff;
-  --warning: #b45309;
+  --warning: #a24a08;
   --warning-foreground: #ffffff;
   --info: #1d4ed8;
   --info-foreground: #ffffff;
@@ -42,7 +42,9 @@
   --hue-sky: #0369a1;
   --hue-violet: #6d28d9;
 
-  --radius: 0.75rem;
+  --radius: 0.5rem;
+
+  --font-title: 'Schibsted Grotesk Variable';
 }
 
 .dark {
@@ -63,7 +65,7 @@
   --accent: #13332f;
   --accent-foreground: #99f6e4;
   --border: #2b3441;
-  --input: #3a4555;
+  --input: #6b788b;
   --ring: #5eead4;
 
   --destructive: #f87171;

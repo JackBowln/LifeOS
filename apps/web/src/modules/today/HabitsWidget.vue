@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
+import { Check, Undo2 } from 'lucide-vue-next'
 import type { Habit } from '@lifeos/contracts'
 import { useHabitsStore } from '@/core/habits/habits.store'
 import { habitsFor, isDone, progressText } from '@/core/habits/habits.logic'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
-import { fieldClass } from '@/shared/ui/field.variants'
+import { compactFieldClass } from '@/shared/ui/field.variants'
 
 /** Hábitos de hoje com check-in. Pausar, criar e ver o histórico ficam no módulo Hábitos. */
 const props = defineProps<{ today: string }>()
@@ -55,7 +56,7 @@ async function undo(habit: Habit): Promise<void> {
     Nenhum hábito programado para hoje.
   </p>
   <template v-else>
-    <p class="text-xs text-muted-foreground">{{ doneCount }} de {{ list.length }} feitos</p>
+    <p class="text-sm text-muted-foreground">{{ doneCount }} de {{ list.length }} feitos</p>
     <ul class="divide-y divide-border text-sm">
       <li
         v-for="habit in list"
@@ -74,11 +75,12 @@ async function undo(habit: Habit): Promise<void> {
               min="0"
               step="any"
               :aria-label="`Valor de hoje para ${habit.name}${habit.unit ? ` (${habit.unit})` : ''}`"
-              :class="fieldClass"
-              class="h-8 w-20"
+              :class="compactFieldClass"
+              class="w-20"
               @keydown.enter="record(habit)"
             />
             <Button
+              variant="outline"
               size="sm"
               :aria-label="`Registrar valor de hoje para ${habit.name}`"
               :busy="habits.isBusy"
@@ -95,15 +97,18 @@ async function undo(habit: Habit): Promise<void> {
             :busy="habits.isBusy"
             @click="undo(habit)"
           >
+            <Undo2 class="size-4" aria-hidden="true" />
             Desfazer
           </Button>
           <Button
             v-else-if="habit.kind === 'binary'"
+            variant="outline"
             size="sm"
             :aria-label="`Marcar ${habit.name} como feito hoje`"
             :busy="habits.isBusy"
             @click="record(habit)"
           >
+            <Check class="size-4" aria-hidden="true" />
             Feito
           </Button>
         </div>

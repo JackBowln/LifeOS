@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { Lock, NotebookPen } from 'lucide-vue-next'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import { tabListClass } from '@/shared/ui/section.variants'
 import NotesPanel from './NotesPanel.vue'
 import DiaryPanel from './DiaryPanel.vue'
 
 useOrganizationData()
 
 const TABS = [
-  { id: 'notas', label: 'Notas' },
-  { id: 'diario', label: 'Diário privado' },
+  { id: 'notas', label: 'Notas', icon: NotebookPen },
+  { id: 'diario', label: 'Diário privado', icon: Lock },
 ] as const
 const tab = ref<(typeof TABS)[number]['id']>('notas')
 </script>
@@ -22,7 +24,7 @@ const tab = ref<(typeof TABS)[number]['id']>('notas')
       description="Notas em Markdown para o seu espaço e um diário que só você vê."
     />
 
-    <div role="tablist" aria-label="Notas e diário" class="flex flex-wrap gap-2">
+    <div role="tablist" aria-label="Notas e diário" :class="tabListClass">
       <Button
         v-for="option in TABS"
         :id="`aba-${option.id}`"
@@ -30,10 +32,11 @@ const tab = ref<(typeof TABS)[number]['id']>('notas')
         role="tab"
         :aria-selected="tab === option.id"
         :aria-controls="`painel-${option.id}`"
-        :variant="tab === option.id ? 'default' : 'outline'"
+        variant="tab"
         size="sm"
         @click="tab = option.id"
       >
+        <component :is="option.icon" class="size-4" aria-hidden="true" />
         {{ option.label }}
       </Button>
     </div>

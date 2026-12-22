@@ -3,14 +3,19 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
   Bold,
   Code,
+  FileText,
   Heading2,
   Italic,
   Link as LinkIcon,
   List,
   ListChecks,
   ListOrdered,
+  PenLine,
+  Plus,
   Quote,
+  RotateCcw,
   Strikethrough,
+  Trash2,
 } from 'lucide-vue-next'
 import { NOTE_BODY_MAX, type Note } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
@@ -37,6 +42,12 @@ import { newRecordId } from '@/core/work/work.repo'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 import MarkdownView from './MarkdownView.vue'
 
 /**
@@ -417,18 +428,21 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-    <section aria-labelledby="notas-lista" class="space-y-3">
-      <div class="flex items-center justify-between gap-2">
-        <h2 id="notas-lista" class="text-base font-semibold">
+  <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+    <section aria-labelledby="notas-lista" :class="sectionClass" class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="notas-lista" :class="sectionTitleClass">
           {{ showTrash ? 'Lixeira de notas' : 'Notas' }} ({{ visible.length }})
         </h2>
         <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
         <div class="flex gap-2">
           <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
+            <Trash2 v-if="!showTrash" class="size-4" aria-hidden="true" />
             {{ showTrash ? 'Ver notas' : 'Ver lixeira' }}
           </Button>
-          <Button size="sm" @click="newNote">Nova nota</Button>
+          <Button variant="outline" size="sm" @click="newNote">
+            <Plus class="size-4" aria-hidden="true" />Nova nota
+          </Button>
         </div>
       </div>
       <div class="space-y-1">
@@ -446,30 +460,27 @@ onBeforeUnmount(() => {
         {{ organization.error }}
       </p>
       <Skeleton v-else-if="!organization.loaded.notes" label="Carregando notas…" />
-      <p
-        v-else-if="visible.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
+      <p v-else-if="visible.length === 0" :class="emptyClass">
         {{
           showTrash
             ? 'A lixeira de notas está vazia.'
             : 'Nenhuma nota ainda. Crie a primeira ao lado.'
         }}
       </p>
-      <ul v-else class="space-y-2">
+      <ul v-else :class="ruledListClass">
         <li
           v-for="note in visible"
           :key="note.id"
-          class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3"
-          :class="view.id === note.id ? 'ring-2 ring-ring' : ''"
+          class="flex items-center justify-between gap-2 px-3 py-2.5"
+          :class="view.id === note.id ? 'bg-accent text-accent-foreground' : ''"
         >
-          <div class="min-w-0">
-            <p class="truncate text-sm font-medium">{{ note.title }}</p>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-medium" :title="note.title">{{ note.title }}</p>
             <p v-if="note.tags.length" class="truncate text-xs text-muted-foreground">
               {{ note.tags.map((tag) => `#${tag}`).join(' ') }}
             </p>
           </div>
-          <div class="flex gap-2">
+          <div class="flex shrink-0 gap-1">
             <template v-if="!showTrash">
               <Button
                 variant="outline"
@@ -477,16 +488,17 @@ onBeforeUnmount(() => {
                 :aria-label="`Abrir nota ${note.title}`"
                 :disabled="organization.isBusy || !organization.workspaceReady"
                 @click="openNote(note)"
-                >Abrir</Button
+                ><FileText class="size-4" aria-hidden="true" />Abrir</Button
               >
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
+                title="Lixeira"
                 :aria-label="`Enviar para a lixeira: ${note.title}`"
                 :disabled="organization.isBusy || !organization.workspaceReady"
                 @click="changeState(note, 'deleted')"
-                >Lixeira</Button
-              >
+                ><Trash2 class="size-4" aria-hidden="true"
+              /></Button>
             </template>
             <Button
               v-else
@@ -495,7 +507,7 @@ onBeforeUnmount(() => {
               :aria-label="`Restaurar nota ${note.title}`"
               :disabled="organization.isBusy || !organization.workspaceReady"
               @click="changeState(note, 'active')"
-              >Restaurar</Button
+              ><RotateCcw class="size-4" aria-hidden="true" />Restaurar</Button
             >
           </div>
         </li>
@@ -504,17 +516,19 @@ onBeforeUnmount(() => {
 
     <section
       aria-labelledby="notas-editor"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
+      :class="sectionClass"
+      class="space-y-4"
       @keydown="onShortcut"
     >
-      <h2 id="notas-editor" class="text-base font-semibold">
+      <h2 id="notas-editor" :class="sectionTitleClass">
+        <PenLine aria-hidden="true" />
         {{ editingExisting ? 'Editar nota' : 'Nova nota' }}
       </h2>
 
       <section
         v-if="visibleDrafts.length"
         aria-labelledby="notas-rascunhos"
-        class="space-y-2 rounded-md border border-border p-3"
+        class="space-y-2 rounded-lg bg-muted p-4"
       >
         <h3 id="notas-rascunhos" class="text-sm font-semibold">Rascunhos neste dispositivo</h3>
         <ul class="space-y-2 text-sm">
@@ -545,6 +559,7 @@ onBeforeUnmount(() => {
             v-model="form.title"
             type="text"
             :class="fieldClass"
+            class="font-display font-semibold"
             maxlength="200"
           />
         </div>
@@ -564,7 +579,7 @@ onBeforeUnmount(() => {
             role="toolbar"
             aria-label="Formatação do texto"
             aria-controls="nota-corpo"
-            class="flex flex-wrap gap-1"
+            class="flex flex-wrap gap-1 rounded-md bg-muted p-1"
           >
             <Button
               v-for="item in FORMAT_BUTTONS"
@@ -584,7 +599,7 @@ onBeforeUnmount(() => {
             v-model="form.body"
             :class="areaClass"
             :maxlength="NOTE_BODY_MAX"
-            rows="8"
+            rows="16"
             placeholder="# Título&#10;Use **negrito**, *itálico*, - listas e [links](https://)"
             @keydown="onBodyKeydown"
           />
@@ -648,7 +663,7 @@ onBeforeUnmount(() => {
         aria-label="Pré-visualização"
         class="space-y-2 border-t border-border pt-4"
       >
-        <h3 class="text-sm font-semibold text-muted-foreground">Pré-visualização</h3>
+        <h3 class="font-display text-base font-semibold">Pré-visualização</h3>
         <MarkdownView :source="form.body" />
       </section>
     </section>

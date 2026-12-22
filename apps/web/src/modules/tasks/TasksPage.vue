@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import {
   DESCRIPTION_MAX,
   PRIORITIES,
@@ -11,7 +11,19 @@ import {
   type TaskStatus,
   type TaskVersion,
 } from '@lifeos/contracts'
-import { GripVertical } from 'lucide-vue-next'
+import {
+  Bookmark,
+  CalendarClock,
+  Check,
+  Columns3,
+  Flag,
+  GripVertical,
+  Plus,
+  Repeat,
+  RotateCcw,
+  Trash2,
+  Undo2,
+} from 'lucide-vue-next'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import {
@@ -50,7 +62,14 @@ import {
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
-import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import { areaClass, compactFieldClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+  tabListClass,
+} from '@/shared/ui/section.variants'
 
 useWorkspaceData()
 const work = useWorkStore()
@@ -454,6 +473,13 @@ function dueLabel(task: Task): { text: string; tone: string } | null {
   return null
 }
 
+/** Leva ao formulário de nova tarefa, que fica abaixo do quadro. */
+async function goToNewTask(): Promise<void> {
+  view.value = 'board'
+  await nextTick()
+  document.getElementById('tarefa-titulo')?.focus()
+}
+
 const STATUS_OPTIONS = TASK_STATUSES
 const PRIORITY_OPTIONS = PRIORITIES
 </script>
@@ -463,15 +489,23 @@ const PRIORITY_OPTIONS = PRIORITIES
     <PageHeader
       title="Tarefas"
       description="Kanban, lista e visões por prazo, com lixeira. Tudo fica salvo no seu espaço."
-    />
+    >
+      <template #actions>
+        <span class="text-sm text-muted-foreground">Espaço: {{ spaces.activeSpace?.name }}</span>
+        <Button size="sm" @click="goToNewTask">
+          <Plus class="size-4" aria-hidden="true" />
+          Nova tarefa
+        </Button>
+      </template>
+    </PageHeader>
 
-    <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Visões de tarefas">
+    <div :class="tabListClass" role="tablist" aria-label="Visões de tarefas">
       <Button
         v-for="option in TASK_VIEWS"
         :key="option"
         role="tab"
         :aria-selected="view === option"
-        :variant="view === option ? 'default' : 'outline'"
+        variant="tab"
         size="sm"
         @click="view = option"
       >
@@ -480,26 +514,34 @@ const PRIORITY_OPTIONS = PRIORITIES
       <Button
         role="tab"
         :aria-selected="view === 'trash'"
-        :variant="view === 'trash' ? 'default' : 'outline'"
+        variant="tab"
         size="sm"
         @click="view = 'trash'"
       >
         Lixeira ({{ trashed.length }})
       </Button>
-      <span class="text-xs text-muted-foreground">Espaço: {{ spaces.activeSpace?.name }}</span>
     </div>
 
     <p v-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
     <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
     <Button v-if="lastMove && view === 'board'" variant="outline" size="sm" @click="undoMove">
+      <Undo2 class="size-4" aria-hidden="true" />
       Desfazer movimento
     </Button>
     <p v-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
 
     <template v-if="view !== 'trash'">
-      <section aria-labelledby="filtros" class="grid gap-3 sm:grid-cols-3">
+      <section
+        aria-labelledby="filtros"
+        class="grid grid-cols-2 items-end gap-3"
+        :class="
+          view === 'board'
+            ? 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_auto]'
+            : 'md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]'
+        "
+      >
         <h2 id="filtros" class="sr-only">Filtros</h2>
-        <div class="space-y-1">
+        <div class="col-span-2 space-y-1 md:col-span-1">
           <label for="busca-tarefas" class="text-sm font-medium">Buscar</label>
           <input
             id="busca-tarefas"
@@ -527,59 +569,29 @@ const PRIORITY_OPTIONS = PRIORITIES
             </option>
           </select>
         </div>
+        <Button
+          v-if="view === 'board'"
+          variant="outline"
+          class="col-span-2 md:col-span-1"
+          aria-controls="colunas-quadro"
+          :aria-expanded="showColumns"
+          @click="showColumns = !showColumns"
+        >
+          <Columns3 class="size-4" aria-hidden="true" />
+          Colunas do quadro
+        </Button>
       </section>
 
-      <div v-if="view === 'board'" class="space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            aria-controls="colunas-quadro"
-            :aria-expanded="showColumns"
-            @click="showColumns = !showColumns"
-          >
-            Colunas do quadro
-          </Button>
-          <p v-if="hiddenTasks > 0" class="text-xs text-muted-foreground">
-            {{ hiddenTasks }} tarefa(s) em colunas ocultas, fora do quadro.
-          </p>
-        </div>
+      <template v-if="view === 'board'">
         <BoardColumnsPanel v-if="showColumns" id="colunas-quadro" />
         <p v-if="!canEdit" class="text-sm text-muted-foreground">
           Você pode ver este espaço, mas não mover tarefas.
         </p>
-        <p id="arrastar-ajuda" class="text-xs text-muted-foreground">
-          Pelo teclado: foque o ícone de arrastar, aperte Espaço, troque de coluna com as setas e
-          aperte Espaço para soltar. Esc cancela.
+        <p v-if="hiddenTasks > 0" class="text-sm text-muted-foreground">
+          {{ hiddenTasks }} tarefa(s) em colunas ocultas, fora do quadro.
         </p>
         <p class="sr-only" aria-live="polite">{{ dragAnnouncement }}</p>
-      </div>
-
-      <div v-if="view === 'board'" class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <div class="flex items-center gap-2">
-          <label for="densidade-cartoes">Densidade dos cartões</label>
-          <select
-            id="densidade-cartoes"
-            v-model="cardPrefs.density"
-            :class="fieldClass"
-            class="h-8 w-auto text-xs"
-          >
-            <option value="comfortable">Confortável</option>
-            <option value="compact">Compacta</option>
-          </select>
-        </div>
-        <fieldset class="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <legend class="mr-1">Campos no cartão:</legend>
-          <label
-            v-for="field in CARD_FIELD_OPTIONS"
-            :key="field.key"
-            class="flex items-center gap-1"
-          >
-            <input v-model="cardPrefs.fields[field.key]" type="checkbox" class="size-4" />
-            {{ field.label }}
-          </label>
-        </fieldset>
-      </div>
+      </template>
 
       <Skeleton
         v-if="!work.ready"
@@ -601,20 +613,20 @@ const PRIORITY_OPTIONS = PRIORITIES
           :key="column.status"
           :aria-labelledby="`coluna-${column.status}`"
           :data-status="column.status"
-          class="flex min-w-44 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3 transition-colors duration-150 motion-reduce:transition-none"
+          class="flex min-w-44 flex-col gap-2 overflow-clip rounded-lg bg-muted px-2 pb-3"
           :class="isOver(column.status) ? 'ring-2 ring-ring' : ''"
         >
+          <span aria-hidden="true" class="-mx-2 h-1 shrink-0" :class="COLOR_BAR[column.color]" />
           <h2
             :id="`coluna-${column.status}`"
-            class="flex min-w-0 items-center justify-between text-sm font-semibold"
+            class="flex min-w-0 items-center justify-between gap-2 px-1 font-display text-sm font-semibold"
           >
-            {{ columnTitle(column) }}
-            <span class="text-xs font-normal text-muted-foreground"
+            <span class="min-w-0 break-words">{{ columnTitle(column) }}</span>
+            <span class="text-sm font-normal text-muted-foreground tabular-nums"
               >{{ columns[column.status].length
               }}{{ column.wipLimit ? ` / ${column.wipLimit}` : '' }}</span
             >
           </h2>
-          <span aria-hidden="true" class="h-1 rounded-full" :class="COLOR_BAR[column.color]" />
           <p
             v-if="overWipLimit(columns[column.status].length, column.wipLimit)"
             class="text-xs text-warning"
@@ -626,7 +638,7 @@ const PRIORITY_OPTIONS = PRIORITIES
           </p>
           <p
             v-if="columns[column.status].length === 0"
-            class="py-4 text-center text-xs text-muted-foreground"
+            class="px-1 py-4 text-sm text-muted-foreground"
           >
             Vazia
           </p>
@@ -635,15 +647,15 @@ const PRIORITY_OPTIONS = PRIORITIES
             :key="task.id"
             class="rounded-md border border-border bg-card text-sm transition-[opacity,transform] duration-150 motion-reduce:transition-none"
             :class="[
-              cardPrefs.density === 'compact' ? 'space-y-1 p-2' : 'space-y-2 p-3',
+              cardPrefs.density === 'compact' ? 'space-y-1 p-2' : 'space-y-2 p-2.5',
               liftClass(task),
             ]"
             :data-arrasto="dragStateOf(task)"
           >
-            <div class="flex items-start gap-2">
+            <div class="flex items-start gap-1">
               <button
                 type="button"
-                class="touch-none grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                class="-ml-1.5 grid size-6 shrink-0 touch-none place-items-center rounded-md pointer-coarse:-my-1.5 pointer-coarse:size-9 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
                 :disabled="!canEdit || !work.ready || work.isBusy"
                 :aria-label="`Arrastar: ${task.title}`"
                 aria-describedby="arrastar-ajuda"
@@ -657,134 +669,46 @@ const PRIORITY_OPTIONS = PRIORITIES
               </button>
               <h3
                 class="min-w-0 flex-1 break-words font-medium"
-                :class="task.status === 'done' ? 'line-through opacity-70' : ''"
+                :class="task.status === 'done' ? 'text-muted-foreground line-through' : ''"
               >
                 {{ task.title }}
               </h3>
             </div>
             <p
               v-if="CARD_FIELD_KEYS.some((key) => cardPrefs.fields[key])"
-              class="flex flex-wrap gap-x-2 text-xs text-muted-foreground"
+              class="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground"
             >
-              <span v-if="cardPrefs.fields.priority">{{ PRIORITY_LABEL[task.priority] }}</span>
+              <span
+                v-if="cardPrefs.fields.priority && task.priority !== 'none'"
+                class="inline-flex items-center gap-1"
+              >
+                <Flag class="size-3.5 shrink-0" aria-hidden="true" />{{
+                  PRIORITY_LABEL[task.priority]
+                }}
+              </span>
               <span
                 v-if="
                   cardPrefs.fields.project && task.projectId && projectNames.get(task.projectId)
                 "
                 >{{ projectNames.get(task.projectId) }}</span
               >
-              <span v-if="cardPrefs.fields.due && dueLabel(task)" :class="dueLabel(task)?.tone">{{
-                dueLabel(task)?.text
-              }}</span>
-              <span v-if="cardPrefs.fields.recurrence && task.recurrence">{{
-                describeRecurrence(task.recurrence)
-              }}</span>
+              <span
+                v-if="cardPrefs.fields.due && dueLabel(task)"
+                class="inline-flex items-start gap-1 font-medium"
+                :class="dueLabel(task)?.tone"
+              >
+                <CalendarClock class="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                <span>{{ dueLabel(task)?.text }}</span>
+              </span>
+              <span
+                v-if="cardPrefs.fields.recurrence && task.recurrence"
+                class="inline-flex items-center gap-1"
+              >
+                <Repeat class="size-3.5 shrink-0" aria-hidden="true" />{{
+                  describeRecurrence(task.recurrence)
+                }}</span
+              >
             </p>
-            <TaskDescription
-              :task="task"
-              :can-edit="canEdit"
-              :busy="work.isBusy || !work.ready"
-              @save="saveDescription(task, $event)"
-            />
-            <div class="flex flex-wrap items-center gap-2">
-              <label class="sr-only" :for="`mover-${task.id}`">Mover "{{ task.title }}"</label>
-              <select
-                :id="`mover-${task.id}`"
-                :value="task.status"
-                :class="fieldClass"
-                class="h-8 w-auto text-xs"
-                :disabled="work.isBusy || !work.ready || !canEdit"
-                @change="move(task, ($event.target as HTMLSelectElement).value as TaskStatus)"
-              >
-                <option v-for="option in STATUS_OPTIONS" :key="option" :value="option">
-                  {{ STATUS_LABEL[option] }}
-                </option>
-              </select>
-              <Button
-                variant="ghost"
-                size="sm"
-                :disabled="
-                  work.isBusy ||
-                  !work.ready ||
-                  (task.status !== 'done' && openBlockers(task).length > 0)
-                "
-                @click="toggle(task)"
-              >
-                {{ task.status === 'done' ? 'Reabrir' : 'Concluir' }}
-              </Button>
-              <label class="sr-only" :for="`repetir-${task.id}`">
-                Repetição de "{{ task.title }}"
-              </label>
-              <select
-                :id="`repetir-${task.id}`"
-                :value="task.recurrence?.unit ?? ''"
-                :class="fieldClass"
-                class="h-8 w-auto text-xs"
-                :disabled="work.isBusy || !work.ready"
-                @change="
-                  setRepeat(
-                    task,
-                    ($event.target as HTMLSelectElement).value as '' | Recurrence['unit'],
-                  )
-                "
-              >
-                <option value="">Não repete</option>
-                <option value="day">Todo dia</option>
-                <option value="week">Toda semana</option>
-                <option value="month">Todo mês</option>
-              </select>
-              <Button
-                variant="ghost"
-                size="sm"
-                :aria-label="trashLabel(task)"
-                :disabled="work.isBusy || !work.ready"
-                @click="trash(task)"
-              >
-                Lixeira
-              </Button>
-            </div>
-            <details class="text-xs" @toggle="onHistoryToggle(task, $event)">
-              <summary class="cursor-pointer text-muted-foreground">Histórico</summary>
-              <p v-if="historyLoading[task.id]" class="mt-2 text-muted-foreground">
-                Carregando histórico…
-              </p>
-              <p v-else-if="history[task.id] === null" class="mt-2 text-destructive">
-                Não foi possível carregar o histórico agora.
-              </p>
-              <p
-                v-else-if="history[task.id] && history[task.id]?.length === 0"
-                class="mt-2 text-muted-foreground"
-              >
-                Ainda não há versões anteriores.
-              </p>
-              <ol
-                v-else-if="history[task.id]"
-                class="mt-2 space-y-2"
-                :aria-label="`Versões anteriores de ${task.title}`"
-              >
-                <li
-                  v-for="entry in history[task.id]"
-                  :key="entry.version"
-                  class="flex flex-wrap items-center justify-between gap-2"
-                >
-                  <span class="flex flex-wrap gap-x-3">
-                    <span class="font-medium">Versão {{ entry.version }}</span>
-                    <span>{{ entry.title }}</span>
-                    <span>{{ STATUS_LABEL[entry.status] }}</span>
-                    <span class="text-muted-foreground">{{ whenLabel(entry.updatedAt) }}</span>
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    :disabled="work.isBusy || !work.ready"
-                    :aria-label="`Restaurar versão ${entry.version} de &quot;${task.title}&quot;`"
-                    @click="restoreVersion(task, entry)"
-                  >
-                    Restaurar
-                  </Button>
-                </li>
-              </ol>
-            </details>
             <p v-if="openBlockers(task).length > 0" class="text-xs text-destructive">
               Bloqueada por:
               {{
@@ -793,52 +717,171 @@ const PRIORITY_OPTIONS = PRIORITIES
                   .join(', ')
               }}
             </p>
-            <details class="text-xs">
-              <summary class="cursor-pointer text-muted-foreground">
-                Dependências ({{ task.blockedBy.length }})
-              </summary>
-              <fieldset class="mt-2 space-y-1">
-                <legend class="sr-only">Tarefas que vêm antes de "{{ task.title }}"</legend>
-                <p v-if="dependencyOptions(task).length === 0" class="text-muted-foreground">
-                  Não há outras tarefas ativas.
-                </p>
-                <label
-                  v-for="other in dependencyOptions(task)"
-                  :key="other.id"
-                  class="flex items-center gap-2"
-                >
-                  <input
-                    type="checkbox"
-                    :checked="task.blockedBy.includes(other.id)"
-                    :disabled="work.isBusy || !work.ready"
-                    @change="
-                      toggleDependency(task, other.id, ($event.target as HTMLInputElement).checked)
-                    "
-                  />
-                  <span class="truncate">{{ other.title }}</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <label class="sr-only" :for="`mover-${task.id}`">Mover "{{ task.title }}"</label>
+              <select
+                :id="`mover-${task.id}`"
+                :value="task.status"
+                :class="compactFieldClass"
+                class="flex-1 basis-28"
+                :disabled="work.isBusy || !work.ready || !canEdit"
+                @change="move(task, ($event.target as HTMLSelectElement).value as TaskStatus)"
+              >
+                <option v-for="option in STATUS_OPTIONS" :key="option" :value="option">
+                  {{ STATUS_LABEL[option] }}
+                </option>
+              </select>
+              <Button
+                variant="outline"
+                size="sm"
+                class="flex-1"
+                :disabled="
+                  work.isBusy ||
+                  !work.ready ||
+                  (task.status !== 'done' && openBlockers(task).length > 0)
+                "
+                @click="toggle(task)"
+              >
+                <RotateCcw v-if="task.status === 'done'" class="size-4" aria-hidden="true" />
+                <Check v-else class="size-4" aria-hidden="true" />
+                {{ task.status === 'done' ? 'Reabrir' : 'Concluir' }}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Lixeira"
+                :aria-label="trashLabel(task)"
+                :disabled="work.isBusy || !work.ready"
+                @click="trash(task)"
+              >
+                <Trash2 class="size-4" aria-hidden="true" />
+              </Button>
+            </div>
+            <div class="flex flex-wrap gap-x-3 text-xs">
+              <TaskDescription
+                class="contents"
+                :task="task"
+                :can-edit="canEdit"
+                :busy="work.isBusy || !work.ready"
+                @save="saveDescription(task, $event)"
+              />
+              <details class="open:basis-full">
+                <summary class="cursor-pointer py-1 text-muted-foreground">Repetição</summary>
+                <label class="sr-only" :for="`repetir-${task.id}`">
+                  Repetição de "{{ task.title }}"
                 </label>
-              </fieldset>
-            </details>
+                <select
+                  :id="`repetir-${task.id}`"
+                  :value="task.recurrence?.unit ?? ''"
+                  :class="compactFieldClass"
+                  class="mt-2 w-full"
+                  :disabled="work.isBusy || !work.ready"
+                  @change="
+                    setRepeat(
+                      task,
+                      ($event.target as HTMLSelectElement).value as '' | Recurrence['unit'],
+                    )
+                  "
+                >
+                  <option value="">Não repete</option>
+                  <option value="day">Todo dia</option>
+                  <option value="week">Toda semana</option>
+                  <option value="month">Todo mês</option>
+                </select>
+              </details>
+              <details class="open:basis-full">
+                <summary class="cursor-pointer py-1 text-muted-foreground">
+                  Dependências ({{ task.blockedBy.length }})
+                </summary>
+                <fieldset class="mt-2 space-y-1">
+                  <legend class="sr-only">Tarefas que vêm antes de "{{ task.title }}"</legend>
+                  <p v-if="dependencyOptions(task).length === 0" class="text-muted-foreground">
+                    Não há outras tarefas ativas.
+                  </p>
+                  <label
+                    v-for="other in dependencyOptions(task)"
+                    :key="other.id"
+                    class="flex items-center gap-2"
+                  >
+                    <input
+                      type="checkbox"
+                      :checked="task.blockedBy.includes(other.id)"
+                      :disabled="work.isBusy || !work.ready"
+                      @change="
+                        toggleDependency(
+                          task,
+                          other.id,
+                          ($event.target as HTMLInputElement).checked,
+                        )
+                      "
+                    />
+                    <span class="truncate">{{ other.title }}</span>
+                  </label>
+                </fieldset>
+              </details>
+              <details class="open:basis-full" @toggle="onHistoryToggle(task, $event)">
+                <summary class="cursor-pointer py-1 text-muted-foreground">Histórico</summary>
+                <p v-if="historyLoading[task.id]" class="mt-2 text-muted-foreground">
+                  Carregando histórico…
+                </p>
+                <p v-else-if="history[task.id] === null" class="mt-2 text-destructive">
+                  Não foi possível carregar o histórico agora.
+                </p>
+                <p
+                  v-else-if="history[task.id] && history[task.id]?.length === 0"
+                  class="mt-2 text-muted-foreground"
+                >
+                  Ainda não há versões anteriores.
+                </p>
+                <ol
+                  v-else-if="history[task.id]"
+                  class="mt-2 space-y-2"
+                  :aria-label="`Versões anteriores de ${task.title}`"
+                >
+                  <li
+                    v-for="entry in history[task.id]"
+                    :key="entry.version"
+                    class="flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <span class="flex flex-wrap gap-x-3">
+                      <span class="font-medium">Versão {{ entry.version }}</span>
+                      <span>{{ entry.title }}</span>
+                      <span>{{ STATUS_LABEL[entry.status] }}</span>
+                      <span class="text-muted-foreground">{{ whenLabel(entry.updatedAt) }}</span>
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      :disabled="work.isBusy || !work.ready"
+                      :aria-label="`Restaurar versão ${entry.version} de &quot;${task.title}&quot;`"
+                      @click="restoreVersion(task, entry)"
+                    >
+                      Restaurar
+                    </Button>
+                  </li>
+                </ol>
+              </details>
+            </div>
           </article>
         </section>
       </div>
 
       <div
         v-else-if="view === 'table' && listTasks.length > 0"
-        class="overflow-x-auto rounded-lg border border-border bg-card"
+        class="overflow-x-auto border-b border-border"
       >
         <table class="w-full text-left text-sm">
           <caption class="sr-only">
             Tarefas ativas, editáveis na própria tabela
           </caption>
-          <thead class="border-b border-border text-xs text-muted-foreground">
+          <thead class="border-b-2 border-foreground text-sm">
             <tr>
-              <th scope="col" class="p-3 font-medium">Tarefa</th>
-              <th scope="col" class="p-3 font-medium">Coluna</th>
-              <th scope="col" class="p-3 font-medium">Prioridade</th>
-              <th scope="col" class="p-3 font-medium">Prazo</th>
-              <th scope="col" class="p-3 font-medium">Projeto</th>
-              <th scope="col" class="p-3 font-medium"><span class="sr-only">Ações</span></th>
+              <th scope="col" class="py-2 pr-3 font-medium">Tarefa</th>
+              <th scope="col" class="py-2 pr-3 font-medium">Coluna</th>
+              <th scope="col" class="py-2 pr-3 font-medium">Prioridade</th>
+              <th scope="col" class="py-2 pr-3 font-medium">Prazo</th>
+              <th scope="col" class="py-2 pr-3 font-medium">Projeto</th>
+              <th scope="col" class="py-2 pr-3 font-medium"><span class="sr-only">Ações</span></th>
             </tr>
           </thead>
           <tbody>
@@ -847,7 +890,7 @@ const PRIORITY_OPTIONS = PRIORITIES
               :key="task.id"
               class="border-b border-border last:border-0"
             >
-              <td class="p-3">
+              <td class="py-2 pr-3">
                 <label class="sr-only" :for="`tabela-titulo-${task.id}`"
                   >Título de "{{ task.title }}"</label
                 >
@@ -855,21 +898,20 @@ const PRIORITY_OPTIONS = PRIORITIES
                   :id="`tabela-titulo-${task.id}`"
                   :value="task.title"
                   :maxlength="TITLE_MAX"
-                  :class="fieldClass"
-                  class="h-8 w-full min-w-48 text-sm"
+                  :class="compactFieldClass"
+                  class="w-full min-w-48"
                   :disabled="work.isBusy || !work.ready"
                   @change="renameTask(task, ($event.target as HTMLInputElement).value)"
                 />
               </td>
-              <td class="p-3">
+              <td class="py-2 pr-3">
                 <label class="sr-only" :for="`tabela-coluna-${task.id}`"
                   >Coluna de "{{ task.title }}"</label
                 >
                 <select
                   :id="`tabela-coluna-${task.id}`"
                   :value="task.status"
-                  :class="fieldClass"
-                  class="h-8 w-auto text-xs"
+                  :class="compactFieldClass"
                   :disabled="work.isBusy || !work.ready"
                   @change="move(task, ($event.target as HTMLSelectElement).value as TaskStatus)"
                 >
@@ -878,15 +920,14 @@ const PRIORITY_OPTIONS = PRIORITIES
                   </option>
                 </select>
               </td>
-              <td class="p-3">
+              <td class="py-2 pr-3">
                 <label class="sr-only" :for="`tabela-prioridade-${task.id}`"
                   >Prioridade de "{{ task.title }}"</label
                 >
                 <select
                   :id="`tabela-prioridade-${task.id}`"
                   :value="task.priority"
-                  :class="fieldClass"
-                  class="h-8 w-auto text-xs"
+                  :class="compactFieldClass"
                   :disabled="work.isBusy || !work.ready"
                   @change="
                     setPriority(task, ($event.target as HTMLSelectElement).value as Priority)
@@ -897,7 +938,7 @@ const PRIORITY_OPTIONS = PRIORITIES
                   </option>
                 </select>
               </td>
-              <td class="p-3">
+              <td class="py-2 pr-3">
                 <label class="sr-only" :for="`tabela-prazo-${task.id}`"
                   >Prazo de "{{ task.title }}"</label
                 >
@@ -905,16 +946,15 @@ const PRIORITY_OPTIONS = PRIORITIES
                   :id="`tabela-prazo-${task.id}`"
                   type="date"
                   :value="task.dueDate ?? ''"
-                  :class="fieldClass"
-                  class="h-8 w-auto text-xs"
+                  :class="compactFieldClass"
                   :disabled="work.isBusy || !work.ready"
                   @change="setDue(task, ($event.target as HTMLInputElement).value)"
                 />
               </td>
-              <td class="p-3 text-muted-foreground">
+              <td class="py-2 pr-3 text-muted-foreground">
                 {{ (task.projectId && projectNames.get(task.projectId)) || 'Nenhum' }}
               </td>
-              <td class="p-3">
+              <td class="py-2 pr-3">
                 <div class="flex flex-wrap items-center gap-2">
                   <Button
                     variant="ghost"
@@ -947,17 +987,17 @@ const PRIORITY_OPTIONS = PRIORITIES
       <ul
         v-else-if="view !== 'table' && listTasks.length > 0"
         aria-label="Tarefas nesta visão"
-        class="divide-y divide-border rounded-lg border border-border bg-card"
+        :class="ruledListClass"
       >
         <li
           v-for="task in listTasks"
           :key="task.id"
-          class="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
+          class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
         >
           <div class="min-w-0 space-y-1">
             <p
               class="break-words font-medium"
-              :class="task.status === 'done' ? 'line-through opacity-70' : ''"
+              :class="task.status === 'done' ? 'text-muted-foreground line-through' : ''"
             >
               {{ task.title }}
             </p>
@@ -992,8 +1032,7 @@ const PRIORITY_OPTIONS = PRIORITIES
             <select
               :id="`mover-${task.id}`"
               :value="task.status"
-              :class="fieldClass"
-              class="h-8 w-auto text-xs"
+              :class="compactFieldClass"
               :disabled="work.isBusy || !work.ready"
               @change="move(task, ($event.target as HTMLSelectElement).value as TaskStatus)"
             >
@@ -1025,19 +1064,57 @@ const PRIORITY_OPTIONS = PRIORITIES
           </div>
         </li>
       </ul>
-      <p
-        v-else
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
+      <div v-else :class="emptyClass">
+        <p>Nenhuma tarefa nesta visão.</p>
+        <Button variant="outline" size="sm" @click="goToNewTask">
+          <Plus class="size-4" aria-hidden="true" />
+          Nova tarefa
+        </Button>
+      </div>
+
+      <section
+        v-if="view === 'board'"
+        aria-labelledby="exibicao-cartoes"
+        class="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm"
       >
-        Nenhuma tarefa nesta visão.
-      </p>
+        <h2 id="exibicao-cartoes" class="sr-only">Exibição dos cartões</h2>
+        <div class="flex items-center gap-2">
+          <label for="densidade-cartoes">Densidade dos cartões</label>
+          <select id="densidade-cartoes" v-model="cardPrefs.density" :class="compactFieldClass">
+            <option value="comfortable">Confortável</option>
+            <option value="compact">Compacta</option>
+          </select>
+        </div>
+        <fieldset>
+          <legend class="float-left mr-3">Campos no cartão:</legend>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label
+              v-for="field in CARD_FIELD_OPTIONS"
+              :key="field.key"
+              class="flex items-center gap-1.5"
+            >
+              <input
+                v-model="cardPrefs.fields[field.key]"
+                type="checkbox"
+                class="size-4 accent-primary"
+              />
+              {{ field.label }}
+            </label>
+          </div>
+        </fieldset>
+        <p id="arrastar-ajuda" class="basis-full text-muted-foreground">
+          Pelo teclado: foque o ícone de arrastar, aperte Espaço, troque de coluna com as setas e
+          aperte Espaço para soltar. Esc cancela.
+        </p>
+      </section>
 
       <section
         v-if="view === 'board'"
         aria-labelledby="nova-tarefa"
-        class="space-y-3 rounded-lg border border-border bg-card p-5"
+        :class="sectionClass"
+        class="space-y-4"
       >
-        <h2 id="nova-tarefa" class="text-base font-semibold">Nova tarefa</h2>
+        <h2 id="nova-tarefa" :class="sectionTitleClass"><Plus aria-hidden="true" />Nova tarefa</h2>
         <form class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" novalidate @submit.prevent="addTask">
           <div class="space-y-1 sm:col-span-2 lg:col-span-2">
             <label for="tarefa-titulo" class="text-sm font-medium">Título</label>
@@ -1123,11 +1200,10 @@ const PRIORITY_OPTIONS = PRIORITIES
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
       </section>
 
-      <section
-        aria-labelledby="filtros-salvos"
-        class="space-y-3 rounded-lg border border-border bg-card p-4"
-      >
-        <h2 id="filtros-salvos" class="text-sm font-semibold">Filtros salvos</h2>
+      <section aria-labelledby="filtros-salvos" :class="sectionClass" class="space-y-4">
+        <h2 id="filtros-salvos" :class="sectionTitleClass">
+          <Bookmark aria-hidden="true" />Filtros salvos
+        </h2>
         <p v-if="savedFilters.length === 0" class="text-xs text-muted-foreground">
           Nenhum filtro salvo neste espaço. Ajuste a visão, a busca, a prioridade ou o projeto e
           salve o filtro.
@@ -1162,29 +1238,24 @@ const PRIORITY_OPTIONS = PRIORITIES
               :class="fieldClass"
             />
           </div>
-          <Button type="submit">Salvar filtro atual</Button>
+          <Button type="submit" variant="outline">Salvar filtro atual</Button>
         </form>
         <p v-if="filterError" role="alert" class="text-sm text-destructive">{{ filterError }}</p>
       </section>
     </template>
 
-    <section v-else aria-labelledby="lixeira" class="space-y-3">
-      <h2 id="lixeira" class="text-base font-semibold">Lixeira</h2>
+    <section v-else aria-labelledby="lixeira" :class="sectionClass" class="space-y-4">
+      <h2 id="lixeira" :class="sectionTitleClass"><Trash2 aria-hidden="true" />Lixeira</h2>
       <p class="text-sm text-muted-foreground">
         Itens enviados para a lixeira podem ser restaurados.
       </p>
       <Skeleton v-if="!work.ready" label="Carregando tarefas…" />
-      <p
-        v-else-if="trashed.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
-        A lixeira está vazia.
-      </p>
-      <ul v-else class="divide-y divide-border rounded-lg border border-border bg-card">
+      <p v-else-if="trashed.length === 0" :class="emptyClass">A lixeira está vazia.</p>
+      <ul v-else :class="ruledListClass">
         <li
           v-for="item in trashed"
           :key="item.id"
-          class="flex flex-wrap items-center justify-between gap-3 p-4"
+          class="flex flex-wrap items-center justify-between gap-3 py-3"
         >
           <span class="min-w-0 truncate text-sm">{{ item.title }}</span>
           <Button

@@ -22,11 +22,15 @@ watch(
 
 <template>
   <div class="min-w-0 space-y-1 text-xs">
-    <p v-if="task.description" class="truncate text-muted-foreground" data-testid="descricao-linha">
+    <p
+      v-if="task.description"
+      class="min-w-0 basis-full truncate text-muted-foreground"
+      data-testid="descricao-linha"
+    >
       {{ task.description }}
     </p>
-    <details>
-      <summary class="cursor-pointer text-muted-foreground">Descrição</summary>
+    <details class="open:basis-full">
+      <summary class="cursor-pointer py-1 text-muted-foreground">Descrição</summary>
       <form class="mt-2 space-y-2" novalidate @submit.prevent="emit('save', text)">
         <label class="sr-only" :for="id">Descrição de "{{ task.title }}"</label>
         <textarea

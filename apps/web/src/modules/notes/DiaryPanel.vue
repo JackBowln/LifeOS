@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { FileText, Lock, PenLine, RotateCcw, Trash2 } from 'lucide-vue-next'
 import { JOURNAL_BODY_MAX, type JournalEntry } from '@lifeos/contracts'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { matchesSearch } from '@/core/organization/organization.logic'
@@ -9,6 +10,12 @@ import { env } from '@/core/config/env'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 /**
  * Diário privado (ADR-042): entradas por data, visíveis só para a conta que as escreveu.
@@ -82,13 +89,14 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
 </script>
 
 <template>
-  <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-    <section aria-labelledby="diario-lista" class="space-y-3">
+  <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+    <section aria-labelledby="diario-lista" :class="sectionClass" class="space-y-4">
       <div class="flex items-center justify-between gap-2">
-        <h2 id="diario-lista" class="text-base font-semibold">
+        <h2 id="diario-lista" :class="sectionTitleClass">
           {{ showTrash ? 'Lixeira do diário' : 'Entradas' }} ({{ visible.length }})
         </h2>
         <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
+          <Trash2 v-if="!showTrash" class="size-4" aria-hidden="true" />
           {{ showTrash ? 'Ver entradas' : 'Ver lixeira' }}
         </Button>
       </div>
@@ -106,24 +114,21 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
         {{ organization.error }}
       </p>
       <Skeleton v-else-if="!organization.loaded.journal" label="Carregando o diário…" />
-      <p
-        v-else-if="visible.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
+      <p v-else-if="visible.length === 0" :class="emptyClass">
         {{
           showTrash
             ? 'A lixeira do diário está vazia.'
             : 'Nenhuma entrada ainda. Escreva a primeira ao lado.'
         }}
       </p>
-      <ul v-else class="space-y-2">
+      <ul v-else :class="ruledListClass">
         <li
           v-for="entry in visible"
           :key="entry.id"
-          class="space-y-2 rounded-lg border border-border bg-card p-3"
-          :class="selectedId === entry.id ? 'ring-2 ring-ring' : ''"
+          class="space-y-2 px-3 py-3"
+          :class="selectedId === entry.id ? 'bg-accent text-accent-foreground' : ''"
         >
-          <p class="text-xs font-medium text-muted-foreground">{{ entry.date }}</p>
+          <p class="font-display text-sm font-semibold tabular-nums">{{ entry.date }}</p>
           <p class="line-clamp-3 whitespace-pre-line break-words text-sm">{{ entry.body }}</p>
           <div class="flex gap-2">
             <template v-if="!showTrash">
@@ -133,7 +138,7 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
                 :aria-label="`Abrir entrada de ${entry.date}`"
                 :disabled="organization.isBusy || !organization.personalReady"
                 @click="open(entry)"
-                >Abrir</Button
+                ><FileText class="size-4" aria-hidden="true" />Abrir</Button
               >
               <Button
                 variant="ghost"
@@ -141,7 +146,7 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
                 :aria-label="`Enviar para a lixeira a entrada de ${entry.date}`"
                 :disabled="organization.isBusy || !organization.personalReady"
                 @click="changeState(entry, 'deleted')"
-                >Lixeira</Button
+                ><Trash2 class="size-4" aria-hidden="true" />Lixeira</Button
               >
             </template>
             <Button
@@ -151,21 +156,20 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
               :aria-label="`Restaurar entrada de ${entry.date}`"
               :disabled="organization.isBusy || !organization.personalReady"
               @click="changeState(entry, 'active')"
-              >Restaurar</Button
+              ><RotateCcw class="size-4" aria-hidden="true" />Restaurar</Button
             >
           </div>
         </li>
       </ul>
     </section>
 
-    <section
-      aria-labelledby="diario-editor"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="diario-editor" class="text-base font-semibold">
+    <section aria-labelledby="diario-editor" :class="sectionClass" class="space-y-4">
+      <h2 id="diario-editor" :class="sectionTitleClass">
+        <PenLine aria-hidden="true" />
         {{ selected ? 'Editar entrada' : 'Nova entrada' }}
       </h2>
-      <p class="text-xs text-muted-foreground">
+      <p class="flex items-center gap-2 text-sm text-muted-foreground">
+        <Lock class="size-4 shrink-0" aria-hidden="true" />
         Privado: só você vê esta página. Não é compartilhado.
       </p>
       <form class="grid gap-3" novalidate @submit.prevent="save">
@@ -180,7 +184,7 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
             v-model="body"
             :class="areaClass"
             :maxlength="JOURNAL_BODY_MAX"
-            rows="8"
+            rows="14"
           />
         </div>
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
