@@ -911,3 +911,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Cabeçalho:** `Permissions-Policy` passou de `microphone=()` para `microphone=(self)`. Sem isso o ditado é bloqueado em produção.
 - **Ordem de publicação:** regras e depois hosting. Sem as regras novas, a aba avisa que o estoque não está disponível e o resto da Casa funciona.
 - Fora deste corte: validade, categoria, marca e a quem pertence cada produto (LIFE-80); preços (LIFE-74); baixa automática pelo cardápio (LIFE-63).
+
+## ADR-098 — Backup por script local, com restauração só em destino vazio
+
+- **Script próprio** (`tools/backup.mjs`), sobre o `firebase-admin` que as funções já usam. O backup gerenciado do Firestore é pago, não inclui contas nem arquivos e não pode ser lido fora do Google Cloud. Ele continua possível depois, se o dono quiser agendamento.
+- **Uma pasta por backup**, com documentos, contas, arquivos e um manifesto com o SHA-256 de cada parte. O manifesto é gravado por último: sem ele, a pasta é um backup interrompido e é recusada.
+- **Fora do backup:** senhas e tokens de integração. Assim, quem achar a pasta lê os dados, mas não entra nas contas. O custo é redefinir a senha e reconectar as integrações.
+- **Tipos de dado:** só os que o JSON guarda sem perda, que são os que o app grava. Outro tipo interrompe o backup com o caminho do documento.
+- **Restaurar nunca sobrescreve:** exige destino vazio e, no projeto real, repetir o nome dele. No fim, relê tudo e compara com o backup. Recuperar parte dos dados é restaurar nos emuladores e copiar.
+- **Ensaio automático** pelo app nos emuladores (`pnpm test:backup`), também no CI. Fica fora do E2E comum porque apaga os emuladores inteiros.
+- **Limites:** o backup não é um instante único do banco e lê um documento por vez. Não há agendamento nem criptografia própria. O procedimento está em `docs/BACKUP.md`.

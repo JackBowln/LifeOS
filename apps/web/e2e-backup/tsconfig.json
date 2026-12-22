@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.node.json",
+  "include": ["./**/*.ts", "../e2e/fixtures.ts"],
+  "compilerOptions": {
+    "types": ["node"]
+  }
+}

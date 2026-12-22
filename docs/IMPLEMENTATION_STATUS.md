@@ -44,6 +44,8 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento), com ordem, largura e ocultação salvas na conta (ADR-036).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
+**Backup (LIFE-53, ADR-098):** `tools/backup.mjs` salva Firestore, contas e arquivos e restaura em destino vazio. O ciclo completo foi ensaiado nos emuladores, pelo app, em desktop e celular. O backup do projeto real ainda não foi feito. Procedimento em [BACKUP.md](BACKUP.md).
+
 **Storage:** ativado pelo dono no projeto real (bucket `life-os-c856a.firebasestorage.app`), com `storage.rules` publicadas em 2026-12-19 (ADR-075). A região do bucket não foi confirmada no repositório. As regras do Firestore foram publicadas de novo em 2026-12-18 (`firebase deploy --only firestore:rules`), com a mudança de itens sem coleção e fotos (ADR-066), e o hosting foi publicado no mesmo dia. Antes disso, as regras publicadas (2026-12-17) eram as de `firestore.rules` do repositório: `blockedBy` (ADR-029), `recurrence` (ADR-031), o histórico de tarefas, de projetos e da caixa (ADR-033 e ADR-035), os modelos próprios de projeto (ADR-034) e `todayLayout` nas preferências (ADR-036) `savedTaskFilters` (ADR-038) e `disabledAlertRules` (ADR-040). `boardColumns` (ADR-060) e o limite de 7 blocos de `todayLayout` (ADR-062) ainda não foram publicados: publicar as regras antes do hosting, senão as preferências deixam de sincronizar. O site público (Hosting) foi publicado em 2026-12-18 com este código.
 
 ## Fase 3 — o que existe agora

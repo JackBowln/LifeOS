@@ -74,6 +74,7 @@ docs/               Arquitetura, decisões, roteiro, status e integrações
 - `backlog/`: quadro de tarefas e prioridades. Instale com `npm i -g backlog.md` e abra com `backlog browser`
 - [docs/ROADMAP.md](docs/ROADMAP.md): histórico das fases
 - [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md): o que foi feito, como foi validado e o próximo passo
+- [docs/BACKUP.md](docs/BACKUP.md): como salvar e restaurar os dados
 - [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md): matriz de integrações externas e credenciais necessárias
 
 A especificação de produto é o arquivo `LifeOS_Prompt_Mestre.md`, na raiz do repositório.

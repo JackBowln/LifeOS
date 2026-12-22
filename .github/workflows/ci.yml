@@ -16,7 +16,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -63,6 +63,9 @@ jobs:
         env:
           E2E_TODOS_NAVEGADORES: '1'
         run: pnpm test:e2e
+
+      - name: Ensaio de backup e restauração
+        run: pnpm test:backup
 
       - name: Relatório do Playwright (em falhas)
         if: failure()

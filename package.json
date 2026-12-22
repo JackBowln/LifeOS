@@ -18,6 +18,7 @@
     "test:unit": "pnpm -r --if-present test:unit",
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-lifeos \"vitest run --config tests/rules/vitest.config.ts\"",
     "test:e2e": "pnpm --filter @lifeos/functions build && firebase emulators:exec --only auth,firestore,functions,storage --project demo-lifeos \"pnpm --filter @lifeos/web test:e2e\"",
+    "test:backup": "pnpm --filter @lifeos/functions build && firebase emulators:exec --only auth,firestore,functions,storage --project demo-lifeos \"pnpm --filter @lifeos/web exec playwright test --config playwright.backup.config.ts\"",
     "emulators": "firebase emulators:start --project demo-lifeos",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test:unit && pnpm test:rules && pnpm build"
   },
