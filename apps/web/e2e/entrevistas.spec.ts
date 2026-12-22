@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { clicarCentralizado, signUpAndEnter, uniqueEmail } from './fixtures'
+import { acionarBotao, signUpAndEnter, uniqueEmail } from './fixtures'
 
 /** Valor de datetime-local (AAAA-MM-DDTHH:MM, horário local) para `daysFromNow` dias. */
 function localDateTime(daysFromNow: number): string {
@@ -17,7 +17,7 @@ test.describe('Fase 5: entrevistas de candidaturas', () => {
     await page.locator('#carreira-empresa').fill('Gama')
     await page.locator('#carreira-vaga').fill('Analista')
     await page.locator('#carreira-etapa').selectOption('aplicada')
-    await clicarCentralizado(page.getByRole('button', { name: 'Criar candidatura' }))
+    await acionarBotao(page.getByRole('button', { name: 'Criar candidatura' }))
     await expect(page.getByText('Candidatura criada.')).toBeVisible()
   })
 
