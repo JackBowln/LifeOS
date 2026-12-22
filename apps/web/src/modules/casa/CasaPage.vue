@@ -14,6 +14,7 @@ import { useAuthStore } from '@/core/auth/auth.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { parseAmountToCents } from '@/core/finance/finance.logic'
+import { fileToBase64, receiptFileProblem, receiptRowsFromDraft } from '@/core/casa/casa.receipt'
 import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -306,6 +307,59 @@ async function submitPurchase(): Promise<void> {
   }
 }
 
+// ---------- Recibo (leitura assistida; o rascunho só entra no formulário) ----------
+
+const receiptFile = ref<File | null>(null)
+const receiptConsent = ref(false)
+const receiptBusy = ref(false)
+const receiptWarnings = ref<string[]>([])
+
+function onReceiptFile(event: Event): void {
+  const file = (event.target as HTMLInputElement).files?.[0] ?? null
+  formError.value = ''
+  receiptWarnings.value = []
+  const problem = file ? receiptFileProblem(file) : null
+  if (problem) {
+    formError.value = problem
+    receiptFile.value = null
+    return
+  }
+  receiptFile.value = file
+}
+
+async function readReceiptPhoto(): Promise<void> {
+  const file = receiptFile.value
+  if (!file || !receiptConsent.value || !casa.workspaceId) return
+  receiptBusy.value = true
+  formError.value = ''
+  try {
+    const draft = await casa.readReceipt({
+      workspaceId: casa.workspaceId,
+      imageBase64: await fileToBase64(file),
+      mimeType: file.type as 'image/jpeg' | 'image/png',
+      consent: true,
+    })
+    const rows = receiptRowsFromDraft(draft)
+    purchase.items = rows.length ? rows : [{ name: '', price: '', qty: '1', discount: '' }]
+    receiptWarnings.value = [
+      ...(draft.totalCents === null
+        ? []
+        : [
+            `Total lido: ${money(draft.totalCents, purchase.currency)}. Confira se bate com os itens.`,
+          ]),
+      ...draft.warnings,
+    ]
+    message.value = rows.length
+      ? 'Rascunho do recibo pronto: confira os itens antes de registrar.'
+      : 'Não encontrei itens nessa foto. Preencha à mão.'
+  } catch (error) {
+    formError.value =
+      error instanceof CasaApiError ? error.message : 'Não foi possível ler a foto agora.'
+  } finally {
+    receiptBusy.value = false
+  }
+}
+
 const weightsNeeded = computed(() => purchase.method !== 'equal')
 const weightLabel = computed(() => (purchase.method === 'percentage' ? 'Percentual' : 'Valor'))
 
@@ -552,6 +606,44 @@ const historySettlements = computed(() =>
             </select>
           </div>
         </div>
+
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium">Foto do recibo (opcional)</legend>
+          <p class="text-xs text-muted-foreground">
+            A foto é enviada só para leitura e não fica guardada no LifeOS. Os itens lidos entram
+            como rascunho e substituem a lista de itens abaixo.
+          </p>
+          <div class="flex flex-wrap items-end gap-3">
+            <div class="space-y-1">
+              <label for="casa-recibo-arquivo" class="text-sm font-medium">Arquivo</label>
+              <input
+                id="casa-recibo-arquivo"
+                type="file"
+                accept="image/jpeg,image/png"
+                :class="fieldClass"
+                @change="onReceiptFile"
+              />
+            </div>
+            <label class="flex items-center gap-2 text-sm">
+              <input v-model="receiptConsent" type="checkbox" />
+              Autorizo enviar esta foto para leitura
+            </label>
+            <Button
+              variant="outline"
+              size="sm"
+              :disabled="!receiptFile || !receiptConsent || receiptBusy"
+              @click="readReceiptPhoto"
+            >
+              {{ receiptBusy ? 'Lendo…' : 'Ler recibo' }}
+            </Button>
+          </div>
+          <ul
+            v-if="receiptWarnings.length"
+            class="list-disc space-y-1 pl-5 text-sm text-muted-foreground"
+          >
+            <li v-for="warning in receiptWarnings" :key="warning">{{ warning }}</li>
+          </ul>
+        </fieldset>
 
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">Itens</legend>

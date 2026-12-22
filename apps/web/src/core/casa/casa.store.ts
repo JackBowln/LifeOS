@@ -7,12 +7,15 @@ import {
   type CasaPurchase,
   type CasaSettlement,
   type CasaShoppingItem,
+  type ReadReceiptInput,
+  type ReceiptDraft,
   type SavePurchaseInput,
   type SaveSettlementInput,
 } from '@lifeos/contracts'
 import {
   CASA_COLLECTIONS,
   casaSchemas,
+  readReceiptCall,
   savePurchaseCall,
   saveSettlementCall,
   subscribeCasa,
@@ -183,6 +186,10 @@ export const useCasaStore = defineStore('casa', () => {
     return saveSettlementCall(input)
   }
 
+  function readReceipt(input: ReadReceiptInput): Promise<ReceiptDraft> {
+    return readReceiptCall(input)
+  }
+
   return {
     workspaceId,
     people,
@@ -205,5 +212,6 @@ export const useCasaStore = defineStore('casa', () => {
     setShoppingState,
     savePurchase,
     saveSettlement,
+    readReceipt,
   }
 })
