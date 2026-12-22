@@ -776,3 +776,11 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Não verificado: navegadores Firefox e WebKit (só no CI com `E2E_TODOS_NAVEGADORES=1`); uso com dados reais da casa de origem.
 - Pendente antes de funcionar em produção: publicar `firestore.rules` (não autorizado ainda; sem isso as escritas de pessoas e lista são recusadas) e publicar o hosting.
 - Limites: sem grupos/casais na divisão, sem estoque, cardápio, e-mail, voz, orçamento, leitura de recibo na interface (a função `readReceipt` existe, sem tela).
+
+## ADR-085 — Leitura de recibo na tela de compra
+
+- Decisão: em Compras > Nova compra, o usuário envia uma foto JPEG ou PNG (até 4 MB) e autoriza a leitura. A função `readReceipt` devolve um rascunho de linhas e total. O rascunho substitui a lista de itens do formulário; nada é gravado até o usuário registrar a compra.
+- A foto não é guardada pelo LifeOS: o serviço só confere o papel e incrementa a cota mensal.
+- Pelo cliente, a tela recusa outro tipo de arquivo e foto acima de 4 MB antes de enviar, e o botão só libera com foto e autorização marcadas.
+- Verificado: testes unitários do mapeamento de linhas e das regras de arquivo (6); E2E que cobre o bloqueio do botão em desktop e mobile.
+- Não verificado: leitura de um recibo real. O Vision não roda nos emuladores, então o E2E não chama a leitura. O parser continua heurístico.

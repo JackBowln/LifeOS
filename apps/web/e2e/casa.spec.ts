@@ -61,4 +61,21 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await acionarBotao(page.getByRole('button', { name: 'Remover Arroz da lista' }))
     await expect(page.getByText('A lista está vazia.')).toBeVisible()
   })
+  test('leitura de recibo só fica liberada com foto e autorização', async ({ page }) => {
+    await page.locator('#casa-nova-pessoa').fill('Ana')
+    await acionarBotao(page.getByRole('button', { name: 'Adicionar pessoa' }))
+    await expect(page.getByText('Ana foi adicionada.')).toBeVisible()
+    await acionarBotao(page.getByRole('tab', { name: 'Compras' }))
+    await acionarBotao(page.getByRole('tab', { name: 'Nova compra' }))
+    const ler = page.getByRole('button', { name: 'Ler recibo' })
+    await expect(ler).toBeDisabled()
+
+    await page
+      .locator('#casa-recibo-arquivo')
+      .setInputFiles({ name: 'recibo.png', mimeType: 'image/png', buffer: Buffer.from('x') })
+    await expect(ler).toBeDisabled()
+
+    await page.getByLabel('Autorizo enviar esta foto para leitura').check()
+    await expect(ler).toBeEnabled()
+  })
 })

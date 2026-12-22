@@ -11,6 +11,8 @@ import {
   type CasaPurchase,
   type CasaSettlement,
   type CasaShoppingItem,
+  type ReadReceiptInput,
+  type ReceiptDraft,
   type SavePurchaseInput,
   type SaveSettlementInput,
 } from '@lifeos/contracts'
@@ -93,4 +95,9 @@ export function savePurchaseCall(input: SavePurchaseInput): Promise<CasaPurchase
 
 export function saveSettlementCall(input: SaveSettlementInput): Promise<CasaSettlement> {
   return callCasa<SaveSettlementInput, CasaSettlement>('saveCasaSettlement', input)
+}
+
+/** Lê uma foto de recibo no servidor. Devolve um rascunho; nada é gravado. */
+export function readReceiptCall(input: ReadReceiptInput): Promise<ReceiptDraft> {
+  return callCasa<ReadReceiptInput, ReceiptDraft>('readReceipt', input)
 }
