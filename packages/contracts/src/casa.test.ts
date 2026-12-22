@@ -4,13 +4,21 @@ import {
   CasaMoneyError,
   SaveSettlementInputSchema,
   SavePurchaseInputSchema,
-  allocateShares,
+  type CasaSimpleSplit,
+  type CasaSplit,
   computeBalances,
+  purchaseLines,
+  purchaseShares,
   purchaseTotalCents,
+  splitAmount,
   suggestTransfers,
 } from './casa'
 
-describe('allocateShares', () => {
+/** Só os centavos de cada pessoa. */
+const allocateShares = (total: number, ids: string[], split: CasaSimpleSplit) =>
+  Object.fromEntries(Object.entries(splitAmount(total, ids, split)).map(([id, p]) => [id, p.cents]))
+
+describe('splitAmount', () => {
   it('10,00 entre três pessoas dá 3,34 + 3,33 + 3,33, na ordem da lista', () => {
     const shares = allocateShares(1000, ['ana', 'bruno', 'carla'], { method: 'equal' })
     expect(shares).toEqual({ ana: 334, bruno: 333, carla: 333 })
@@ -66,6 +74,125 @@ describe('allocateShares', () => {
         expect(sum).toBe(total)
       }
     }
+  })
+})
+
+describe('quantidade, peso e fixo mais partes (LIFE-13)', () => {
+  it('quantidade e peso dividem na proporção, e quem tem zero não leva centavo', () => {
+    expect(
+      allocateShares(1000, ['a', 'b', 'c'], {
+        method: 'quantity',
+        parts: { a: 0, b: 1000, c: 2000 },
+      }),
+    ).toEqual({ a: 0, b: 334, c: 666 })
+    expect(
+      allocateShares(1000, ['a', 'b'], { method: 'weight', parts: { a: 1500, b: 2500 } }),
+    ).toEqual({ a: 375, b: 625 })
+    expect(
+      allocateShares(1, ['a', 'b', 'c'], {
+        method: 'percentage',
+        bps: { a: 0, b: 5000, c: 5000 },
+      }),
+    ).toEqual({ a: 0, b: 1, c: 0 })
+  })
+
+  it('misto: desconta os fixos e divide o resto pelas partes', () => {
+    const split: CasaSimpleSplit = {
+      method: 'combo',
+      cents: { a: 300, b: 0, c: 0 },
+      parts: { a: 0, b: 1000, c: 2000 },
+    }
+    expect(allocateShares(1000, ['a', 'b', 'c'], split)).toEqual({ a: 300, b: 234, c: 466 })
+    // Fixos acima do total, ou resto sem ninguém para pagar.
+    expect(() => allocateShares(200, ['a', 'b', 'c'], split)).toThrow(CasaMoneyError)
+    expect(() =>
+      allocateShares(1000, ['a'], { method: 'combo', cents: { a: 300 }, parts: { a: 0 } }),
+    ).toThrow(CasaMoneyError)
+  })
+
+  it('sem nenhuma parte, a divisão é recusada', () => {
+    expect(() =>
+      allocateShares(1000, ['a', 'b'], { method: 'weight', parts: { a: 0, b: 0 } }),
+    ).toThrow(CasaMoneyError)
+  })
+
+  it('continua exata com valores e partes no limite', () => {
+    const shares = allocateShares(1_000_000_000, ['a', 'b', 'c'], {
+      method: 'weight',
+      parts: { a: 999_999_999, b: 999_999_998, c: 1 },
+    })
+    expect(Object.values(shares).reduce((sum, cents) => sum + cents, 0)).toBe(1_000_000_000)
+  })
+})
+
+describe('compra com desconto, devolução e divisão por item (LIFE-13)', () => {
+  const item = (name: string, unitCents: number, qty = 1, discountCents = 0) => ({
+    name,
+    unitCents,
+    qty,
+    discountCents,
+  })
+  const everyone = ['ana', 'bruno', 'carla']
+
+  it('por item: cada um paga só o que divide, já com o desconto do item', () => {
+    const purchase = {
+      items: [item('Vinho', 1000, 2, 101), item('Pão', 100)],
+      participantIds: everyone,
+      split: {
+        method: 'items',
+        items: [
+          { participantIds: ['ana', 'bruno'], split: { method: 'equal' } },
+          { participantIds: ['bruno'], split: { method: 'equal' } },
+        ],
+      } satisfies CasaSplit,
+    }
+    expect(purchaseShares(purchase)).toEqual({ ana: 950, bruno: 1049, carla: 0 })
+    expect(purchaseLines(purchase).map((line) => line.totalCents)).toEqual([1899, 100])
+  })
+
+  it('por item: recusa item sem divisão e pessoa de fora da compra', () => {
+    const entry = { participantIds: ['ana'], split: { method: 'equal' as const } }
+    const shares = (items: CasaSplit & { method: 'items' }) => () =>
+      purchaseShares({ items: [item('A', 1), item('B', 1)], participantIds: ['ana'], split: items })
+    expect(shares({ method: 'items', items: [entry] })).toThrow(CasaMoneyError)
+    expect(
+      shares({ method: 'items', items: [entry, { ...entry, participantIds: ['bruno'] }] }),
+    ).toThrow(CasaMoneyError)
+  })
+
+  it('devolução inverte os valores, e comprar e devolver zera os saldos', () => {
+    const buy = { items: [item('Cesta', 1000)], participantIds: everyone }
+    const refund = { items: [item('Cesta', -1000)], participantIds: everyone }
+    const split = { method: 'equal' as const }
+    expect(purchaseTotalCents(refund.items)).toBe(-1000)
+    expect(purchaseShares({ ...refund, split })).toEqual({ ana: -334, bruno: -333, carla: -333 })
+    const entry = (purchase: typeof buy) => ({
+      currency: 'EUR',
+      payerId: 'ana',
+      totalCents: purchaseTotalCents(purchase.items),
+      shares: purchaseShares({ ...purchase, split }),
+    })
+    expect(computeBalances([entry(buy), entry(refund)], []).EUR).toEqual({
+      ana: 0,
+      bruno: 0,
+      carla: 0,
+    })
+  })
+
+  it('devolução não aceita desconto', () => {
+    expect(() => purchaseTotalCents([item('X', -100, 1, 1)])).toThrow(CasaMoneyError)
+  })
+
+  it('pagamento parcial deixa só o resto em aberto', () => {
+    const purchase = {
+      currency: 'EUR',
+      payerId: 'ana',
+      totalCents: 1000,
+      shares: { ana: 500, bruno: 500 },
+    }
+    const paid = { currency: 'EUR', fromId: 'bruno', toId: 'ana', cents: 200 }
+    const { EUR } = computeBalances([purchase], [paid])
+    expect(suggestTransfers(EUR!)).toEqual([{ fromId: 'bruno', toId: 'ana', cents: 300 }])
   })
 })
 

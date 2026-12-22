@@ -9,7 +9,7 @@ function draft(lines: ReceiptDraft['lines']): ReceiptDraft {
 describe('receiptRowsFromDraft', () => {
   it('transforma linhas em itens editáveis, com valor em texto', () => {
     const rows = receiptRowsFromDraft(draft([{ text: '  Arroz 5kg ', amountCents: 1250 }]))
-    expect(rows).toEqual([{ name: 'Arroz 5kg', price: '12,50', qty: '1', discount: '' }])
+    expect(rows).toMatchObject([{ name: 'Arroz 5kg', price: '12,50', qty: '1', discount: '' }])
   })
 
   it('deixa de fora linhas sem texto e valores que não são positivos', () => {

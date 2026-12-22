@@ -26,6 +26,8 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'casa.total_invalid': 'O total da compra é alto demais.',
   'casa.person_invalid': 'Uma das pessoas não existe ou está inativa neste espaço.',
   'casa.group_invalid': 'O casal ou grupo mudou ou foi desativado. Confira quem divide a compra.',
+  'casa.version_conflict':
+    'Esta compra foi alterada depois que você a abriu. Nada foi gravado. Cancele a edição e abra de novo para ver a versão atual.',
   'casa.person_linked': 'Esta pessoa da Casa já está vinculada a uma conta.',
   'casa.account_linked':
     'Sua conta já está vinculada a outra pessoa desta Casa. Desfaça esse vínculo antes.',

@@ -131,8 +131,14 @@ export const CasaStockEntrySchema = z.object({
 })
 export type CasaStockEntry = z.infer<typeof CasaStockEntrySchema>
 
-/** Como o valor da compra é dividido entre os participantes. */
-export const CasaSplitSchema = z.discriminatedUnion('method', [
+/** Partes em milésimos inteiros (1,5 = 1500), para não usar ponto flutuante. */
+export const CASA_PART_SCALE = 1000
+export const CASA_MAX_PART = CASA_MAX_QTY * CASA_PART_SCALE
+const PartsSchema = z.record(z.string(), z.number().int().nonnegative().max(CASA_MAX_PART))
+/** Valor por pessoa em centavos, sempre positivo: numa devolução, o sinal vem do total. */
+const FixedCentsSchema = z.record(z.string(), z.number().int().nonnegative().max(CASA_MAX_CENTS))
+
+const simpleSplits = [
   z.object({ method: z.literal('equal') }),
   z.object({
     method: z.literal('percentage'),
@@ -142,14 +148,42 @@ export const CasaSplitSchema = z.discriminatedUnion('method', [
   z.object({
     method: z.literal('fixed'),
     /** Valor fixo por pessoa, em centavos; a soma tem que ser exatamente o total. */
-    cents: z.record(z.string(), z.number().int().nonnegative().max(CASA_MAX_CENTS)),
+    cents: FixedCentsSchema,
+  }),
+  // Quantidade e peso têm a mesma conta; o nome guarda o que a pessoa mediu.
+  z.object({ method: z.literal('quantity'), parts: PartsSchema }),
+  z.object({ method: z.literal('weight'), parts: PartsSchema }),
+  /** Cada pessoa paga o valor fixo dela, e o que sobra é dividido pelas partes. */
+  z.object({ method: z.literal('combo'), cents: FixedCentsSchema, parts: PartsSchema }),
+] as const
+
+/** Divisão de um valor só: da compra inteira ou de um item. */
+export const CasaSimpleSplitSchema = z.discriminatedUnion('method', simpleSplits)
+export type CasaSimpleSplit = z.infer<typeof CasaSimpleSplitSchema>
+
+/** Como o valor da compra é dividido entre os participantes (ADR-099). */
+export const CasaSplitSchema = z.discriminatedUnion('method', [
+  ...simpleSplits,
+  z.object({
+    method: z.literal('items'),
+    /** Uma divisão para cada item da compra, na mesma ordem. */
+    items: z
+      .array(
+        z.object({
+          participantIds: z.array(WorkspaceIdSchema).min(1).max(CASA_MAX_PARTICIPANTS),
+          split: CasaSimpleSplitSchema,
+        }),
+      )
+      .min(1)
+      .max(CASA_MAX_ITEMS),
   }),
 ])
 export type CasaSplit = z.infer<typeof CasaSplitSchema>
 
 export const CasaPurchaseItemSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  unitCents: z.number().int().min(0).max(CASA_MAX_CENTS),
+  /** Negativo numa devolução: quem pagou recebeu o dinheiro de volta. */
+  unitCents: z.number().int().min(-CASA_MAX_CENTS).max(CASA_MAX_CENTS),
   qty: z.number().int().min(1).max(999),
   discountCents: z.number().int().min(0).max(CASA_MAX_CENTS),
 })
@@ -173,6 +207,8 @@ export const SavePurchaseInputSchema = z.object({
   /** Casal ou grupo escolhido. O servidor confere se os participantes são os membros ativos dele. */
   groupId: WorkspaceIdSchema.optional(),
   split: CasaSplitSchema,
+  /** Só na edição: versão que estava aberta. Se a compra mudou depois dela, nada é gravado. */
+  baseVersion: z.number().int().nonnegative().optional(),
 })
 export type SavePurchaseInput = z.infer<typeof SavePurchaseInputSchema>
 
@@ -183,16 +219,20 @@ export const CasaPurchaseSchema = z.object({
   description: z.string().min(1).max(120),
   currency: CurrencyCodeSchema,
   items: z.array(CasaPurchaseItemSchema).min(1).max(CASA_MAX_ITEMS),
-  totalCents: z.number().int().min(0).max(CASA_MAX_CENTS),
+  totalCents: z.number().int().min(-CASA_MAX_CENTS).max(CASA_MAX_CENTS),
   payerId: WorkspaceIdSchema,
   participantIds: z.array(WorkspaceIdSchema).min(1).max(CASA_MAX_PARTICIPANTS),
   groupId: WorkspaceIdSchema.optional(),
   split: CasaSplitSchema,
   /** Parte de cada participante em centavos. A soma é exatamente totalCents. */
-  shares: z.record(z.string(), z.number().int().nonnegative().max(CASA_MAX_CENTS)),
+  shares: z.record(z.string(), z.number().int().min(-CASA_MAX_CENTS).max(CASA_MAX_CENTS)),
   schemaVersion: z.literal(SCHEMA_VERSION),
   createdBy: z.string().min(1),
   createdAt: UtcInstantSchema,
+  /** Ausentes até a primeira edição. */
+  version: z.number().int().positive().optional(),
+  updatedBy: z.string().min(1).optional(),
+  updatedAt: UtcInstantSchema.optional(),
 })
 export type CasaPurchase = z.infer<typeof CasaPurchaseSchema>
 
@@ -232,64 +272,142 @@ export class CasaMoneyError extends Error {
   }
 }
 
-/** Total da compra: soma de (preço unitário × quantidade − desconto) de cada item. */
+/** Valor de um item: preço × quantidade − desconto. Negativo numa devolução. */
+export function itemTotalCents(item: Omit<CasaPurchaseItem, 'name'>): number {
+  const gross = item.unitCents * item.qty
+  if (item.discountCents > Math.max(gross, 0)) throw new CasaMoneyError('casa.item_invalid')
+  return gross - item.discountCents
+}
+
+/** Total da compra: soma dos itens. Negativo quando as devoluções passam das compras. */
 export function purchaseTotalCents(items: readonly CasaPurchaseItem[]): number {
   let total = 0
   for (const item of items) {
-    const gross = item.unitCents * item.qty
-    if (item.discountCents > gross) throw new CasaMoneyError('casa.item_invalid')
-    total += gross - item.discountCents
+    total += itemTotalCents(item)
+    if (Math.abs(total) > CASA_MAX_CENTS) throw new CasaMoneyError('casa.total_invalid')
   }
-  if (total > CASA_MAX_CENTS) throw new CasaMoneyError('casa.total_invalid')
   return total
 }
 
+/** A conta de uma pessoa: cents = fixedCents + (poolCents × part ÷ partTotal, sem fração) + roundingCents. */
+export interface CasaSharePart {
+  cents: number
+  fixedCents: number
+  /** Valor dividido por partes; zero quando tudo é fixo. */
+  poolCents: number
+  part: number
+  partTotal: number
+  roundingCents: number
+}
+
 /**
- * Divide o total entre os participantes, com arredondamento determinístico: o que sobra em
- * centavos vai para os primeiros participantes, na ordem da lista. 10,00 entre três pessoas
- * dá 3,34 + 3,33 + 3,33.
+ * Divide um valor com arredondamento determinístico: o que sobra em centavos vai para os primeiros
+ * participantes que têm parte, na ordem da lista. 10,00 entre três dá 3,34 + 3,33 + 3,33.
+ * É a única conta de divisão: o que a tela explica é o que foi gravado.
  */
-export function allocateShares(
+export function splitAmount(
   totalCents: number,
-  participantIds: readonly string[],
-  split: CasaSplit,
-): Record<string, number> {
-  const ids = [...participantIds]
-  if (ids.length === 0 || new Set(ids).size !== ids.length) {
+  ids: readonly string[],
+  split: CasaSimpleSplit,
+): Record<string, CasaSharePart> {
+  const mismatch = () => new CasaMoneyError('casa.split_mismatch')
+  if (ids.length === 0 || new Set(ids).size !== ids.length) throw mismatch()
+  const read = (values: Record<string, number>): number[] => {
+    if (!sameKeys(Object.keys(values), ids)) throw mismatch()
+    return ids.map((id) => values[id] ?? 0)
+  }
+  const sum = (values: readonly number[]) => values.reduce((acc, value) => acc + value, 0)
+
+  const none = ids.map(() => 0)
+  let fixed = none
+  let parts = none
+  if (split.method === 'equal') parts = ids.map(() => 1)
+  else if (split.method === 'percentage') parts = read(split.bps)
+  else if (split.method === 'fixed') fixed = read(split.cents)
+  else {
+    parts = read(split.parts)
+    if (split.method === 'combo') fixed = read(split.cents)
+  }
+
+  const partTotal = sum(parts)
+  if (split.method === 'percentage' && partTotal !== CASA_BPS_TOTAL) throw mismatch()
+  const pool = Math.abs(totalCents) - sum(fixed)
+  if (pool < 0 || (pool > 0 && partTotal === 0)) throw mismatch()
+  if (partTotal === 0 && (split.method === 'quantity' || split.method === 'weight')) {
+    throw mismatch()
+  }
+
+  // BigInt: centavos × milésimos passa do inteiro seguro.
+  const floors = parts.map((part) =>
+    pool === 0 ? 0 : Number((BigInt(pool) * BigInt(part)) / BigInt(partTotal)),
+  )
+  let left = pool - sum(floors)
+  const signed = (cents: number) => (totalCents < 0 && cents !== 0 ? -cents : cents)
+  return Object.fromEntries(
+    ids.map((id, index) => {
+      const part = parts[index] ?? 0
+      const extra = left > 0 && part > 0 ? 1 : 0
+      left -= extra
+      const fixedCents = fixed[index] ?? 0
+      return [
+        id,
+        {
+          cents: signed(fixedCents + (floors[index] ?? 0) + extra),
+          fixedCents: signed(fixedCents),
+          poolCents: signed(pool),
+          part,
+          partTotal,
+          roundingCents: signed(extra),
+        },
+      ]
+    }),
+  )
+}
+
+/** Uma linha da conta: a compra inteira (item nulo) ou um item, quando a divisão é por item. */
+export interface CasaPurchaseLine {
+  item: CasaPurchaseItem | null
+  totalCents: number
+  split: CasaSimpleSplit
+  parts: Record<string, CasaSharePart>
+}
+
+type Divisible = Pick<SavePurchaseInput, 'items' | 'participantIds' | 'split'>
+
+/** Como o valor de cada pessoa é formado, linha a linha. */
+export function purchaseLines({ items, participantIds, split }: Divisible): CasaPurchaseLine[] {
+  const totalCents = purchaseTotalCents(items)
+  if (split.method !== 'items') {
+    return [
+      { item: null, totalCents, split, parts: splitAmount(totalCents, participantIds, split) },
+    ]
+  }
+  const everyone = new Set(participantIds)
+  if (
+    split.items.length !== items.length ||
+    everyone.size !== participantIds.length ||
+    split.items.some((entry) => entry.participantIds.some((id) => !everyone.has(id)))
+  ) {
     throw new CasaMoneyError('casa.split_mismatch')
   }
-  const shares: Record<string, number> = {}
-
-  if (split.method === 'equal') {
-    const base = Math.floor(totalCents / ids.length)
-    const remainder = totalCents - base * ids.length
-    ids.forEach((id, index) => {
-      shares[id] = base + (index < remainder ? 1 : 0)
-    })
-    return shares
-  }
-
-  const weights = split.method === 'percentage' ? split.bps : split.cents
-  if (!sameKeys(Object.keys(weights), ids)) throw new CasaMoneyError('casa.split_mismatch')
-
-  if (split.method === 'percentage') {
-    const bps = Object.values(split.bps).reduce((acc, value) => acc + value, 0)
-    if (bps !== CASA_BPS_TOTAL) throw new CasaMoneyError('casa.split_mismatch')
-    let assigned = 0
-    for (const id of ids) {
-      shares[id] = Math.floor((totalCents * (split.bps[id] ?? 0)) / CASA_BPS_TOTAL)
-      assigned += shares[id] ?? 0
+  return items.map((item, index) => {
+    const entry = split.items[index]!
+    const cents = itemTotalCents(item)
+    return {
+      item,
+      totalCents: cents,
+      split: entry.split,
+      parts: splitAmount(cents, entry.participantIds, entry.split),
     }
-    distributeRemainder(shares, ids, totalCents - assigned)
-    return shares
-  }
+  })
+}
 
-  let sum = 0
-  for (const id of ids) {
-    shares[id] = split.cents[id] ?? 0
-    sum += shares[id] ?? 0
+/** Parte de cada participante em centavos. A soma é exatamente o total da compra. */
+export function purchaseShares(purchase: Divisible): Record<string, number> {
+  const shares = Object.fromEntries(purchase.participantIds.map((id) => [id, 0]))
+  for (const { parts } of purchaseLines(purchase)) {
+    for (const [id, { cents }] of Object.entries(parts)) shares[id] = (shares[id] ?? 0) + cents
   }
-  if (sum !== totalCents) throw new CasaMoneyError('casa.split_mismatch')
   return shares
 }
 
@@ -297,12 +415,6 @@ function sameKeys(keys: readonly string[], ids: readonly string[]): boolean {
   if (keys.length !== ids.length) return false
   const set = new Set(ids)
   return keys.every((key) => set.has(key))
-}
-
-function distributeRemainder(shares: Record<string, number>, ids: string[], remainder: number) {
-  ids.forEach((id, index) => {
-    if (index < remainder) shares[id] = (shares[id] ?? 0) + 1
-  })
 }
 
 /** Saldo por moeda e por pessoa: positivo = a receber, negativo = a pagar. Soma zero em cada moeda. */

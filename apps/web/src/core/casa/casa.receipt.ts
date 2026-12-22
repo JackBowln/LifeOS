@@ -1,13 +1,6 @@
 import { CASA_MAX_ITEMS, type ReceiptDraft } from '@lifeos/contracts'
 import { centsToAmountText } from '@/core/finance/finance.logic'
-
-/** Linha editável do formulário de compra, em texto como o usuário digita. */
-export interface DraftItemRow {
-  name: string
-  price: string
-  qty: string
-  discount: string
-}
+import { emptyRow, type DraftItemRow } from './casa.form'
 
 /**
  * Converte o rascunho do recibo em itens para revisão. Linhas sem texto ou com valor não
@@ -18,10 +11,9 @@ export function receiptRowsFromDraft(draft: ReceiptDraft): DraftItemRow[] {
     .filter((line) => line.text.trim() !== '' && line.amountCents > 0)
     .slice(0, CASA_MAX_ITEMS)
     .map((line) => ({
+      ...emptyRow(),
       name: line.text.trim(),
       price: centsToAmountText(line.amountCents),
-      qty: '1',
-      discount: '',
     }))
 }
 

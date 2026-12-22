@@ -1,6 +1,7 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
   CasaMoneyError,
-  allocateShares,
+  purchaseShares,
   purchaseTotalCents,
   type CasaPurchase,
   type CasaSettlement,
@@ -13,6 +14,8 @@ import { DomainError } from '../domain/errors'
 /** Portas: o Firestore implementa; os testes usam um falso. */
 export interface CasaStore {
   role(workspaceId: string, uid: string): Promise<WorkspaceRole | null>
+  /** Ids de todas as pessoas do espaço, inclusive as desativadas. */
+  personIds(workspaceId: string): Promise<Set<string>>
   /** Ids das pessoas ativas do espaço. */
   activePersonIds(workspaceId: string): Promise<Set<string>>
   /** Membros do casal ou grupo; nulo se ele não existe ou está desativado. */
@@ -23,6 +26,12 @@ export interface CasaStore {
     collection: 'casaPurchases' | 'casaSettlements',
     record: T,
   ): Promise<{ record: T; created: boolean }>
+  /** Lê, decide e grava numa transação. Devolver o próprio `current` não grava nada. */
+  updatePurchase(
+    workspaceId: string,
+    purchaseId: string,
+    change: (current: CasaPurchase | null) => CasaPurchase,
+  ): Promise<CasaPurchase>
 }
 
 export interface CasaService {
@@ -42,21 +51,14 @@ export function createCasaService(deps: CasaDeps): CasaService {
     if (role === null || role === 'viewer') throw new DomainError('space.forbidden')
   }
 
-  async function requireActivePeople(workspaceId: string, ids: string[]): Promise<Set<string>> {
-    const active = await deps.store.activePersonIds(workspaceId)
-    if (ids.some((id) => !active.has(id))) throw new DomainError('casa.person_invalid')
-    return active
+  function requirePeople(ids: string[], allowed: Set<string>): void {
+    if (ids.some((id) => !allowed.has(id))) throw new DomainError('casa.person_invalid')
   }
 
   /** Quem divide tem que ser exatamente quem está no grupo e continua ativo. */
-  async function requireGroup(input: SavePurchaseInput, active: Set<string>): Promise<void> {
-    if (input.groupId === undefined) return
-    const members = await deps.store.groupMemberIds(input.workspaceId, input.groupId)
+  function requireGroup(ids: string[], members: string[] | null, active: Set<string>): void {
     const expected = new Set(members?.filter((id) => active.has(id)))
-    if (
-      expected.size !== input.participantIds.length ||
-      input.participantIds.some((id) => !expected.has(id))
-    ) {
+    if (expected.size !== ids.length || ids.some((id) => !expected.has(id))) {
       throw new DomainError('casa.group_invalid')
     }
   }
@@ -72,41 +74,70 @@ export function createCasaService(deps: CasaDeps): CasaService {
   }
 
   return {
-    async savePurchase(input, uid) {
-      await requireWriter(input.workspaceId, uid)
-      const active = await requireActivePeople(input.workspaceId, [
-        input.payerId,
-        ...input.participantIds,
+    async savePurchase({ baseVersion, purchaseId, ...content }, uid) {
+      const { workspaceId, groupId, participantIds } = content
+      await requireWriter(workspaceId, uid)
+      const [active, members] = await Promise.all([
+        deps.store.activePersonIds(workspaceId),
+        groupId === undefined ? null : deps.store.groupMemberIds(workspaceId, groupId),
       ])
-      await requireGroup(input, active)
+      const totalCents = money(() => purchaseTotalCents(content.items))
+      const shares = money(() => purchaseShares(content))
+      const now = deps.now().toISOString()
+      const people = [content.payerId, ...participantIds]
 
-      const totalCents = money(() => purchaseTotalCents(input.items))
-      const shares = money(() => allocateShares(totalCents, input.participantIds, input.split))
-
-      const record: CasaPurchase = {
-        id: input.purchaseId,
-        workspaceId: input.workspaceId,
-        date: input.date,
-        description: input.description,
-        currency: input.currency,
-        items: input.items,
-        totalCents,
-        payerId: input.payerId,
-        participantIds: input.participantIds,
-        ...(input.groupId === undefined ? {} : { groupId: input.groupId }),
-        split: input.split,
-        shares,
-        schemaVersion: 1,
-        createdBy: uid,
-        createdAt: deps.now().toISOString(),
+      if (baseVersion === undefined) {
+        requirePeople(people, active)
+        if (groupId !== undefined) requireGroup(participantIds, members, active)
+        const record: CasaPurchase = {
+          id: purchaseId,
+          ...content,
+          totalCents,
+          shares,
+          schemaVersion: 1,
+          createdBy: uid,
+          createdAt: now,
+        }
+        const stored = await deps.store.createOnce(workspaceId, 'casaPurchases', record)
+        return stored.record
       }
-      const stored = await deps.store.createOnce(input.workspaceId, 'casaPurchases', record)
-      return stored.record
+
+      return deps.store.updatePurchase(workspaceId, purchaseId, (current) => {
+        if (!current) throw new DomainError('casa.version_conflict')
+        const { id, schemaVersion, createdBy, createdAt } = current
+        const next: CasaPurchase = {
+          id,
+          ...content,
+          totalCents,
+          shares,
+          schemaVersion,
+          createdBy,
+          createdAt,
+          version: baseVersion + 1,
+          updatedBy: uid,
+          updatedAt: now,
+        }
+        const version = current.version ?? 0
+        if (version !== baseVersion) {
+          // A resposta anterior se perdeu e o mesmo pedido voltou: já está gravado.
+          const same = { ...next, updatedAt: current.updatedAt }
+          if (isDeepStrictEqual(same, current)) return current
+          throw new DomainError('casa.version_conflict')
+        }
+        // Quem já saiu da casa continua na compra em que estava.
+        requirePeople(people, new Set([...active, current.payerId, ...current.participantIds]))
+        const sameGroup =
+          groupId === current.groupId &&
+          isDeepStrictEqual(new Set(participantIds), new Set(current.participantIds))
+        if (groupId !== undefined && !sameGroup) requireGroup(participantIds, members, active)
+        return next
+      })
     },
 
     async saveSettlement(input, uid) {
       await requireWriter(input.workspaceId, uid)
-      await requireActivePeople(input.workspaceId, [input.fromId, input.toId])
+      // Quem saiu da casa com saldo ainda precisa acertar.
+      requirePeople([input.fromId, input.toId], await deps.store.personIds(input.workspaceId))
 
       const record: CasaSettlement = {
         id: input.settlementId,

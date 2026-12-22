@@ -11,7 +11,10 @@ function stable(value: unknown): string {
 
 /** Falso quando o servidor devolveu uma gravação anterior, com dados diferentes dos enviados. */
 export function isSamePurchase(input: SavePurchaseInput, saved: CasaPurchase): boolean {
-  const { purchaseId, ...sent } = input
+  const { purchaseId, ...rest } = input
+  // A versão aberta orienta o servidor; não faz parte da compra.
+  delete rest.baseVersion
+  const sent: Omit<typeof rest, 'baseVersion'> = rest
   const stored = Object.fromEntries(
     Object.keys(sent).map((key) => [key, saved[key as keyof typeof sent]]),
   )

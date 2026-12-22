@@ -56,6 +56,7 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'casa.total_invalid': 'invalid-argument',
   'casa.person_invalid': 'failed-precondition',
   'casa.group_invalid': 'failed-precondition',
+  'casa.version_conflict': 'failed-precondition',
   'casa.person_linked': 'failed-precondition',
   'casa.account_linked': 'failed-precondition',
 }

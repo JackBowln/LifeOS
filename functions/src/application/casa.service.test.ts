@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceRole } from '@lifeos/contracts'
+import type { CasaPurchase, WorkspaceRole } from '@lifeos/contracts'
 import type { SavePurchaseInput, SaveSettlementInput } from '@lifeos/contracts'
 import { DomainError } from '../domain/errors'
 import { createCasaService, type CasaStore } from './casa.service'
@@ -18,6 +18,9 @@ function fakeStore(options: { roles?: Record<string, WorkspaceRole>; active?: st
     async role(_ws, uid) {
       return roles[uid] ?? null
     },
+    async personIds() {
+      return new Set(['ana', 'bruno', 'carla'])
+    },
     async activePersonIds() {
       return active
     },
@@ -30,6 +33,12 @@ function fakeStore(options: { roles?: Record<string, WorkspaceRole>; active?: st
       if (table[record.id]) return { record: table[record.id] as typeof record, created: false }
       table[record.id] = record
       return { record, created: true }
+    },
+    async updatePurchase(_ws, id, change) {
+      const table = written.casaPurchases!
+      const next = change((table[id] as CasaPurchase | undefined) ?? null)
+      table[id] = next
+      return next
     },
   }
   return { store, written, attempts: () => attempts }
@@ -127,6 +136,80 @@ describe('casa.service — compras', () => {
   })
 })
 
+describe('casa.service — edição de compra (LIFE-13)', () => {
+  async function saved(active?: string[]) {
+    const fake = fakeStore(active ? { active } : {})
+    const service = createCasaService({ store: fake.store, now: () => NOW })
+    await service.savePurchase(purchase(), 'alice')
+    return { ...fake, service }
+  }
+
+  it('recalcula, sobe a versão e mantém a autoria', async () => {
+    const { service, written } = await saved()
+    const edited = await service.savePurchase(
+      purchase({ baseVersion: 0, participantIds: ['ana', 'bruno'] }),
+      'bob',
+    )
+    expect(edited).toMatchObject({
+      shares: { ana: 500, bruno: 500 },
+      createdBy: 'alice',
+      updatedBy: 'bob',
+      version: 1,
+    })
+    expect(edited).not.toHaveProperty('baseVersion')
+    expect(written.casaPurchases!['buy-1']).toEqual(edited)
+  })
+
+  it('duas abas: a segunda edição sobre a mesma versão é recusada e nada muda', async () => {
+    const { service, written } = await saved()
+    const first = await service.savePurchase(purchase({ baseVersion: 0, description: 'A' }), 'bob')
+    for (const uid of ['alice', 'bob']) {
+      await expect(
+        service.savePurchase(purchase({ baseVersion: 0, description: 'B' }), uid),
+      ).rejects.toMatchObject({ code: 'casa.version_conflict' })
+    }
+    expect(written.casaPurchases!['buy-1']).toEqual(first)
+  })
+
+  it('reenviar a mesma edição após resposta perdida devolve o que foi gravado', async () => {
+    const { service } = await saved()
+    const input = purchase({ baseVersion: 0, description: 'A' })
+    const first = await service.savePurchase(input, 'bob')
+    expect(await service.savePurchase(input, 'bob')).toEqual(first)
+  })
+
+  it('morador que saiu continua na compra, mas não entra em outra', async () => {
+    const active = ['ana', 'bruno', 'carla']
+    const { store } = fakeStore({ active })
+    let current = new Set(active)
+    store.activePersonIds = async () => current
+    const service = createCasaService({ store, now: () => NOW })
+    await service.savePurchase(purchase(), 'bob')
+    await service.savePurchase(purchase({ purchaseId: 'buy-2', participantIds: ['ana'] }), 'bob')
+    current = new Set(['ana', 'bruno'])
+    const edited = await service.savePurchase(purchase({ baseVersion: 0, description: 'A' }), 'bob')
+    expect(edited.shares.carla).toBe(333)
+    await expect(
+      service.savePurchase(purchase({ purchaseId: 'buy-2', baseVersion: 0 }), 'bob'),
+    ).rejects.toMatchObject({ code: 'casa.person_invalid' })
+  })
+
+  it('compra que não existe não é criada por uma edição', async () => {
+    const { service, written } = await saved()
+    await expect(
+      service.savePurchase(purchase({ purchaseId: 'outra', baseVersion: 0 }), 'bob'),
+    ).rejects.toMatchObject({ code: 'casa.version_conflict' })
+    expect(Object.keys(written.casaPurchases!)).toEqual(['buy-1'])
+  })
+
+  it('leitor não edita', async () => {
+    const { service } = await saved()
+    await expect(service.savePurchase(purchase({ baseVersion: 0 }), 'carol')).rejects.toMatchObject(
+      { code: 'space.forbidden' },
+    )
+  })
+})
+
 describe('casa.service — acertos', () => {
   const settlement = (over: Partial<SaveSettlementInput> = {}): SaveSettlementInput => ({
     workspaceId: 'ws1',
@@ -147,13 +230,20 @@ describe('casa.service — acertos', () => {
     expect(written.casaPurchases).toEqual({})
   })
 
-  it('recusa acerto de leitor e com pessoa inativa', async () => {
+  it('quem saiu da casa com saldo ainda pode acertar, inclusive uma parte (LIFE-13)', async () => {
+    const { store } = fakeStore({ active: ['ana'] })
+    const service = createCasaService({ store, now: () => NOW })
+    const saved = await service.saveSettlement(settlement({ cents: 100 }), 'bob')
+    expect(saved).toMatchObject({ fromId: 'bruno', cents: 100 })
+  })
+
+  it('recusa acerto de leitor e com pessoa que não é da casa', async () => {
     const { store } = fakeStore({ active: ['ana'] })
     const service = createCasaService({ store, now: () => NOW })
     await expect(service.saveSettlement(settlement(), 'carol')).rejects.toMatchObject({
       code: 'space.forbidden',
     })
-    await expect(service.saveSettlement(settlement(), 'bob')).rejects.toMatchObject({
+    await expect(service.saveSettlement(settlement({ fromId: 'x' }), 'bob')).rejects.toMatchObject({
       code: 'casa.person_invalid',
     })
   })

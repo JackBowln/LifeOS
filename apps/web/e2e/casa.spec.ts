@@ -290,6 +290,95 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await expect(divisao.getByRole('option', { name: 'Térreo' })).toHaveCount(0)
   })
 
+  test('divisão item por item, com devolução, prévia e explicação (LIFE-13)', async ({ page }) => {
+    await abrirCasa(page)
+    await adicionarPessoas(page, ['Ana', 'Bruno'])
+    await abrirNovaCompra(page)
+    await page.locator('#casa-compra-descricao').fill('Feira')
+    await page.locator('#casa-item-0-nome').fill('Queijo')
+    await page.locator('#casa-item-0-preco').fill('10,00')
+    await acionarBotao(page.getByRole('button', { name: 'Adicionar item' }))
+    await page.locator('#casa-item-1-nome').fill('Vinho')
+    await page.locator('#casa-item-1-preco').fill('4,00')
+    await page.getByRole('checkbox', { name: 'Item 2 é devolução' }).check()
+
+    await page.locator('#casa-metodo').selectOption('Item por item')
+    await page.locator('#casa-item-0-metodo').selectOption('Por peso')
+    const queijo = page.getByRole('group', { name: 'Queijo' })
+    const previa = page.getByRole('region', { name: 'Quanto fica para cada um' })
+    // Sem os pesos a conta não fecha: nada de prévia.
+    await expect(previa).toHaveCount(0)
+    await queijo.getByLabel('Peso de Ana').fill('0,3')
+    await queijo.getByLabel('Peso de Bruno').fill('0,1')
+    await page
+      .getByRole('group', { name: 'Vinho' })
+      .getByRole('checkbox', { name: 'Ana' })
+      .uncheck()
+    await expect(previa).toContainText(/Queijo: peso 0[,.]3 de 0[,.]4 em .*10[,.]00 = .*7[,.]50/)
+    await expect(previa).toContainText(/Vinho: -.*4[,.]00 ÷ 1 = -.*4[,.]00/)
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations).toEqual([])
+    await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+    await expect(page.getByText('Compra registrada.')).toBeVisible()
+
+    const historico = await abrirHistorico(page)
+    await historico.getByLabel('Como foi dividida: Feira').click()
+    await expect(historico.getByText(/Queijo: peso 0[,.]1 de 0[,.]4/)).toBeVisible()
+    // Bruno: 2,50 do queijo menos 4,00 devolvidos.
+    await acionarBotao(page.getByRole('tab', { name: 'Saldos' }))
+    await expect(page.getByText(/Ana paga .*1[,.]50 a Bruno/)).toBeVisible()
+  })
+
+  test('editar compra: recalcula, recusa a aba desatualizada e aceita acerto parcial (LIFE-13)', async ({
+    page,
+    context,
+  }) => {
+    await abrirCasa(page)
+    await adicionarPessoas(page, ['Ana', 'Bruno'])
+    await abrirNovaCompra(page)
+    await preencherCompra(page, 'Mercado')
+    await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+    await expect(page.getByText('Compra registrada.')).toBeVisible()
+
+    // Bruno sai da casa: a compra antiga continua dele e pode ser corrigida.
+    await acionarBotao(page.getByRole('tab', { name: 'Pessoas' }))
+    await acionarBotao(page.getByRole('button', { name: 'Desativar Bruno' }))
+    await expect(page.getByText('Bruno foi desativada.')).toBeVisible()
+
+    const outra = await context.newPage()
+    await outra.emulateMedia({ reducedMotion: 'reduce' })
+    await abrirCasa(outra)
+    for (const aba of [page, outra]) {
+      const historico = await abrirHistorico(aba)
+      await acionarBotao(historico.getByRole('button', { name: 'Editar Mercado' }))
+      await expect(aba.getByRole('heading', { name: 'Editar compra: Mercado' })).toBeVisible()
+      await expect(aba.getByRole('checkbox', { name: 'Bruno' })).toBeChecked()
+    }
+    await page.locator('#casa-item-0-preco').fill('12,00')
+    await acionarBotao(page.getByRole('button', { name: 'Salvar mudanças' }))
+    await expect(page.getByText('Compra atualizada.')).toBeVisible()
+    await outra.locator('#casa-item-0-preco').fill('99,00')
+    await acionarBotao(outra.getByRole('button', { name: 'Salvar mudanças' }))
+    await expect(outra.getByRole('alert')).toContainText('foi alterada depois que você a abriu')
+    await acionarBotao(outra.getByRole('button', { name: 'Cancelar edição' }))
+    await expect(outra.getByRole('region', { name: 'Histórico' })).toContainText(/12[,.]00/)
+    await outra.close()
+
+    await acionarBotao(page.getByRole('tab', { name: 'Saldos' }))
+    const saldos = page.getByRole('region', { name: 'Saldos e acertos' })
+    const parcial = saldos.getByLabel('Pagar só uma parte: valor de Bruno a Ana')
+    await parcial.fill('7,00')
+    await acionarBotao(saldos.getByRole('button', { name: /Registrar acerto: Bruno/ }))
+    await expect(page.getByText(/Informe um valor de até .*6[,.]00/)).toBeVisible()
+    await parcial.fill('2,00')
+    await acionarBotao(saldos.getByRole('button', { name: /Registrar acerto: Bruno/ }))
+    await expect(page.getByText(/Acerto de .*2[,.]00 registrado/)).toBeVisible()
+    await expect(saldos.getByText(/Bruno paga .*4[,.]00 a Ana/)).toBeVisible()
+    await expect(parcial).toHaveValue('')
+  })
+
   test('estoque: cadastro, mínimo e ditado com revisão (LIFE-14)', async ({ page }) => {
     // Ditado simulado: o navegador de teste não tem serviço de voz.
     await page.addInitScript(() => {

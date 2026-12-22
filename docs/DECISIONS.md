@@ -921,3 +921,15 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Restaurar nunca sobrescreve:** exige destino vazio e, no projeto real, repetir o nome dele. No fim, relê tudo e compara com o backup. Recuperar parte dos dados é restaurar nos emuladores e copiar.
 - **Ensaio automático** pelo app nos emuladores (`pnpm test:backup`), também no CI. Fica fora do E2E comum porque apaga os emuladores inteiros.
 - **Limites:** o backup não é um instante único do banco e lê um documento por vez. Não há agendamento nem criptografia própria. O procedimento está em `docs/BACKUP.md`.
+
+## ADR-099 — Casa: rateio por item, quantidade, peso e misto, com edição de compra
+
+- **Uma conta só:** `splitAmount` (contratos) divide um valor e devolve, por pessoa, o fixo, as partes e o centavo do arredondamento. O servidor grava o resultado e a tela explica com a mesma função, antes de registrar e no Histórico.
+- **Formas novas:** quantidade, peso e valor fixo com o resto por partes. Partes são milésimos inteiros. "Item por item" guarda pessoas e forma para cada item, na ordem dos itens.
+- **Arredondamento:** o centavo que sobra continua indo para os primeiros da lista, mas só para quem tem parte. Antes, alguém com 0% podia receber um centavo. A Casa 6 usa o maior resto, então a simulação da LIFE-64 pode mostrar diferenças de um centavo.
+- **Devolução:** item com preço negativo. Inverte as partes, e "quem pagou" é quem recebeu o dinheiro. Não aceita desconto nem entra no estoque.
+- **Edição:** a mesma função `saveCasaPurchase`, com `baseVersion`. O servidor compara e grava numa transação: versão diferente é recusada sem gravar, e o reenvio do mesmo pedido devolve o que já está gravado. As regras continuam negando escrita direta.
+- **Quem saiu da casa** continua nas compras em que estava, inclusive ao editar, e pode acertar o saldo. Não entra em compra nova. Antes, o acerto de quem saiu era recusado.
+- **Acerto parcial:** valor opcional, até o que é devido.
+- **Limites:** editar não muda o estoque nem guarda o texto anterior. Um pagador por compra, sem desconto geral, taxas ou quantidade decimal (LIFE-81).
+- **Publicação:** funções antes do site. Um app aberto na versão antiga não entende as formas novas e ignora essas compras no saldo até recarregar.

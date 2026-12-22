@@ -190,7 +190,9 @@ export function stockRows(
 /** Itens da compra, com nomes iguais somados. A compra conta unidades; peso e volume ficam vazios. */
 export function purchaseToItems(items: readonly CasaPurchaseItem[]): SpokenItem[] {
   const byName = new Map<string, SpokenItem>()
-  for (const { name, qty } of items) {
+  for (const { name, qty, unitCents } of items) {
+    // Devolução sai da casa, não entra no estoque.
+    if (unitCents < 0) continue
     const key = searchKeyOf(name)
     const seen = byName.get(key)
     if (seen) seen.qty = (seen.qty ?? 0) + qty

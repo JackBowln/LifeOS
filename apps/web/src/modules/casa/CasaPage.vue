@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import {
   CASA_MAX_ITEMS,
   CASA_MAX_PARTICIPANTS,
+  purchaseLines,
   type CasaPerson,
   type CasaPurchase,
   type CasaShoppingItem,
@@ -15,7 +16,6 @@ import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
-import { parseAmountToCents } from '@/core/finance/finance.logic'
 import { makeThumbnail } from '@/core/attachments/attachment-image'
 import {
   RECEIPT_MAX_SIDE,
@@ -25,9 +25,23 @@ import {
 } from '@/core/casa/casa.receipt'
 import { purchaseToItems } from '@/core/casa/casa.stock'
 import { isSamePurchase } from '@/core/casa/casa.retry'
+import {
+  METHOD_LABEL,
+  emptyRow,
+  emptySplit,
+  purchaseToFields,
+  readItemSplits,
+  readItems,
+  readSplit,
+  settlementCents,
+  type DraftItemRow,
+  type SimpleMethod,
+} from '@/core/casa/casa.form'
 import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
 import CasaGroups from './CasaGroups.vue'
+import CasaShares from './CasaShares.vue'
+import CasaSplitFields from './CasaSplitFields.vue'
 import CasaStock from './CasaStock.vue'
 import CasaStockReview from './CasaStockReview.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -41,13 +55,6 @@ const auth = useAuthStore()
 const preferences = usePreferencesStore()
 
 const CURRENCIES = ['EUR', 'BRL', 'USD'] as const
-const METHOD_LABEL = {
-  equal: 'Igual para todos',
-  percentage: 'Percentual',
-  fixed: 'Valor fixo por pessoa',
-} as const
-type Method = keyof typeof METHOD_LABEL
-
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const uid = computed(() => auth.user?.uid ?? '')
 // Sem espaço carregado, escrever falharia: as ações ficam desligadas até o espaço chegar.
@@ -217,47 +224,95 @@ async function setItemState(
 
 // ---------- Nova compra ----------
 
-interface ItemRow {
-  name: string
-  price: string
-  qty: string
-  discount: string
-}
-
 const purchase = reactive({
   description: '',
   date: '',
   currency: '',
   payerId: '',
-  method: 'equal' as Method,
   participantIds: [] as string[],
   /** Casal ou grupo escolhido; vazio quando as pessoas são marcadas uma a uma. */
   groupId: '',
-  items: [{ name: '', price: '', qty: '1', discount: '' }] as ItemRow[],
-  /** Texto digitado por pessoa: porcentagem (método percentual) ou valor (método fixo). */
-  weights: {} as Record<string, string>,
+  items: [emptyRow()],
+  /** Cada item com as próprias pessoas e forma de divisão. */
+  byItem: false,
+  split: emptySplit(),
+})
+const method = computed({
+  get: () => (purchase.byItem ? 'items' : purchase.split.method),
+  set: (value: SimpleMethod | 'items') => {
+    purchase.byItem = value === 'items'
+    if (value !== 'items') purchase.split.method = value
+  },
 })
 
-const participantsOrder = computed(() => casa.activePeople.map((person) => person.id))
+/** Compra aberta para edição, como estava ao abrir; nula ao registrar uma nova. */
+const editing = ref<CasaPurchase | null>(null)
+/** Quem já saiu da casa continua na compra em que estava. */
+const formPeople = computed(() => {
+  const kept = editing.value
+  return casa.people.filter(
+    ({ id, active }) =>
+      active || (kept && (kept.payerId === id || kept.participantIds.includes(id))),
+  )
+})
+const activeIds = computed(() => casa.activePeople.map((person) => person.id))
+const participantsOrder = computed(() => formPeople.value.map((person) => person.id))
 /** Pessoas que o formulário já conhece: quem entra depois começa marcado para dividir. */
 let knownPeople = new Set<string>()
 /** Um id por compra, não por clique: assim o servidor reconhece a nova tentativa e não duplica. */
-let purchaseId = crypto.randomUUID()
+let purchaseId: string = crypto.randomUUID()
 const purchaseBusy = ref(false)
 
 function resetPurchase(): void {
   const currency = preferences.prefs.currency
+  editing.value = null
   purchaseId = crypto.randomUUID()
   purchase.description = ''
   purchase.date = todayIn(timeZone.value, new Date())
   purchase.currency = (CURRENCIES as readonly string[]).includes(currency) ? currency : 'EUR'
-  purchase.payerId = participantsOrder.value[0] ?? ''
-  purchase.method = 'equal'
-  purchase.participantIds = [...participantsOrder.value]
+  purchase.payerId = activeIds.value[0] ?? ''
+  purchase.participantIds = [...activeIds.value]
   purchase.groupId = ''
-  purchase.items = [{ name: '', price: '', qty: '1', discount: '' }]
-  purchase.weights = {}
-  knownPeople = new Set(participantsOrder.value)
+  purchase.items = [emptyRow()]
+  purchase.byItem = false
+  purchase.split = emptySplit()
+  knownPeople = new Set(activeIds.value)
+}
+
+function startEdit(entry: CasaPurchase): void {
+  const started = purchase.description || purchase.items.some((row) => row.name || row.price)
+  if (
+    started &&
+    !window.confirm('O formulário já tem uma compra que não foi salva. Descartar e editar esta?')
+  ) {
+    return
+  }
+  const fields = purchaseToFields(entry)
+  editing.value = entry
+  purchaseId = entry.id
+  purchase.description = entry.description
+  purchase.date = entry.date
+  purchase.currency = entry.currency
+  purchase.payerId = entry.payerId
+  purchase.participantIds = [...entry.participantIds]
+  purchase.groupId = entry.groupId ?? ''
+  purchase.items = fields.items
+  purchase.byItem = fields.method === 'items'
+  purchase.split = fields.split
+  // Ninguém entra sozinho numa compra antiga.
+  knownPeople = new Set(casa.people.map((person) => person.id))
+  message.value = ''
+  formError.value = ''
+  receiptWarnings.value = []
+  tab.value = 'compras'
+  sub.value = 'nova'
+}
+
+function openHistory(): void {
+  resetPurchase()
+  formError.value = ''
+  tab.value = 'acertos'
+  sub.value = 'historico'
 }
 
 resetPurchase()
@@ -269,7 +324,7 @@ watch(participantsOrder, (active) => {
   for (const id of active) {
     if (!knownPeople.has(id)) {
       knownPeople.add(id)
-      if (!purchase.groupId) purchase.participantIds.push(id)
+      if (!purchase.groupId && !editing.value) purchase.participantIds.push(id)
     }
   }
   purchase.participantIds = purchase.participantIds.filter((id) => active.includes(id))
@@ -282,7 +337,7 @@ const splitGroups = computed(() =>
     .filter((group) => group.active)
     .map((group) => ({
       ...group,
-      memberIds: participantsOrder.value.filter((id) => group.memberIds.includes(id)),
+      memberIds: activeIds.value.filter((id) => group.memberIds.includes(id)),
     }))
     .filter((group) => group.memberIds.length > 0)
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
@@ -292,13 +347,14 @@ const groupNames = computed(() => new Map(casa.groups?.map((group) => [group.id,
 function chooseGroup(id: string): void {
   purchase.groupId = id
   purchase.participantIds = [
-    ...(splitGroups.value.find((group) => group.id === id)?.memberIds ?? participantsOrder.value),
+    ...(splitGroups.value.find((group) => group.id === id)?.memberIds ?? activeIds.value),
   ]
 }
 
 // O grupo escolhido pode mudar em outro aparelho enquanto a compra é preenchida.
 watch(splitGroups, (groups) => {
-  if (!purchase.groupId) return
+  // Numa compra antiga vale quem dividiu na época.
+  if (!purchase.groupId || editing.value) return
   const group = groups.find((entry) => entry.id === purchase.groupId)
   if (group) purchase.participantIds = [...group.memberIds]
   else purchase.groupId = ''
@@ -313,7 +369,7 @@ function toggleParticipant(id: string, checked: boolean): void {
 
 function addRow(): void {
   if (purchase.items.length < CASA_MAX_ITEMS) {
-    purchase.items.push({ name: '', price: '', qty: '1', discount: '' })
+    purchase.items.push(emptyRow())
   }
 }
 
@@ -321,65 +377,61 @@ function removeRow(index: number): void {
   if (purchase.items.length > 1) purchase.items.splice(index, 1)
 }
 
-/** Porcentagem digitada ("33,33") vira pontos básicos inteiros (3333). */
-function percentToBps(text: string): number | null {
-  const value = Number(text.trim().replace(',', '.'))
-  if (!Number.isFinite(value) || value < 0) return null
-  return Math.round(value * 100)
+/** Pessoas de um item: as da compra, menos as desmarcadas nele. */
+function rowPeople(row: DraftItemRow): { id: string; name: string }[] {
+  return splitPeople.value.filter((person) => !row.excluded.includes(person.id))
 }
+const splitPeople = computed(() => purchase.participantIds.map((id) => ({ id, name: nameOf(id) })))
+function toggleRowPerson(row: DraftItemRow, id: string, checked: boolean): void {
+  row.excluded = checked ? row.excluded.filter((value) => value !== id) : [...row.excluded, id]
+}
+
+/** Itens e divisão digitados, ou o problema a mostrar. */
+function readDivision(): Pick<SavePurchaseInput, 'items' | 'participantIds' | 'split'> | string {
+  const participantIds = [...purchase.participantIds]
+  if (participantIds.length === 0) return 'Escolha pelo menos uma pessoa para dividir.'
+  if (participantIds.length > CASA_MAX_PARTICIPANTS) return 'Participantes demais.'
+  const read = readItems(purchase.items)
+  if (typeof read === 'string') return read
+  const split = purchase.byItem
+    ? readItemSplits(
+        read.map(({ row }) => row),
+        participantIds,
+        nameOf,
+      )
+    : readSplit(purchase.split, participantIds, nameOf)
+  if (typeof split === 'string') return split
+  return { items: read.map(({ item }) => item), participantIds, split }
+}
+
+/** Mostra a conta antes de registrar, só quando ela fecha. */
+const preview = computed(() => {
+  const division = readDivision()
+  if (typeof division === 'string') return null
+  try {
+    purchaseLines(division)
+    return { ...division, currency: purchase.currency }
+  } catch {
+    return null
+  }
+})
 
 function buildPurchaseInput(): SavePurchaseInput | string {
   const description = purchase.description.trim()
   if (!description) return 'Informe uma descrição para a compra.'
   if (!purchase.payerId) return 'Escolha quem pagou.'
-  if (purchase.participantIds.length === 0) return 'Escolha pelo menos uma pessoa para dividir.'
-  if (purchase.participantIds.length > CASA_MAX_PARTICIPANTS) return 'Participantes demais.'
-
-  const items = []
-  for (const row of purchase.items) {
-    if (!row.name.trim()) continue
-    const unit = parseAmountToCents(row.price)
-    if (unit === null || unit < 0) return `Preço inválido em "${row.name.trim()}".`
-    const qty = Number(row.qty.replace(',', '.'))
-    if (!Number.isInteger(qty) || qty < 1) return `Quantidade inválida em "${row.name.trim()}".`
-    const discount = row.discount.trim() === '' ? 0 : parseAmountToCents(row.discount)
-    if (discount === null || discount < 0) return `Desconto inválido em "${row.name.trim()}".`
-    items.push({ name: row.name.trim(), unitCents: unit, qty, discountCents: discount })
-  }
-  if (items.length === 0) return 'Adicione pelo menos um item com nome e preço.'
-
-  let split: SavePurchaseInput['split']
-  if (purchase.method === 'equal') {
-    split = { method: 'equal' }
-  } else if (purchase.method === 'percentage') {
-    const bps: Record<string, number> = {}
-    for (const id of purchase.participantIds) {
-      const value = percentToBps(purchase.weights[id] ?? '')
-      if (value === null) return `Percentual inválido para ${nameOf(id)}.`
-      bps[id] = value
-    }
-    split = { method: 'percentage', bps }
-  } else {
-    const cents: Record<string, number> = {}
-    for (const id of purchase.participantIds) {
-      const value = parseAmountToCents(purchase.weights[id] ?? '')
-      if (value === null || value < 0) return `Valor inválido para ${nameOf(id)}.`
-      cents[id] = value
-    }
-    split = { method: 'fixed', cents }
-  }
-
+  const division = readDivision()
+  if (typeof division === 'string') return division
   return {
     workspaceId: casa.workspaceId ?? '',
     purchaseId,
     date: purchase.date,
     description,
     currency: purchase.currency,
-    items,
     payerId: purchase.payerId,
-    participantIds: [...purchase.participantIds],
     ...(purchase.groupId ? { groupId: purchase.groupId } : {}),
-    split,
+    ...division,
+    ...(editing.value ? { baseVersion: editing.value.version ?? 0 } : {}),
   }
 }
 
@@ -400,9 +452,14 @@ async function submitPurchase(): Promise<void> {
       formError.value = `A compra "${saved.description}" já foi registrada na tentativa anterior, sem as mudanças feitas depois. Confira no Histórico. Se esta for outra compra, registre de novo.`
       return
     }
+    if (editing.value) {
+      openHistory()
+      message.value = 'Compra atualizada.'
+      return
+    }
     message.value = 'Compra registrada.'
     resetPurchase()
-    if (canStock(saved.id)) stockPurchase.value = saved
+    if (canStock(saved)) stockPurchase.value = saved
   } catch (error) {
     formError.value =
       error instanceof CasaApiError ? error.message : 'Não foi possível registrar agora.'
@@ -417,8 +474,13 @@ const stockPurchase = ref<CasaPurchase | null>(null)
 const stockedIds = computed(() => new Set(casa.stockEntries?.map((entry) => entry.id)))
 
 /** Sem saber o que já entrou, não oferece: somaria duas vezes. */
-function canStock(purchaseId: string): boolean {
-  return casa.products !== null && casa.stockEntries !== null && !stockedIds.value.has(purchaseId)
+function canStock({ id, items }: CasaPurchase): boolean {
+  return (
+    casa.products !== null &&
+    casa.stockEntries !== null &&
+    !stockedIds.value.has(id) &&
+    items.some((item) => item.unitCents >= 0)
+  )
 }
 
 function stocked(count: number): void {
@@ -459,7 +521,7 @@ async function readReceiptPhoto(): Promise<void> {
       consent: true,
     })
     const rows = receiptRowsFromDraft(draft)
-    purchase.items = rows.length ? rows : [{ name: '', price: '', qty: '1', discount: '' }]
+    purchase.items = rows.length ? rows : [emptyRow()]
     receiptWarnings.value = [
       ...(draft.totalCents === null
         ? []
@@ -479,9 +541,6 @@ async function readReceiptPhoto(): Promise<void> {
   }
 }
 
-const weightsNeeded = computed(() => purchase.method !== 'equal')
-const weightLabel = computed(() => (purchase.method === 'percentage' ? 'Percentual' : 'Valor'))
-
 // ---------- Acertos ----------
 
 const settleBusy = ref(false)
@@ -496,13 +555,25 @@ function settlementIdFor(key: string): string {
   return id
 }
 
+/** Valor digitado por acerto sugerido; vazio registra o valor todo. */
+const settleTexts = reactive<Record<string, string>>({})
+function settleKey(currency: string, fromId: string, toId: string): string {
+  return `${currency}-${fromId}-${toId}`
+}
+
 async function settle(
   currency: string,
   fromId: string,
   toId: string,
-  cents: number,
+  owedCents: number,
 ): Promise<void> {
   if (settleBusy.value) return
+  const key = settleKey(currency, fromId, toId)
+  const cents = settlementCents(settleTexts[key] ?? '', owedCents)
+  if (cents === null) {
+    message.value = `Informe um valor de até ${money(owedCents, currency)} para o acerto.`
+    return
+  }
   settleBusy.value = true
   try {
     await casa.saveSettlement({
@@ -514,6 +585,7 @@ async function settle(
       toId,
       cents,
     })
+    settleTexts[key] = ''
     message.value = `Acerto de ${money(cents, currency)} registrado.`
   } catch (error) {
     message.value =
@@ -521,6 +593,13 @@ async function settle(
   } finally {
     settleBusy.value = false
   }
+}
+
+/** A conta de cada compra só é montada quando a pessoa abre. */
+const openShares = reactive(new Set<string>())
+function toggleShares(id: string, open: boolean): void {
+  if (open) openShares.add(id)
+  else openShares.delete(id)
 }
 
 const balanceCurrencies = computed(() => Object.keys(casa.balances))
@@ -753,8 +832,13 @@ const historySettlements = computed(() =>
       aria-labelledby="casa-compra"
       class="space-y-4 rounded-lg border border-border bg-card p-5"
     >
-      <h2 id="casa-compra" class="text-base font-semibold">Nova compra</h2>
-      <p v-if="casa.activePeople.length < 1" class="text-sm text-muted-foreground">
+      <h2 id="casa-compra" class="text-base font-semibold">
+        {{ editing ? `Editar compra: ${editing.description}` : 'Nova compra' }}
+      </h2>
+      <p v-if="editing && stockedIds.has(editing.id)" class="text-sm text-muted-foreground">
+        Esta compra já entrou no estoque. As quantidades de lá não mudam com a edição.
+      </p>
+      <p v-if="formPeople.length < 1" class="text-sm text-muted-foreground">
         Cadastre pelo menos uma pessoa para registrar compras.
       </p>
       <form v-else class="space-y-4" @submit.prevent="submitPurchase">
@@ -798,14 +882,14 @@ const historySettlements = computed(() =>
               :class="fieldClass"
               class="w-48"
             >
-              <option v-for="person in casa.activePeople" :key="person.id" :value="person.id">
+              <option v-for="person in formPeople" :key="person.id" :value="person.id">
                 {{ person.name }}
               </option>
             </select>
           </div>
         </div>
 
-        <fieldset class="space-y-2">
+        <fieldset v-if="!editing" class="space-y-2">
           <legend class="text-sm font-medium">Foto do recibo (opcional)</legend>
           <p class="text-xs text-muted-foreground">
             A foto é enviada só para leitura e não fica guardada no LifeOS. Os itens lidos entram
@@ -894,11 +978,20 @@ const historySettlements = computed(() =>
               <input
                 :id="`casa-item-${index}-desconto`"
                 v-model="row.discount"
+                :disabled="row.refund"
                 inputmode="decimal"
                 :class="fieldClass"
                 class="w-28"
               />
             </div>
+            <label class="flex h-10 items-center gap-2 text-sm">
+              <input
+                v-model="row.refund"
+                type="checkbox"
+                :aria-label="`Item ${index + 1} é devolução`"
+              />
+              Devolução
+            </label>
             <Button
               variant="ghost"
               size="sm"
@@ -916,11 +1009,15 @@ const historySettlements = computed(() =>
           >
             Adicionar item
           </Button>
+          <p v-if="purchase.items.some((row) => row.refund)" class="text-xs text-muted-foreground">
+            A devolução diminui o que cada pessoa deve. Em "Quem pagou", escolha quem recebeu o
+            dinheiro de volta.
+          </p>
         </fieldset>
 
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">Quem divide</legend>
-          <div v-if="splitGroups.length" class="space-y-1">
+          <div v-if="splitGroups.length || purchase.groupId" class="space-y-1">
             <label for="casa-compra-grupo" class="text-sm font-medium">Dividir entre</label>
             <select
               id="casa-compra-grupo"
@@ -930,6 +1027,12 @@ const historySettlements = computed(() =>
               @change="chooseGroup(($event.target as HTMLSelectElement).value)"
             >
               <option value="">Casa toda ou pessoas marcadas</option>
+              <option
+                v-if="purchase.groupId && !splitGroups.some(({ id }) => id === purchase.groupId)"
+                :value="purchase.groupId"
+              >
+                {{ groupNames.get(purchase.groupId) ?? 'Grupo removido' }}
+              </option>
               <option v-for="group in splitGroups" :key="group.id" :value="group.id">
                 {{ group.name }}
               </option>
@@ -937,7 +1040,7 @@ const historySettlements = computed(() =>
           </div>
           <div class="flex flex-wrap gap-4">
             <label
-              v-for="person in casa.activePeople"
+              v-for="person in formPeople"
               :key="person.id"
               class="flex items-center gap-2 text-sm"
             >
@@ -951,32 +1054,77 @@ const historySettlements = computed(() =>
           </div>
           <div class="space-y-1">
             <label for="casa-metodo" class="text-sm font-medium">Forma de divisão</label>
-            <select id="casa-metodo" v-model="purchase.method" :class="fieldClass" class="w-64">
+            <select id="casa-metodo" v-model="method" :class="fieldClass" class="w-64">
               <option v-for="(label, key) in METHOD_LABEL" :key="key" :value="key">
                 {{ label }}
               </option>
+              <option value="items">Item por item</option>
             </select>
           </div>
-          <div v-if="weightsNeeded" class="flex flex-wrap gap-3">
-            <div v-for="id in purchase.participantIds" :key="id" class="space-y-1">
-              <label :for="`casa-peso-${id}`" class="text-xs text-muted-foreground"
-                >{{ weightLabel }} de {{ nameOf(id) }}</label
-              >
-              <input
-                :id="`casa-peso-${id}`"
-                v-model="purchase.weights[id]"
-                inputmode="decimal"
-                :class="fieldClass"
-                class="w-32"
+          <CasaSplitFields
+            v-if="!purchase.byItem"
+            v-model="purchase.split"
+            id-prefix="casa"
+            :people="splitPeople"
+          />
+          <template v-for="(row, index) in purchase.items" v-else :key="index">
+            <fieldset v-if="row.name.trim()" class="space-y-2 rounded-md border border-border p-3">
+              <legend class="px-1 text-sm font-medium">{{ row.name }}</legend>
+              <div class="flex flex-wrap gap-4">
+                <label
+                  v-for="person in splitPeople"
+                  :key="person.id"
+                  class="flex items-center gap-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    :checked="!row.excluded.includes(person.id)"
+                    @change="
+                      toggleRowPerson(row, person.id, ($event.target as HTMLInputElement).checked)
+                    "
+                  />
+                  {{ person.name }}
+                </label>
+              </div>
+              <div class="space-y-1">
+                <label :for="`casa-item-${index}-metodo`" class="text-xs text-muted-foreground"
+                  >Forma de divisão</label
+                >
+                <select
+                  :id="`casa-item-${index}-metodo`"
+                  v-model="row.split.method"
+                  :class="fieldClass"
+                  class="w-64"
+                >
+                  <option v-for="(label, key) in METHOD_LABEL" :key="key" :value="key">
+                    {{ label }}
+                  </option>
+                </select>
+              </div>
+              <CasaSplitFields
+                v-model="row.split"
+                :id-prefix="`casa-item-${index}`"
+                :people="rowPeople(row)"
               />
-            </div>
-          </div>
+            </fieldset>
+          </template>
         </fieldset>
 
+        <section v-if="preview" aria-labelledby="casa-previa" class="max-w-md space-y-2">
+          <h3 id="casa-previa" class="text-sm font-medium">Quanto fica para cada um</h3>
+          <CasaShares :purchase="preview" :name-of="nameOf" :locale="preferences.prefs.locale" />
+        </section>
+
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-        <Button type="submit" :busy="purchaseBusy" :disabled="!ready">
-          {{ purchaseBusy ? 'Registrando…' : 'Registrar compra' }}
-        </Button>
+        <div class="flex flex-wrap gap-2">
+          <Button type="submit" :busy="purchaseBusy" :disabled="!ready">
+            <template v-if="editing">{{ purchaseBusy ? 'Salvando…' : 'Salvar mudanças' }}</template>
+            <template v-else>{{ purchaseBusy ? 'Registrando…' : 'Registrar compra' }}</template>
+          </Button>
+          <Button v-if="editing" variant="outline" :disabled="purchaseBusy" @click="openHistory">
+            Cancelar edição
+          </Button>
+        </div>
       </form>
     </section>
 
@@ -1017,6 +1165,20 @@ const historySettlements = computed(() =>
                 >{{ nameOf(transfer.fromId) }} paga {{ money(transfer.cents, currency) }} a
                 {{ nameOf(transfer.toId) }}</span
               >
+              <label
+                class="ml-auto text-xs text-muted-foreground"
+                :for="`casa-acerto-${settleKey(currency, transfer.fromId, transfer.toId)}`"
+                >Pagar só uma parte</label
+              >
+              <input
+                :id="`casa-acerto-${settleKey(currency, transfer.fromId, transfer.toId)}`"
+                v-model="settleTexts[settleKey(currency, transfer.fromId, transfer.toId)]"
+                inputmode="decimal"
+                :aria-label="`Pagar só uma parte: valor de ${nameOf(transfer.fromId)} a ${nameOf(transfer.toId)}`"
+                :placeholder="money(transfer.cents, currency)"
+                :class="fieldClass"
+                class="w-28"
+              />
               <Button
                 variant="outline"
                 size="sm"
@@ -1052,7 +1214,7 @@ const historySettlements = computed(() =>
           >
           <span class="flex flex-wrap items-center gap-2">
             <Button
-              v-if="canStock(entry.id)"
+              v-if="canStock(entry)"
               variant="ghost"
               size="sm"
               :aria-label="`Pôr ${entry.description} no estoque`"
@@ -1060,8 +1222,35 @@ const historySettlements = computed(() =>
             >
               Pôr no estoque
             </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              :aria-label="`Editar ${entry.description}`"
+              :disabled="purchaseBusy"
+              @click="startEdit(entry)"
+            >
+              Editar
+            </Button>
             <span class="font-medium">{{ money(entry.totalCents, entry.currency) }}</span>
           </span>
+          <details
+            class="w-full max-w-md"
+            @toggle="toggleShares(entry.id, ($event.target as HTMLDetailsElement).open)"
+          >
+            <summary
+              class="cursor-pointer py-1 text-muted-foreground"
+              :aria-label="`Como foi dividida: ${entry.description}`"
+            >
+              Como foi dividida
+            </summary>
+            <CasaShares
+              v-if="openShares.has(entry.id)"
+              class="py-2"
+              :purchase="entry"
+              :name-of="nameOf"
+              :locale="preferences.prefs.locale"
+            />
+          </details>
         </li>
       </ul>
       <ul v-if="historySettlements.length" class="divide-y divide-border text-sm">

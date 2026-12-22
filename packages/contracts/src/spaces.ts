@@ -134,6 +134,7 @@ export const SpaceErrorCodes = [
   'casa.total_invalid',
   'casa.person_invalid',
   'casa.group_invalid',
+  'casa.version_conflict',
   'casa.person_linked',
   'casa.account_linked',
 ] as const
