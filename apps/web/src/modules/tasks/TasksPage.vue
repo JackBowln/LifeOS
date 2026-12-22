@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
+  DESCRIPTION_MAX,
   PRIORITIES,
   TASK_STATUSES,
   TITLE_MAX,
@@ -39,6 +40,7 @@ import {
   type TaskScreenState,
 } from '@/core/work/saved-filters'
 import BoardColumnsPanel from './BoardColumnsPanel.vue'
+import TaskDescription from './TaskDescription.vue'
 import {
   CARD_FIELD_KEYS,
   CARD_PREFS_KEY,
@@ -47,7 +49,7 @@ import {
 } from './kanban-card-prefs'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
-import { fieldClass } from '@/shared/ui/field.variants'
+import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 
 useWorkspaceData()
 const work = useWorkStore()
@@ -107,6 +109,7 @@ const filterName = ref('')
 const filterError = ref<string | null>(null)
 
 const draftTitle = ref('')
+const draftDescription = ref('')
 const draftStatus = ref<TaskStatus>('todo')
 const draftPriority = ref<Priority>('none')
 const draftProject = ref<string>('')
@@ -289,6 +292,7 @@ const trashed = computed(() => work.tasks.filter((task) => task.state === 'delet
 
 function resetDraft(): void {
   draftTitle.value = ''
+  draftDescription.value = ''
   draftStatus.value = 'todo'
   draftPriority.value = 'none'
   draftProject.value = ''
@@ -309,7 +313,7 @@ async function addTask(): Promise<void> {
     projectId: draftProject.value || null,
     dueDate: draftDue.value || null,
     estimateMinutes: estimate ? Number(estimate) : null,
-    description: '',
+    description: draftDescription.value,
     recurrence: draftRepeat.value ? { unit: draftRepeat.value, interval: 1 } : null,
   })
   if (ok) {
@@ -426,6 +430,10 @@ function renameTask(task: Task, value: string): Promise<void> {
   const title = value.trim()
   if (title === task.title) return Promise.resolve()
   return run(() => work.updateTask(task, { title }), 'Título atualizado.')
+}
+
+function saveDescription(task: Task, description: string): Promise<void> {
+  return run(() => work.updateTask(task, { description }), 'Descrição salva.')
 }
 
 function setPriority(task: Task, value: Priority): Promise<void> {
@@ -670,6 +678,12 @@ const PRIORITY_OPTIONS = PRIORITIES
                 describeRecurrence(task.recurrence)
               }}</span>
             </p>
+            <TaskDescription
+              :task="task"
+              :can-edit="canEdit"
+              :busy="work.isBusy || !work.ready"
+              @save="saveDescription(task, $event)"
+            />
             <div class="flex flex-wrap items-center gap-2">
               <label class="sr-only" :for="`mover-${task.id}`">Mover "{{ task.title }}"</label>
               <select
@@ -964,6 +978,12 @@ const PRIORITY_OPTIONS = PRIORITIES
                   .join(', ')
               }}
             </p>
+            <TaskDescription
+              :task="task"
+              :can-edit="canEdit"
+              :busy="work.isBusy || !work.ready"
+              @save="saveDescription(task, $event)"
+            />
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <label class="sr-only" :for="`mover-${task.id}`">Mover "{{ task.title }}"</label>
@@ -1077,6 +1097,20 @@ const PRIORITY_OPTIONS = PRIORITIES
                 {{ describeRecurrence({ unit: 'month', interval: 1 }) }}
               </option>
             </select>
+          </div>
+          <div class="space-y-1 sm:col-span-2 lg:col-span-4">
+            <label for="tarefa-descricao" class="text-sm font-medium">Descrição</label>
+            <textarea
+              id="tarefa-descricao"
+              v-model="draftDescription"
+              rows="3"
+              :maxlength="DESCRIPTION_MAX"
+              aria-describedby="tarefa-descricao-contagem"
+              :class="areaClass"
+            />
+            <p id="tarefa-descricao-contagem" class="text-xs text-muted-foreground">
+              {{ draftDescription.length }} de {{ DESCRIPTION_MAX }} caracteres
+            </p>
           </div>
           <div class="flex items-end sm:col-span-2 lg:col-span-4">
             <Button type="submit" :disabled="work.isBusy || !work.ready">Adicionar tarefa</Button>

@@ -23,6 +23,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 - **Caixa de entrada** (`/caixa-de-entrada`): captura de texto e link, processar em tarefa, arquivar, lixeira.
 - **Tarefas** (`/tarefas`): Kanban com colunas configuráveis (nome, cor, ordem, ocultação e limite em andamento, ADR-060), arrastar entre colunas com mouse ou teclado e desfazer (ADR-061), mover por seletor, concluir/reabrir, busca sem acento, filtros de prioridade e projeto, prazo e estimativa, lixeira com restauração.
+- **Descrição das tarefas** (LIFE-1): campo na criação e no cartão ou na lista (bloco "Descrição"), até 5000 caracteres com contagem, e uma linha truncada à vista. A chave de busca é cortada em 5000 caracteres, o limite das regras: texto além disso é salvo, mas não entra na busca. Código: `apps/web/src/modules/tasks/TaskDescription.vue`. Não precisou de regra nova.
 - **Projetos** (`/projetos`): criar, status, prazo, progresso pelas tarefas concluídas, lixeira.
 - **Calendário** (`/calendario`): grade mensal pelo prazo (segunda ou domingo, conforme a preferência), dia selecionado, criação de tarefa no dia e lista de tarefas sem prazo.
 - **Tarefas**: Kanban com o quadro acima da dobra e colunas sem sobreposição em 1440 px (ADR-074). Além do Kanban, visões Lista, Tabela editável (título, coluna, prioridade e prazo na própria linha), Próximas (7 dias), Atrasadas, Aguardando e Backlog (ADR-037) Filtros salvos por espaço (ADR-038).

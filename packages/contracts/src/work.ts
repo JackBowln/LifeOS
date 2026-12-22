@@ -33,6 +33,8 @@ export type InboxKind = z.infer<typeof InboxKindSchema>
 export const TITLE_MAX = 200
 export const DESCRIPTION_MAX = 5000
 export const INBOX_TEXT_MAX = 2000
+/** Mesmo limite de `searchKey` nas regras do Firestore. */
+export const SEARCH_KEY_MAX = 5000
 export const ESTIMATE_MAX_MINUTES = 100_000
 export const MAX_DEPENDENCIES = 50
 
@@ -47,6 +49,7 @@ const OptionalId = z.string().min(1).nullable()
 /**
  * Chave de busca normalizada: sem acentos, minúscula, espaços simples.
  * Gravada no próprio documento para buscas sem índice externo (Fase 2).
+ * Cortada no limite das regras: o texto além dele é salvo, mas não entra na busca.
  */
 export function searchKeyOf(...parts: (string | null | undefined)[]): string {
   return parts
@@ -57,6 +60,7 @@ export function searchKeyOf(...parts: (string | null | undefined)[]): string {
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim()
+    .slice(0, SEARCH_KEY_MAX)
 }
 
 /** Lista de ids de tarefas que bloqueiam outra. Sem duplicatas e sem exceder o limite. */

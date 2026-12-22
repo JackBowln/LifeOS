@@ -74,6 +74,56 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(done.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
   })
 
+  test('descrição: cria, conta caracteres, mostra uma linha no cartão e edita (LIFE-1)', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/tarefas')
+    await page.locator('#tarefa-titulo').fill('Renovar passaporte')
+    const first = `Levar documentos ${'e fotos '.repeat(40)}`
+    await page.locator('#tarefa-descricao').fill(first)
+    await expect(page.getByText(`${first.length} de 5000 caracteres`)).toBeVisible()
+    await page.getByRole('button', { name: 'Adicionar tarefa', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Tarefa criada/)
+    await expect(page.locator('#tarefa-descricao')).toHaveValue('')
+
+    const card = page.locator('article', {
+      has: page.getByRole('heading', { name: 'Renovar passaporte' }),
+    })
+    const line = card.getByTestId('descricao-linha')
+    await expect(line).toContainText('Levar documentos')
+    const box = await line.evaluate((el) => ({
+      cut: el.scrollWidth > el.clientWidth,
+      lines: el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
+    }))
+    expect(box.cut).toBe(true)
+    expect(Math.round(box.lines)).toBe(1)
+
+    await card.getByText('Descrição', { exact: true }).click()
+    const field = card.getByLabel('Descrição de "Renovar passaporte"')
+    await expect(field).toHaveValue(first)
+    // No limite: título + descrição passam de 5000 e a chave de busca precisa caber nas regras.
+    await field.fill('é'.repeat(5000))
+    await expect(card.getByText('5000 de 5000 caracteres')).toBeVisible()
+    await card.getByRole('button', { name: 'Salvar descrição' }).click()
+    await expect(page.getByRole('status')).toHaveText(/Descrição salva/)
+
+    await field.fill('Agendar na conservatória')
+    await card.getByRole('button', { name: 'Salvar descrição' }).click()
+    await expect(line).toHaveText('Agendar na conservatória')
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações com a descrição aberta').toEqual([])
+
+    await page.reload()
+    await expect(line).toHaveText('Agendar na conservatória')
+    await page.getByRole('tab', { name: 'Lista' }).click()
+    await expect(
+      page.getByRole('list', { name: 'Tarefas nesta visão' }).getByTestId('descricao-linha'),
+    ).toHaveText('Agendar na conservatória')
+  })
+
   test('busca encontra tarefas sem diferenciar acento', async ({ page }) => {
     await createTask(page, 'Renovação do passaporte')
     await createTask(page, 'Comprar pão')

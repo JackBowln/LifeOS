@@ -126,6 +126,27 @@ describe('tarefas: criação', () => {
     )
   })
 
+  it('descrição: editor cria e edita até 5000 caracteres; acima disso e viewer são recusados', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    const task = doc(db, 'workspaces/ws1/tasks/t2')
+    await assertSucceeds(
+      setDoc(task, { ...taskDoc('ws1', 't2', 'bob'), description: 'Levar documentos' }),
+    )
+    const edit = { version: 1, updatedBy: 'bob', updatedAt: LATER }
+    await assertFails(updateDoc(task, { ...edit, description: 'x'.repeat(5001) }))
+    await assertSucceeds(updateDoc(task, { ...edit, description: 'x'.repeat(5000) }))
+
+    const viewer = env.authenticatedContext('carol').firestore()
+    await assertFails(
+      updateDoc(doc(viewer, 'workspaces/ws1/tasks/t2'), {
+        description: 'Outro texto',
+        version: 2,
+        updatedBy: 'carol',
+        updatedAt: LATER,
+      }),
+    )
+  })
+
   it('status fora do Kanban padrão é recusado', async () => {
     const db = env.authenticatedContext('bob').firestore()
     await assertFails(

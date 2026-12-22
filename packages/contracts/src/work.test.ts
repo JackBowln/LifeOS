@@ -6,6 +6,9 @@ import {
   ProjectTemplateDraftSchema,
   TaskVersionSchema,
   searchKeyOf,
+  DESCRIPTION_MAX,
+  SEARCH_KEY_MAX,
+  TITLE_MAX,
 } from './work'
 
 describe('rascunho de tarefa', () => {
@@ -111,6 +114,12 @@ describe('chave de busca normalizada', () => {
 
   it('ignora partes vazias ou ausentes', () => {
     expect(searchKeyOf(null, '', 'Violão')).toBe('violao')
+  })
+
+  it('respeita o limite das regras com título e descrição no máximo', () => {
+    const key = searchKeyOf('t'.repeat(TITLE_MAX), 'd'.repeat(DESCRIPTION_MAX))
+    expect(key).toHaveLength(SEARCH_KEY_MAX)
+    expect(key.startsWith('t'.repeat(TITLE_MAX))).toBe(true)
   })
 })
 
