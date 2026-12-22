@@ -1,5 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore'
-import { WorkspaceRoleSchema } from '@lifeos/contracts'
+import { CasaGroupSchema, WorkspaceRoleSchema } from '@lifeos/contracts'
 import type { CasaStore } from '../application/casa.service'
 
 export function createCasaStore(db: Firestore): CasaStore {
@@ -18,6 +18,12 @@ export function createCasaStore(db: Firestore): CasaStore {
         .select()
         .get()
       return new Set(snap.docs.map((doc) => doc.id))
+    },
+
+    async groupMemberIds(workspaceId, groupId) {
+      const snap = await db.doc(`workspaces/${workspaceId}/casaGroups/${groupId}`).get()
+      const group = CasaGroupSchema.safeParse(snap.data()).data
+      return group?.active ? group.memberIds : null
     },
 
     async createOnce(workspaceId, collection, record) {

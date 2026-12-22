@@ -25,6 +25,7 @@ import {
 import { isSamePurchase } from '@/core/casa/casa.retry'
 import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
+import CasaGroups from './CasaGroups.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
@@ -224,6 +225,8 @@ const purchase = reactive({
   payerId: '',
   method: 'equal' as Method,
   participantIds: [] as string[],
+  /** Casal ou grupo escolhido; vazio quando as pessoas são marcadas uma a uma. */
+  groupId: '',
   items: [{ name: '', price: '', qty: '1', discount: '' }] as ItemRow[],
   /** Texto digitado por pessoa: porcentagem (método percentual) ou valor (método fixo). */
   weights: {} as Record<string, string>,
@@ -245,6 +248,7 @@ function resetPurchase(): void {
   purchase.payerId = participantsOrder.value[0] ?? ''
   purchase.method = 'equal'
   purchase.participantIds = [...participantsOrder.value]
+  purchase.groupId = ''
   purchase.items = [{ name: '', price: '', qty: '1', discount: '' }]
   purchase.weights = {}
   knownPeople = new Set(participantsOrder.value)
@@ -259,14 +263,43 @@ watch(participantsOrder, (active) => {
   for (const id of active) {
     if (!knownPeople.has(id)) {
       knownPeople.add(id)
-      purchase.participantIds.push(id)
+      if (!purchase.groupId) purchase.participantIds.push(id)
     }
   }
   purchase.participantIds = purchase.participantIds.filter((id) => active.includes(id))
   if (!active.includes(purchase.payerId)) purchase.payerId = active[0] ?? ''
 })
 
+/** Casais e grupos ativos, com os membros ativos na ordem das pessoas (quem vem antes leva o centavo). */
+const splitGroups = computed(() =>
+  (casa.groups ?? [])
+    .filter((group) => group.active)
+    .map((group) => ({
+      ...group,
+      memberIds: participantsOrder.value.filter((id) => group.memberIds.includes(id)),
+    }))
+    .filter((group) => group.memberIds.length > 0)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+)
+const groupNames = computed(() => new Map(casa.groups?.map((group) => [group.id, group.name])))
+
+function chooseGroup(id: string): void {
+  purchase.groupId = id
+  purchase.participantIds = [
+    ...(splitGroups.value.find((group) => group.id === id)?.memberIds ?? participantsOrder.value),
+  ]
+}
+
+// O grupo escolhido pode mudar em outro aparelho enquanto a compra é preenchida.
+watch(splitGroups, (groups) => {
+  if (!purchase.groupId) return
+  const group = groups.find((entry) => entry.id === purchase.groupId)
+  if (group) purchase.participantIds = [...group.memberIds]
+  else purchase.groupId = ''
+})
+
 function toggleParticipant(id: string, checked: boolean): void {
+  purchase.groupId = ''
   purchase.participantIds = checked
     ? [...purchase.participantIds, id]
     : purchase.participantIds.filter((value) => value !== id)
@@ -339,6 +372,7 @@ function buildPurchaseInput(): SavePurchaseInput | string {
     items,
     payerId: purchase.payerId,
     participantIds: [...purchase.participantIds],
+    ...(purchase.groupId ? { groupId: purchase.groupId } : {}),
     split,
   }
 }
@@ -608,6 +642,8 @@ const historySettlements = computed(() =>
       <p v-else class="text-sm text-muted-foreground">Nenhuma pessoa cadastrada ainda.</p>
     </section>
 
+    <CasaGroups v-if="tab === 'pessoas' && ready && !casa.loading" :uid="uid" />
+
     <section
       v-if="tab === 'compras' && sub === 'lista'"
       aria-labelledby="casa-lista"
@@ -844,6 +880,21 @@ const historySettlements = computed(() =>
 
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">Quem divide</legend>
+          <div v-if="splitGroups.length" class="space-y-1">
+            <label for="casa-compra-grupo" class="text-sm font-medium">Dividir entre</label>
+            <select
+              id="casa-compra-grupo"
+              :value="purchase.groupId"
+              :class="fieldClass"
+              class="w-64"
+              @change="chooseGroup(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">Casa toda ou pessoas marcadas</option>
+              <option v-for="group in splitGroups" :key="group.id" :value="group.id">
+                {{ group.name }}
+              </option>
+            </select>
+          </div>
           <div class="flex flex-wrap gap-4">
             <label
               v-for="person in casa.activePeople"
@@ -954,7 +1005,10 @@ const historySettlements = computed(() =>
           class="flex flex-wrap justify-between gap-2 py-2"
         >
           <span
-            >{{ entry.date }} · {{ entry.description }} · pago por {{ nameOf(entry.payerId) }}</span
+            >{{ entry.date }} · {{ entry.description }} · pago por {{ nameOf(entry.payerId)
+            }}{{
+              entry.groupId ? ` · dividido por ${groupNames.get(entry.groupId) ?? 'um grupo'}` : ''
+            }}</span
           >
           <span class="font-medium">{{ money(entry.totalCents, entry.currency) }}</span>
         </li>

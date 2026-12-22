@@ -21,6 +21,9 @@ function fakeStore(options: { roles?: Record<string, WorkspaceRole>; active?: st
     async activePersonIds() {
       return active
     },
+    async groupMemberIds(_ws, groupId) {
+      return groupId === 'casal' ? ['ana', 'bruno', 'saiu'] : null
+    },
     async createOnce(_ws, collection, record) {
       attempts += 1
       const table = written[collection]!
@@ -80,6 +83,34 @@ describe('casa.service — compras', () => {
     await expect(service.savePurchase(purchase(), 'bob')).rejects.toMatchObject({
       code: 'casa.person_invalid',
     })
+    expect(written.casaPurchases).toEqual({})
+  })
+
+  it('compra por casal divide só entre os membros ativos e guarda o casal', async () => {
+    const { store } = fakeStore()
+    const service = createCasaService({ store, now: () => NOW })
+    const items = [{ name: 'Compras', unitCents: 1001, qty: 1, discountCents: 0 }]
+    const saved = await service.savePurchase(
+      purchase({ groupId: 'casal', payerId: 'carla', participantIds: ['ana', 'bruno'], items }),
+      'bob',
+    )
+    expect(saved.shares).toEqual({ ana: 501, bruno: 500 })
+    expect(saved.groupId).toBe('casal')
+  })
+
+  it('recusa grupo inexistente ou com participantes diferentes dos membros', async () => {
+    const { store, written } = fakeStore()
+    const service = createCasaService({ store, now: () => NOW })
+    for (const over of [
+      { groupId: 'outro', participantIds: ['ana', 'bruno'] },
+      { groupId: 'casal', participantIds: ['ana'] },
+      { groupId: 'casal', participantIds: ['ana', 'carla'] },
+      { groupId: 'casal', participantIds: ['ana', 'bruno', 'carla'] },
+    ]) {
+      await expect(service.savePurchase(purchase(over), 'bob')).rejects.toMatchObject({
+        code: 'casa.group_invalid',
+      })
+    }
     expect(written.casaPurchases).toEqual({})
   })
 

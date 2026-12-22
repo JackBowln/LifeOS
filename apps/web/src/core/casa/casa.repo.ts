@@ -10,11 +10,13 @@ import { FirebaseError } from 'firebase/app'
 import { httpsCallable } from 'firebase/functions'
 import type { z } from 'zod'
 import {
+  CasaGroupSchema,
   CasaPersonLinkSchema,
   CasaPersonSchema,
   CasaPurchaseSchema,
   CasaSettlementSchema,
   CasaShoppingItemSchema,
+  type CasaGroup,
   type CasaPerson,
   type CasaPersonLinkInput,
   type CasaPurchase,
@@ -30,6 +32,7 @@ import { getFirebase } from '@/core/firebase/firebase'
 /** Coleções do módulo Casa dentro do espaço. Nomes espelham firestore.rules. */
 export const CASA_COLLECTIONS = {
   people: 'casaPeople',
+  groups: 'casaGroups',
   links: 'casaPersonLinks',
   shopping: 'casaShopping',
   purchases: 'casaPurchases',
@@ -72,17 +75,18 @@ export function subscribeCasa<S extends z.ZodType>(
 
 export const casaSchemas = {
   people: CasaPersonSchema,
+  groups: CasaGroupSchema,
   links: CasaPersonLinkSchema,
   shopping: CasaShoppingItemSchema,
   purchases: CasaPurchaseSchema,
   settlements: CasaSettlementSchema,
 }
 
-/** Grava pessoa ou item da lista (escrita direta, com versão otimista nas regras). */
+/** Grava pessoa, grupo ou item da lista (escrita direta, com versão otimista nas regras). */
 export async function writeCasaRecord(
   workspaceId: string,
-  name: typeof CASA_COLLECTIONS.people | typeof CASA_COLLECTIONS.shopping,
-  record: CasaPerson | CasaShoppingItem,
+  name: (typeof CASA_COLLECTIONS)['people' | 'groups' | 'shopping'],
+  record: CasaPerson | CasaGroup | CasaShoppingItem,
 ): Promise<void> {
   const { db } = getFirebase()
   await setDoc(doc(db, `workspaces/${workspaceId}/${name}/${record.id}`), record)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CasaGroupSchema,
   CasaMoneyError,
   SaveSettlementInputSchema,
   SavePurchaseInputSchema,
@@ -152,6 +153,30 @@ describe('contratos de gravação', () => {
     expect(
       SavePurchaseInputSchema.safeParse({ ...base, participantIds: ['ana', 'ana'] }).success,
     ).toBe(false)
+  })
+
+  it('casal exige duas pessoas, grupo aceita uma, e membro repetido é recusado', () => {
+    const at = '2026-12-22T10:00:00.000Z'
+    const group = (kind: string, memberIds: string[]) =>
+      CasaGroupSchema.safeParse({
+        id: 'g1',
+        workspaceId: 'ws1',
+        name: 'Ana e Bruno',
+        kind,
+        memberIds,
+        active: true,
+        schemaVersion: 1,
+        createdBy: 'alice',
+        updatedBy: 'alice',
+        createdAt: at,
+        updatedAt: at,
+        version: 0,
+      }).success
+    expect(group('couple', ['ana', 'bruno'])).toBe(true)
+    expect(group('couple', ['ana'])).toBe(false)
+    expect(group('group', ['ana'])).toBe(true)
+    expect(group('group', [])).toBe(false)
+    expect(group('group', ['ana', 'ana'])).toBe(false)
   })
 
   it('acerto recusa quem paga e quem recebe sendo a mesma pessoa', () => {

@@ -119,6 +119,53 @@ describe('Casa — pessoas e lista (escrita por owner e editor)', () => {
   })
 })
 
+describe('Casa — casais e grupos (LIFE-12)', () => {
+  const PATH = 'workspaces/ws1/casaGroups'
+  const group = (by: string, over: Record<string, unknown> = {}) => ({
+    ...personDoc('g1', by, 'Ana e Bruno'),
+    kind: 'couple',
+    memberIds: ['ana', 'bruno'],
+    ...over,
+  })
+
+  it('editor cria, altera e desativa; leitor só lê; não membro nem lê', async () => {
+    const editor = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(setDoc(doc(editor, `${PATH}/g1`), group('bob')))
+    await assertSucceeds(
+      updateDoc(doc(editor, `${PATH}/g1`), { memberIds: ['ana', 'carla'], version: 1 }),
+    )
+    await assertSucceeds(updateDoc(doc(editor, `${PATH}/g1`), { active: false, version: 2 }))
+    await assertFails(updateDoc(doc(editor, `${PATH}/g1`), { name: 'Outro', version: 2 }))
+    await assertFails(deleteDoc(doc(editor, `${PATH}/g1`)))
+
+    const viewer = env.authenticatedContext('carol').firestore()
+    await assertSucceeds(getDocs(collection(viewer, PATH)))
+    await assertFails(updateDoc(doc(viewer, `${PATH}/g1`), { name: 'Outro', version: 3 }))
+
+    const outsider = env.authenticatedContext('mallory').firestore()
+    await assertFails(getDocs(collection(outsider, PATH)))
+    await assertFails(setDoc(doc(outsider, `${PATH}/g1`), group('mallory')))
+  })
+
+  it('recusa casal de uma pessoa, membro repetido, gente demais, tipo e campo desconhecidos', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    for (const over of [
+      { memberIds: ['ana'] },
+      { memberIds: ['ana', 'ana'] },
+      { memberIds: Array.from({ length: 21 }, (_, i) => `p${i}`) },
+      { memberIds: 'ana' },
+      { kind: 'group', memberIds: [] },
+      { kind: 'andar' },
+      { extra: 1 },
+    ]) {
+      await assertFails(setDoc(doc(db, `${PATH}/g1`), group('bob', over)))
+    }
+    await assertSucceeds(
+      setDoc(doc(db, `${PATH}/g1`), group('bob', { kind: 'group', memberIds: ['ana'] })),
+    )
+  })
+})
+
 describe('Casa — compras e acertos (só leitura para o cliente)', () => {
   it('membros leem compras e acertos', async () => {
     const db = env.authenticatedContext('carol').firestore()

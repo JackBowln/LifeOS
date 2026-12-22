@@ -15,6 +15,8 @@ export interface CasaStore {
   role(workspaceId: string, uid: string): Promise<WorkspaceRole | null>
   /** Ids das pessoas ativas do espaço. */
   activePersonIds(workspaceId: string): Promise<Set<string>>
+  /** Membros do casal ou grupo; nulo se ele não existe ou está desativado. */
+  groupMemberIds(workspaceId: string, groupId: string): Promise<string[] | null>
   /** Grava o registro se o id ainda não existir; senão devolve o que já está gravado. */
   createOnce<T extends { id: string }>(
     workspaceId: string,
@@ -40,9 +42,23 @@ export function createCasaService(deps: CasaDeps): CasaService {
     if (role === null || role === 'viewer') throw new DomainError('space.forbidden')
   }
 
-  async function requireActivePeople(workspaceId: string, ids: string[]): Promise<void> {
+  async function requireActivePeople(workspaceId: string, ids: string[]): Promise<Set<string>> {
     const active = await deps.store.activePersonIds(workspaceId)
     if (ids.some((id) => !active.has(id))) throw new DomainError('casa.person_invalid')
+    return active
+  }
+
+  /** Quem divide tem que ser exatamente quem está no grupo e continua ativo. */
+  async function requireGroup(input: SavePurchaseInput, active: Set<string>): Promise<void> {
+    if (input.groupId === undefined) return
+    const members = await deps.store.groupMemberIds(input.workspaceId, input.groupId)
+    const expected = new Set(members?.filter((id) => active.has(id)))
+    if (
+      expected.size !== input.participantIds.length ||
+      input.participantIds.some((id) => !expected.has(id))
+    ) {
+      throw new DomainError('casa.group_invalid')
+    }
   }
 
   /** Erros de cálculo viram códigos de domínio; o cliente nunca grava divisão que não fecha. */
@@ -58,7 +74,11 @@ export function createCasaService(deps: CasaDeps): CasaService {
   return {
     async savePurchase(input, uid) {
       await requireWriter(input.workspaceId, uid)
-      await requireActivePeople(input.workspaceId, [input.payerId, ...input.participantIds])
+      const active = await requireActivePeople(input.workspaceId, [
+        input.payerId,
+        ...input.participantIds,
+      ])
+      await requireGroup(input, active)
 
       const totalCents = money(() => purchaseTotalCents(input.items))
       const shares = money(() => allocateShares(totalCents, input.participantIds, input.split))
@@ -73,6 +93,7 @@ export function createCasaService(deps: CasaDeps): CasaService {
         totalCents,
         payerId: input.payerId,
         participantIds: input.participantIds,
+        ...(input.groupId === undefined ? {} : { groupId: input.groupId }),
         split: input.split,
         shares,
         schemaVersion: 1,

@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import {
   computeBalances,
   suggestTransfers,
+  type CasaGroup,
   type CasaPerson,
   type CasaPersonLink,
   type CasaPurchase,
@@ -33,6 +34,8 @@ export const useCasaStore = defineStore('casa', () => {
   const people = ref<CasaPerson[]>([])
   /** Vínculos pessoa -> conta. Nulo enquanto não se sabe: a tela não oferece vincular. */
   const links = ref<CasaPersonLink[] | null>(null)
+  /** Casais e grupos. Nulo enquanto não se sabe: a tela não oferece dividir por eles. */
+  const groups = ref<CasaGroup[] | null>(null)
   const shopping = ref<CasaShoppingItem[]>([])
   const purchases = ref<CasaPurchase[]>([])
   const settlements = ref<CasaSettlement[]>([])
@@ -76,13 +79,21 @@ export const useCasaStore = defineStore('casa', () => {
       loading.value = false
     }
     subscriptions = [
-      // Fora da contagem de carga: sem os vínculos, o resto da Casa funciona igual.
+      // Vínculos e grupos ficam fora da contagem de carga: sem eles, o resto da Casa funciona igual.
       subscribeCasa(id, CASA_COLLECTIONS.links, casaSchemas.links, {
         onData: (items) => {
           links.value = items
         },
         onError: () => {
           links.value = null
+        },
+      }),
+      subscribeCasa(id, CASA_COLLECTIONS.groups, casaSchemas.groups, {
+        onData: (items) => {
+          groups.value = items
+        },
+        onError: () => {
+          groups.value = null
         },
       }),
       subscribeCasa(id, CASA_COLLECTIONS.people, casaSchemas.people, {
@@ -123,6 +134,7 @@ export const useCasaStore = defineStore('casa', () => {
     workspaceId.value = null
     people.value = []
     links.value = null
+    groups.value = null
     shopping.value = []
     purchases.value = []
     settlements.value = []
@@ -158,6 +170,27 @@ export const useCasaStore = defineStore('casa', () => {
       updatedBy: uid,
       updatedAt: new Date().toISOString(),
       version: person.version + 1,
+    })
+  }
+
+  /** Cria (sem `current`) ou altera um casal ou grupo. */
+  async function saveGroup(
+    current: CasaGroup | null,
+    fields: Pick<CasaGroup, 'name' | 'kind' | 'memberIds' | 'active'>,
+    uid: string,
+  ): Promise<void> {
+    const ws = requireSpace()
+    const now = new Date().toISOString()
+    await writeCasaRecord(ws, CASA_COLLECTIONS.groups, {
+      id: current?.id ?? crypto.randomUUID(),
+      workspaceId: ws,
+      ...fields,
+      schemaVersion: 1,
+      createdBy: current?.createdBy ?? uid,
+      updatedBy: uid,
+      createdAt: current?.createdAt ?? now,
+      updatedAt: now,
+      version: current ? current.version + 1 : 0,
     })
   }
 
@@ -217,6 +250,7 @@ export const useCasaStore = defineStore('casa', () => {
     workspaceId,
     people,
     links,
+    groups,
     shopping,
     purchases,
     settlements,
@@ -232,6 +266,7 @@ export const useCasaStore = defineStore('casa', () => {
     stop,
     addPerson,
     setPersonActive,
+    saveGroup,
     linkMe,
     unlink,
     addShoppingItem,

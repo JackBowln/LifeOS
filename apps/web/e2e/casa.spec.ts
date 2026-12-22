@@ -225,6 +225,68 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     expect(new Set(ids).size).toBe(1)
   })
 
+  test('casal e grupo: cadastro, divisão só entre os membros e edição (LIFE-12)', async ({
+    page,
+  }) => {
+    await adicionarPessoas(page, ['Ana', 'Bruno', 'Carla'])
+    const grupos = page.getByRole('region', { name: 'Casais e grupos' })
+    const adicionar = grupos.getByRole('button', { name: 'Adicionar casal ou grupo' })
+
+    await grupos.getByLabel('Nome do casal ou grupo').fill('Ana e Bruno')
+    await grupos.getByLabel('Ana', { exact: true }).check()
+    await acionarBotao(adicionar)
+    await expect(grupos.getByRole('alert')).toHaveText('Escolha pelo menos 2 pessoas.')
+    await grupos.getByLabel('Bruno', { exact: true }).check()
+    await acionarBotao(adicionar)
+    await expect(grupos.getByText('Casal: Ana, Bruno')).toBeVisible()
+
+    await grupos.getByLabel('Nome do casal ou grupo').fill('Térreo')
+    await grupos.getByLabel('Tipo').selectOption('Grupo')
+    await grupos.getByLabel('Carla', { exact: true }).check()
+    await acionarBotao(adicionar)
+    await expect(grupos.getByText('Grupo: Carla')).toBeVisible()
+    await acionarBotao(grupos.getByRole('button', { name: 'Editar Térreo' }))
+    await grupos.getByLabel('Bruno', { exact: true }).check()
+    await acionarBotao(grupos.getByRole('button', { name: 'Salvar alterações' }))
+    await expect(grupos.getByText('Grupo: Carla, Bruno')).toBeVisible()
+    const acessibilidade = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(acessibilidade.violations, 'violações em Casais e grupos').toEqual([])
+
+    await abrirNovaCompra(page)
+    await preencherCompra(page, 'Jantar do casal')
+    await page.locator('#casa-item-0-preco').fill('10,01')
+    await page.getByLabel('Quem pagou').selectOption('Carla')
+    const divisao = page.getByRole('group', { name: 'Quem divide' })
+    await divisao.getByLabel('Dividir entre').selectOption('Ana e Bruno')
+    await expect(divisao.getByLabel('Ana', { exact: true })).toBeChecked()
+    await expect(divisao.getByLabel('Bruno', { exact: true })).toBeChecked()
+    await expect(divisao.getByLabel('Carla', { exact: true })).not.toBeChecked()
+    await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+    await expect(page.getByText('Compra registrada.')).toBeVisible()
+
+    // 10,01 entre os dois: 5,01 + 5,00. Carla pagou e não divide.
+    await acionarBotao(page.getByRole('tab', { name: 'Acertos' }))
+    const saldos = page.getByRole('region', { name: 'Saldos e acertos' })
+    await expect(saldos.getByText(/a receber .*10,01/)).toBeVisible()
+    await expect(saldos.getByText(/Ana paga .*5,01 a Carla/)).toBeVisible()
+    await expect(saldos.getByText(/Bruno paga .*5,00 a Carla/)).toBeVisible()
+    const historico = await abrirHistorico(page)
+    await expect(historico.getByText(/dividido por Ana e Bruno/)).toBeVisible()
+
+    // Marcar uma pessoa à mão desfaz a escolha do grupo; grupo desativado sai das opções.
+    await abrirNovaCompra(page)
+    await divisao.getByLabel('Dividir entre').selectOption('Térreo')
+    await divisao.getByLabel('Ana', { exact: true }).check()
+    await expect(divisao.getByLabel('Dividir entre')).toHaveValue('')
+    await acionarBotao(page.getByRole('tab', { name: 'Pessoas' }))
+    await acionarBotao(grupos.getByRole('button', { name: 'Desativar Térreo' }))
+    await expect(grupos.getByRole('button', { name: 'Reativar Térreo' })).toBeVisible()
+    await abrirNovaCompra(page)
+    await expect(divisao.getByRole('option', { name: 'Térreo' })).toHaveCount(0)
+  })
+
   test('recibo lido preenche itens editáveis e só grava ao registrar (LIFE-11)', async ({
     page,
   }) => {

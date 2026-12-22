@@ -47,6 +47,34 @@ export const CasaPersonLinkInputSchema = z.object({
 })
 export type CasaPersonLinkInput = z.infer<typeof CasaPersonLinkInputSchema>
 
+export const CASA_GROUP_KINDS = ['couple', 'group'] as const
+export type CasaGroupKind = (typeof CASA_GROUP_KINDS)[number]
+/** Mínimo de membros por tipo, como na Casa 6. */
+export const CASA_MIN_MEMBERS: Record<CasaGroupKind, number> = { couple: 2, group: 1 }
+
+/** Casal ou grupo de pessoas da Casa: atalho para dividir uma compra só entre os membros (ADR-096). */
+export const CasaGroupSchema = z
+  .object({
+    id: WorkspaceIdSchema,
+    workspaceId: WorkspaceIdSchema,
+    name: z.string().trim().min(1).max(60),
+    kind: z.enum(CASA_GROUP_KINDS),
+    memberIds: z
+      .array(WorkspaceIdSchema)
+      .min(1)
+      .max(CASA_MAX_PARTICIPANTS)
+      .refine((ids) => new Set(ids).size === ids.length, 'Membro repetido'),
+    active: z.boolean(),
+    schemaVersion: z.literal(SCHEMA_VERSION),
+    createdBy: z.string().min(1),
+    updatedBy: z.string().min(1),
+    createdAt: UtcInstantSchema,
+    updatedAt: UtcInstantSchema,
+    version: z.number().int().nonnegative(),
+  })
+  .refine((group) => group.memberIds.length >= CASA_MIN_MEMBERS[group.kind], 'Membros de menos')
+export type CasaGroup = z.infer<typeof CasaGroupSchema>
+
 export const CASA_SHOPPING_STATES = ['to_buy', 'bought', 'removed'] as const
 export const CasaShoppingItemSchema = z.object({
   id: WorkspaceIdSchema,
@@ -102,6 +130,8 @@ export const SavePurchaseInputSchema = z.object({
     .min(1)
     .max(CASA_MAX_PARTICIPANTS)
     .refine((ids) => new Set(ids).size === ids.length, 'Participante repetido'),
+  /** Casal ou grupo escolhido. O servidor confere se os participantes são os membros ativos dele. */
+  groupId: WorkspaceIdSchema.optional(),
   split: CasaSplitSchema,
 })
 export type SavePurchaseInput = z.infer<typeof SavePurchaseInputSchema>
@@ -116,6 +146,7 @@ export const CasaPurchaseSchema = z.object({
   totalCents: z.number().int().min(0).max(CASA_MAX_CENTS),
   payerId: WorkspaceIdSchema,
   participantIds: z.array(WorkspaceIdSchema).min(1).max(CASA_MAX_PARTICIPANTS),
+  groupId: WorkspaceIdSchema.optional(),
   split: CasaSplitSchema,
   /** Parte de cada participante em centavos. A soma é exatamente totalCents. */
   shares: z.record(z.string(), z.number().int().nonnegative().max(CASA_MAX_CENTS)),

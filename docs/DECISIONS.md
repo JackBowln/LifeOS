@@ -890,3 +890,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Limpeza de anexos:** passou a contar as imagens citadas nas notas, inclusive as da lixeira. Publicar as funções antes do hosting: a versão antiga apagaria as imagens das notas. Tirar uma imagem da nota não apaga o arquivo na hora, para o desfazer funcionar; a limpeza o remove depois. Uma imagem citada só num rascunho deste dispositivo não é contada.
 - **Limites:** tabela não aceita listas dentro da célula, e o endereço colado sozinho é gravado como `[endereço](endereço)` quando o parágrafo é editado. O modo escolhido não é lembrado.
 - Fora deste corte: links entre notas (LIFE-18), índice, modo foco e busca (LIFE-19), exportação e colagem (LIFE-20).
+
+## ADR-096 — Casa: casais e grupos como atalho para dividir
+
+- Completa a ADR-084. Um casal (duas pessoas ou mais) ou um grupo (uma ou mais) fica em `workspaces/{id}/casaGroups`, com nome e membros. Owner e editor escrevem; todo membro do espaço lê.
+- **Significado, igual ao da Casa 6:** escolher um casal ou grupo em Nova compra divide o valor só entre os membros dele, pelas três formas que já existiam. Um casal não conta como uma cota única numa divisão com outras pessoas.
+- **A conta não mudou:** a divisão continua por pessoa, em `allocateShares`, então a soma das cotas segue exata e os saldos não conhecem grupos. O centavo que sobra vai para quem vem primeiro na ordem dos nomes.
+- **A compra guarda `groupId`** (opcional) para o histórico e para relatórios futuros. O servidor recusa a compra se os participantes não forem exatamente os membros ativos do grupo. Marcar ou desmarcar alguém à mão desfaz a escolha do grupo.
+- **Histórico estável:** a compra guarda as pessoas e as cotas do momento. Editar ou desativar o grupo depois não muda nada já registrado; só o nome exibido acompanha o atual. Grupos são desativados, não apagados.
+- **Ordem de publicação:** regras, funções e depois hosting. A função antiga descarta o `groupId`, e a tela nova entenderia isso como uma compra diferente.
