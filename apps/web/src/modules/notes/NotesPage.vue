@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { Lock, NotebookPen } from 'lucide-vue-next'
+import { useUiStore } from '@/core/ui/ui.store'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
@@ -9,6 +10,7 @@ import NotesPanel from './NotesPanel.vue'
 import DiaryPanel from './DiaryPanel.vue'
 
 useOrganizationData()
+const ui = useUiStore()
 
 const TABS = [
   { id: 'notas', label: 'Notas', icon: NotebookPen },
@@ -20,11 +22,12 @@ const tab = ref<(typeof TABS)[number]['id']>('notas')
 <template>
   <div class="space-y-8">
     <PageHeader
+      v-show="!ui.focusMode"
       title="Notas e diário"
       description="Notas em Markdown para o seu espaço e um diário que só você vê."
     />
 
-    <div role="tablist" aria-label="Notas e diário" :class="tabListClass">
+    <div v-show="!ui.focusMode" role="tablist" aria-label="Notas e diário" :class="tabListClass">
       <Button
         v-for="option in TABS"
         :id="`aba-${option.id}`"

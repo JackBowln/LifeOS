@@ -16,10 +16,10 @@ const paletteOpen = computed({
 
 <template>
   <div class="flex min-h-dvh">
-    <Sidebar class="sticky top-0 hidden h-dvh md:flex" />
+    <Sidebar v-if="!ui.focusMode" class="sticky top-0 hidden h-dvh md:flex" />
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <TopBar @open-palette="ui.openPalette()" />
+      <TopBar v-if="!ui.focusMode" @open-palette="ui.openPalette()" />
 
       <main id="conteudo" tabindex="-1" class="flex-1 pb-28 outline-none md:pb-10">
         <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
@@ -28,7 +28,7 @@ const paletteOpen = computed({
       </main>
     </div>
 
-    <MobileNav class="md:hidden" />
+    <MobileNav v-if="!ui.focusMode" class="md:hidden" />
     <CommandPalette v-model:open="paletteOpen" />
   </div>
 </template>

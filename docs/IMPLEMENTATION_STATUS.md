@@ -44,7 +44,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento), com ordem, largura e ocultação salvas na conta (ADR-036).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Publicação de 2026-12-22:** regras do Firestore, as 24 funções e o site estão na versão `c5935e9` (até a LIFE-53), após CI verde. Vale sobre as notas mais antigas deste documento que dizem "não publicado", exceto LIFE-13, LIFE-81, LIFE-63, LIFE-15, LIFE-85, LIFE-16, LIFE-17 e LIFE-18, que vieram depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build testado, modo offline ativo e funções recusando chamada anônima. Falta o dono conferir com a própria conta (LIFE-58).
+**Publicação de 2026-12-22:** regras do Firestore, as 24 funções e o site estão na versão `c5935e9` (até a LIFE-53), após CI verde. Vale sobre as notas mais antigas deste documento que dizem "não publicado", exceto LIFE-13, LIFE-81, LIFE-63, LIFE-15, LIFE-85, LIFE-16, LIFE-17, LIFE-18 e LIFE-19, que vieram depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build testado, modo offline ativo e funções recusando chamada anônima. Falta o dono conferir com a própria conta (LIFE-58).
 
 **Backup (LIFE-53, ADR-098):** `tools/backup.mjs` salva Firestore, contas e arquivos e restaura em destino vazio. O ciclo completo foi ensaiado nos emuladores, pelo app, em desktop e celular. Backup do projeto real feito em 2026-12-22; a restauração num projeto novo ainda não foi ensaiada. Procedimento em [BACKUP.md](BACKUP.md).
 
@@ -96,6 +96,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 ## Casa — o que existe agora
 
 - **Leitura de recibo na compra (ADR-085):** Nova compra aceita foto de recibo com autorização; o rascunho preenche os itens para revisão. A foto é reduzida no aparelho e vai sem localização. Não testada com recibo real.
+- **Índice, busca e modo foco nas notas (LIFE-19, ADR-106):** índice pelos títulos, busca com destaque e só a nota na tela. Só a tela muda. **Não publicado.** E2E em desktop e celular.
 - **Links entre notas (LIFE-18, ADR-105):** `[[nota]]` abre a nota ligada, com lista ao digitar `[[`, e cada nota mostra quais apontam para ela. Só a tela muda. **Não publicado.** E2E em desktop e celular.
 - **Versões anteriores das notas (LIFE-17, ADR-104):** ver e restaurar, com uma versão guardada a cada 10 minutos de edição ou quando outra pessoa edita. As regras só aceitam cópia fiel. Regras, função de limpeza e tela **não publicadas**. E2E em desktop e celular.
 - **Relatórios e orçamentos da Casa (LIFE-16, ADR-103):** gastos por pessoa, casal, categoria e período; categoria opcional na compra; limite mensal por categoria com aviso a partir de 80%. Regras, função e tela **não publicadas**. E2E em desktop e celular.

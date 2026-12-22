@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch, type Component } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch, type Component } from 'vue'
 import { Extension, type Range } from '@tiptap/core'
 import Image from '@tiptap/extension-image'
 import type { Node as DocNode } from '@tiptap/pm/model'
@@ -9,17 +9,29 @@ import { Suggestion } from '@tiptap/suggestion'
 import { Editor, EditorContent, VueNodeViewRenderer } from '@tiptap/vue-3'
 import {
   Bold,
+  ChevronDown,
+  ChevronUp,
   Code,
   FileText,
   Italic,
   Link as LinkIcon,
   Redo2,
+  Search,
   Strikethrough,
+  TableOfContents,
   Undo2,
+  X,
 } from 'lucide-vue-next'
 import { NOTE_BODY_MAX, acceptedContentTypes, noteImageUrl, searchKeyOf } from '@lifeos/contracts'
 import { useAttachmentsStore } from '@/core/attachments/attachments.store'
 import { NoteDocument, noteExtensions } from '@/core/notes/note-document'
+import {
+  findInDocument,
+  headingsOf,
+  type NoteHeading,
+  type TextRange,
+} from '@/core/notes/note-find'
+import { useUiStore } from '@/core/ui/ui.store'
 import { NOTE_LINK, canLinkTo, notesByTitle } from '@/core/notes/note-links'
 import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { useOrganizationStore } from '@/core/organization/organization.store'
@@ -39,6 +51,7 @@ const body = defineModel<string>({ required: true })
 const id = useId()
 const organization = useOrganizationStore()
 const uploads = useAttachmentsStore()
+const ui = useUiStore()
 const message = ref<string | null>(null)
 
 // ---------- Menus do texto: / insere bloco, [[ liga a outra nota ----------
@@ -221,6 +234,48 @@ const NoteLinking = Extension.create({
   },
 })
 
+// ---------- Busca na nota ----------
+interface FindState {
+  query: string
+  found: TextRange[]
+  current: number
+  marks: DecorationSet
+}
+const findKey = new PluginKey<FindState>('noteFind')
+
+function findState(doc: DocNode, query: string, wanted: number): FindState {
+  const found = findInDocument(doc, query)
+  const current = Math.max(0, Math.min(wanted, found.length - 1))
+  const marks = found.map(({ from, to }, index) =>
+    Decoration.inline(from, to, {
+      class: index === current ? 'note-found note-found-current' : 'note-found',
+    }),
+  )
+  return { query, found, current, marks: DecorationSet.create(doc, marks) }
+}
+
+const NoteFind = Extension.create({
+  name: 'noteFind',
+  addProseMirrorPlugins: () => [
+    new Plugin<FindState>({
+      key: findKey,
+      state: {
+        init: (_, state) => findState(state.doc, '', 0),
+        apply: (transaction, previous) => {
+          const change = transaction.getMeta(findKey) as
+            { query?: string; step?: number } | undefined
+          if (!change && (!transaction.docChanged || previous.query === '')) return previous
+          const { query, current, found } = previous
+          if (change?.query !== undefined) return findState(transaction.doc, change.query, 0)
+          const total = Math.max(found.length, 1)
+          return findState(transaction.doc, query, (current + (change?.step ?? 0) + total) % total)
+        },
+      },
+      props: { decorations: (state) => findKey.getState(state)?.marks },
+    }),
+  ],
+})
+
 // ---------- Documento ----------
 /** Recusa a mudança que passa do limite, como o campo de texto faz. Encurtar é sempre aceito. */
 const BodyLimit = Extension.create({
@@ -243,9 +298,15 @@ const extensions = noteExtensions(
 )
 const note = new NoteDocument(body.value, extensions)
 const editor = new Editor({
-  extensions: [...extensions, SlashMenu, NoteLinking, BodyLimit],
+  extensions: [...extensions, SlashMenu, NoteLinking, NoteFind, BodyLimit],
   content: note.content,
   editorProps: {
+    // O editor consome todo Esc: sem isto, ele não chegaria a quem sai do modo foco.
+    handleKeyDown: (_view, event) => {
+      if (event.key !== 'Escape' || menu.value || !ui.focusMode) return false
+      ui.setFocusMode(false)
+      return true
+    },
     // O cursor não pode parar atrás do cabeçalho e da barra fixa.
     scrollMargin: { top: 180, bottom: 90, left: 0, right: 0 },
     scrollThreshold: { top: 180, bottom: 90, left: 0, right: 0 },
@@ -333,6 +394,66 @@ function removeLink(): void {
   linkOpen.value = false
 }
 
+// ---------- Busca e índice ----------
+const panel = ref<'find' | 'index' | null>(null)
+const findQuery = ref('')
+const findField = ref<HTMLInputElement | null>(null)
+const headings = computed(() => (panel.value === 'index' ? headingsOf(editor.state.doc) : []))
+const findCount = computed(() => {
+  const state = findKey.getState(editor.state)
+  if (!state?.query.trim()) return ''
+  return state.found.length ? `${state.current + 1} de ${state.found.length}` : '0 de 0'
+})
+
+function find(change: { query: string } | { step: number }): void {
+  editor.view.dispatch(editor.view.state.tr.setMeta(findKey, change))
+  editor.view.dom.querySelector('.note-found-current')?.scrollIntoView({ block: 'center' })
+}
+
+async function openFind(): Promise<void> {
+  panel.value = 'find'
+  await nextTick()
+  findField.value?.focus()
+  findField.value?.select()
+  find({ query: findQuery.value })
+}
+
+/** Fecha a busca e deixa o cursor no resultado em que a pessoa parou. */
+function closeFind(): void {
+  const state = findKey.getState(editor.view.state)
+  const match = state?.found[state.current]
+  panel.value = null
+  find({ query: '' })
+  if (match) editor.commands.setTextSelection(match)
+  editor.commands.focus(null, { scrollIntoView: false })
+}
+
+function toggleIndex(): void {
+  if (panel.value === 'find') find({ query: '' })
+  panel.value = panel.value === 'index' ? null : 'index'
+}
+
+async function goToHeading({ position }: NoteHeading): Promise<void> {
+  panel.value = null
+  // A barra encolhe ao fechar o índice: rolar antes disso pararia no lugar errado.
+  await nextTick()
+  editor
+    .chain()
+    .setTextSelection(position + 1)
+    .focus(null, { scrollIntoView: false })
+    .run()
+  const heading = editor.view.nodeDOM(position)
+  if (heading instanceof HTMLElement) heading.scrollIntoView({ block: 'start' })
+}
+
+/** Ctrl/⌘+F busca na nota; dentro do campo de busca, volta a ser a busca do navegador. */
+function onFindShortcut(event: KeyboardEvent): void {
+  if (event.key.toLowerCase() !== 'f' || !(event.metaKey || event.ctrlKey) || event.shiftKey) return
+  if (event.altKey || event.target === findField.value) return
+  event.preventDefault()
+  void openFind()
+}
+
 // ---------- Imagem ----------
 const picker = ref<HTMLInputElement | null>(null)
 const uploadKey = `nota-${id}`
@@ -387,15 +508,36 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="space-y-1">
-    <div class="sticky top-16 z-10 space-y-1 rounded-md bg-muted p-1">
+  <div class="space-y-1" @keydown="onFindShortcut">
+    <div
+      class="sticky z-10 space-y-1 rounded-md bg-muted p-1"
+      :class="ui.focusMode ? 'top-0' : 'top-16'"
+    >
       <div
         role="toolbar"
         aria-label="Formatação do texto"
         :aria-controls="inputId"
-        class="flex gap-1 overflow-x-auto p-0.5 *:shrink-0 sm:flex-wrap"
+        class="flex gap-1 overflow-x-auto p-0.5 *:shrink-0 sm:flex-wrap sm:gap-0.5"
         @mousedown.prevent
       >
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="Buscar na nota (Ctrl+F)"
+          aria-label="Buscar na nota (Ctrl+F)"
+          :aria-expanded="panel === 'find'"
+          @click="panel === 'find' ? closeFind() : openFind()"
+          ><Search :size="16" aria-hidden="true"
+        /></Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="Índice"
+          aria-label="Índice"
+          :aria-expanded="panel === 'index'"
+          @click="toggleIndex"
+          ><TableOfContents :size="16" aria-hidden="true"
+        /></Button>
         <Button
           v-for="mark in MARKS"
           :key="mark.name"
@@ -450,6 +592,74 @@ onBeforeUnmount(() => {
         /></Button>
       </div>
 
+      <div
+        v-if="panel === 'find'"
+        role="search"
+        aria-label="Buscar na nota"
+        class="flex items-center gap-1.5 text-sm"
+        @keydown.esc.prevent="closeFind"
+      >
+        <label :for="`${id}-busca`" class="sr-only sm:not-sr-only">Buscar</label>
+        <input
+          :id="`${id}-busca`"
+          ref="findField"
+          v-model="findQuery"
+          type="text"
+          enterkeyhint="search"
+          autocomplete="off"
+          :class="compactFieldClass"
+          class="min-w-0 flex-1"
+          @input="find({ query: findQuery })"
+          @keydown.enter.prevent="find({ step: $event.shiftKey ? -1 : 1 })"
+        />
+        <span role="status" class="shrink-0 text-muted-foreground">{{ findCount }}</span>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="Resultado anterior"
+          aria-label="Resultado anterior"
+          @click="find({ step: -1 })"
+          ><ChevronUp :size="16" aria-hidden="true"
+        /></Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="Próximo resultado"
+          aria-label="Próximo resultado"
+          @click="find({ step: 1 })"
+          ><ChevronDown :size="16" aria-hidden="true"
+        /></Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title="Fechar busca"
+          aria-label="Fechar busca"
+          @click="closeFind"
+          ><X :size="16" aria-hidden="true"
+        /></Button>
+      </div>
+      <nav
+        v-if="panel === 'index'"
+        aria-label="Índice da nota"
+        class="max-h-60 overflow-y-auto text-sm"
+        @keydown.esc.prevent="panel = null"
+      >
+        <p v-if="!headings.length" class="p-2 text-muted-foreground">
+          Os títulos da nota aparecem aqui. Digite / e escolha Título.
+        </p>
+        <ul v-else>
+          <li v-for="heading in headings" :key="heading.position">
+            <button
+              type="button"
+              class="w-full rounded-sm py-1.5 pr-2 text-left wrap-anywhere hover:bg-accent hover:text-accent-foreground pointer-coarse:py-3"
+              :style="{ paddingLeft: `${heading.level * 0.75}rem` }"
+              @click="goToHeading(heading)"
+            >
+              {{ heading.text }}
+            </button>
+          </li>
+        </ul>
+      </nav>
       <div v-if="linkOpen" class="flex flex-wrap items-center gap-1.5 text-sm">
         <label :for="`${id}-link`">Endereço</label>
         <input
@@ -592,6 +802,19 @@ onBeforeUnmount(() => {
   font-family: var(--font-title), var(--font-sans);
   font-weight: 650;
   line-height: 1.25;
+  /* O índice não pode levar o título para trás do cabeçalho e da barra fixa. */
+  scroll-margin-top: 10rem;
+}
+.note-doc .note-found {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  box-shadow: 0 0 0 1px var(--input);
+}
+/* Duas classes: precisa vencer a cor do link, que pode estar no mesmo trecho. */
+.note-doc .note-found.note-found-current,
+.note-doc .note-found.note-found-current * {
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 .note-doc h1 {
   font-size: 1.5rem;

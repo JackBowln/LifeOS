@@ -992,3 +992,11 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Abrir:** clique no texto, no editor visual, ou botão em "Links desta nota", que serve também ao teclado e ao modo Markdown. A nota atual é salva antes da troca.
 - **Quem aponta:** calculado na tela a partir das notas já carregadas. Título sem nota aparece como aviso.
 - **Limites:** renomear uma nota quebra os links para ela (LIFE-86). Clicar num link inexistente não cria a nota. Título com colchetes não pode ser ligado. Não há apelido (`[[nota|texto]]`) nem link para um título dentro da nota. O diário fica de fora.
+
+## ADR-106 — Notas: índice, busca e modo foco
+
+- Completa a ADR-095. Só a tela muda: nada é gravado, e o Markdown da nota não é tocado.
+- **Índice:** montado na hora a partir dos títulos com texto. Escolher um leva o cursor e a tela até ele.
+- **Busca:** botão ou Ctrl/⌘+F com o cursor no editor. Dentro do campo de busca, o mesmo atalho volta a ser o do navegador. Não diferencia maiúsculas e acentos, acha trechos com formatação no meio e percorre em círculo com Enter e Shift+Enter. Fechar deixa o cursor no resultado atual.
+- **Modo foco:** esconde o menu lateral, a barra do topo, a navegação do celular, a lista de notas, etiquetas, links e versões. Ficam título, texto, salvamento e avisos. O estado está em `core/ui`, porque a moldura do app não pode importar o módulo. Esc sai, e sair da página desliga.
+- **Limites:** índice e busca existem só no modo Visual; no modo Markdown, serve a busca do navegador. A busca não substitui texto. O modo foco não é lembrado nem usa a tela cheia do navegador.

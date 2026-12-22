@@ -10,6 +10,8 @@ import {
   List,
   ListChecks,
   ListOrdered,
+  Maximize2,
+  Minimize2,
   PenLine,
   Plus,
   Quote,
@@ -22,6 +24,7 @@ import { useAuthStore } from '@/core/auth/auth.store'
 import { env } from '@/core/config/env'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
+import { useUiStore } from '@/core/ui/ui.store'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
 import {
@@ -77,6 +80,7 @@ const organization = useOrganizationStore()
 const auth = useAuthStore()
 const preferences = usePreferencesStore()
 const spaces = useSpacesStore()
+const ui = useUiStore()
 
 const query = ref('')
 const showTrash = ref(false)
@@ -390,6 +394,11 @@ function onShortcut(event: KeyboardEvent): void {
   }
 }
 
+/** Esc sai do foco, a não ser que já tenha fechado um menu ou a busca. */
+function onEscape(event: KeyboardEvent): void {
+  if (ui.focusMode && !event.defaultPrevented) ui.setFocusMode(false)
+}
+
 type EditMaker = (value: string, from: number, to: number) => TextEdit
 
 /** Botões da barra de formatação (ADR-080). Cada um age sobre a seleção do campo do corpo. */
@@ -488,6 +497,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  ui.setFocusMode(false)
   if (timer) clearInterval(timer)
   window.removeEventListener('beforeunload', onBeforeUnload)
   document.removeEventListener('visibilitychange', onVisibilityChange)
@@ -496,8 +506,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-    <section aria-labelledby="notas-lista" :class="sectionClass" class="space-y-4">
+  <div
+    class="grid grid-cols-1 gap-x-8 gap-y-10"
+    :class="ui.focusMode ? 'mx-auto max-w-3xl' : 'lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]'"
+  >
+    <section
+      v-show="!ui.focusMode"
+      aria-labelledby="notas-lista"
+      :class="sectionClass"
+      class="space-y-4"
+    >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 id="notas-lista" :class="sectionTitleClass">
           {{ showTrash ? 'Lixeira de notas' : 'Notas' }} ({{ visible.length }})
@@ -587,20 +605,27 @@ onBeforeUnmount(() => {
       :class="sectionClass"
       class="space-y-4"
       @keydown="onShortcut"
+      @keydown.esc="onEscape"
     >
-      <h2
-        id="notas-editor"
-        ref="editorHeading"
-        tabindex="-1"
-        :class="sectionTitleClass"
-        class="scroll-mt-24"
-      >
-        <PenLine aria-hidden="true" />
-        {{ editingExisting ? 'Editar nota' : 'Nova nota' }}
-      </h2>
+      <div class="flex items-center justify-between gap-2">
+        <h2
+          id="notas-editor"
+          ref="editorHeading"
+          tabindex="-1"
+          :class="sectionTitleClass"
+          class="scroll-mt-24"
+        >
+          <PenLine aria-hidden="true" />
+          {{ editingExisting ? 'Editar nota' : 'Nova nota' }}
+        </h2>
+        <Button variant="ghost" size="sm" @click="ui.setFocusMode(!ui.focusMode)">
+          <component :is="ui.focusMode ? Minimize2 : Maximize2" class="size-4" aria-hidden="true" />
+          {{ ui.focusMode ? 'Sair do foco' : 'Modo foco' }}
+        </Button>
+      </div>
 
       <section
-        v-if="visibleDrafts.length"
+        v-if="visibleDrafts.length && !ui.focusMode"
         aria-labelledby="notas-rascunhos"
         class="space-y-2 rounded-lg bg-muted p-4"
       >
@@ -637,7 +662,7 @@ onBeforeUnmount(() => {
             maxlength="200"
           />
         </div>
-        <div class="space-y-1">
+        <div v-show="!ui.focusMode" class="space-y-1">
           <label for="nota-etiquetas" class="text-sm font-medium">Etiquetas</label>
           <input
             id="nota-etiquetas"
@@ -762,24 +787,26 @@ onBeforeUnmount(() => {
         </div>
       </form>
 
-      <NoteLinks
-        :note-id="view.id"
-        :body="form.body"
-        :notes="organization.notes"
-        @open="followLink"
-      />
+      <div v-show="!ui.focusMode" class="space-y-4">
+        <NoteLinks
+          :note-id="view.id"
+          :body="form.body"
+          :notes="organization.notes"
+          @open="followLink"
+        />
 
-      <NoteHistory
-        v-if="editingExisting && view.id"
-        :key="view.id"
-        :note-id="view.id"
-        :uid="auth.user?.uid ?? ''"
-        :time-zone="preferences.prefs.timeZone || env.defaultTimeZone"
-        :can-restore="spaces.activeSpace?.role !== 'viewer'"
-        :busy="restoreBusy || view.status === 'conflict' || view.status === 'trashed'"
-        :revision="historyRevision"
-        @restore="restoreVersion"
-      />
+        <NoteHistory
+          v-if="editingExisting && view.id"
+          :key="view.id"
+          :note-id="view.id"
+          :uid="auth.user?.uid ?? ''"
+          :time-zone="preferences.prefs.timeZone || env.defaultTimeZone"
+          :can-restore="spaces.activeSpace?.role !== 'viewer'"
+          :busy="restoreBusy || view.status === 'conflict' || view.status === 'trashed'"
+          :revision="historyRevision"
+          @restore="restoreVersion"
+        />
+      </div>
     </section>
   </div>
 </template>
