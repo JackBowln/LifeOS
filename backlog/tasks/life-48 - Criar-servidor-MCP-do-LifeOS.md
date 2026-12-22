@@ -1,0 +1,30 @@
+---
+id: LIFE-48
+title: Criar servidor MCP do LifeOS
+status: To Do
+assignee: []
+created_date: '2026-12-22T16:27:43Z'
+labels:
+  - ia
+dependencies: []
+references:
+  - docs/ROADMAP_PENDENTE.md
+priority: low
+type: feature
+ordinal: 52000
+workflow_history:
+  - at: '2026-12-22T16:27:43Z'
+    status: To Do
+---
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 O acesso é autenticado, com escopos e auditoria
+<!-- AC:END -->
+
+## Definition of Done
+<!-- DOD:BEGIN -->
+- [ ] #1 pnpm check passa
+- [ ] #2 Fluxo com tela coberto por E2E em desktop e celular
+- [ ] #3 docs/IMPLEMENTATION_STATUS.md atualizado
+<!-- DOD:END -->

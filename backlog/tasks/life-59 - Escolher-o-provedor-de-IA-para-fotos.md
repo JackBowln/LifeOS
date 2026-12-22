@@ -1,0 +1,31 @@
+---
+id: LIFE-59
+title: Escolher o provedor de IA para fotos
+status: To Do
+assignee:
+  - '@dono'
+created_date: '2026-12-22T16:27:44Z'
+labels:
+  - acao-do-dono
+  - pedido
+dependencies: []
+references:
+  - docs/CASA_PARIDADE.md
+priority: high
+type: task
+ordinal: 63000
+workflow_history:
+  - at: '2026-12-22T16:27:44Z'
+    status: To Do
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Opções: camada paga com cobrança ativada, outro provedor ou sem IA. Os recibos já usam o Cloud Vision.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 A decisão sobre provedor, custo e privacidade está registrada
+<!-- AC:END -->
