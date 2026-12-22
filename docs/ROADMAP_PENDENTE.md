@@ -1,5 +1,7 @@
 # Roadmap de funcionalidades pendentes
 
+> **Histórico desde 2026-12-22.** O que falta fazer, com prioridade e critérios, está no quadro em `backlog/` (`backlog browser`). Não atualize pendências neste arquivo.
+
 Atualizado em 2026-12-22. Complementa [ROADMAP.md](ROADMAP.md), que lista as fases, e [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md), que descreve o estado entregue. Este arquivo junta o que falta da especificação ([LifeOS_Prompt_Mestre.md](../LifeOS_Prompt_Mestre.md), via [PROMPT_EVOLUCAO_LIFEOS.md](PROMPT_EVOLUCAO_LIFEOS.md)) com os pedidos novos da lista de 2026-12-22.
 
 Legenda: `[x]` entregue e verificado · `[~]` parcial (o que falta está escrito) · `[ ]` pendente · **Origem** indica de onde veio o item: "pedido" (lista de 2026-12-22), "spec §N" (seção da especificação) ou "fase N" (ROADMAP).

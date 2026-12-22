@@ -1,5 +1,7 @@
 # Roteiro de fases
 
+> **Histórico desde 2026-12-22.** O que falta fazer, com prioridade e critérios, está no quadro em `backlog/` (`backlog browser`). Não atualize pendências neste arquivo.
+
 Legenda: `[x]` concluído e verificado por teste ou comando · `[~]` parcial (o que falta está descrito) · `[ ]` pendente.
 
 Regra da especificação: nenhuma fase é concluída com botão decorativo, dado estático ou mock apresentado como recurso real. Quando uma integração depende de credenciais, ela aparece como "aguardando configuração".

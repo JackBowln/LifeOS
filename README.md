@@ -71,7 +71,8 @@ docs/               Arquitetura, decisões, roteiro, status e integrações
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): arquitetura, fronteiras e como adicionar um módulo
 - [docs/DECISIONS.md](docs/DECISIONS.md): decisões técnicas (ADRs)
-- [docs/ROADMAP.md](docs/ROADMAP.md): fases e checklist de itens reais
+- `backlog/`: quadro de tarefas e prioridades. Instale com `npm i -g backlog.md` e abra com `backlog browser`
+- [docs/ROADMAP.md](docs/ROADMAP.md): histórico das fases
 - [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md): o que foi feito, como foi validado e o próximo passo
 - [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md): matriz de integrações externas e credenciais necessárias
 

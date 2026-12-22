@@ -155,11 +155,6 @@ Só você pode decidir, e cada uma tem custo ou impacto de dados:
 
 Não preciso de nenhum segredo no chat. Quando for o momento, descrevo os passos exatos no console e você cola apenas identificadores públicos, que vão para `apps/web/.env.local`.
 
-## Próximos passos (em ordem)
+## Próximos passos
 
-0. Validar com login real (servidor de desenvolvimento apontando para o projeto): criar tarefa, mover, dependências, repetição, modelos de projeto, lixeira e a personalização do Hoje. Site publicado em https://life-os-c856a.web.app (2026-12-18), com as funções e as regras atuais.
-1. Conferir que as regras publicadas no projeto real são as de `firestore.rules`. Depois validar o login real com e-mail (criar conta, espaço pessoal e preferências aparecem).
-2. Teste de integração das preferências e da auditoria no emulador.
-3. Fluxo de popup do Google e de vinculação validado no emulador (ou com teste manual no projeto real).
-4. Criar `.firebaserc` com o ID do projeto, se quiser usar `firebase deploy` sem `--project` (o ID também está em `apps/web/.env`).
-5. Fechar a Fase 1 no `docs/ROADMAP.md` e iniciar a Fase 2 (núcleo), começando pelo modelo de registros com `workspaceId`, `state` e `version`.
+Estão no quadro em `backlog/` (`backlog browser`), com prioridade e critérios de aceite.

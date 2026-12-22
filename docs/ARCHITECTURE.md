@@ -80,7 +80,7 @@ Regras de dependência (a serem verificadas por lint nas próximas fases):
 2. No registro (`modules/registry/index.ts`), troque a entrada existente: defina `loader: () => import('@/modules/<nome>/<Nome>Page.vue').then((m) => m.default)`.
 3. Se o módulo tiver dados, crie os schemas em `packages/contracts` (ou `functions/` quando houver backend) antes da tela.
 4. Atualize `registry.test.ts` (módulos disponíveis) e adicione testes de unidade e um E2E de fluxo.
-5. Atualize `docs/ROADMAP.md` e `docs/IMPLEMENTATION_STATUS.md`.
+5. Atualize a tarefa no quadro (`backlog/`) e `docs/IMPLEMENTATION_STATUS.md`.
 
 ## Persistência e modelo de dados (alvo)
 
