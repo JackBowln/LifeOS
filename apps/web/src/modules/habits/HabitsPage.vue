@@ -274,7 +274,8 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
             <Button
               size="sm"
               :aria-label="`Registrar valor de hoje para ${habit.name}`"
-              :disabled="habits.isBusy || !habits.ready"
+              :busy="habits.isBusy"
+              :disabled="!habits.ready"
               @click="recordAmount(habit)"
             >
               Registrar
@@ -517,7 +518,7 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
           </fieldset>
 
           <div class="flex flex-wrap gap-2">
-            <Button type="submit" :disabled="habits.isBusy || !habits.ready">
+            <Button type="submit" :busy="habits.isBusy" :disabled="!habits.ready">
               {{ selected ? 'Salvar hábito' : 'Criar hábito' }}
             </Button>
             <Button variant="ghost" type="button" @click="reset">Novo hábito</Button>

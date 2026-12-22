@@ -12,6 +12,7 @@ import {
 import { useSpotifyWatch } from '@/core/music/spotify-watch'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
 /** Música (ADR-052): histórico do ListenBrainz e repertório calculado sobre as escutas carregadas. */
@@ -19,6 +20,7 @@ const music = useMusicStore()
 const username = ref('')
 const formError = ref<string | null>(null)
 const linkError = ref<string | null>(null)
+const linking = ref(false)
 const LISTEN_TIME = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 useSpotifyWatch()
@@ -44,11 +46,13 @@ function refreshSpotify(): void {
 /** Leva à confirmação no Spotify. Leitura é o padrão; controle é pedido à parte. */
 async function connectSpotify(access: 'read' | 'control'): Promise<void> {
   linkError.value = null
+  linking.value = true
   try {
     window.location.assign(await startIntegrationAuth('spotify', access))
   } catch (caught) {
     linkError.value =
       caught instanceof IntegrationApiError ? caught.message : 'Não foi possível conectar agora.'
+    linking.value = false
   }
 }
 
@@ -81,7 +85,7 @@ onMounted(() => {
           v-if="music.username"
           variant="outline"
           size="sm"
-          :disabled="music.loading"
+          :busy="music.loading"
           @click="music.load"
         >
           Atualizar
@@ -90,7 +94,12 @@ onMounted(() => {
     </PageHeader>
 
     <p v-if="music.error" role="alert" class="text-sm text-destructive">{{ music.error }}</p>
-    <p v-if="!music.loaded && music.loading" class="text-sm text-muted-foreground">Carregando…</p>
+    <Skeleton
+      v-if="!music.loaded && music.loading"
+      label="Carregando histórico de escuta…"
+      :count="1"
+      block-class="h-32"
+    />
 
     <section
       aria-labelledby="musica-spotify"
@@ -102,28 +111,36 @@ onMounted(() => {
           v-if="music.spotify?.connected"
           variant="outline"
           size="sm"
-          :disabled="music.spotifyBusy"
+          :busy="music.spotifyBusy"
           @click="refreshSpotify"
         >
           Atualizar
         </Button>
       </div>
 
-      <p v-if="!music.spotify" class="text-sm text-muted-foreground">Carregando…</p>
+      <p v-if="!music.spotify && music.spotifyError" role="alert" class="text-sm text-destructive">
+        {{ music.spotifyError }}
+      </p>
+      <Skeleton v-else-if="!music.spotify" label="Carregando Spotify…" block-class="h-6" />
 
       <template v-else-if="!music.spotify.connected">
         <p class="text-sm text-muted-foreground">
           Conecte sua conta para ver o que está tocando e as últimas faixas. Você é levado ao
           Spotify para confirmar. Nenhuma senha passa pelo LifeOS, e os tokens ficam só no servidor.
         </p>
-        <Button size="sm" @click="connectSpotify('read')">Conectar Spotify</Button>
+        <Button size="sm" :busy="linking" @click="connectSpotify('read')">Conectar Spotify</Button>
       </template>
 
       <template v-else>
         <p v-if="issueText(music.spotify.issue)" role="alert" class="text-sm text-destructive">
           {{ issueText(music.spotify.issue) }}
         </p>
-        <Button v-if="music.spotify.issue" size="sm" @click="connectSpotify('read')">
+        <Button
+          v-if="music.spotify.issue"
+          size="sm"
+          :busy="linking"
+          @click="connectSpotify('read')"
+        >
           Reconectar Spotify
         </Button>
 
@@ -209,7 +226,7 @@ onMounted(() => {
             </Button>
           </div>
           <div v-else-if="!music.spotify.canControl" class="space-y-1">
-            <Button variant="outline" size="sm" @click="connectSpotify('control')">
+            <Button variant="outline" size="sm" :busy="linking" @click="connectSpotify('control')">
               Permitir controle de reprodução
             </Button>
             <p class="text-xs text-muted-foreground">
@@ -276,7 +293,7 @@ onMounted(() => {
             class="w-56"
           />
         </div>
-        <Button type="submit" size="sm" :disabled="music.loading">
+        <Button type="submit" size="sm" :busy="music.loading">
           {{ music.loading ? 'Conectando…' : 'Conectar ListenBrainz' }}
         </Button>
       </form>
@@ -367,7 +384,7 @@ onMounted(() => {
           v-if="music.hasMore"
           variant="outline"
           size="sm"
-          :disabled="music.loading"
+          :busy="music.loading"
           @click="music.loadMore"
         >
           {{ music.loading ? 'Carregando…' : 'Carregar mais' }}

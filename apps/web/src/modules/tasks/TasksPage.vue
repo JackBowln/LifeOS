@@ -49,6 +49,7 @@ import {
 } from './kanban-card-prefs'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 
 useWorkspaceData()
@@ -489,9 +490,6 @@ const PRIORITY_OPTIONS = PRIORITIES
     </div>
 
     <p v-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
-    <p v-else-if="!work.ready" role="status" class="text-sm text-muted-foreground">
-      Preparando seu espaço…
-    </p>
     <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
     <Button v-if="lastMove && view === 'board'" variant="outline" size="sm" @click="undoMove">
       Desfazer movimento
@@ -583,9 +581,13 @@ const PRIORITY_OPTIONS = PRIORITIES
         </fieldset>
       </div>
 
-      <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
-        Carregando tarefas…
-      </p>
+      <Skeleton
+        v-if="!work.ready"
+        label="Carregando tarefas…"
+        :count="view === 'board' ? 5 : 3"
+        :class="view === 'board' ? 'md:grid-cols-5' : ''"
+        :block-class="view === 'board' ? 'h-48' : 'h-16'"
+      />
 
       <div
         v-else-if="view === 'board'"
@@ -1024,7 +1026,7 @@ const PRIORITY_OPTIONS = PRIORITIES
         </li>
       </ul>
       <p
-        v-else-if="!work.loading"
+        v-else
         class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
       >
         Nenhuma tarefa nesta visão.
@@ -1113,7 +1115,9 @@ const PRIORITY_OPTIONS = PRIORITIES
             </p>
           </div>
           <div class="flex items-end sm:col-span-2 lg:col-span-4">
-            <Button type="submit" :disabled="work.isBusy || !work.ready">Adicionar tarefa</Button>
+            <Button type="submit" :busy="work.isBusy" :disabled="!work.ready"
+              >Adicionar tarefa</Button
+            >
           </div>
         </form>
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
@@ -1169,8 +1173,9 @@ const PRIORITY_OPTIONS = PRIORITIES
       <p class="text-sm text-muted-foreground">
         Itens enviados para a lixeira podem ser restaurados.
       </p>
+      <Skeleton v-if="!work.ready" label="Carregando tarefas…" />
       <p
-        v-if="trashed.length === 0"
+        v-else-if="trashed.length === 0"
         class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
       >
         A lixeira está vazia.

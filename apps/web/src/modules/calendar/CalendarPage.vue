@@ -179,7 +179,7 @@ async function addOnDay(): Promise<void> {
               :maxlength="TITLE_MAX"
               :class="fieldClass"
             />
-            <Button type="submit" size="sm" :disabled="work.isBusy || !work.ready"
+            <Button type="submit" size="sm" :busy="work.isBusy" :disabled="!work.ready"
               >Adicionar neste dia</Button
             >
             <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>

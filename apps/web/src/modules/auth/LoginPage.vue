@@ -173,7 +173,7 @@ function switchMode(next: 'signin' | 'signup'): void {
           </p>
           <p v-if="notice" role="status" class="text-sm text-success">{{ notice }}</p>
 
-          <Button type="submit" size="lg" class="w-full" :disabled="auth.isBusy">
+          <Button type="submit" size="lg" class="w-full" :busy="auth.isBusy">
             {{ auth.isBusy ? 'Aguarde…' : mode === 'signin' ? 'Entrar' : 'Criar conta' }}
           </Button>
 

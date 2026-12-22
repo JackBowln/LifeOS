@@ -227,7 +227,7 @@ async function toggle(transaction: Transaction): Promise<void> {
           />
         </div>
         <div class="flex flex-wrap gap-2 sm:col-span-2">
-          <Button type="submit" size="sm" :disabled="store.isBusy || !store.ready">
+          <Button type="submit" size="sm" :busy="store.isBusy" :disabled="!store.ready">
             {{ editing ? 'Salvar alterações' : 'Registrar lançamento' }}
           </Button>
           <Button

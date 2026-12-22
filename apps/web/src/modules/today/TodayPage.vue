@@ -29,6 +29,7 @@ import { env } from '@/core/config/env'
 import { formatLongDate, greetingFor, hourInTimeZone } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
 
 const spaces = useSpacesStore()
@@ -115,7 +116,7 @@ const blocks = computed(() =>
 )
 
 /** Com carregamento ou erro, só os blocos sem dados (preferências) continuam aparecendo. */
-const showData = computed(() => !work.loading && !work.error)
+const showData = computed(() => work.ready && !work.error)
 
 function move(id: TodayWidgetId, delta: -1 | 1): void {
   commitLayout(moveWidget(layout.value, id, delta))
@@ -221,15 +222,19 @@ const preferenceRows = computed(() => [
       </div>
     </details>
 
-    <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
-      Carregando seus dados…
-    </p>
+    <p v-if="!work.ready" role="status" class="sr-only">Carregando seus dados…</p>
     <p v-else-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
 
     <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
       <template v-for="block in blocks" :key="block.id">
+        <Skeleton
+          v-if="!work.ready && (block.tile || block.id === 'urgentes')"
+          :count="1"
+          :class="block.width === 2 ? 'col-span-2' : ''"
+          :block-class="block.tile ? 'h-28' : 'h-40'"
+        />
         <section
-          v-if="block.tile && showData"
+          v-else-if="block.tile && showData"
           :aria-labelledby="`hoje-${block.id}`"
           :class="block.width === 2 ? 'col-span-2' : ''"
           class="space-y-1 rounded-lg border border-border bg-card p-4 text-card-foreground"
@@ -325,7 +330,10 @@ const preferenceRows = computed(() => [
           <p v-else-if="music.spotify" class="text-sm text-muted-foreground">
             Spotify não conectado. Conecte em Música para ver o que está tocando.
           </p>
-          <p v-else class="text-sm text-muted-foreground">Carregando…</p>
+          <p v-else-if="music.spotifyError" class="text-sm text-destructive">
+            {{ music.spotifyError }}
+          </p>
+          <Skeleton v-else label="Carregando música…" :count="2" block-class="h-5" />
         </section>
 
         <section

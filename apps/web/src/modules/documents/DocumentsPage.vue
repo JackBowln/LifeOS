@@ -19,6 +19,7 @@ import { todayIn } from '@/core/work/work.logic'
 import { env } from '@/core/config/env'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 
 /**
@@ -176,6 +177,7 @@ async function changeState(item: Document, state: 'active' | 'deleted'): Promise
         <p v-if="organization.error" role="alert" class="text-sm text-destructive">
           {{ organization.error }}
         </p>
+        <Skeleton v-else-if="!organization.loaded.documents" label="Carregando documentos…" />
         <p
           v-else-if="visible.length === 0"
           class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
@@ -330,9 +332,12 @@ async function changeState(item: Document, state: 'active' | 'deleted'): Promise
             Só metadados por enquanto: o arquivo do documento ainda não é anexado.
           </p>
           <div>
-            <Button type="submit" :disabled="organization.isBusy || !organization.personalReady">{{
-              selected ? 'Salvar alterações' : 'Cadastrar documento'
-            }}</Button>
+            <Button
+              type="submit"
+              :busy="organization.isBusy"
+              :disabled="!organization.personalReady"
+              >{{ selected ? 'Salvar alterações' : 'Cadastrar documento' }}</Button
+            >
           </div>
         </form>
       </section>

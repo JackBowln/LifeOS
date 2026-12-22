@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import type { z } from 'zod'
 import {
   COLLECTION_FIELDS_MAX,
@@ -68,6 +68,14 @@ export const useOrganizationStore = defineStore('organization', () => {
   /** Verdadeiro quando o espaço (notas e coleções) ou a conta (diário e documentos) está conectado. */
   const workspaceReady = ref(false)
   const personalReady = ref(false)
+  /** Listas cuja primeira resposta já chegou. Antes disso, lista vazia não quer dizer "nenhum registro". */
+  const loaded = reactive({
+    notes: false,
+    collections: false,
+    items: false,
+    journal: false,
+    documents: false,
+  })
 
   let workspaceId: string | null = null
   let uid: string | null = null
@@ -103,6 +111,7 @@ export const useOrganizationStore = defineStore('organization', () => {
       subscribeOrg(owner, 'notes', NoteSchema, {
         onData(list, invalid) {
           notes.value = list
+          loaded.notes = true
           countInvalid(invalid)
         },
         onError: reportError,
@@ -110,6 +119,7 @@ export const useOrganizationStore = defineStore('organization', () => {
       subscribeOrg(owner, 'collections', CollectionSchema, {
         onData(list, invalid) {
           collections.value = list
+          loaded.collections = true
           countInvalid(invalid)
         },
         onError: reportError,
@@ -127,6 +137,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     notes.value = []
     collections.value = []
     items.value = []
+    loaded.notes = loaded.collections = loaded.items = false
     selectedCollectionId.value = null
   }
 
@@ -140,6 +151,7 @@ export const useOrganizationStore = defineStore('organization', () => {
       subscribeOrg(owner, 'journalEntries', JournalEntrySchema, {
         onData(list, invalid) {
           journal.value = list
+          loaded.journal = true
           countInvalid(invalid)
         },
         onError: reportError,
@@ -147,6 +159,7 @@ export const useOrganizationStore = defineStore('organization', () => {
       subscribeOrg(owner, 'documents', DocumentSchema, {
         onData(list, invalid) {
           documents.value = list
+          loaded.documents = true
           countInvalid(invalid)
         },
         onError: reportError,
@@ -161,6 +174,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     personalReady.value = false
     journal.value = []
     documents.value = []
+    loaded.journal = loaded.documents = false
   }
 
   /** Abre os itens de uma coleção. Sem id, fecha a assinatura de itens. */
@@ -168,6 +182,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     itemsSub?.()
     itemsSub = null
     items.value = []
+    loaded.items = false
     selectedCollectionId.value = id
     if (!id || !workspaceId) return
     itemsSub = subscribeOrg(
@@ -177,6 +192,7 @@ export const useOrganizationStore = defineStore('organization', () => {
       {
         onData(list, invalid) {
           items.value = list
+          loaded.items = true
           countInvalid(invalid)
         },
         onError: reportError,
@@ -552,6 +568,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     invalidCount,
     workspaceReady,
     personalReady,
+    loaded,
     startWorkspace,
     stopWorkspace,
     startPersonal,

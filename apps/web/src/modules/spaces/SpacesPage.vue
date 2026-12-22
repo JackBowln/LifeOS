@@ -261,7 +261,7 @@ const inputClass =
           maxlength="60"
           :class="inputClass"
         />
-        <Button type="submit" :disabled="busy || !auth.user">Criar espaço</Button>
+        <Button type="submit" :busy="busy" :disabled="!auth.user">Criar espaço</Button>
       </form>
     </section>
 
@@ -341,7 +341,7 @@ const inputClass =
               </select>
             </div>
             <div class="flex items-end">
-              <Button type="submit" class="w-full sm:w-auto" :disabled="busy">Criar convite</Button>
+              <Button type="submit" class="w-full sm:w-auto" :busy="busy">Criar convite</Button>
             </div>
           </form>
           <p class="text-xs text-muted-foreground">

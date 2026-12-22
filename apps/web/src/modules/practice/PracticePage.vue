@@ -272,7 +272,7 @@ async function changeState(
             />
           </div>
           <div class="flex flex-wrap gap-2">
-            <Button type="submit" :disabled="practice.isBusy || !practice.ready">
+            <Button type="submit" :busy="practice.isBusy" :disabled="!practice.ready">
               Registrar sessão
             </Button>
           </div>
@@ -333,7 +333,7 @@ async function changeState(
             O tipo não muda depois de criado: as sessões dependem dele.
           </p>
           <div class="flex flex-wrap gap-2">
-            <Button type="submit" :disabled="practice.isBusy || !practice.ready">
+            <Button type="submit" :busy="practice.isBusy" :disabled="!practice.ready">
               {{ selected ? 'Salvar item' : 'Criar item' }}
             </Button>
             <Button variant="ghost" type="button" @click="resetItem">Novo item</Button>

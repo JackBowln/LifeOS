@@ -297,7 +297,7 @@ const projectsByStatus = computed(
           </p>
         </div>
         <div class="sm:col-span-2 lg:col-span-4">
-          <Button type="submit" :disabled="work.isBusy || !work.ready">Criar projeto</Button>
+          <Button type="submit" :busy="work.isBusy" :disabled="!work.ready">Criar projeto</Button>
         </div>
       </form>
       <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
@@ -331,7 +331,7 @@ const projectsByStatus = computed(
           <textarea id="modelo-tarefas" v-model="templateTasks" rows="5" :class="areaClass" />
         </div>
         <div class="flex flex-wrap gap-2 sm:col-span-2">
-          <Button type="submit" :disabled="work.isBusy || !work.ready">
+          <Button type="submit" :busy="work.isBusy" :disabled="!work.ready">
             {{ editingTemplateId ? 'Salvar modelo' : 'Criar modelo' }}
           </Button>
           <Button v-if="editingTemplateId" variant="ghost" @click="resetTemplateForm">

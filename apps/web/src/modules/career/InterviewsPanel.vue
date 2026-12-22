@@ -187,7 +187,8 @@ const FORMAT_OPTIONS = INTERVIEW_FORMATS
         <Button
           type="submit"
           size="sm"
-          :disabled="store.isBusy || !store.ready || activeApplications.length === 0"
+          :busy="store.isBusy"
+          :disabled="!store.ready || activeApplications.length === 0"
         >
           Agendar entrevista
         </Button>

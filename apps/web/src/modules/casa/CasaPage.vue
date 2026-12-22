@@ -112,15 +112,19 @@ function balanceText(cents: number, currency: string): string {
 // ---------- Pessoas ----------
 
 const newPersonName = ref('')
+const listBusy = ref(false)
 async function addPerson(): Promise<void> {
   const name = newPersonName.value.trim()
-  if (!name) return
+  if (!name || listBusy.value) return
+  listBusy.value = true
   try {
     await casa.addPerson(name, uid.value)
     newPersonName.value = ''
     message.value = `${name} foi adicionada.`
   } catch {
     message.value = 'Não foi possível adicionar agora. Tente de novo.'
+  } finally {
+    listBusy.value = false
   }
 }
 
@@ -139,13 +143,16 @@ const newItemName = ref('')
 const newItemQty = ref('')
 async function addItem(): Promise<void> {
   const name = newItemName.value.trim()
-  if (!name) return
+  if (!name || listBusy.value) return
+  listBusy.value = true
   try {
     await casa.addShoppingItem(name, newItemQty.value, uid.value)
     newItemName.value = ''
     newItemQty.value = ''
   } catch {
     message.value = 'Não foi possível adicionar o item. Tente de novo.'
+  } finally {
+    listBusy.value = false
   }
 }
 
@@ -500,7 +507,9 @@ const historySettlements = computed(() =>
             maxlength="60"
           />
         </div>
-        <Button type="submit" :disabled="!ready || !newPersonName.trim()">Adicionar pessoa</Button>
+        <Button type="submit" :busy="listBusy" :disabled="!ready || !newPersonName.trim()"
+          >Adicionar pessoa</Button
+        >
       </form>
       <ul v-if="casa.people.length" class="divide-y divide-border text-sm">
         <li
@@ -546,7 +555,9 @@ const historySettlements = computed(() =>
             maxlength="40"
           />
         </div>
-        <Button type="submit" :disabled="!ready || !newItemName.trim()">Adicionar à lista</Button>
+        <Button type="submit" :busy="listBusy" :disabled="!ready || !newItemName.trim()"
+          >Adicionar à lista</Button
+        >
       </form>
       <ul v-if="casa.openShopping.length" class="divide-y divide-border text-sm">
         <li
@@ -662,7 +673,8 @@ const historySettlements = computed(() =>
             <Button
               variant="outline"
               size="sm"
-              :disabled="!receiptFile || !receiptConsent || receiptBusy"
+              :busy="receiptBusy"
+              :disabled="!receiptFile || !receiptConsent"
               @click="readReceiptPhoto"
             >
               {{ receiptBusy ? 'Lendo…' : 'Ler recibo' }}
@@ -791,7 +803,7 @@ const historySettlements = computed(() =>
         </fieldset>
 
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-        <Button type="submit" :disabled="!ready || purchaseBusy">
+        <Button type="submit" :busy="purchaseBusy" :disabled="!ready">
           {{ purchaseBusy ? 'Registrando…' : 'Registrar compra' }}
         </Button>
       </form>
@@ -837,7 +849,7 @@ const historySettlements = computed(() =>
               <Button
                 variant="outline"
                 size="sm"
-                :disabled="settleBusy"
+                :busy="settleBusy"
                 :aria-label="`Registrar acerto: ${nameOf(transfer.fromId)} paga ${money(transfer.cents, currency)} a ${nameOf(transfer.toId)}`"
                 @click="settle(currency, transfer.fromId, transfer.toId, transfer.cents)"
               >

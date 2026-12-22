@@ -44,6 +44,7 @@ import ReaderAttachments from './ReaderAttachments.vue'
 import StoragePanel from './StoragePanel.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import CollectionIoPanel from './CollectionIoPanel.vue'
 import AttachmentField from './AttachmentField.vue'
@@ -792,10 +793,10 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
           <div class="flex flex-wrap gap-2 sm:col-span-2">
             <Button
               type="submit"
+              :busy="organization.isBusy"
               :disabled="
                 !capturePhoto ||
                 captureUploads.some((entry) => entry.status === 'uploading') ||
-                organization.isBusy ||
                 !organization.workspaceReady
               "
               >Salvar cadastro</Button
@@ -901,7 +902,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
         <p v-if="createError" role="alert" class="text-sm text-destructive">{{ createError }}</p>
         <p v-if="createFeedback" role="status" class="text-sm text-success">{{ createFeedback }}</p>
         <div>
-          <Button type="submit" :disabled="organization.isBusy || !organization.workspaceReady"
+          <Button type="submit" :busy="organization.isBusy" :disabled="!organization.workspaceReady"
             >Criar coleção</Button
           >
         </div>
@@ -915,6 +916,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
       <p v-if="organization.error" role="alert" class="text-sm text-destructive">
         {{ organization.error }}
       </p>
+      <Skeleton v-else-if="!organization.loaded.collections" label="Carregando coleções…" />
       <p
         v-else-if="orderedCollections.length === 0"
         class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
@@ -1058,8 +1060,12 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
           <p>Mostrando {{ shown }} de {{ visibleItems.length }} itens.</p>
           <Button variant="outline" size="sm" @click="shown += PAGE_SIZE">Mostrar mais</Button>
         </div>
+        <Skeleton
+          v-if="!organization.loaded.items && !organization.error"
+          label="Carregando itens…"
+        />
         <p
-          v-if="visibleItems.length === 0"
+          v-else-if="visibleItems.length === 0"
           class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
         >
           {{
@@ -1405,7 +1411,8 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
             <div class="flex flex-wrap gap-2">
               <Button
                 type="submit"
-                :disabled="organization.isBusy || !organization.workspaceReady"
+                :busy="organization.isBusy"
+                :disabled="!organization.workspaceReady"
                 >{{ editingItemId ? 'Salvar item' : 'Adicionar item' }}</Button
               >
               <Button
@@ -1470,7 +1477,8 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
             <Button
               type="submit"
               variant="outline"
-              :disabled="!canAddField || organization.isBusy || !organization.workspaceReady"
+              :busy="organization.isBusy"
+              :disabled="!canAddField || !organization.workspaceReady"
               >Acrescentar campo</Button
             >
             <p v-if="!canAddField" class="pt-2 text-xs text-muted-foreground">
@@ -1496,8 +1504,12 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
           {{ showTrash ? 'Ver itens' : 'Ver lixeira' }}
         </Button>
       </div>
+      <Skeleton
+        v-if="!organization.loaded.items && !organization.error"
+        label="Carregando itens…"
+      />
       <p
-        v-if="unfiledItems.length === 0"
+        v-else-if="unfiledItems.length === 0"
         class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
       >
         {{

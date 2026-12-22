@@ -149,7 +149,7 @@ async function revokeEverywhere(): Promise<void> {
               class="h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground"
             />
           </div>
-          <Button type="submit" size="sm" :disabled="auth.isBusy">Definir senha</Button>
+          <Button type="submit" size="sm" :busy="auth.isBusy">Definir senha</Button>
         </form>
         <p class="text-xs text-muted-foreground">
           Não unimos contas automaticamente: se o Google ou o e-mail já estiver em outra conta, a

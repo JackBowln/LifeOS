@@ -35,6 +35,7 @@ import {
 } from '@/core/notes/markdown-format'
 import { newRecordId } from '@/core/work/work.repo'
 import Button from '@/shared/ui/Button.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 import MarkdownView from './MarkdownView.vue'
 
@@ -444,6 +445,7 @@ onBeforeUnmount(() => {
       <p v-if="organization.error" role="alert" class="text-sm text-destructive">
         {{ organization.error }}
       </p>
+      <Skeleton v-else-if="!organization.loaded.notes" label="Carregando notas…" />
       <p
         v-else-if="visible.length === 0"
         class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
@@ -591,9 +593,8 @@ onBeforeUnmount(() => {
         <div class="flex flex-wrap items-center gap-3">
           <Button
             type="submit"
-            :disabled="
-              organization.isBusy || !organization.workspaceReady || view.status === 'saving'
-            "
+            :busy="organization.isBusy || view.status === 'saving'"
+            :disabled="!organization.workspaceReady"
             >Salvar agora</Button
           >
           <p

@@ -427,7 +427,7 @@ async function changeState(
           </p>
 
           <div class="flex flex-wrap gap-2">
-            <Button type="submit" :disabled="store.isBusy || !store.ready">
+            <Button type="submit" :busy="store.isBusy" :disabled="!store.ready">
               {{ selected ? 'Salvar candidatura' : 'Criar candidatura' }}
             </Button>
             <Button variant="ghost" type="button" @click="reset">Nova candidatura</Button>

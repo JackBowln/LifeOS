@@ -124,7 +124,7 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
         <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
         <div>
-          <Button type="submit" :disabled="work.isBusy || !work.ready">Capturar</Button>
+          <Button type="submit" :busy="work.isBusy" :disabled="!work.ready">Capturar</Button>
         </div>
       </form>
     </section>

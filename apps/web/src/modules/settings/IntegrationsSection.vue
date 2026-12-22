@@ -184,7 +184,7 @@ const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
           <Button
             v-if="spotifyStatus.issue || !hasRead()"
             size="sm"
-            :disabled="connecting !== null"
+            :busy="connecting !== null"
             @click="connect('spotify', 'read')"
           >
             Reconectar Spotify
@@ -193,7 +193,7 @@ const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
             v-if="!hasControl()"
             variant="outline"
             size="sm"
-            :disabled="connecting !== null"
+            :busy="connecting !== null"
             @click="connect('spotify', 'control')"
           >
             Permitir controle de reprodução
@@ -219,7 +219,7 @@ const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
         </p>
       </template>
       <div v-else-if="spotifyLoaded">
-        <Button size="sm" :disabled="connecting !== null" @click="connect('spotify')">
+        <Button size="sm" :busy="connecting !== null" @click="connect('spotify')">
           Conectar Spotify
         </Button>
       </div>
@@ -238,7 +238,7 @@ const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
           :key="option.provider"
           variant="outline"
           size="sm"
-          :disabled="connecting !== null"
+          :busy="connecting !== null"
           :aria-label="`Conectar ${option.label}`"
           @click="connect(option.provider)"
         >
@@ -321,7 +321,7 @@ const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
             class="w-56"
           />
         </div>
-        <Button type="submit" size="sm" :disabled="listenbrainzBusy">
+        <Button type="submit" size="sm" :busy="listenbrainzBusy">
           {{ listenbrainzBusy ? 'Conectando…' : 'Conectar ListenBrainz' }}
         </Button>
       </form>

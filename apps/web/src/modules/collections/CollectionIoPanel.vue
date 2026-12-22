@@ -201,12 +201,8 @@ async function confirmImport(): Promise<void> {
         </div>
         <div class="flex flex-wrap gap-2">
           <Button
-            :disabled="
-              !canImport(plan) ||
-              writable === 0 ||
-              organization.isBusy ||
-              !organization.workspaceReady
-            "
+            :busy="organization.isBusy"
+            :disabled="!canImport(plan) || writable === 0 || !organization.workspaceReady"
             @click="confirmImport"
           >
             Importar {{ writable }} {{ writable === 1 ? 'item' : 'itens' }}

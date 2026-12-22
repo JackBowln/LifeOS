@@ -304,7 +304,9 @@ function disabled(): boolean {
             />
           </div>
           <div>
-            <Button type="submit" :disabled="disabled()">Iniciar foco</Button>
+            <Button type="submit" :busy="focus.isBusy" :disabled="!focus.ready"
+              >Iniciar foco</Button
+            >
           </div>
         </form>
 
@@ -324,7 +326,9 @@ function disabled(): boolean {
           </div>
           <p class="text-xs text-muted-foreground">A pausa não entra no tempo de foco do resumo.</p>
           <div>
-            <Button type="submit" variant="outline" :disabled="disabled()">Iniciar pausa</Button>
+            <Button type="submit" variant="outline" :busy="focus.isBusy" :disabled="!focus.ready"
+              >Iniciar pausa</Button
+            >
           </div>
         </form>
       </div>
@@ -423,7 +427,9 @@ function disabled(): boolean {
                 />
               </div>
               <div class="flex items-end gap-2">
-                <Button type="submit" size="sm" :disabled="disabled()">Salvar ajuste</Button>
+                <Button type="submit" size="sm" :busy="focus.isBusy" :disabled="!focus.ready"
+                  >Salvar ajuste</Button
+                >
                 <Button variant="ghost" size="sm" type="button" @click="adjustingId = null">
                   Cancelar
                 </Button>

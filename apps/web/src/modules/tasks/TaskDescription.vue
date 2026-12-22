@@ -46,7 +46,8 @@ watch(
           type="submit"
           variant="outline"
           size="sm"
-          :disabled="busy || !changed"
+          :busy="busy"
+          :disabled="!changed"
         >
           Salvar descrição
         </Button>
