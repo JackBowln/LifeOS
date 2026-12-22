@@ -34,6 +34,12 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'casa.person_linked': 'Esta pessoa da Casa já está vinculada a uma conta.',
   'casa.account_linked':
     'Sua conta já está vinculada a outra pessoa desta Casa. Desfaça esse vínculo antes.',
+  'casa.menu_missing': 'Salve o cardápio desta semana antes de enviar.',
+  'mail.not_configured': 'O envio de e-mail ainda não está configurado.',
+  'mail.no_recipients': 'Nenhum membro deste espaço tem e-mail confirmado.',
+  'mail.quota_exceeded': 'O limite de envios de hoje foi atingido. Tente de novo amanhã.',
+  'mail.refused':
+    'O serviço de e-mail recusou o envio, e ninguém recebeu. Sem um domínio verificado no Resend, ele só entrega ao dono da conta.',
 }
 
 /** Erro de regra de negócio. O código é estável; a mensagem é segura para exibir. */

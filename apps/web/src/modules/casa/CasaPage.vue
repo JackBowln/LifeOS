@@ -47,6 +47,7 @@ import {
 import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
 import CasaGroups from './CasaGroups.vue'
+import CasaMenu from './CasaMenu.vue'
 import CasaShares from './CasaShares.vue'
 import CasaSplitFields from './CasaSplitFields.vue'
 import CasaStock from './CasaStock.vue'
@@ -95,6 +96,7 @@ const TABS: TabDef[] = [
     ],
   },
   { id: 'estoque', label: 'Estoque' },
+  { id: 'cardapio', label: 'Cardápio' },
   {
     id: 'acertos',
     label: 'Acertos',
@@ -864,6 +866,12 @@ const historySettlements = computed(() =>
       v-if="tab === 'estoque' && ready && !casa.loading"
       :uid="uid"
       :locale="preferences.prefs.locale"
+    />
+
+    <CasaMenu
+      v-if="tab === 'cardapio' && ready && !casa.loading"
+      :uid="uid"
+      :time-zone="timeZone"
     />
 
     <CasaGroups v-if="tab === 'pessoas' && ready && !casa.loading" :uid="uid" />

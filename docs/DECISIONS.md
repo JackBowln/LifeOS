@@ -910,7 +910,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Ditado:** Web Speech API do navegador, sem custo e sem IA. O navegador pode enviar o áudio ao serviço de voz dele, e a tela diz isso; o LifeOS recebe só o texto. As frases caem num campo editável, que também aceita digitação onde não há ditado. Um leitor de regras separa itens, números e unidades, e tudo passa por revisão. Na contagem a quantidade **substitui** a atual; na compra, **soma**.
 - **Cabeçalho:** `Permissions-Policy` passou de `microphone=()` para `microphone=(self)`. Sem isso o ditado é bloqueado em produção.
 - **Ordem de publicação:** regras e depois hosting. Sem as regras novas, a aba avisa que o estoque não está disponível e o resto da Casa funciona.
-- Fora deste corte: validade, categoria, marca e a quem pertence cada produto (LIFE-80); preços (LIFE-74); baixa automática pelo cardápio (LIFE-63).
+- Fora deste corte: validade, categoria, marca e a quem pertence cada produto (LIFE-80); preços (LIFE-74); baixa automática pelo cardápio (LIFE-84).
 
 ## ADR-098 — Backup por script local, com restauração só em destino vazio
 
@@ -942,3 +942,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Excluir** marca `deletedAt` pela função nova `deleteCasaPurchase`; o registro não é apagado. Assim, um reenvio atrasado do registro não traz a compra de volta, e a versão continua protegendo contra edição ao mesmo tempo. Acertos e estoque não mudam, e a confirmação diz isso.
 - **Limite:** não há tela para restaurar uma compra excluída.
 - **Publicação:** funções antes do site. Um app aberto na versão antiga ainda soma compras excluídas e credita tudo ao primeiro pagador até recarregar.
+
+## ADR-101 — Casa: cardápio semanal
+
+- **Dados:** `casaMenus/{segunda-feira}`, um por semana, com sete dias (prato e observação), ingredientes e preparações em texto. O id é a data, então não há dois cardápios para a mesma semana. Escrita direta de dono e editor, com versão conferida pelas regras.
+- **Lista de compras:** os ingredientes são lidos de "Nome: quantidade" e só entram depois da revisão. O que já está na lista fica desmarcado e bloqueado; a tela mostra quanto há no estoque. O id do item é fixo por semana e nome: se dois aparelhos confirmam juntos, o segundo lote é recusado em vez de duplicar.
+- **E-mail:** função `sendCasaMenu`, com o Resend e o segredo `RESEND_API_KEY`. Vai só para membros do espaço com e-mail confirmado, um e-mail por pessoa, com o texto montado no servidor. A Casa 6 usava uma lista livre de endereços; aqui, como o cadastro é aberto, ela permitiria usar o remetente para spam.
+- **Repetição e limite:** `casaMenuSends` guarda cada envio, sem endereços, e só o servidor escreve. O mesmo pedido não envia duas vezes. São até cinco envios por espaço em 24 horas.
+- **Remetente:** sem `MAIL_FROM`, usa o endereço de teste do Resend, que só entrega ao dono da conta. Para os outros membros, é preciso verificar um domínio no Resend e definir `MAIL_FROM` em `functions/.env.<projeto>` (fora do Git).
+- **Fora deste corte:** importar o texto do e-mail da rotina semanal (LIFE-82), pessoas sem conta no LifeOS (LIFE-83) e baixa do estoque pelo cardápio (LIFE-84).
+- **Publicação:** regras, funções e depois o site. Sem as regras, a aba avisa que o cardápio não está disponível.

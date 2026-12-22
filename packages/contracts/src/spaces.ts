@@ -139,5 +139,10 @@ export const SpaceErrorCodes = [
   'casa.version_conflict',
   'casa.person_linked',
   'casa.account_linked',
+  'casa.menu_missing',
+  'mail.not_configured',
+  'mail.no_recipients',
+  'mail.quota_exceeded',
+  'mail.refused',
 ] as const
 export type SpaceErrorCode = (typeof SpaceErrorCodes)[number]

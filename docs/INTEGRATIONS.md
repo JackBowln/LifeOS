@@ -46,7 +46,7 @@ Nota: a integração de Firebase Hosting está configurada em `firebase.json` ap
 ## Segredos do backend (ADR-046)
 
 - Tokens e chaves de integração ficam no Secret Manager do projeto (`defineSecret` em `functions/src/infrastructure/integrations.ts`): `DISCOGS_TOKEN`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` e `RESEND_API_KEY`. Last.fm está fora (ADR-049).
-- As funções de conexão recebem só os quatro segredos de Spotify e Discogs (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`). `DISCOGS_TOKEN` e `RESEND_API_KEY` estão declarados, mas nenhuma função os usa ainda.
+- As funções de conexão recebem só os quatro segredos de Spotify e Discogs (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`). `RESEND_API_KEY` é usado só por `sendCasaMenu` (ADR-101). `DISCOGS_TOKEN` está declarado, mas nenhuma função o usa ainda.
 - Para criar um valor: `firebase functions:secrets:set NOME`. Nunca colocar o valor em arquivo versionado nem em variável `VITE_`.
 - Uma função só recebe um segredo se listá-lo na opção `secrets`. Enquanto o valor não existir, a função que o usa não é implantada.
 - Os nomes ficam documentados como comentário em `apps/web/.env.example`. Um teste confere que a lista e o arquivo batem e que nenhum nome começa com `VITE_`.

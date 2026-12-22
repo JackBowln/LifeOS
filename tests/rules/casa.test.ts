@@ -247,6 +247,57 @@ describe('Casa — produtos e estoque (LIFE-14)', () => {
   })
 })
 
+describe('Casa — cardápio (LIFE-63)', () => {
+  const MENUS = 'workspaces/ws1/casaMenus'
+  const SENDS = 'workspaces/ws1/casaMenuSends'
+  const WEEK = '2026-12-21'
+  const menu = (by: string, over: Record<string, unknown> = {}) => {
+    const meta: Record<string, unknown> = personDoc(WEEK, by)
+    delete meta.name
+    delete meta.active
+    const days = Array.from({ length: 7 }, () => ({ dish: 'Sopa', note: '' }))
+    return { ...meta, days, ingredients: 'Batata: 2 kg', prep: '', ...over }
+  }
+
+  it('editor cria e altera com versão +1; leitor só lê; não membro nem lê', async () => {
+    const editor = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(setDoc(doc(editor, `${MENUS}/${WEEK}`), menu('bob')))
+    await assertSucceeds(updateDoc(doc(editor, `${MENUS}/${WEEK}`), { prep: 'x', version: 1 }))
+    await assertFails(updateDoc(doc(editor, `${MENUS}/${WEEK}`), { prep: 'y', version: 1 }))
+    await assertFails(setDoc(doc(editor, `${MENUS}/${WEEK}`), menu('bob')))
+    await assertFails(deleteDoc(doc(editor, `${MENUS}/${WEEK}`)))
+    const viewer = env.authenticatedContext('carol').firestore()
+    await assertSucceeds(getDocs(collection(viewer, MENUS)))
+    await assertFails(updateDoc(doc(viewer, `${MENUS}/${WEEK}`), { prep: 'z', version: 2 }))
+    const outsider = env.authenticatedContext('mallory').firestore()
+    await assertFails(getDocs(collection(outsider, MENUS)))
+    await assertFails(getDocs(collection(outsider, SENDS)))
+  })
+
+  it('recusa semana, dias e campos fora do formato', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    const days = menu('bob').days as { dish: unknown; note: string }[]
+    for (const over of [
+      { days: days.slice(1) },
+      { days: [...days.slice(1), { dish: 1, note: '' }] },
+      { days: [...days.slice(1), { dish: 'x'.repeat(121), note: '' }] },
+      { days: [...days.slice(1), { dish: '', note: '', extra: 1 }] },
+      { ingredients: 'x'.repeat(4001) },
+      { prep: null },
+      { extra: 1 },
+    ]) {
+      await assertFails(setDoc(doc(db, `${MENUS}/${WEEK}`), menu('bob', over)))
+    }
+    await assertFails(setDoc(doc(db, `${MENUS}/semana`), menu('bob', { id: 'semana' })))
+  })
+
+  it('o registro de envios só é escrito pelo servidor', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(getDocs(collection(db, SENDS)))
+    await assertFails(setDoc(doc(db, `${SENDS}/s1`), { id: 's1', workspaceId: 'ws1' }))
+  })
+})
+
 describe('Casa — compras e acertos (só leitura para o cliente)', () => {
   it('membros leem compras e acertos', async () => {
     const db = env.authenticatedContext('carol').firestore()

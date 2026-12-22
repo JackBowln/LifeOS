@@ -19,7 +19,12 @@ export {
 } from './endpoints/callables'
 export { attachmentStorageUsage, cleanupOrphanAttachments } from './endpoints/attachments'
 export { readReceipt } from './endpoints/receipts'
-export { deleteCasaPurchase, saveCasaPurchase, saveCasaSettlement } from './endpoints/casa'
+export {
+  deleteCasaPurchase,
+  saveCasaPurchase,
+  saveCasaSettlement,
+  sendCasaMenu,
+} from './endpoints/casa'
 export {
   completeIntegrationAuth,
   connectListenBrainz,

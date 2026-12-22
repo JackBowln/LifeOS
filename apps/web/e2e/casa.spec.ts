@@ -430,6 +430,71 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await expect(page.getByText('Nenhuma compra registrada ainda.')).toBeVisible()
   })
 
+  test('cardápio: salvar, sugerir para a lista sem duplicar, histórico e e-mail (LIFE-63)', async ({
+    page,
+  }) => {
+    await acionarBotao(page.getByRole('tab', { name: 'Compras' }))
+    await page.locator('#casa-item-nome').fill('alho')
+    await acionarBotao(page.getByRole('button', { name: 'Adicionar à lista' }))
+    await expect(page.getByRole('listitem').filter({ hasText: 'alho' })).toBeVisible()
+
+    await acionarBotao(page.getByRole('tab', { name: 'Cardápio' }))
+    await expect(page.getByText('Nenhum cardápio salvo ainda.')).toBeVisible()
+    await page.getByLabel('Prato de Segunda-feira').fill('Sopa de batata')
+    await page.getByLabel('Observação de Segunda-feira').fill('dobrar a receita')
+    await page.getByLabel('Ingredientes').fill('Batata: 2 kg\nAlho: 1 cabeça\nCebola')
+    await page.getByLabel('Preparações que podem ser adiantadas').fill('Descascar as batatas')
+    await acionarBotao(page.getByRole('button', { name: 'Salvar cardápio' }))
+    await expect(page.getByText('Cardápio salvo.')).toBeVisible()
+
+    // Nada entra na lista antes de confirmar, e o que já está lá não entra de novo.
+    await acionarBotao(page.getByRole('button', { name: 'Escolher itens para a lista' }))
+    const revisao = page.getByRole('region', { name: 'Itens para a lista de compras' })
+    await expect(revisao.getByRole('checkbox', { name: /Alho/ })).toBeDisabled()
+    await expect(revisao.getByRole('checkbox', { name: /Batata/ })).toBeChecked()
+    await revisao.getByRole('checkbox', { name: /Cebola/ }).uncheck()
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations).toEqual([])
+    await acionarBotao(revisao.getByRole('button', { name: 'Pôr na lista' }))
+    await expect(page.getByText('1 item entrou na lista de compras.')).toBeVisible()
+    await acionarBotao(page.getByRole('button', { name: 'Escolher itens para a lista' }))
+    await expect(revisao.getByRole('checkbox', { name: /Batata/ })).toBeDisabled()
+    await acionarBotao(page.getByRole('tab', { name: 'Compras' }))
+    const lista = page.getByRole('region', { name: 'Lista de compras' })
+    await expect(lista.getByRole('listitem')).toHaveCount(2)
+    await expect(lista.getByText('2 kg')).toBeVisible()
+
+    // Editar, recarregar e voltar à semana pelo histórico.
+    await acionarBotao(page.getByRole('tab', { name: 'Cardápio' }))
+    await page.getByLabel('Prato de Terça-feira').fill('Massa')
+    await acionarBotao(page.getByRole('button', { name: 'Salvar cardápio' }))
+    await expect(page.getByText('Cardápio salvo.')).toBeVisible()
+    await page.reload()
+    await acionarBotao(page.getByRole('tab', { name: 'Cardápio' }))
+    await expect(page.getByLabel('Prato de Terça-feira')).toHaveValue('Massa')
+    await acionarBotao(page.getByRole('button', { name: 'Próxima semana' }))
+    await expect(page.getByLabel('Prato de Terça-feira')).toHaveValue('')
+    const historico = page.getByRole('region', { name: 'Cardápios salvos' })
+    await expect(historico.getByText('2 pratos')).toBeVisible()
+    await acionarBotao(historico.getByRole('button', { name: /Abrir a semana/ }))
+    await expect(page.getByLabel('Prato de Segunda-feira')).toHaveValue('Sopa de batata')
+
+    // O e-mail só sai depois de confirmar. O emulador não tem a chave do Resend.
+    let pedidos = 0
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('sendCasaMenu')) pedidos += 1
+    })
+    page.once('dialog', (dialog) => void dialog.dismiss())
+    await page.getByRole('button', { name: 'Enviar por e-mail' }).click()
+    expect(pedidos).toBe(0)
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.getByRole('button', { name: 'Enviar por e-mail' }).click()
+    await expect(page.getByRole('alert')).toContainText('ainda não está configurado')
+    expect(pedidos).toBe(1)
+  })
+
   test('estoque: cadastro, mínimo e ditado com revisão (LIFE-14)', async ({ page }) => {
     // Ditado simulado: o navegador de teste não tem serviço de voz.
     await page.addInitScript(() => {

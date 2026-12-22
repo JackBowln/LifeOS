@@ -131,6 +131,76 @@ export const CasaStockEntrySchema = z.object({
 })
 export type CasaStockEntry = z.infer<typeof CasaStockEntrySchema>
 
+export const CASA_WEEKDAYS = [
+  'Segunda-feira',
+  'Terça-feira',
+  'Quarta-feira',
+  'Quinta-feira',
+  'Sexta-feira',
+  'Sábado',
+  'Domingo',
+] as const
+
+/** Os sete dias da semana que começa em `weekStart`. */
+export function menuDates(weekStart: string): string[] {
+  const start = Date.parse(`${weekStart}T00:00:00Z`)
+  return CASA_WEEKDAYS.map((_day, index) =>
+    new Date(start + index * 86_400_000).toISOString().slice(0, 10),
+  )
+}
+
+/** Uma semana é identificada pela segunda-feira. */
+export const CasaWeekSchema = CivilDateSchema.refine(
+  (date) => new Date(`${date}T00:00:00Z`).getUTCDay() === 1,
+  'A semana começa na segunda-feira',
+)
+
+/** Cardápio de uma semana (ADR-101). O id é a segunda-feira: não há dois para a mesma semana. */
+export const CasaMenuSchema = z.object({
+  id: CasaWeekSchema,
+  workspaceId: WorkspaceIdSchema,
+  /** De segunda a domingo. Dia sem prato fica vazio. */
+  days: z
+    .array(z.object({ dish: z.string().max(120), note: z.string().max(200) }))
+    .length(CASA_WEEKDAYS.length),
+  /** Um por linha: "Batata: 2 kg". */
+  ingredients: z.string().max(4000),
+  /** Preparações que podem ser adiantadas, uma por linha. */
+  prep: z.string().max(2000),
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  createdBy: z.string().min(1),
+  updatedBy: z.string().min(1),
+  createdAt: UtcInstantSchema,
+  updatedAt: UtcInstantSchema,
+  version: z.number().int().nonnegative(),
+})
+export type CasaMenu = z.infer<typeof CasaMenuSchema>
+
+export const SendMenuInputSchema = z.object({
+  workspaceId: WorkspaceIdSchema,
+  weekStart: CasaWeekSchema,
+  /** Repetir o mesmo id não envia de novo. */
+  requestId: WorkspaceIdSchema,
+})
+export type SendMenuInput = z.infer<typeof SendMenuInputSchema>
+
+/** Envios de cardápio por espaço em 24 horas. */
+export const CASA_MENU_SENDS_PER_DAY = 5
+
+/** Envio de cardápio por e-mail, escrito só pelo servidor. Não guarda endereços. */
+export const CasaMenuSendSchema = z.object({
+  id: WorkspaceIdSchema,
+  workspaceId: WorkspaceIdSchema,
+  weekStart: CasaWeekSchema,
+  recipients: z.number().int().positive(),
+  sentBy: UidSchema,
+  requestedAt: UtcInstantSchema,
+  /** Nulo enquanto o serviço de e-mail não confirma. */
+  sentAt: UtcInstantSchema.nullable(),
+  schemaVersion: z.literal(SCHEMA_VERSION),
+})
+export type CasaMenuSend = z.infer<typeof CasaMenuSendSchema>
+
 /** Partes em milésimos inteiros (1,5 = 1500), para não usar ponto flutuante. */
 export const CASA_PART_SCALE = 1000
 export const CASA_MAX_PART = CASA_MAX_QTY * CASA_PART_SCALE

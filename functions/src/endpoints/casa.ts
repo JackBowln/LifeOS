@@ -1,12 +1,18 @@
+import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 import { onCall } from 'firebase-functions/v2/https'
 import {
   DeletePurchaseInputSchema,
   SavePurchaseInputSchema,
   SaveSettlementInputSchema,
+  SendMenuInputSchema,
 } from '@lifeos/contracts'
 import { createCasaService, type CasaService } from '../application/casa.service'
+import { createCasaMenuService } from '../application/casa-menu.service'
+import { createCasaMenuStore } from '../infrastructure/casa-menu-store'
 import { createCasaStore } from '../infrastructure/casa-store'
+import { RESEND_API_KEY } from '../infrastructure/integrations'
+import { createResendMailer } from '../infrastructure/resend'
 import { parseInput, REGION, requireCaller, run } from './callables'
 
 let service: CasaService | undefined
@@ -39,3 +45,19 @@ export const saveCasaSettlement = onCall(callableOptions, (request) => {
   const input = parseInput(SaveSettlementInputSchema, request.data)
   return run('saveCasaSettlement', () => casa().saveSettlement(input, caller.uid))
 })
+
+/** Envia o cardápio da semana aos membros do espaço com e-mail confirmado (ADR-101). */
+export const sendCasaMenu = onCall(
+  { region: REGION, secrets: [RESEND_API_KEY], timeoutSeconds: 60 },
+  (request) => {
+    const caller = requireCaller(request)
+    const input = parseInput(SendMenuInputSchema, request.data)
+    return run('sendCasaMenu', () =>
+      createCasaMenuService({
+        store: createCasaMenuStore(getFirestore(), getAuth()),
+        mailer: createResendMailer(RESEND_API_KEY.value()),
+        now: () => new Date(),
+      }).send(input, caller.uid),
+    )
+  },
+)

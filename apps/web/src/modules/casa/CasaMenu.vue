@@ -1,0 +1,371 @@
+<script setup lang="ts">
+import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { CASA_WEEKDAYS, menuDates, type CasaMenu } from '@lifeos/contracts'
+import { CasaApiError } from '@/core/casa/casa.repo'
+import { useCasaStore } from '@/core/casa/casa.store'
+import {
+  isEmptyMenu,
+  menuFields,
+  menuListRows,
+  mondayOf,
+  readIngredients,
+  shortDay,
+  weekLabel,
+  type MenuItem,
+} from '@/core/casa/casa.menu'
+import { addDaysTo, todayIn } from '@/core/work/work.logic'
+import { formatDateTime } from '@/shared/lib/format'
+import Button from '@/shared/ui/Button.vue'
+import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+
+const props = defineProps<{ uid: string; timeZone: string }>()
+
+const casa = useCasaStore()
+const busy = ref(false)
+const message = ref('')
+const problem = ref('')
+
+const thisWeek = computed(() => mondayOf(todayIn(props.timeZone)))
+const week = ref(thisWeek.value)
+const dates = computed(() => menuDates(week.value))
+
+/** O que está gravado agora, e a versão em que a edição começou. */
+const saved = computed(() => casa.menus?.find((menu) => menu.id === week.value) ?? null)
+const base = ref<CasaMenu | null>(null)
+const form = reactive(menuFields(null))
+const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(menuFields(base.value)))
+
+function load(): void {
+  base.value = saved.value
+  Object.assign(form, menuFields(saved.value))
+}
+// Mudança feita em outro aparelho entra sozinha, menos por cima do que está sendo digitado.
+watch(saved, () => !dirty.value && load(), { immediate: true })
+
+async function openWeek(target: string): Promise<void> {
+  if (target === week.value) return
+  if (dirty.value && !window.confirm('Descartar as alterações que não foram salvas?')) return
+  week.value = target
+  message.value = ''
+  problem.value = ''
+  review.value = null
+  load()
+  await nextTick(() => document.getElementById('casa-cardapio-semana')?.focus())
+}
+
+function discard(): void {
+  problem.value = ''
+  load()
+}
+
+async function save(): Promise<void> {
+  if (busy.value) return
+  message.value = ''
+  problem.value = ''
+  const items = readIngredients(form.ingredients)
+  if (typeof items === 'string') problem.value = items
+  else if (!base.value && isEmptyMenu(form)) problem.value = 'Escreva pelo menos um prato.'
+  else if ((saved.value?.version ?? -1) !== (base.value?.version ?? -1))
+    problem.value =
+      'Este cardápio mudou em outro aparelho. Copie o que quiser manter e use "Descartar alterações" para ver a versão atual.'
+  if (problem.value) return
+  busy.value = true
+  try {
+    const trimmed = {
+      days: form.days.map(({ dish, note }) => ({ dish: dish.trim(), note: note.trim() })),
+      ingredients: form.ingredients.trim(),
+      prep: form.prep.trim(),
+    }
+    base.value = await casa.saveMenu(base.value, week.value, trimmed, props.uid)
+    Object.assign(form, menuFields(base.value))
+    review.value = null
+    message.value = 'Cardápio salvo.'
+  } catch {
+    problem.value = 'Não foi possível salvar o cardápio. Confira sua conexão e tente de novo.'
+  } finally {
+    busy.value = false
+  }
+}
+
+// ---------- Lista de compras: só entra o que for marcado aqui ----------
+
+const review = ref<MenuItem[] | null>(null)
+const chosen = ref<string[]>([])
+const rows = computed(() => menuListRows(review.value ?? [], casa.shopping, casa.products ?? []))
+
+async function openReview(): Promise<void> {
+  message.value = ''
+  problem.value = ''
+  const items = readIngredients(form.ingredients)
+  if (typeof items === 'string') {
+    problem.value = items
+    return
+  }
+  review.value = items
+  chosen.value = rows.value.filter((row) => !row.onList).map((row) => row.name)
+  await nextTick(() => document.getElementById('casa-cardapio-revisao')?.focus())
+}
+
+async function addToList(): Promise<void> {
+  if (busy.value) return
+  problem.value = ''
+  const items = rows.value
+    .filter((row) => !row.onList && chosen.value.includes(row.name))
+    .map(({ name, qty }) => ({ name, qty }))
+  if (items.length === 0) {
+    problem.value = 'Marque pelo menos um item.'
+    return
+  }
+  busy.value = true
+  try {
+    const count = await casa.addMenuItems(week.value, items, props.uid)
+    review.value = null
+    message.value =
+      count === 1
+        ? '1 item entrou na lista de compras.'
+        : `${count} itens entraram na lista de compras.`
+  } catch {
+    problem.value =
+      'Nada entrou na lista. Ela pode ter mudado em outro aparelho: confira e tente de novo.'
+  } finally {
+    busy.value = false
+  }
+}
+
+// ---------- E-mail ----------
+
+const lastSent = computed(
+  () =>
+    (casa.menuSends ?? [])
+      .flatMap((send) => (send.weekStart === week.value && send.sentAt ? [send.sentAt] : []))
+      .sort()
+      .at(-1) ?? null,
+)
+/** O mesmo pedido repetido depois de uma falha não chega duas vezes. */
+let request = { key: '', id: '' }
+
+async function sendEmail(): Promise<void> {
+  if (busy.value || !saved.value) return
+  const ok = window.confirm(
+    `Enviar o cardápio de ${weekLabel(week.value)} por e-mail? Ele vai para todos os membros deste espaço com e-mail confirmado, inclusive você.`,
+  )
+  if (!ok) return
+  message.value = ''
+  problem.value = ''
+  const key = `${saved.value.workspaceId}/${saved.value.id}/${saved.value.version}`
+  if (request.key !== key) request = { key, id: crypto.randomUUID() }
+  busy.value = true
+  try {
+    const count = await casa.sendMenu(week.value, request.id)
+    request = { key: '', id: '' }
+    message.value =
+      count === 1 ? 'E-mail enviado a 1 pessoa.' : `E-mail enviado a ${count} pessoas.`
+  } catch (failure) {
+    problem.value =
+      failure instanceof CasaApiError ? failure.message : 'Não foi possível enviar o e-mail agora.'
+  } finally {
+    busy.value = false
+  }
+}
+
+const history = computed(() =>
+  (casa.menus ?? []).filter((menu) => !isEmptyMenu(menu)).sort((a, b) => b.id.localeCompare(a.id)),
+)
+const dishCount = (menu: CasaMenu): string => {
+  const count = menu.days.filter((day) => day.dish).length
+  return count === 1 ? '1 prato' : `${count} pratos`
+}
+</script>
+
+<template>
+  <p v-if="casa.menus === null" class="text-sm text-muted-foreground">
+    O cardápio não está disponível agora.
+  </p>
+  <template v-else>
+    <section
+      aria-labelledby="casa-cardapio-semana"
+      class="space-y-4 rounded-lg border border-border bg-card p-5"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2
+          id="casa-cardapio-semana"
+          tabindex="-1"
+          class="scroll-mt-20 text-base font-semibold outline-none"
+        >
+          Semana de {{ weekLabel(week) }}
+        </h2>
+        <div class="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="openWeek(addDaysTo(week, -7))"
+          >
+            Semana anterior
+          </Button>
+          <Button
+            v-if="week !== thisWeek"
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="openWeek(thisWeek)"
+          >
+            Esta semana
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="busy"
+            @click="openWeek(addDaysTo(week, 7))"
+          >
+            Próxima semana
+          </Button>
+        </div>
+      </div>
+
+      <form class="space-y-4" @submit.prevent="save">
+        <fieldset :disabled="busy" class="space-y-4">
+          <legend class="sr-only">Pratos da semana</legend>
+          <div
+            v-for="(day, index) in form.days"
+            :key="index"
+            class="grid gap-2 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)] sm:items-center"
+          >
+            <span class="text-sm font-medium">
+              {{ CASA_WEEKDAYS[index] }}
+              <span class="font-normal text-muted-foreground">{{ shortDay(dates[index]!) }}</span>
+            </span>
+            <input
+              v-model="day.dish"
+              :aria-label="`Prato de ${CASA_WEEKDAYS[index]}`"
+              placeholder="Prato"
+              :class="fieldClass"
+              maxlength="120"
+            />
+            <input
+              v-model="day.note"
+              :aria-label="`Observação de ${CASA_WEEKDAYS[index]}`"
+              placeholder="Observação (opcional)"
+              :class="fieldClass"
+              maxlength="200"
+            />
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="space-y-1">
+              <label for="casa-cardapio-ingredientes" class="text-sm font-medium">
+                Ingredientes
+              </label>
+              <textarea
+                id="casa-cardapio-ingredientes"
+                v-model="form.ingredients"
+                aria-describedby="casa-cardapio-ingredientes-dica"
+                :class="areaClass"
+                rows="6"
+                maxlength="4000"
+              />
+              <p id="casa-cardapio-ingredientes-dica" class="text-xs text-muted-foreground">
+                Um por linha, com a quantidade depois de dois-pontos. Exemplo: Batata: 2 kg
+              </p>
+            </div>
+            <div class="space-y-1">
+              <label for="casa-cardapio-preparo" class="text-sm font-medium">
+                Preparações que podem ser adiantadas
+              </label>
+              <textarea
+                id="casa-cardapio-preparo"
+                v-model="form.prep"
+                :class="areaClass"
+                rows="6"
+                maxlength="2000"
+              />
+            </div>
+          </div>
+        </fieldset>
+        <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
+        <p v-if="message" role="status" class="text-sm">{{ message }}</p>
+        <div class="flex flex-wrap gap-2">
+          <Button type="submit" :busy="busy" :disabled="!dirty">Salvar cardápio</Button>
+          <Button v-if="dirty" variant="ghost" :disabled="busy" @click="discard">
+            Descartar alterações
+          </Button>
+          <template v-else-if="saved">
+            <Button variant="outline" :disabled="busy || !saved.ingredients" @click="openReview">
+              Escolher itens para a lista
+            </Button>
+            <Button variant="outline" :disabled="busy || isEmptyMenu(saved)" @click="sendEmail">
+              Enviar por e-mail
+            </Button>
+          </template>
+        </div>
+        <p v-if="lastSent" class="text-xs text-muted-foreground">
+          Último envio por e-mail: {{ formatDateTime(lastSent, timeZone) }}
+        </p>
+      </form>
+    </section>
+
+    <section
+      v-if="review && !dirty"
+      aria-labelledby="casa-cardapio-revisao"
+      class="space-y-3 rounded-lg border border-border bg-card p-5"
+    >
+      <h2
+        id="casa-cardapio-revisao"
+        tabindex="-1"
+        class="scroll-mt-20 text-base font-semibold outline-none"
+      >
+        Itens para a lista de compras
+      </h2>
+      <p class="text-sm text-muted-foreground">Nada entra na lista até você confirmar.</p>
+      <form class="space-y-3" @submit.prevent="addToList">
+        <ul class="divide-y divide-border">
+          <li v-for="row in rows" :key="row.name">
+            <label class="flex min-h-11 flex-wrap items-center gap-x-2 py-2 text-sm">
+              <input v-model="chosen" type="checkbox" :value="row.name" :disabled="row.onList" />
+              <span>{{ row.name }}</span>
+              <span v-if="row.qty" class="text-muted-foreground">{{ row.qty }}</span>
+              <span v-if="row.onList" class="text-muted-foreground">(já está na lista)</span>
+              <span v-else-if="row.stock" class="text-muted-foreground">
+                (no estoque: {{ row.stock }})
+              </span>
+            </label>
+          </li>
+        </ul>
+        <div class="flex flex-wrap gap-2">
+          <Button type="submit" :busy="busy">Pôr na lista</Button>
+          <Button variant="ghost" :disabled="busy" @click="review = null">Agora não</Button>
+        </div>
+      </form>
+    </section>
+
+    <section
+      aria-labelledby="casa-cardapio-historico"
+      class="space-y-3 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="casa-cardapio-historico" class="text-base font-semibold">Cardápios salvos</h2>
+      <ul v-if="history.length" class="divide-y divide-border text-sm">
+        <li
+          v-for="menu in history"
+          :key="menu.id"
+          class="flex flex-wrap items-center justify-between gap-3 py-2"
+        >
+          <span>
+            {{ weekLabel(menu.id) }}
+            <span class="text-muted-foreground">{{ dishCount(menu) }}</span>
+          </span>
+          <span v-if="menu.id === week" class="text-muted-foreground">Aberta acima</span>
+          <Button
+            v-else
+            variant="ghost"
+            size="sm"
+            :disabled="busy"
+            :aria-label="`Abrir a semana de ${weekLabel(menu.id)}`"
+            @click="openWeek(menu.id)"
+          >
+            Abrir
+          </Button>
+        </li>
+      </ul>
+      <p v-else class="text-sm text-muted-foreground">Nenhum cardápio salvo ainda.</p>
+    </section>
+  </template>
+</template>

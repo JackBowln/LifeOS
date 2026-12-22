@@ -44,7 +44,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento), com ordem, largura e ocultação salvas na conta (ADR-036).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Publicação de 2026-12-22:** regras do Firestore, as 24 funções e o site estão na versão `c5935e9` (até a LIFE-53), após CI verde. Vale sobre as notas mais antigas deste documento que dizem "não publicado", exceto LIFE-13 e LIFE-81, que vieram depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build testado, modo offline ativo e funções recusando chamada anônima. Falta o dono conferir com a própria conta (LIFE-58).
+**Publicação de 2026-12-22:** regras do Firestore, as 24 funções e o site estão na versão `c5935e9` (até a LIFE-53), após CI verde. Vale sobre as notas mais antigas deste documento que dizem "não publicado", exceto LIFE-13, LIFE-81 e LIFE-63, que vieram depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build testado, modo offline ativo e funções recusando chamada anônima. Falta o dono conferir com a própria conta (LIFE-58).
 
 **Backup (LIFE-53, ADR-098):** `tools/backup.mjs` salva Firestore, contas e arquivos e restaura em destino vazio. O ciclo completo foi ensaiado nos emuladores, pelo app, em desktop e celular. Backup do projeto real feito em 2026-12-22; a restauração num projeto novo ainda não foi ensaiada. Procedimento em [BACKUP.md](BACKUP.md).
 
@@ -96,6 +96,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 ## Casa — o que existe agora
 
 - **Leitura de recibo na compra (ADR-085):** Nova compra aceita foto de recibo com autorização; o rascunho preenche os itens para revisão. A foto é reduzida no aparelho e vai sem localização. Não testada com recibo real.
+- **Cardápio semanal (LIFE-63, ADR-101):** aba Cardápio com os sete dias, ingredientes, preparações e semanas salvas. Ingredientes vão para a lista de compras após revisão, sem duplicar. Envio por e-mail aos membros do espaço, com confirmação. Regras, função e tela **não publicadas**. E2E em desktop e celular; nenhum e-mail real foi enviado.
 - **Pagadores, taxas e exclusão de compra (LIFE-81, ADR-100):** mais de um pagador, desconto geral, entrega e sacolas, quantidade com até três casas e exclusão com confirmação. Funções e tela **não publicadas**. E2E em desktop e celular.
 - **Rateio completo e edição de compra (LIFE-13, ADR-099):** divisão por item, quantidade, peso e valor fixo com o resto por partes; devolução; conta de cada pessoa antes de registrar e no Histórico; edição com recusa de versão desatualizada; acerto parcial, inclusive de quem saiu da casa. Funções e tela **não publicadas**. E2E em desktop e celular.
 - **Produtos e estoque (LIFE-14, ADR-097):** aba Estoque na Casa com cadastro, quantidade, mínimo, local e arquivamento. Itens de uma compra entram no estoque após revisão, uma vez por compra. Contagem por texto ou ditado do navegador, também com revisão. Publicado em 2026-12-22. E2E em desktop e celular com ditado simulado; ditado real não testado.

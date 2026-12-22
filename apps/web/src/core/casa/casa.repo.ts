@@ -12,6 +12,8 @@ import { httpsCallable } from 'firebase/functions'
 import type { z } from 'zod'
 import {
   CasaGroupSchema,
+  CasaMenuSchema,
+  CasaMenuSendSchema,
   CasaPersonLinkSchema,
   CasaPersonSchema,
   CasaProductSchema,
@@ -20,6 +22,7 @@ import {
   CasaShoppingItemSchema,
   CasaStockEntrySchema,
   type CasaGroup,
+  type CasaMenu,
   type CasaPerson,
   type CasaPersonLinkInput,
   type CasaProduct,
@@ -32,6 +35,7 @@ import {
   type ReceiptDraft,
   type SavePurchaseInput,
   type SaveSettlementInput,
+  type SendMenuInput,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
 
@@ -43,6 +47,8 @@ export const CASA_COLLECTIONS = {
   products: 'casaProducts',
   stockEntries: 'casaStockEntries',
   shopping: 'casaShopping',
+  menus: 'casaMenus',
+  menuSends: 'casaMenuSends',
   purchases: 'casaPurchases',
   settlements: 'casaSettlements',
 } as const
@@ -88,15 +94,17 @@ export const casaSchemas = {
   products: CasaProductSchema,
   stockEntries: CasaStockEntrySchema,
   shopping: CasaShoppingItemSchema,
+  menus: CasaMenuSchema,
+  menuSends: CasaMenuSendSchema,
   purchases: CasaPurchaseSchema,
   settlements: CasaSettlementSchema,
 }
 
-/** Grava pessoa, grupo ou item da lista (escrita direta, com versão otimista nas regras). */
+/** Grava pessoa, grupo, item da lista ou cardápio (escrita direta, com versão otimista nas regras). */
 export async function writeCasaRecord(
   workspaceId: string,
-  name: (typeof CASA_COLLECTIONS)['people' | 'groups' | 'shopping'],
-  record: CasaPerson | CasaGroup | CasaShoppingItem,
+  name: (typeof CASA_COLLECTIONS)['people' | 'groups' | 'shopping' | 'menus'],
+  record: CasaPerson | CasaGroup | CasaShoppingItem | CasaMenu,
 ): Promise<void> {
   const { db } = getFirebase()
   await setDoc(doc(db, `workspaces/${workspaceId}/${name}/${record.id}`), record)
@@ -116,7 +124,20 @@ export async function writeCasaProducts(
   await batch.commit()
 }
 
-/** Chama uma função de dinheiro. O servidor recalcula e confere tudo. */
+/** Grava itens da lista num lote só: ou entram todos, ou nenhum. */
+export async function writeCasaShopping(
+  workspaceId: string,
+  items: CasaShoppingItem[],
+): Promise<void> {
+  const { db } = getFirebase()
+  const batch = writeBatch(db)
+  for (const item of items) {
+    batch.set(doc(db, `workspaces/${workspaceId}/${CASA_COLLECTIONS.shopping}/${item.id}`), item)
+  }
+  await batch.commit()
+}
+
+/** Chama uma função do servidor, que confere tudo de novo. */
 async function callCasa<I, O>(name: string, input: I): Promise<O> {
   const { functions } = getFirebase()
   try {
@@ -138,6 +159,10 @@ export function deletePurchaseCall(input: DeletePurchaseInput): Promise<CasaPurc
 
 export function saveSettlementCall(input: SaveSettlementInput): Promise<CasaSettlement> {
   return callCasa<SaveSettlementInput, CasaSettlement>('saveCasaSettlement', input)
+}
+
+export function sendMenuCall(input: SendMenuInput): Promise<{ recipients: number }> {
+  return callCasa<SendMenuInput, { recipients: number }>('sendCasaMenu', input)
 }
 
 /** Vincula a conta de quem está usando o app (só o dono do espaço; os demais, por convite). */

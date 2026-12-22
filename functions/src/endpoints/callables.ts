@@ -61,6 +61,11 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'casa.version_conflict': 'failed-precondition',
   'casa.person_linked': 'failed-precondition',
   'casa.account_linked': 'failed-precondition',
+  'casa.menu_missing': 'failed-precondition',
+  'mail.not_configured': 'failed-precondition',
+  'mail.no_recipients': 'failed-precondition',
+  'mail.quota_exceeded': 'resource-exhausted',
+  'mail.refused': 'failed-precondition',
 }
 
 let service: SpaceService | undefined
