@@ -69,4 +69,4 @@ O caminho é um projeto Firebase novo, nunca por cima do atual.
 
 `pnpm test:backup` faz o ciclo completo nos emuladores, pelo app: cria conta, compra e nota com imagem, salva, apaga tudo, restaura, entra e confere. Também verifica as recusas: destino ocupado, projeto real sem confirmação, pasta dentro do repositório e backup alterado. O CI roda esse ensaio a cada envio.
 
-**Ainda não feito:** backup do projeto real e restauração num projeto Firebase novo.
+O backup do projeto real foi feito em 2026-12-22. **Ainda não feito:** restauração num projeto Firebase novo.

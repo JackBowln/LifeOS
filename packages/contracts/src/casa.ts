@@ -184,10 +184,36 @@ export const CasaPurchaseItemSchema = z.object({
   name: z.string().trim().min(1).max(120),
   /** Negativo numa devolução: quem pagou recebeu o dinheiro de volta. */
   unitCents: z.number().int().min(-CASA_MAX_CENTS).max(CASA_MAX_CENTS),
-  qty: z.number().int().min(1).max(999),
+  /** Até três casas decimais: 0,35 kg é 0.35. */
+  qty: z
+    .number()
+    .min(0.001)
+    .max(999)
+    .refine((qty) => Math.round(qty * 1000) / 1000 === qty, 'Casas decimais demais'),
   discountCents: z.number().int().min(0).max(CASA_MAX_CENTS),
 })
 export type CasaPurchaseItem = z.infer<typeof CasaPurchaseItemSchema>
+
+/** Valores da compra inteira, fora dos itens. */
+export const CasaExtrasSchema = z.object({
+  discountCents: z.number().int().min(0).max(CASA_MAX_CENTS),
+  deliveryCents: z.number().int().min(0).max(CASA_MAX_CENTS),
+  bagCents: z.number().int().min(0).max(CASA_MAX_CENTS),
+})
+export type CasaExtras = z.infer<typeof CasaExtrasSchema>
+
+/** Quanto cada um pagou, só quando foi mais de uma pessoa. O primeiro é o `payerId`. */
+export const CasaPayersSchema = z
+  .array(
+    z.object({ personId: WorkspaceIdSchema, cents: z.number().int().min(1).max(CASA_MAX_CENTS) }),
+  )
+  .min(2)
+  .max(CASA_MAX_PARTICIPANTS)
+  .refine(
+    (payers) => new Set(payers.map(({ personId }) => personId)).size === payers.length,
+    'Pagador repetido',
+  )
+export type CasaPayers = z.infer<typeof CasaPayersSchema>
 
 /** Pedido de gravação de compra. O servidor recalcula o total e a divisão. */
 export const SavePurchaseInputSchema = z.object({
@@ -198,7 +224,9 @@ export const SavePurchaseInputSchema = z.object({
   description: z.string().trim().min(1).max(120),
   currency: CurrencyCodeSchema,
   items: z.array(CasaPurchaseItemSchema).min(1).max(CASA_MAX_ITEMS),
+  extras: CasaExtrasSchema.optional(),
   payerId: WorkspaceIdSchema,
+  payers: CasaPayersSchema.optional(),
   participantIds: z
     .array(WorkspaceIdSchema)
     .min(1)
@@ -212,6 +240,13 @@ export const SavePurchaseInputSchema = z.object({
 })
 export type SavePurchaseInput = z.infer<typeof SavePurchaseInputSchema>
 
+export const DeletePurchaseInputSchema = z.object({
+  workspaceId: WorkspaceIdSchema,
+  purchaseId: WorkspaceIdSchema,
+  baseVersion: z.number().int().nonnegative(),
+})
+export type DeletePurchaseInput = z.infer<typeof DeletePurchaseInputSchema>
+
 export const CasaPurchaseSchema = z.object({
   id: WorkspaceIdSchema,
   workspaceId: WorkspaceIdSchema,
@@ -220,7 +255,9 @@ export const CasaPurchaseSchema = z.object({
   currency: CurrencyCodeSchema,
   items: z.array(CasaPurchaseItemSchema).min(1).max(CASA_MAX_ITEMS),
   totalCents: z.number().int().min(-CASA_MAX_CENTS).max(CASA_MAX_CENTS),
+  extras: CasaExtrasSchema.optional(),
   payerId: WorkspaceIdSchema,
+  payers: CasaPayersSchema.optional(),
   participantIds: z.array(WorkspaceIdSchema).min(1).max(CASA_MAX_PARTICIPANTS),
   groupId: WorkspaceIdSchema.optional(),
   split: CasaSplitSchema,
@@ -233,6 +270,8 @@ export const CasaPurchaseSchema = z.object({
   version: z.number().int().positive().optional(),
   updatedBy: z.string().min(1).optional(),
   updatedAt: UtcInstantSchema.optional(),
+  /** Excluída: o registro fica, mas sai da tela e dos saldos. */
+  deletedAt: UtcInstantSchema.optional(),
 })
 export type CasaPurchase = z.infer<typeof CasaPurchaseSchema>
 
@@ -266,7 +305,14 @@ export type CasaSettlement = z.infer<typeof CasaSettlementSchema>
 
 /** Erro de cálculo com código estável (o servidor converte em mensagem em PT-BR). */
 export class CasaMoneyError extends Error {
-  constructor(readonly code: 'casa.split_mismatch' | 'casa.item_invalid' | 'casa.total_invalid') {
+  constructor(
+    readonly code:
+      | 'casa.split_mismatch'
+      | 'casa.item_invalid'
+      | 'casa.total_invalid'
+      | 'casa.extras_invalid'
+      | 'casa.payers_mismatch',
+  ) {
     super(code)
     this.name = 'CasaMoneyError'
   }
@@ -274,19 +320,66 @@ export class CasaMoneyError extends Error {
 
 /** Valor de um item: preço × quantidade − desconto. Negativo numa devolução. */
 export function itemTotalCents(item: Omit<CasaPurchaseItem, 'name'>): number {
-  const gross = item.unitCents * item.qty
+  // Meio centavo sobe, com o mesmo resultado na compra e na devolução.
+  const milli = Math.abs(item.unitCents) * Math.round(item.qty * 1000)
+  const gross = Math.round(milli / 1000) * (item.unitCents < 0 ? -1 : 1) || 0
   if (item.discountCents > Math.max(gross, 0)) throw new CasaMoneyError('casa.item_invalid')
   return gross - item.discountCents
 }
 
-/** Total da compra: soma dos itens. Negativo quando as devoluções passam das compras. */
-export function purchaseTotalCents(items: readonly CasaPurchaseItem[]): number {
+/** Total da compra: itens, mais taxas, menos desconto. Negativo quando as devoluções passam das compras. */
+export function purchaseTotalCents(
+  items: readonly CasaPurchaseItem[],
+  extras?: CasaExtras,
+): number {
   let total = 0
+  let bought = 0
   for (const item of items) {
-    total += itemTotalCents(item)
+    const cents = itemTotalCents(item)
+    total += cents
+    bought += Math.max(cents, 0)
     if (Math.abs(total) > CASA_MAX_CENTS) throw new CasaMoneyError('casa.total_invalid')
   }
-  return total
+  const net = extrasCents(extras)
+  if (extras && (extras.discountCents > bought || (net !== 0 && bought === 0))) {
+    throw new CasaMoneyError('casa.extras_invalid')
+  }
+  if (Math.abs(total + net) > CASA_MAX_CENTS) throw new CasaMoneyError('casa.total_invalid')
+  return total + net
+}
+
+function extrasCents(extras?: CasaExtras): number {
+  return extras ? extras.deliveryCents + extras.bagCents - extras.discountCents : 0
+}
+
+/** Valor de cada item já com a parte dele nas taxas e no desconto, na proporção do preço. */
+export function itemsWithExtras(
+  items: readonly CasaPurchaseItem[],
+  extras?: CasaExtras,
+): { totalCents: number; extraCents: number }[] {
+  purchaseTotalCents(items, extras)
+  const totals = items.map(itemTotalCents)
+  const net = extrasCents(extras)
+  if (net === 0) return totals.map((totalCents) => ({ totalCents, extraCents: 0 }))
+  const ids = items.map((_, index) => String(index))
+  const parts = Object.fromEntries(totals.map((cents, index) => [index, Math.max(cents, 0)]))
+  const shares = splitAmount(net, ids, { method: 'weight', parts })
+  return totals.map((cents, index) => {
+    const extraCents = shares[index]?.cents ?? 0
+    return { totalCents: cents + extraCents, extraCents }
+  })
+}
+
+/** Confere se o que foi pago fecha com o total. Numa devolução, é o que cada um recebeu. */
+export function checkPayers(
+  { payerId, payers }: Pick<SavePurchaseInput, 'payerId' | 'payers'>,
+  totalCents: number,
+): void {
+  if (!payers) return
+  const paid = payers.reduce((sum, { cents }) => sum + cents, 0)
+  if (paid !== Math.abs(totalCents) || payers[0]?.personId !== payerId) {
+    throw new CasaMoneyError('casa.payers_mismatch')
+  }
 }
 
 /** A conta de uma pessoa: cents = fixedCents + (poolCents × part ÷ partTotal, sem fração) + roundingCents. */
@@ -368,18 +461,31 @@ export function splitAmount(
 export interface CasaPurchaseLine {
   item: CasaPurchaseItem | null
   totalCents: number
+  /** Taxas e desconto que já estão em totalCents; só na divisão por item. */
+  extraCents: number
   split: CasaSimpleSplit
   parts: Record<string, CasaSharePart>
 }
 
-type Divisible = Pick<SavePurchaseInput, 'items' | 'participantIds' | 'split'>
+type Divisible = Pick<SavePurchaseInput, 'items' | 'extras' | 'participantIds' | 'split'>
 
 /** Como o valor de cada pessoa é formado, linha a linha. */
-export function purchaseLines({ items, participantIds, split }: Divisible): CasaPurchaseLine[] {
-  const totalCents = purchaseTotalCents(items)
+export function purchaseLines({
+  items,
+  extras,
+  participantIds,
+  split,
+}: Divisible): CasaPurchaseLine[] {
+  const totalCents = purchaseTotalCents(items, extras)
   if (split.method !== 'items') {
     return [
-      { item: null, totalCents, split, parts: splitAmount(totalCents, participantIds, split) },
+      {
+        item: null,
+        totalCents,
+        extraCents: 0,
+        split,
+        parts: splitAmount(totalCents, participantIds, split),
+      },
     ]
   }
   const everyone = new Set(participantIds)
@@ -390,12 +496,14 @@ export function purchaseLines({ items, participantIds, split }: Divisible): Casa
   ) {
     throw new CasaMoneyError('casa.split_mismatch')
   }
+  const totals = itemsWithExtras(items, extras)
   return items.map((item, index) => {
     const entry = split.items[index]!
-    const cents = itemTotalCents(item)
+    const { totalCents: cents, extraCents } = totals[index]!
     return {
       item,
       totalCents: cents,
+      extraCents,
       split: entry.split,
       parts: splitAmount(cents, entry.participantIds, entry.split),
     }
@@ -421,7 +529,10 @@ function sameKeys(keys: readonly string[], ids: readonly string[]): boolean {
 export type CasaBalances = Record<string, Record<string, number>>
 
 export function computeBalances(
-  purchases: readonly Pick<CasaPurchase, 'currency' | 'payerId' | 'totalCents' | 'shares'>[],
+  purchases: readonly Pick<
+    CasaPurchase,
+    'currency' | 'payerId' | 'payers' | 'totalCents' | 'shares'
+  >[],
   settlements: readonly Pick<CasaSettlement, 'currency' | 'fromId' | 'toId' | 'cents'>[],
 ): CasaBalances {
   const balances: CasaBalances = {}
@@ -430,7 +541,12 @@ export function computeBalances(
     byPerson[personId] = (byPerson[personId] ?? 0) + cents
   }
   for (const purchase of purchases) {
-    bump(purchase.currency, purchase.payerId, purchase.totalCents)
+    if (purchase.payers) {
+      const sign = purchase.totalCents < 0 ? -1 : 1
+      for (const { personId, cents } of purchase.payers) {
+        bump(purchase.currency, personId, sign * cents)
+      }
+    } else bump(purchase.currency, purchase.payerId, purchase.totalCents)
     for (const [personId, share] of Object.entries(purchase.shares)) {
       bump(purchase.currency, personId, -share)
     }

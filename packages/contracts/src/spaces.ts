@@ -132,6 +132,8 @@ export const SpaceErrorCodes = [
   'casa.split_mismatch',
   'casa.item_invalid',
   'casa.total_invalid',
+  'casa.extras_invalid',
+  'casa.payers_mismatch',
   'casa.person_invalid',
   'casa.group_invalid',
   'casa.version_conflict',

@@ -931,5 +931,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Edição:** a mesma função `saveCasaPurchase`, com `baseVersion`. O servidor compara e grava numa transação: versão diferente é recusada sem gravar, e o reenvio do mesmo pedido devolve o que já está gravado. As regras continuam negando escrita direta.
 - **Quem saiu da casa** continua nas compras em que estava, inclusive ao editar, e pode acertar o saldo. Não entra em compra nova. Antes, o acerto de quem saiu era recusado.
 - **Acerto parcial:** valor opcional, até o que é devido.
-- **Limites:** editar não muda o estoque nem guarda o texto anterior. Um pagador por compra, sem desconto geral, taxas ou quantidade decimal (LIFE-81).
+- **Limites:** editar não muda o estoque nem guarda o texto anterior. Vários pagadores, taxas, quantidade decimal e exclusão vieram na ADR-100.
 - **Publicação:** funções antes do site. Um app aberto na versão antiga não entende as formas novas e ignora essas compras no saldo até recarregar.
+
+## ADR-100 — Casa: vários pagadores, taxas, quantidade decimal e exclusão de compra
+
+- **Vários pagadores:** campo opcional `payers`, com o valor de cada um. Com um pagador só, nada muda: vale `payerId`. A soma tem que ser exatamente o total, conferida no servidor. Numa devolução, é o que cada um recebeu.
+- **Taxas e desconto:** `extras` guarda desconto geral, entrega e sacolas da compra inteira. Na divisão por item, são repartidos na proporção do valor de cada item comprado; itens devolvidos não entram. Desconto maior que os itens é recusado, e não limitado em silêncio.
+- **Quantidade decimal:** até três casas. O valor do item é arredondado uma vez, ao centavo, com o meio centavo para cima, igual na compra e na devolução.
+- **Excluir** marca `deletedAt` pela função nova `deleteCasaPurchase`; o registro não é apagado. Assim, um reenvio atrasado do registro não traz a compra de volta, e a versão continua protegendo contra edição ao mesmo tempo. Acertos e estoque não mudam, e a confirmação diz isso.
+- **Limite:** não há tela para restaurar uma compra excluída.
+- **Publicação:** funções antes do site. Um app aberto na versão antiga ainda soma compras excluídas e credita tudo ao primeiro pagador até recarregar.

@@ -27,6 +27,7 @@ import {
   type CasaSettlement,
   type CasaShoppingItem,
   type CasaStockEntry,
+  type DeletePurchaseInput,
   type ReadReceiptInput,
   type ReceiptDraft,
   type SavePurchaseInput,
@@ -129,6 +130,10 @@ async function callCasa<I, O>(name: string, input: I): Promise<O> {
 
 export function savePurchaseCall(input: SavePurchaseInput): Promise<CasaPurchase> {
   return callCasa<SavePurchaseInput, CasaPurchase>('saveCasaPurchase', input)
+}
+
+export function deletePurchaseCall(input: DeletePurchaseInput): Promise<CasaPurchase> {
+  return callCasa<DeletePurchaseInput, CasaPurchase>('deleteCasaPurchase', input)
 }
 
 export function saveSettlementCall(input: SaveSettlementInput): Promise<CasaSettlement> {

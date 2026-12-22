@@ -5,9 +5,9 @@ status: To Do
 assignee:
   - '@dono'
 created_date: '2026-12-22T16:27:44Z'
-updated_date: '2026-12-22T18:03:25Z'
+updated_date: '2026-12-22T22:15:09Z'
 field_updated_at:
-  content: '2026-12-22T18:03:25.874Z'
+  content: '2026-12-22T22:15:09.156Z'
 labels:
   - acao-do-dono
   - musica
@@ -33,3 +33,9 @@ Conexões anteriores ao ADR-062 não liberam a faixa atual. Antes, é preciso pu
 <!-- AC:BEGIN -->
 - [ ] #1 A faixa atual, os recentes e os controles funcionam com a conta do dono
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-22: funções do Spotify publicadas. Já dá para desconectar e conectar de novo em Configurações.
+<!-- SECTION:NOTES:END -->

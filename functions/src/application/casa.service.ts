@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import {
   CasaMoneyError,
+  checkPayers,
   purchaseShares,
   purchaseTotalCents,
   type CasaPurchase,
   type CasaSettlement,
+  type DeletePurchaseInput,
   type SavePurchaseInput,
   type SaveSettlementInput,
   type WorkspaceRole,
@@ -36,12 +38,22 @@ export interface CasaStore {
 
 export interface CasaService {
   savePurchase(input: SavePurchaseInput, uid: string): Promise<CasaPurchase>
+  deletePurchase(input: DeletePurchaseInput, uid: string): Promise<CasaPurchase>
   saveSettlement(input: SaveSettlementInput, uid: string): Promise<CasaSettlement>
 }
 
 export interface CasaDeps {
   store: CasaStore
   now: () => Date
+}
+
+/** Todo mundo citado na compra. */
+function peopleIn({
+  payerId,
+  payers,
+  participantIds,
+}: Pick<CasaPurchase, 'payerId' | 'payers' | 'participantIds'>): string[] {
+  return [payerId, ...(payers ?? []).map(({ personId }) => personId), ...participantIds]
 }
 
 export function createCasaService(deps: CasaDeps): CasaService {
@@ -81,10 +93,11 @@ export function createCasaService(deps: CasaDeps): CasaService {
         deps.store.activePersonIds(workspaceId),
         groupId === undefined ? null : deps.store.groupMemberIds(workspaceId, groupId),
       ])
-      const totalCents = money(() => purchaseTotalCents(content.items))
+      const totalCents = money(() => purchaseTotalCents(content.items, content.extras))
+      money(() => checkPayers(content, totalCents))
       const shares = money(() => purchaseShares(content))
       const now = deps.now().toISOString()
-      const people = [content.payerId, ...participantIds]
+      const people = peopleIn(content)
 
       if (baseVersion === undefined) {
         requirePeople(people, active)
@@ -103,7 +116,7 @@ export function createCasaService(deps: CasaDeps): CasaService {
       }
 
       return deps.store.updatePurchase(workspaceId, purchaseId, (current) => {
-        if (!current) throw new DomainError('casa.version_conflict')
+        if (!current || current.deletedAt) throw new DomainError('casa.version_conflict')
         const { id, schemaVersion, createdBy, createdAt } = current
         const next: CasaPurchase = {
           id,
@@ -125,12 +138,25 @@ export function createCasaService(deps: CasaDeps): CasaService {
           throw new DomainError('casa.version_conflict')
         }
         // Quem já saiu da casa continua na compra em que estava.
-        requirePeople(people, new Set([...active, current.payerId, ...current.participantIds]))
+        requirePeople(people, new Set([...active, ...peopleIn(current)]))
         const sameGroup =
           groupId === current.groupId &&
           isDeepStrictEqual(new Set(participantIds), new Set(current.participantIds))
         if (groupId !== undefined && !sameGroup) requireGroup(participantIds, members, active)
         return next
+      })
+    },
+
+    async deletePurchase({ workspaceId, purchaseId, baseVersion }, uid) {
+      await requireWriter(workspaceId, uid)
+      const now = deps.now().toISOString()
+      return deps.store.updatePurchase(workspaceId, purchaseId, (current) => {
+        if (current?.deletedAt) return current
+        if (!current || (current.version ?? 0) !== baseVersion) {
+          throw new DomainError('casa.version_conflict')
+        }
+        const version = baseVersion + 1
+        return { ...current, version, updatedBy: uid, updatedAt: now, deletedAt: now }
       })
     },
 

@@ -5,9 +5,9 @@ status: To Do
 assignee:
   - '@dono'
 created_date: '2026-12-22T16:27:44Z'
-updated_date: '2026-12-22T21:03:24Z'
+updated_date: '2026-12-22T22:15:09Z'
 field_updated_at:
-  content: '2026-12-22T21:03:24.939Z'
+  content: '2026-12-22T22:15:09.095Z'
 labels:
   - acao-do-dono
   - casa
@@ -22,6 +22,8 @@ ordinal: 62000
 workflow_history:
   - at: '2026-12-22T16:27:44Z'
     status: To Do
+  - at: '2026-12-22T22:15:09Z'
+    checked: {ac: [1]}
 ---
 
 ## Description
@@ -32,7 +34,7 @@ Segundo o ADR-084, sem as regras a Casa recusa pessoas e lista em produção. O 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 O dono autorizou a publicação
+- [x] #1 O dono autorizou a publicação
 - [ ] #2 Regras e hosting foram publicados e a Casa grava em produção
 <!-- AC:END -->
 
@@ -44,4 +46,6 @@ LIFE-8 (ADR-093): os cartões do Kanban têm campos novos. Publicar regras e fun
 LIFE-9 (ADR-094): o arraste no Kanban grava a posição do cartão. Com as regras antigas, arrastar para outra coluna é recusado: publicar as regras antes do hosting.
 
 LIFE-10 (ADR-095): as notas guardam imagens enviadas. Publicar as funções antes do hosting; com a função antiga, a limpeza de anexos apagaria essas imagens.
+
+2026-12-22: regras, 24 funções e site publicados na versão c5935e9, após CI verde e backup. Falta o dono gravar algo na Casa com a própria conta para concluir o critério 2.
 <!-- SECTION:NOTES:END -->

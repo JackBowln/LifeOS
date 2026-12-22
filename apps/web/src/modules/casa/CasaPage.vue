@@ -4,7 +4,9 @@ import { RouterLink } from 'vue-router'
 import {
   CASA_MAX_ITEMS,
   CASA_MAX_PARTICIPANTS,
+  itemsWithExtras,
   purchaseLines,
+  purchaseTotalCents,
   type CasaPerson,
   type CasaPurchase,
   type CasaShoppingItem,
@@ -16,6 +18,7 @@ import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
+import { centsToAmountText } from '@/core/finance/finance.logic'
 import { makeThumbnail } from '@/core/attachments/attachment-image'
 import {
   RECEIPT_MAX_SIDE,
@@ -27,11 +30,15 @@ import { purchaseToItems } from '@/core/casa/casa.stock'
 import { isSamePurchase } from '@/core/casa/casa.retry'
 import {
   METHOD_LABEL,
+  emptyExtras,
   emptyRow,
   emptySplit,
+  extrasToFields,
   purchaseToFields,
+  readExtras,
   readItemSplits,
   readItems,
+  readPayers,
   readSplit,
   settlementCents,
   type DraftItemRow,
@@ -55,6 +62,12 @@ const auth = useAuthStore()
 const preferences = usePreferencesStore()
 
 const CURRENCIES = ['EUR', 'BRL', 'USD'] as const
+const EXTRA_LABEL = {
+  discount: 'Desconto geral',
+  delivery: 'Taxa de entrega',
+  bags: 'Sacolas',
+} as const
+
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const uid = computed(() => auth.user?.uid ?? '')
 // Sem espaço carregado, escrever falharia: as ações ficam desligadas até o espaço chegar.
@@ -229,6 +242,10 @@ const purchase = reactive({
   date: '',
   currency: '',
   payerId: '',
+  /** Mais de uma pessoa pagou: valor digitado por pessoa. */
+  manyPayers: false,
+  paid: {} as Record<string, string>,
+  extras: emptyExtras(),
   participantIds: [] as string[],
   /** Casal ou grupo escolhido; vazio quando as pessoas são marcadas uma a uma. */
   groupId: '',
@@ -250,10 +267,16 @@ const editing = ref<CasaPurchase | null>(null)
 /** Quem já saiu da casa continua na compra em que estava. */
 const formPeople = computed(() => {
   const kept = editing.value
-  return casa.people.filter(
-    ({ id, active }) =>
-      active || (kept && (kept.payerId === id || kept.participantIds.includes(id))),
-  )
+  return casa.people
+    .filter(
+      ({ id, active }) =>
+        active ||
+        (kept &&
+          (kept.payerId === id ||
+            kept.payers?.some(({ personId }) => personId === id) ||
+            kept.participantIds.includes(id))),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
 })
 const activeIds = computed(() => casa.activePeople.map((person) => person.id))
 const participantsOrder = computed(() => formPeople.value.map((person) => person.id))
@@ -271,6 +294,9 @@ function resetPurchase(): void {
   purchase.date = todayIn(timeZone.value, new Date())
   purchase.currency = (CURRENCIES as readonly string[]).includes(currency) ? currency : 'EUR'
   purchase.payerId = activeIds.value[0] ?? ''
+  purchase.manyPayers = false
+  purchase.paid = {}
+  purchase.extras = emptyExtras()
   purchase.participantIds = [...activeIds.value]
   purchase.groupId = ''
   purchase.items = [emptyRow()]
@@ -294,6 +320,11 @@ function startEdit(entry: CasaPurchase): void {
   purchase.date = entry.date
   purchase.currency = entry.currency
   purchase.payerId = entry.payerId
+  purchase.manyPayers = entry.payers !== undefined
+  purchase.paid = Object.fromEntries(
+    (entry.payers ?? []).map(({ personId, cents }) => [personId, centsToAmountText(cents)]),
+  )
+  purchase.extras = extrasToFields(entry.extras)
   purchase.participantIds = [...entry.participantIds]
   purchase.groupId = entry.groupId ?? ''
   purchase.items = fields.items
@@ -387,12 +418,15 @@ function toggleRowPerson(row: DraftItemRow, id: string, checked: boolean): void 
 }
 
 /** Itens e divisão digitados, ou o problema a mostrar. */
-function readDivision(): Pick<SavePurchaseInput, 'items' | 'participantIds' | 'split'> | string {
+function readDivision():
+  Pick<SavePurchaseInput, 'items' | 'extras' | 'participantIds' | 'split'> | string {
   const participantIds = [...purchase.participantIds]
   if (participantIds.length === 0) return 'Escolha pelo menos uma pessoa para dividir.'
   if (participantIds.length > CASA_MAX_PARTICIPANTS) return 'Participantes demais.'
   const read = readItems(purchase.items)
   if (typeof read === 'string') return read
+  const extras = readExtras(purchase.extras)
+  if (typeof extras === 'string') return extras
   const split = purchase.byItem
     ? readItemSplits(
         read.map(({ row }) => row),
@@ -401,7 +435,47 @@ function readDivision(): Pick<SavePurchaseInput, 'items' | 'participantIds' | 's
       )
     : readSplit(purchase.split, participantIds, nameOf)
   if (typeof split === 'string') return split
-  return { items: read.map(({ item }) => item), participantIds, split }
+  return {
+    items: read.map(({ item }) => item),
+    ...(extras ? { extras } : {}),
+    participantIds,
+    split,
+  }
+}
+
+/** Valor de cada linha já com taxas e desconto, para quem divide por item com valor fixo. */
+const rowTotals = computed(() => {
+  const read = readItems(purchase.items)
+  const extras = readExtras(purchase.extras)
+  if (typeof read === 'string' || typeof extras === 'string') return new Map<DraftItemRow, string>()
+  try {
+    const totals = itemsWithExtras(
+      read.map(({ item }) => item),
+      extras,
+    )
+    return new Map(
+      read.map(({ row }, index) => [row, money(totals[index]!.totalCents, purchase.currency)]),
+    )
+  } catch {
+    return new Map<DraftItemRow, string>()
+  }
+})
+
+/** Quem pagou, ou o problema a mostrar. O total que não fecha fica para o servidor explicar. */
+function readPaid(
+  division: Pick<SavePurchaseInput, 'items' | 'extras'>,
+): Pick<SavePurchaseInput, 'payerId' | 'payers'> | string {
+  const { payerId } = purchase
+  if (!purchase.manyPayers) return payerId ? { payerId } : 'Escolha quem pagou.'
+  let total: number
+  try {
+    total = purchaseTotalCents(division.items, division.extras)
+  } catch {
+    return { payerId }
+  }
+  return readPayers(purchase.paid, participantsOrder.value, total, nameOf, (cents) =>
+    money(cents, purchase.currency),
+  )
 }
 
 /** Mostra a conta antes de registrar, só quando ela fecha. */
@@ -419,16 +493,17 @@ const preview = computed(() => {
 function buildPurchaseInput(): SavePurchaseInput | string {
   const description = purchase.description.trim()
   if (!description) return 'Informe uma descrição para a compra.'
-  if (!purchase.payerId) return 'Escolha quem pagou.'
   const division = readDivision()
   if (typeof division === 'string') return division
+  const paid = readPaid(division)
+  if (typeof paid === 'string') return paid
   return {
     workspaceId: casa.workspaceId ?? '',
     purchaseId,
     date: purchase.date,
     description,
     currency: purchase.currency,
-    payerId: purchase.payerId,
+    ...paid,
     ...(purchase.groupId ? { groupId: purchase.groupId } : {}),
     ...division,
     ...(editing.value ? { baseVersion: editing.value.version ?? 0 } : {}),
@@ -600,6 +675,36 @@ const openShares = reactive(new Set<string>())
 function toggleShares(id: string, open: boolean): void {
   if (open) openShares.add(id)
   else openShares.delete(id)
+}
+
+const deletingId = ref<string | null>(null)
+async function removePurchase(entry: CasaPurchase): Promise<void> {
+  const inStock = stockedIds.value.has(entry.id) ? ' O que entrou no estoque continua lá.' : ''
+  if (
+    !window.confirm(
+      `Excluir a compra "${entry.description}", de ${money(entry.totalCents, entry.currency)}? Os saldos são refeitos sem ela, e os acertos já registrados continuam valendo.${inStock}`,
+    )
+  ) {
+    return
+  }
+  deletingId.value = entry.id
+  message.value = ''
+  try {
+    await casa.deletePurchase(entry)
+    if (editing.value?.id === entry.id) resetPurchase()
+    if (stockPurchase.value?.id === entry.id) stockPurchase.value = null
+    message.value = `Compra "${entry.description}" excluída.`
+  } catch (error) {
+    message.value =
+      error instanceof CasaApiError ? error.message : 'Não foi possível excluir agora.'
+  } finally {
+    deletingId.value = null
+  }
+}
+
+function payersText({ payerId, payers, currency }: CasaPurchase): string {
+  if (!payers) return nameOf(payerId)
+  return payers.map((p) => `${nameOf(p.personId)} (${money(p.cents, currency)})`).join(' e ')
 }
 
 const balanceCurrencies = computed(() => Object.keys(casa.balances))
@@ -874,7 +979,7 @@ const historySettlements = computed(() =>
               <option v-for="code in CURRENCIES" :key="code" :value="code">{{ code }}</option>
             </select>
           </div>
-          <div class="space-y-1">
+          <div v-if="!purchase.manyPayers" class="space-y-1">
             <label for="casa-compra-pagador" class="text-sm font-medium">Quem pagou</label>
             <select
               id="casa-compra-pagador"
@@ -887,7 +992,29 @@ const historySettlements = computed(() =>
               </option>
             </select>
           </div>
+          <label v-if="formPeople.length > 1" class="flex h-10 items-center gap-2 text-sm">
+            <input v-model="purchase.manyPayers" type="checkbox" />
+            Mais de uma pessoa pagou
+          </label>
         </div>
+
+        <fieldset v-if="purchase.manyPayers" class="space-y-2">
+          <legend class="text-sm font-medium">Quanto cada um pagou</legend>
+          <div class="flex flex-wrap gap-3">
+            <div v-for="person in formPeople" :key="person.id" class="space-y-1">
+              <label :for="`casa-pago-${person.id}`" class="text-xs text-muted-foreground"
+                >Pago por {{ person.name }}</label
+              >
+              <input
+                :id="`casa-pago-${person.id}`"
+                v-model="purchase.paid[person.id]"
+                inputmode="decimal"
+                :class="fieldClass"
+                class="w-32"
+              />
+            </div>
+          </div>
+        </fieldset>
 
         <fieldset v-if="!editing" class="space-y-2">
           <legend class="text-sm font-medium">Foto do recibo (opcional)</legend>
@@ -966,7 +1093,7 @@ const historySettlements = computed(() =>
               <input
                 :id="`casa-item-${index}-qtd`"
                 v-model="row.qty"
-                inputmode="numeric"
+                inputmode="decimal"
                 :class="fieldClass"
                 class="w-20"
               />
@@ -1013,6 +1140,24 @@ const historySettlements = computed(() =>
             A devolução diminui o que cada pessoa deve. Em "Quem pagou", escolha quem recebeu o
             dinheiro de volta.
           </p>
+        </fieldset>
+
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium">Taxas e desconto da compra (opcional)</legend>
+          <div class="flex flex-wrap gap-3">
+            <div v-for="(label, key) in EXTRA_LABEL" :key="key" class="space-y-1">
+              <label :for="`casa-extra-${key}`" class="text-xs text-muted-foreground">{{
+                label
+              }}</label>
+              <input
+                :id="`casa-extra-${key}`"
+                v-model="purchase.extras[key]"
+                inputmode="decimal"
+                :class="fieldClass"
+                class="w-32"
+              />
+            </div>
+          </div>
         </fieldset>
 
         <fieldset class="space-y-2">
@@ -1070,6 +1215,9 @@ const historySettlements = computed(() =>
           <template v-for="(row, index) in purchase.items" v-else :key="index">
             <fieldset v-if="row.name.trim()" class="space-y-2 rounded-md border border-border p-3">
               <legend class="px-1 text-sm font-medium">{{ row.name }}</legend>
+              <p v-if="rowTotals.has(row)" class="text-xs text-muted-foreground">
+                Total do item: {{ rowTotals.get(row) }}
+              </p>
               <div class="flex flex-wrap gap-4">
                 <label
                   v-for="person in splitPeople"
@@ -1207,7 +1355,7 @@ const historySettlements = computed(() =>
           class="flex flex-wrap justify-between gap-2 py-2"
         >
           <span
-            >{{ entry.date }} · {{ entry.description }} · pago por {{ nameOf(entry.payerId)
+            >{{ entry.date }} · {{ entry.description }} · pago por {{ payersText(entry)
             }}{{
               entry.groupId ? ` · dividido por ${groupNames.get(entry.groupId) ?? 'um grupo'}` : ''
             }}</span
@@ -1230,6 +1378,15 @@ const historySettlements = computed(() =>
               @click="startEdit(entry)"
             >
               Editar
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              :aria-label="`Excluir ${entry.description}`"
+              :busy="deletingId === entry.id"
+              @click="removePurchase(entry)"
+            >
+              Excluir
             </Button>
             <span class="font-medium">{{ money(entry.totalCents, entry.currency) }}</span>
           </span>

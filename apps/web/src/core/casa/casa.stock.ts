@@ -195,7 +195,7 @@ export function purchaseToItems(items: readonly CasaPurchaseItem[]): SpokenItem[
     if (unitCents < 0) continue
     const key = searchKeyOf(name)
     const seen = byName.get(key)
-    if (seen) seen.qty = (seen.qty ?? 0) + qty
+    if (seen) seen.qty = roundQty((seen.qty ?? 0) + qty)
     else byName.set(key, { name, qty, unit: 'un' })
   }
   return [...byName.values()]

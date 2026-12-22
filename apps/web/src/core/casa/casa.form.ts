@@ -2,6 +2,8 @@ import {
   CASA_MAX_CENTS,
   CASA_MAX_PART,
   CASA_PART_SCALE,
+  type CasaExtras,
+  type CasaPayers,
   type CasaPurchase,
   type CasaPurchaseItem,
   type CasaSimpleSplit,
@@ -69,7 +71,61 @@ function textToPart(text: string): number | null {
 
 const partToText = (part: number) => String(part / CASA_PART_SCALE).replace('.', ',')
 
+/** Taxas e desconto da compra inteira, em texto como a pessoa digita. */
+export interface ExtraFields {
+  discount: string
+  delivery: string
+  bags: string
+}
+export const emptyExtras = (): ExtraFields => ({ discount: '', delivery: '', bags: '' })
+
+const optionalCents = (text: string) => (text.trim() === '' ? 0 : parseAmountToCents(text))
+
+/** Taxas e desconto; `undefined` quando não há nenhum, ou o problema a mostrar. */
+export function readExtras(fields: ExtraFields): CasaExtras | undefined | string {
+  const discountCents = optionalCents(fields.discount)
+  if (discountCents === null) return 'Desconto geral inválido.'
+  const deliveryCents = optionalCents(fields.delivery)
+  if (deliveryCents === null) return 'Taxa de entrega inválida.'
+  const bagCents = optionalCents(fields.bags)
+  if (bagCents === null) return 'Valor das sacolas inválido.'
+  if (discountCents + deliveryCents + bagCents === 0) return undefined
+  return { discountCents, deliveryCents, bagCents }
+}
+
+export function extrasToFields(extras: CasaExtras | undefined): ExtraFields {
+  const text = (cents = 0) => (cents ? centsToAmountText(cents) : '')
+  return {
+    discount: text(extras?.discountCents),
+    delivery: text(extras?.deliveryCents),
+    bags: text(extras?.bagCents),
+  }
+}
+
 type Names = (personId: string) => string
+
+/** Quem pagou e quanto, a partir do valor digitado por pessoa. Vazio é quem não pagou. */
+export function readPayers(
+  texts: Record<string, string>,
+  ids: readonly string[],
+  totalCents: number,
+  nameOf: Names,
+  money: (cents: number) => string,
+): { payerId: string; payers?: CasaPayers } | string {
+  const payers: CasaPayers = []
+  for (const personId of ids) {
+    const cents = optionalCents(texts[personId] ?? '')
+    if (cents === null) return `Valor pago inválido para ${nameOf(personId)}.`
+    if (cents > 0) payers.push({ personId, cents })
+  }
+  const paid = payers.reduce((sum, { cents }) => sum + cents, 0)
+  const total = Math.abs(totalCents)
+  if (paid !== total || !payers[0]) {
+    return `Os pagamentos somam ${money(paid)}, e o total da compra é ${money(total)}.`
+  }
+  const payerId = payers[0].personId
+  return payers.length > 1 ? { payerId, payers } : { payerId }
+}
 
 /** Itens preenchidos, com a linha de origem de cada um, ou o problema a mostrar. */
 export function readItems(
@@ -81,8 +137,8 @@ export function readItems(
     if (!name) continue
     const unit = parseAmountToCents(row.price)
     if (unit === null) return `Preço inválido em "${name}".`
-    const qty = Number(row.qty.replace(',', '.'))
-    if (!Number.isInteger(qty) || qty < 1) return `Quantidade inválida em "${name}".`
+    const qty = (textToPart(row.qty) ?? 0) / CASA_PART_SCALE
+    if (qty <= 0 || qty > 999) return `Quantidade inválida em "${name}".`
     const discountCents =
       row.refund || row.discount.trim() === '' ? 0 : parseAmountToCents(row.discount)
     if (discountCents === null) return `Desconto inválido em "${name}".`
@@ -126,11 +182,7 @@ export function readSplit(
   if (typeof read === 'string') return read
   if (method !== 'combo') return { method, parts: read }
   // No misto, quem não tem valor fixo deixa o campo vazio.
-  const cents = collect(
-    weights,
-    (text) => (text.trim() === '' ? 0 : parseAmountToCents(text)),
-    'Valor inválido',
-  )
+  const cents = collect(weights, optionalCents, 'Valor inválido')
   return typeof cents === 'string' ? cents : { method, cents, parts: read }
 }
 
@@ -181,7 +233,7 @@ export function purchaseToFields({ items, participantIds, split }: CasaPurchase)
       return {
         name: item.name,
         price: centsToAmountText(Math.abs(item.unitCents)),
-        qty: String(item.qty),
+        qty: String(item.qty).replace('.', ','),
         discount: item.discountCents ? centsToAmountText(item.discountCents) : '',
         refund: item.unitCents < 0,
         excluded: own ? participantIds.filter((id) => !own.participantIds.includes(id)) : [],

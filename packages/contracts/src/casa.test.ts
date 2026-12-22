@@ -6,7 +6,9 @@ import {
   SavePurchaseInputSchema,
   type CasaSimpleSplit,
   type CasaSplit,
+  checkPayers,
   computeBalances,
+  itemsWithExtras,
   purchaseLines,
   purchaseShares,
   purchaseTotalCents,
@@ -196,6 +198,80 @@ describe('compra com desconto, devolução e divisão por item (LIFE-13)', () =>
   })
 })
 
+describe('taxas, quantidade decimal e vários pagadores (LIFE-81)', () => {
+  const item = (unitCents: number, qty = 1) => ({ name: 'X', unitCents, qty, discountCents: 0 })
+  const extras = (discountCents: number, deliveryCents = 0, bagCents = 0) => ({
+    discountCents,
+    deliveryCents,
+    bagCents,
+  })
+
+  it('quantidade decimal arredonda ao centavo, igual na compra e na devolução', () => {
+    expect(purchaseTotalCents([item(999, 0.35)])).toBe(350)
+    expect(purchaseTotalCents([item(5, 0.5)])).toBe(3)
+    expect(purchaseTotalCents([item(-5, 0.5)])).toBe(-3)
+    // 1,005 × 100 em ponto flutuante daria 100,49999.
+    expect(purchaseTotalCents([item(100, 1.005)])).toBe(101)
+  })
+
+  it('taxas e desconto entram no total e são divididos na proporção dos itens', () => {
+    const items = [item(3000), item(1000), item(-500)]
+    expect(purchaseTotalCents(items, extras(0, 301, 100))).toBe(3901)
+    expect(itemsWithExtras(items, extras(0, 301, 100))).toEqual([
+      { totalCents: 3301, extraCents: 301 },
+      { totalCents: 1100, extraCents: 100 },
+      { totalCents: -500, extraCents: 0 },
+    ])
+    expect(itemsWithExtras([item(100), item(100)], extras(200))).toEqual([
+      { totalCents: 0, extraCents: -100 },
+      { totalCents: 0, extraCents: -100 },
+    ])
+  })
+
+  it('na divisão por item, a soma das partes continua igual ao total', () => {
+    const purchase = {
+      items: [item(1001), item(333, 0.333), item(77)],
+      extras: extras(50, 299, 10),
+      participantIds: ['a', 'b', 'c'],
+      split: {
+        method: 'items' as const,
+        items: [['a', 'b', 'c'], ['b'], ['a', 'c']].map((participantIds) => ({
+          participantIds,
+          split: { method: 'equal' as const },
+        })),
+      },
+    }
+    const sum = Object.values(purchaseShares(purchase)).reduce((acc, cents) => acc + cents, 0)
+    expect(sum).toBe(purchaseTotalCents(purchase.items, purchase.extras))
+  })
+
+  it('recusa desconto maior que os itens e taxa sem item comprado', () => {
+    expect(() => purchaseTotalCents([item(100)], extras(101))).toThrow('casa.extras_invalid')
+    expect(() => purchaseTotalCents([item(-100)], extras(0, 50))).toThrow('casa.extras_invalid')
+  })
+
+  it('cada pagador recebe crédito pelo que pagou, e a devolução inverte', () => {
+    const payers = [
+      { personId: 'ana', cents: 700 },
+      { personId: 'bruno', cents: 300 },
+    ]
+    const buy = {
+      currency: 'EUR',
+      payerId: 'ana',
+      payers,
+      totalCents: 1000,
+      shares: { ana: 500, bruno: 500 },
+    }
+    expect(computeBalances([buy], []).EUR).toEqual({ ana: 200, bruno: -200 })
+    const refund = { ...buy, totalCents: -1000, shares: { ana: -500, bruno: -500 } }
+    expect(computeBalances([buy, refund], []).EUR).toEqual({ ana: 0, bruno: 0 })
+
+    expect(() => checkPayers({ payerId: 'ana', payers }, 1000)).not.toThrow()
+    expect(() => checkPayers({ payerId: 'ana', payers }, 999)).toThrow('casa.payers_mismatch')
+    expect(() => checkPayers({ payerId: 'bruno', payers }, 1000)).toThrow('casa.payers_mismatch')
+  })
+})
+
 describe('purchaseTotalCents', () => {
   it('soma preço × quantidade menos desconto de cada item', () => {
     expect(
@@ -280,6 +356,16 @@ describe('contratos de gravação', () => {
     expect(
       SavePurchaseInputSchema.safeParse({ ...base, participantIds: ['ana', 'ana'] }).success,
     ).toBe(false)
+  })
+
+  it('quantidade aceita até três casas, e pagador não se repete', () => {
+    const parse = (over: object) => SavePurchaseInputSchema.safeParse({ ...base, ...over }).success
+    const withQty = (qty: number) => parse({ items: [{ ...base.items[0]!, qty }] })
+    expect([0.001, 0.35, 1.005, 2.675, 999].map(withQty)).toEqual(Array(5).fill(true))
+    expect([0, -1, 0.0005, 1.2345, 1000].map(withQty)).toEqual(Array(5).fill(false))
+    const payer = (personId: string) => ({ personId, cents: 1 })
+    expect(parse({ payers: [payer('ana'), payer('bruno')] })).toBe(true)
+    expect(parse({ payers: [payer('ana'), payer('ana')] })).toBe(false)
   })
 
   it('casal exige duas pessoas, grupo aceita uma, e membro repetido é recusado', () => {

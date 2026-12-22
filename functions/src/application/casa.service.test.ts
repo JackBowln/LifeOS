@@ -210,6 +210,67 @@ describe('casa.service — edição de compra (LIFE-13)', () => {
   })
 })
 
+describe('casa.service — pagadores, taxas e exclusão (LIFE-81)', () => {
+  const setup = () => {
+    const fake = fakeStore({ active: ['ana', 'bruno'] })
+    return { ...fake, service: createCasaService({ store: fake.store, now: () => NOW }) }
+  }
+  const two = purchase({ participantIds: ['ana', 'bruno'] })
+  const extras = { discountCents: 0, deliveryCents: 200, bagCents: 0 }
+  const payers = (ana: number, other: number, id = 'bruno') => [
+    { personId: 'ana', cents: ana },
+    { personId: id, cents: other },
+  ]
+
+  it('grava taxas e pagadores quando a soma fecha', async () => {
+    const { service } = setup()
+    const saved = await service.savePurchase({ ...two, extras, payers: payers(1000, 200) }, 'bob')
+    expect(saved).toMatchObject({
+      totalCents: 1200,
+      extras,
+      payers: payers(1000, 200),
+      shares: { ana: 600, bruno: 600 },
+    })
+  })
+
+  it('recusa soma que não fecha, pagador de fora e desconto maior que os itens', async () => {
+    const { service, written } = setup()
+    for (const [over, code] of [
+      [{ payers: payers(500, 499) }, 'casa.payers_mismatch'],
+      [{ payers: payers(500, 500, 'carla') }, 'casa.person_invalid'],
+      [{ extras: { ...extras, discountCents: 1001 } }, 'casa.extras_invalid'],
+    ] as const) {
+      await expect(
+        service.savePurchase({ ...two, ...over } as SavePurchaseInput, 'bob'),
+      ).rejects.toMatchObject({ code })
+    }
+    expect(written.casaPurchases).toEqual({})
+  })
+
+  it('exclui guardando o registro, aceita repetição e impede editar depois', async () => {
+    const { service, written } = setup()
+    await service.savePurchase(two, 'alice')
+    const target = { workspaceId: 'ws1', purchaseId: 'buy-1', baseVersion: 0 }
+    await expect(service.deletePurchase(target, 'carol')).rejects.toMatchObject({
+      code: 'space.forbidden',
+    })
+    await expect(
+      service.deletePurchase({ ...target, baseVersion: 1 }, 'bob'),
+    ).rejects.toMatchObject({ code: 'casa.version_conflict' })
+    const deleted = await service.deletePurchase(target, 'bob')
+    expect(deleted).toMatchObject({ deletedAt: NOW.toISOString(), updatedBy: 'bob', version: 1 })
+    expect(await service.deletePurchase(target, 'bob')).toEqual(deleted)
+    for (const baseVersion of [0, 1]) {
+      await expect(service.savePurchase({ ...two, baseVersion }, 'bob')).rejects.toMatchObject({
+        code: 'casa.version_conflict',
+      })
+    }
+    // Um reenvio atrasado do registro não traz a compra de volta.
+    await service.savePurchase(two, 'alice')
+    expect(written.casaPurchases!['buy-1']).toEqual(deleted)
+  })
+})
+
 describe('casa.service — acertos', () => {
   const settlement = (over: Partial<SaveSettlementInput> = {}): SaveSettlementInput => ({
     workspaceId: 'ws1',

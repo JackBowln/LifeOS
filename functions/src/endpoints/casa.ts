@@ -1,6 +1,10 @@
 import { getFirestore } from 'firebase-admin/firestore'
 import { onCall } from 'firebase-functions/v2/https'
-import { SavePurchaseInputSchema, SaveSettlementInputSchema } from '@lifeos/contracts'
+import {
+  DeletePurchaseInputSchema,
+  SavePurchaseInputSchema,
+  SaveSettlementInputSchema,
+} from '@lifeos/contracts'
 import { createCasaService, type CasaService } from '../application/casa.service'
 import { createCasaStore } from '../infrastructure/casa-store'
 import { parseInput, REGION, requireCaller, run } from './callables'
@@ -20,6 +24,13 @@ export const saveCasaPurchase = onCall(callableOptions, (request) => {
   const caller = requireCaller(request)
   const input = parseInput(SavePurchaseInputSchema, request.data)
   return run('saveCasaPurchase', () => casa().savePurchase(input, caller.uid))
+})
+
+/** Exclui uma compra: ela sai dos saldos, e o registro fica guardado (ADR-100). */
+export const deleteCasaPurchase = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(DeletePurchaseInputSchema, request.data)
+  return run('deleteCasaPurchase', () => casa().deletePurchase(input, caller.uid))
 })
 
 /** Grava um acerto entre duas pessoas. Não é despesa (ADR-084). */

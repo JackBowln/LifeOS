@@ -7,13 +7,16 @@ import {
 } from '@lifeos/contracts'
 import {
   emptyRow,
+  extrasToFields,
   purchaseToFields,
   readItemSplits,
+  readExtras,
   readItems,
+  readPayers,
   readSplit,
   settlementCents,
 } from './casa.form'
-import { explainPurchase } from './casa.explain'
+import { explainPurchase, explainTotal } from './casa.explain'
 
 const nameOf = (id: string) => id.toUpperCase()
 const ids = ['ana', 'bruno']
@@ -23,6 +26,7 @@ function stored(split: CasaSplit): CasaPurchase {
   const items = [
     { name: 'Vinho', unitCents: 1001, qty: 1, discountCents: 0 },
     { name: 'Pão', unitCents: -200, qty: 2, discountCents: 0 },
+    { name: 'Queijo', unitCents: 0, qty: 0.35, discountCents: 0 },
   ]
   return {
     id: 'c1',
@@ -57,6 +61,7 @@ describe('formulário de compra da Casa', () => {
         items: [
           { participantIds: ['bruno'], split: { method: 'equal' } },
           { participantIds: ids, split: { method: 'weight', parts } },
+          { participantIds: ids, split: { method: 'equal' } },
         ],
       },
     ]
@@ -84,6 +89,26 @@ describe('formulário de compra da Casa', () => {
     ).toBe('Peso inválido para ANA.')
   })
 
+  it('taxas e desconto: vazio não grava nada, e o que foi gravado volta igual', () => {
+    expect(readExtras({ discount: '', delivery: '0', bags: '' })).toBeUndefined()
+    expect(readExtras({ discount: 'x', delivery: '', bags: '' })).toBe('Desconto geral inválido.')
+    const extras = { discountCents: 150, deliveryCents: 0, bagCents: 10 }
+    expect(readExtras(extrasToFields(extras))).toEqual(extras)
+  })
+
+  it('pagadores: precisam somar o total, e um só vira pagador único', () => {
+    const read = (texts: Record<string, string>, total = 1000) =>
+      readPayers(texts, ids, total, nameOf, money)
+    const both = [
+      { personId: 'ana', cents: 600 },
+      { personId: 'bruno', cents: 400 },
+    ]
+    expect(read({ ana: '6,00', bruno: '4' })).toEqual({ payerId: 'ana', payers: both })
+    expect(read({ ana: '6,00', bruno: '4' }, -1000)).toEqual({ payerId: 'ana', payers: both })
+    expect(read({ bruno: '10,00' })).toEqual({ payerId: 'bruno' })
+    expect(read({ ana: '6,00' })).toBe('Os pagamentos somam 6.00, e o total da compra é 10.00.')
+  })
+
   it('acerto parcial: vazio paga tudo, e não passa do que é devido', () => {
     expect(settlementCents('', 500)).toBe(500)
     expect(settlementCents('2,00', 500)).toBe(200)
@@ -99,6 +124,7 @@ describe('explainPurchase', () => {
       items: [
         { participantIds: ids, split: { method: 'equal' } },
         { participantIds: ['bruno'], split: { method: 'equal' } },
+        { participantIds: ['bruno'], split: { method: 'equal' } },
       ],
     }
     const purchase = stored(split)
@@ -112,12 +138,27 @@ describe('explainPurchase', () => {
       {
         personId: 'bruno',
         cents: 100,
-        steps: ['Vinho: 10.01 ÷ 2 = 5.00', 'Pão: -4.00 ÷ 1 = -4.00'],
+        steps: ['Vinho: 10.01 ÷ 2 = 5.00', 'Pão: -4.00 ÷ 1 = -4.00', 'Queijo: 0.00 ÷ 1 = 0.00'],
       },
     ])
     expect(Object.fromEntries(shares.map((share) => [share.personId, share.cents]))).toEqual(
       purchase.shares,
     )
+  })
+
+  it('mostra taxas e desconto no total e em cada item', () => {
+    const items = [{ name: 'Vinho', unitCents: 1000, qty: 1, discountCents: 0 }]
+    const extras = { discountCents: 100, deliveryCents: 300, bagCents: 0 }
+    expect(explainTotal({ items, extras }, money)).toBe(
+      'Itens 10.00 + entrega 3.00 − desconto 1.00 = 12.00',
+    )
+    expect(explainTotal({ items }, money)).toBeNull()
+    const split: CasaSplit = {
+      method: 'items',
+      items: [{ participantIds: ids, split: { method: 'equal' } }],
+    }
+    const [ana] = explainPurchase({ items, extras, participantIds: ids, split }, money, 'pt-BR')
+    expect(ana?.steps).toEqual(['Vinho (com 2.00 de taxas e desconto): 12.00 ÷ 2 = 6.00'])
   })
 
   it('explica peso e valor fixo com partes', () => {

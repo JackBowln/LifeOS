@@ -19,6 +19,7 @@ import {
 import {
   CASA_COLLECTIONS,
   casaSchemas,
+  deletePurchaseCall,
   linkOwnPersonCall,
   readReceiptCall,
   savePurchaseCall,
@@ -136,7 +137,7 @@ export const useCasaStore = defineStore('casa', () => {
       }),
       subscribeCasa(id, CASA_COLLECTIONS.purchases, casaSchemas.purchases, {
         onData: (items) => {
-          purchases.value = items
+          purchases.value = items.filter((purchase) => !purchase.deletedAt)
           done()
         },
         onError: fail,
@@ -308,6 +309,10 @@ export const useCasaStore = defineStore('casa', () => {
     return savePurchaseCall(input)
   }
 
+  async function deletePurchase({ workspaceId, id, version }: CasaPurchase): Promise<void> {
+    await deletePurchaseCall({ workspaceId, purchaseId: id, baseVersion: version ?? 0 })
+  }
+
   function saveSettlement(input: SaveSettlementInput): Promise<CasaSettlement> {
     return saveSettlementCall(input)
   }
@@ -345,6 +350,7 @@ export const useCasaStore = defineStore('casa', () => {
     addShoppingItem,
     setShoppingState,
     savePurchase,
+    deletePurchase,
     saveSettlement,
     readReceipt,
   }

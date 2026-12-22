@@ -24,6 +24,9 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
     'A divisão não fecha com o valor da compra. Confira o valor de cada pessoa.',
   'casa.item_invalid': 'Um item tem desconto maior que o próprio valor.',
   'casa.total_invalid': 'O total da compra é alto demais.',
+  'casa.extras_invalid':
+    'O desconto geral passa do valor dos itens, ou não há item comprado para receber as taxas.',
+  'casa.payers_mismatch': 'A soma do que cada pessoa pagou não é igual ao total da compra.',
   'casa.person_invalid': 'Uma das pessoas não existe ou está inativa neste espaço.',
   'casa.group_invalid': 'O casal ou grupo mudou ou foi desativado. Confira quem divide a compra.',
   'casa.version_conflict':

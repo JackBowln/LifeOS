@@ -379,6 +379,57 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await expect(parcial).toHaveValue('')
   })
 
+  test('vários pagadores, taxas, quantidade decimal e exclusão (LIFE-81)', async ({ page }) => {
+    await abrirCasa(page)
+    await adicionarPessoas(page, ['Ana', 'Bruno'])
+    await abrirNovaCompra(page)
+    await page.locator('#casa-compra-descricao').fill('Talho')
+    await page.locator('#casa-item-0-nome').fill('Carne')
+    await page.locator('#casa-item-0-preco').fill('20,00')
+    await page.locator('#casa-item-0-qtd').fill('0,75')
+    await page.getByLabel('Taxa de entrega').fill('2,50')
+    await page.getByLabel('Desconto geral').fill('1,50')
+    await expect(page.getByRole('region', { name: 'Quanto fica para cada um' })).toContainText(
+      /Itens .*15[,.]00 \+ entrega .*2[,.]50 − desconto .*1[,.]50 = .*16[,.]00/,
+    )
+    await page.getByRole('checkbox', { name: 'Mais de uma pessoa pagou' }).check()
+    await page.getByLabel('Pago por Ana').fill('10,00')
+    await page.getByLabel('Pago por Bruno').fill('5,00')
+    await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+    await expect(page.getByRole('alert')).toContainText(/somam .*15[,.]00, e o total .*16[,.]00/)
+    await page.getByLabel('Pago por Bruno').fill('6,00')
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations).toEqual([])
+    await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+    await expect(page.getByText('Compra registrada.')).toBeVisible()
+
+    // Cada um deve 8,00: Ana pagou 10,00 e Bruno, 6,00.
+    await acionarBotao(page.getByRole('tab', { name: 'Acertos' }))
+    await expect(page.getByText(/Bruno paga .*2[,.]00 a Ana/)).toBeVisible()
+
+    // Editar traz tudo de volta.
+    const historico = await abrirHistorico(page)
+    await expect(historico.getByText(/pago por Ana \(.*10[,.]00\) e Bruno/)).toBeVisible()
+    await acionarBotao(historico.getByRole('button', { name: 'Editar Talho' }))
+    await expect(page.locator('#casa-item-0-qtd')).toHaveValue('0,75')
+    await expect(page.getByLabel('Taxa de entrega')).toHaveValue('2,50')
+    await expect(page.getByLabel('Pago por Bruno')).toHaveValue('6,00')
+    await acionarBotao(page.getByRole('button', { name: 'Cancelar edição' }))
+
+    page.once('dialog', (dialog) => void dialog.dismiss())
+    await historico.getByRole('button', { name: 'Excluir Talho' }).click()
+    await expect(historico.getByText(/Talho/)).toBeVisible()
+    page.once('dialog', (dialog) => void dialog.accept())
+    await historico.getByRole('button', { name: 'Excluir Talho' }).click()
+    await expect(page.getByText('Compra "Talho" excluída.')).toBeVisible()
+    await expect(historico.getByText('Nada registrado ainda.')).toBeVisible()
+    await page.reload()
+    await acionarBotao(page.getByRole('tab', { name: 'Acertos' }))
+    await expect(page.getByText('Nenhuma compra registrada ainda.')).toBeVisible()
+  })
+
   test('estoque: cadastro, mínimo e ditado com revisão (LIFE-14)', async ({ page }) => {
     // Ditado simulado: o navegador de teste não tem serviço de voz.
     await page.addInitScript(() => {
