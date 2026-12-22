@@ -1,6 +1,6 @@
 /**
- * Estado real das integrações externas nesta versão (docs/INTEGRATIONS.md). Nada aqui se conecta
- * a um serviço: o que não tem credencial ou implementação fica "aguardando configuração".
+ * O que esta versão oferece (docs/INTEGRATIONS.md). Não diz se a pessoa conectou uma conta: isso vem
+ * do status de cada conexão. Sem credencial ou implementação, fica "aguardando configuração".
  */
 
 export type IntegrationState = 'disponivel' | 'aguardando-configuracao'
@@ -39,12 +39,18 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
       'Token pessoal do Discogs, guardado no backend, e atribuição. Ainda não implementado.',
   },
   {
+    id: 'spotify',
+    label: 'Reprodução e faixas recentes (Spotify)',
+    phase: 5,
+    state: 'disponivel',
+    requirement: '',
+  },
+  {
     id: 'listenbrainz',
     label: 'Histórico de escuta (ListenBrainz)',
     phase: 5,
-    state: 'aguardando-configuracao',
-    requirement:
-      'Código pronto; as funções ainda não foram implantadas no projeto real. Não exige chave: só o nome de usuário público.',
+    state: 'disponivel',
+    requirement: '',
   },
   {
     id: 'google-calendar',

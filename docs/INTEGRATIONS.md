@@ -55,7 +55,7 @@ Nota: a integração de Firebase Hosting está configurada em `firebase.json` ap
 ## Conexões por conta: rotas de retorno (ADR-047)
 
 - ListenBrainz (ADR-050) não tem rota de retorno: a conexão é pelo nome de usuário público, sem OAuth. Funções `connectListenBrainz` e `listenBrainzRecent`, sem segredo.
-- Spotify e Discogs têm rota de retorno em `/integracoes/{provider}/callback`. A conexão começa em Configurações, em "Conectar conta".
+- Spotify e Discogs têm rota de retorno em `/integracoes/{provider}/callback`. A conexão começa em Configurações, em "Contas conectadas".
 - Retornos cobertos por teste: origem fora da lista (recusada), estado de outro usuário, autorização expirada, reutilização, troca que falha, retorno incompleto e recusa do usuário.
 - **Estado real:** nada foi testado contra os serviços, porque não há credenciais. Antes de liberar, é preciso criar os apps nos três serviços, cadastrar as rotas de retorno, criar os segredos e fazer uma conexão real em cada um.
 - Enquanto os segredos não existirem, o botão responde que a integração não está configurada, e nada é gravado.

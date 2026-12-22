@@ -44,3 +44,16 @@ export async function acionarBotao(alvo: Locator): Promise<void> {
   await alvo.focus()
   await alvo.press('Enter')
 }
+
+/** Acesso de administrador aos emuladores: não passa pelas regras. Só existe em teste. */
+export const EMULATOR_ADMIN = { authorization: 'Bearer owner' }
+
+/** Endereço REST de um documento da conta no emulador do Firestore. */
+export async function accountDoc(page: Page, email: string, path: string): Promise<string> {
+  const response = await page.request.post(
+    'http://localhost:9099/identitytoolkit.googleapis.com/v1/projects/demo-lifeos/accounts:lookup',
+    { headers: EMULATOR_ADMIN, data: { email: [email] } },
+  )
+  const uid = ((await response.json()) as { users: { localId: string }[] }).users[0]!.localId
+  return `http://localhost:8080/v1/projects/demo-lifeos/databases/(default)/documents/users/${uid}/${path}`
+}

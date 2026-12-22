@@ -85,6 +85,15 @@ export const ListenBrainzRecentSchema = z.object({
 })
 export type ListenBrainzRecent = z.infer<typeof ListenBrainzRecentSchema>
 
+/** O que impediu a última leitura. Só falhas da conexão: sem Premium ou sem aparelho não entram. */
+export const INTEGRATION_FAILURES = [
+  'unavailable',
+  'rate_limited',
+  'user_not_found',
+  'reauth',
+] as const
+export type IntegrationFailure = (typeof INTEGRATION_FAILURES)[number]
+
 /** Status público da conexão, lido pelo cliente. Sem tokens e sem segredos. */
 export const IntegrationStatusSchema = z.object({
   provider: z.enum([...INTEGRATION_PROVIDERS, 'listenbrainz']),
@@ -96,6 +105,14 @@ export const IntegrationStatusSchema = z.object({
   scopes: z.array(z.string().max(100)).max(20).default([]),
   /** 'reauth': o serviço recusou a renovação; a pessoa precisa conectar de novo. */
   issue: z.enum(['reauth']).nullable().default(null),
+  /** Última leitura que deu certo. Regravada no máximo a cada 5 minutos (ADR-088). */
+  lastSuccessAt: UtcInstantSchema.nullable().default(null),
+  /** Falha da leitura mais recente. Código desconhecido vira nulo, sem esconder a conexão. */
+  lastError: z
+    .object({ code: z.enum(INTEGRATION_FAILURES), at: UtcInstantSchema })
+    .nullable()
+    .default(null)
+    .catch(null),
 })
 export type IntegrationStatus = z.infer<typeof IntegrationStatusSchema>
 

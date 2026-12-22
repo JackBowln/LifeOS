@@ -798,3 +798,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Os lançamentos são sempre da conta, nunca do espaço. A máscara protege de quem olha a tela enquanto o espaço ativo é compartilhado; não é controle de acesso, que continua nas regras.
 - Mascarado, nem o total nem as categorias entram no HTML. Enquanto o tipo do espaço não é conhecido, vale como compartilhado. O pedido para mostrar não é guardado: trocar de espaço, sair do Hoje ou recarregar volta a ocultar.
 - A página Finanças não mascara: abri-la já é o pedido para ver.
+
+## ADR-088 — Saúde das conexões guardada no status
+
+- Decisão: o status público de cada conexão ganha `lastSuccessAt` e `lastError` (código e instante). O backend grava os dois ao ler o serviço; Configurações só lê o documento, sem chamar o serviço externo.
+- Só entram falhas da conexão: serviço fora do ar, limite de consultas, usuário inexistente e acesso recusado. Falta de Premium e de aparelho ativo são do comando, não da conta.
+- Um 401 na leitura do Spotify vira `lastError`, e não `issue`: pede reconexão na tela, mas a próxima leitura que der certo limpa. `issue: 'reauth'` continua só para renovação de token recusada.
+- Estados iguais são regravados no máximo a cada 5 minutos, porque a tela consulta o Spotify a cada 30 segundos. O horário mostrado pode ter até 5 minutos de atraso.
+- Atualizações do status e do token só valem se a conexão ainda for a mesma (`connectedAt`), em transação. Uma resposta atrasada não recria uma conta desconectada nem altera a que entrou no lugar.
+- A autorização do Spotify usa `show_dialog`, para permitir trocar de conta. As regras não mudaram: o cliente continua só lendo o status.

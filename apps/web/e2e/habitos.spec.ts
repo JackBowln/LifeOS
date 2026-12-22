@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, uniqueEmail } from './fixtures'
+import { accountDoc, EMULATOR_ADMIN, signUpAndEnter, uniqueEmail } from './fixtures'
 
 const ALL_DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
@@ -11,16 +11,8 @@ async function everyDay(page: Page): Promise<void> {
 
 /** Ordem dos blocos do Hoje gravada na conta, lida direto dos emuladores. */
 async function ordemNaConta(page: Page, email: string): Promise<string[]> {
-  const headers = { authorization: 'Bearer owner' }
-  const conta = await page.request.post(
-    'http://localhost:9099/identitytoolkit.googleapis.com/v1/projects/demo-lifeos/accounts:lookup',
-    { headers, data: { email: [email] } },
-  )
-  const uid = ((await conta.json()) as { users: { localId: string }[] }).users[0]!.localId
-  const prefs = await page.request.get(
-    `http://localhost:8080/v1/projects/demo-lifeos/databases/(default)/documents/users/${uid}/preferences/current`,
-    { headers },
-  )
+  const url = await accountDoc(page, email, 'preferences/current')
+  const prefs = await page.request.get(url, { headers: EMULATOR_ADMIN })
   if (!prefs.ok()) return []
   const { fields } = (await prefs.json()) as {
     fields: {

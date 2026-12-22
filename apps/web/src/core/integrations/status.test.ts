@@ -8,9 +8,9 @@ describe('estado das integrações', () => {
     expect(INTEGRATIONS.every((entry) => [3, 4, 5].includes(entry.phase))).toBe(true)
   })
 
-  it('só ICS e Open Library (sem chave) estão disponíveis; as demais dizem o que falta', () => {
+  it('os serviços implementados estão disponíveis; os demais dizem o que falta', () => {
     const available = INTEGRATIONS.filter((entry) => entry.state === 'disponivel').map((e) => e.id)
-    expect(available).toEqual(['ics', 'open-library'])
+    expect(available).toEqual(['ics', 'open-library', 'spotify', 'listenbrainz'])
     for (const entry of INTEGRATIONS.filter((item) => item.state !== 'disponivel')) {
       expect(entry.requirement.length, `${entry.id} precisa dizer o que falta`).toBeGreaterThan(0)
     }

@@ -5,9 +5,9 @@ status: To Do
 assignee:
   - '@dono'
 created_date: '2026-12-22T16:27:44Z'
-updated_date: '2026-12-22T16:33:13Z'
+updated_date: '2026-12-22T18:03:25Z'
 field_updated_at:
-  content: '2026-12-22T16:33:13.124Z'
+  content: '2026-12-22T18:03:25.874Z'
 labels:
   - acao-do-dono
   - musica
@@ -26,7 +26,7 @@ workflow_history:
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Conexões anteriores ao ADR-062 não liberam a faixa atual.
+Conexões anteriores ao ADR-062 não liberam a faixa atual. Antes, é preciso publicar as funções: em 2026-12-22, spotifyPlayback, spotifyRecent, spotifyControl e disconnectIntegration não estavam no projeto real. O Claude pode publicar após autorização explícita.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria

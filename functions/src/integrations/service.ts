@@ -7,6 +7,7 @@ import {
   type CompleteIntegrationInput,
   type ConnectListenBrainzInput,
   type DisconnectIntegrationInput,
+  type IntegrationFailure,
   type IntegrationProvider,
   type IntegrationStatus,
   type ListenBrainzRecent,
@@ -115,6 +116,16 @@ export interface IntegrationStore {
     status: IntegrationStatus,
     secret: Record<string, string>,
   ): Promise<void>
+  /**
+   * Atualiza a conexão só se ela ainda for a mesma (`connectedAt` igual). Resposta atrasada não
+   * recria uma conexão desfeita nem altera a conta que entrou no lugar.
+   */
+  updateConnection(
+    uid: string,
+    current: Pick<IntegrationStatus, 'provider' | 'connectedAt'>,
+    patch: Partial<IntegrationStatus>,
+    secret?: Record<string, string>,
+  ): Promise<void>
   /** Status público de uma conexão, ou nulo. Não lê segredos. */
   getConnection(uid: string, provider: string): Promise<IntegrationStatus | null>
   /** Segredos de uma conexão (tokens), ou nulo. Só o backend lê. */
@@ -149,6 +160,17 @@ export interface IntegrationDeps {
 const PENDING_MINUTES = 10
 /** Renova o token do Spotify quando faltar menos que isto para expirar. */
 const REFRESH_MARGIN_MS = 60_000
+
+/** Intervalo mínimo entre gravações iguais do estado: a tela consulta o Spotify a cada 30 segundos. */
+const HEALTH_INTERVAL_MS = 5 * 60_000
+
+/** Erros que dizem respeito à conexão. Os demais (Premium, aparelho) são do comando pedido. */
+const FAILURE_OF: Partial<Record<IntegrationErrorCode, IntegrationFailure>> = {
+  'integration.exchange_failed': 'unavailable',
+  'integration.rate_limited': 'rate_limited',
+  'integration.user_not_found': 'user_not_found',
+  'integration.reauth': 'reauth',
+}
 
 export interface StartResult {
   url: string
@@ -223,12 +245,51 @@ export function createIntegrationService(deps: IntegrationDeps) {
     }
   }
 
+  /**
+   * Executa uma leitura e guarda o resultado no status, para a tela mostrar a última atualização e
+   * o erro mesmo depois de recarregar.
+   */
+  async function tracked<T>(
+    uid: string,
+    status: IntegrationStatus,
+    work: () => Promise<T>,
+  ): Promise<T> {
+    const now = deps.now()
+    const at = now.toISOString()
+    const recent = (instant: string | null | undefined) =>
+      now.getTime() - Date.parse(instant ?? '') < HEALTH_INTERVAL_MS
+    const record = async (patch: Partial<IntegrationStatus>) => {
+      try {
+        await deps.store.updateConnection(uid, status, patch)
+      } catch {
+        // O registro é informativo: não pode derrubar a leitura nem trocar o erro original.
+      }
+    }
+    try {
+      const result = await work()
+      if (status.lastError || !recent(status.lastSuccessAt)) {
+        await record({ lastSuccessAt: at, lastError: null })
+      }
+      return result
+    } catch (error) {
+      const code = error instanceof IntegrationError ? FAILURE_OF[error.code] : undefined
+      const repeated = status.lastError?.code === code && recent(status.lastError?.at)
+      if (code && !repeated) await record({ lastError: { code, at } })
+      throw error
+    }
+  }
+
   /** Lê as escutas recentes. Erro de rede ou resposta fora do formato vira falha de troca. */
   async function fetchListens(username: string, count: number, before?: number): Promise<unknown> {
-    const response = await deps.fetch(listensUrl(username, count, before), {
-      method: 'GET',
-      headers: listensHeaders(),
-    })
+    let response: HttpResponseLike
+    try {
+      response = await deps.fetch(listensUrl(username, count, before), {
+        method: 'GET',
+        headers: listensHeaders(),
+      })
+    } catch {
+      throw new IntegrationError('integration.exchange_failed')
+    }
     if (response.status === 404) throw new IntegrationError('integration.user_not_found')
     if (!response.ok) throw new IntegrationError('integration.exchange_failed')
     try {
@@ -248,13 +309,16 @@ export function createIntegrationService(deps: IntegrationDeps) {
   ): Promise<IntegrationStatus> {
     const body = await fetchListens(input.username, 1)
     if (!hasListensPayload(body)) throw new IntegrationError('integration.exchange_failed')
+    const connectedAt = deps.now().toISOString()
     const status: IntegrationStatus = {
       provider: 'listenbrainz',
       connected: true,
-      connectedAt: deps.now().toISOString(),
+      connectedAt,
       account: input.username,
       scopes: [],
       issue: null,
+      lastSuccessAt: connectedAt,
+      lastError: null,
     }
     await deps.store.saveConnection(uid, status, {})
     return status
@@ -270,9 +334,12 @@ export function createIntegrationService(deps: IntegrationDeps) {
   ): Promise<ListenBrainzRecent> {
     const status = await deps.store.getConnection(uid, 'listenbrainz')
     if (!status || !status.account) return { username: null, listens: [] }
-    const body = await fetchListens(status.account, input.count ?? 10, input.before)
-    if (!hasListensPayload(body)) throw new IntegrationError('integration.exchange_failed')
-    return { username: status.account, listens: parseListens(body) }
+    const account = status.account
+    return tracked(uid, status, async () => {
+      const body = await fetchListens(account, input.count ?? 10, input.before)
+      if (!hasListensPayload(body)) throw new IntegrationError('integration.exchange_failed')
+      return { username: account, listens: parseListens(body) }
+    })
   }
 
   async function start(uid: string, input: StartIntegrationInput): Promise<StartResult> {
@@ -351,7 +418,16 @@ export function createIntegrationService(deps: IntegrationDeps) {
       const scopes = scopesFrom(body['scope'], (pending.data['scopes'] ?? '').split(' '))
       return save(
         uid,
-        { provider: 'spotify', connected: true, connectedAt, account: null, scopes, issue: null },
+        {
+          provider: 'spotify',
+          connected: true,
+          connectedAt,
+          account: null,
+          scopes,
+          issue: null,
+          lastSuccessAt: null,
+          lastError: null,
+        },
         {
           accessToken,
           refreshToken: stringField(body, 'refresh_token') ?? '',
@@ -378,7 +454,16 @@ export function createIntegrationService(deps: IntegrationDeps) {
     if (!accessToken || !accessSecret) throw new IntegrationError('integration.exchange_failed')
     return save(
       uid,
-      { provider: 'discogs', connected: true, connectedAt, account: null, scopes: [], issue: null },
+      {
+        provider: 'discogs',
+        connected: true,
+        connectedAt,
+        account: null,
+        scopes: [],
+        issue: null,
+        lastSuccessAt: null,
+        lastError: null,
+      },
       { accessToken, accessSecret },
     )
   }
@@ -459,7 +544,7 @@ export function createIntegrationService(deps: IntegrationDeps) {
         return latest['accessToken'] ?? ''
       }
       if (response.status === 400 || response.status === 401) {
-        await deps.store.saveConnection(uid, { ...status, issue: 'reauth' }, secret)
+        await deps.store.updateConnection(uid, status, { issue: 'reauth' })
         throw new IntegrationError('integration.reauth')
       }
       throw new IntegrationError('integration.exchange_failed')
@@ -468,9 +553,10 @@ export function createIntegrationService(deps: IntegrationDeps) {
     const accessToken = stringField(body, 'access_token')
     if (!accessToken) throw new IntegrationError('integration.exchange_failed')
     const scopes = scopesFrom(body['scope'], status.scopes)
-    await deps.store.saveConnection(
+    await deps.store.updateConnection(
       uid,
-      { ...status, scopes, issue: null },
+      status,
+      { scopes, issue: null },
       {
         ...secret,
         accessToken,
@@ -522,8 +608,10 @@ export function createIntegrationService(deps: IntegrationDeps) {
     if (!status) return disconnectedPlayback(now)
     try {
       requireScopes(status, SPOTIFY_READ_SCOPES)
-      const token = await spotifyToken(uid, status)
-      return await readPlayback(token, status.scopes.includes(SPOTIFY_CONTROL_SCOPE))
+      return await tracked(uid, status, async () => {
+        const token = await spotifyToken(uid, status)
+        return readPlayback(token, status.scopes.includes(SPOTIFY_CONTROL_SCOPE))
+      })
     } catch (error) {
       const issue = issueOf(error)
       if (issue) return { ...disconnectedPlayback(now), connected: true, issue }
@@ -537,8 +625,10 @@ export function createIntegrationService(deps: IntegrationDeps) {
     if (!status) return { connected: false, items: [], issue: null }
     try {
       requireScopes(status, SPOTIFY_READ_SCOPES)
-      const token = await spotifyToken(uid, status)
-      const body = await spotifyRequest('GET', spotifyRecentUrl(input.count ?? 10), token)
+      const body = await tracked(uid, status, async () => {
+        const token = await spotifyToken(uid, status)
+        return spotifyRequest('GET', spotifyRecentUrl(input.count ?? 10), token)
+      })
       const items = parseRecentList(body).map((entry) => ({
         playedAt: entry.playedAt,
         track: entry.track,
@@ -556,10 +646,12 @@ export function createIntegrationService(deps: IntegrationDeps) {
     const status = await deps.store.getConnection(uid, 'spotify')
     if (!status) throw new IntegrationError('integration.not_connected')
     requireScopes(status, [...SPOTIFY_READ_SCOPES, SPOTIFY_CONTROL_SCOPE])
-    const token = await spotifyToken(uid, status)
-    const command = SPOTIFY_COMMANDS[input.action]
-    await spotifyRequest(command.method, command.url, token, true)
-    return readPlayback(token, true)
+    return tracked(uid, status, async () => {
+      const token = await spotifyToken(uid, status)
+      const command = SPOTIFY_COMMANDS[input.action]
+      await spotifyRequest(command.method, command.url, token, true)
+      return readPlayback(token, true)
+    })
   }
 
   /** Remove o status e os tokens. Não revoga no serviço: a API do Spotify não oferece essa chamada. */

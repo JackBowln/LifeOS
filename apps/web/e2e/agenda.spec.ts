@@ -86,7 +86,7 @@ test.describe('Fase 3: avisos, planejamento e ICS', () => {
 
   test('configurações mostram o estado real das integrações', async ({ page }) => {
     await page.goto('/configuracoes')
-    const section = page.getByRole('region', { name: 'Integrações' })
+    const section = page.getByRole('region', { name: 'Serviços disponíveis' })
     await expect(section.getByText('Arquivo ICS (exportar e importar)')).toBeVisible()
     await expect(section.getByText('Disponível').first()).toBeVisible()
     await expect(section.getByText('Catálogo de livros (Open Library)')).toBeVisible()

@@ -70,6 +70,20 @@ export function createFirestoreIntegrationStore(db: Firestore): IntegrationStore
       await batch.commit()
     },
 
+    async updateConnection(uid, current, patch, secret): Promise<void> {
+      const statusRef = db.doc(`users/${uid}/integrations/${current.provider}`)
+      await db.runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(statusRef)
+        if (!snapshot.exists || snapshot.get('connectedAt') !== current.connectedAt) return
+        transaction.update(statusRef, patch)
+        if (secret) {
+          transaction.set(db.doc(`integrationSecrets/${uid}_${current.provider}`), secret, {
+            merge: true,
+          })
+        }
+      })
+    },
+
     async saveConnection(
       uid: string,
       status: IntegrationStatus,

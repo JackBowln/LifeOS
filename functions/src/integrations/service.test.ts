@@ -33,6 +33,21 @@ function memoryStore() {
       async saveConnection(uid: string, status: unknown, secret: Record<string, string>) {
         connections.set(`${uid}:${(status as { provider: string }).provider}`, { status, secret })
       },
+      async updateConnection(
+        uid: string,
+        current: { provider: string; connectedAt: string },
+        patch: object,
+        secret?: Record<string, string>,
+      ) {
+        const key = `${uid}:${current.provider}`
+        const found = connections.get(key)
+        const status = found?.status as { connectedAt: string } | undefined
+        if (!found || status?.connectedAt !== current.connectedAt) return
+        connections.set(key, {
+          status: { ...status, ...patch },
+          secret: { ...found.secret, ...secret },
+        })
+      },
       async getConnection(uid: string, provider: string) {
         const found = connections.get(`${uid}:${provider}`)
         return found ? (found.status as never) : null
@@ -157,6 +172,8 @@ describe('conclusão da conexão', () => {
       account: null,
       scopes: ['user-read-currently-playing', 'user-read-recently-played'],
       issue: null,
+      lastSuccessAt: null,
+      lastError: null,
     })
     const call = http.calls.at(-1)!
     expect(call.init.body).toContain(
@@ -308,6 +325,8 @@ describe('ListenBrainz (ADR-050)', () => {
       connectedAt: NOW.toISOString(),
       scopes: [],
       issue: null,
+      lastSuccessAt: NOW.toISOString(),
+      lastError: null,
       account: 'ana',
     })
     expect(memory.connections.get('alice:listenbrainz')?.secret).toEqual({})
@@ -679,5 +698,117 @@ describe('Spotify: faixas recentes', () => {
     seedSpotify(memory, { scopes: [] })
     expect(await service.spotifyRecent('alice', { count: 10 })).toMatchObject({ issue: 'scope' })
     expect(http.calls).toHaveLength(0)
+  })
+})
+
+describe('última atualização e erro da conexão (ADR-088)', () => {
+  const LISTENS = 'https://api.listenbrainz.org/1/user/'
+  const EMPTY = JSON.stringify({ payload: { listens: [] } })
+  const minutes = (count: number) => new Date(NOW.getTime() + count * 60_000)
+  const spotifyStatus = (memory: ReturnType<typeof build>['memory']) =>
+    memory.connections.get('alice:spotify')?.status
+
+  it('leitura certa grava o instante, e só volta a gravar depois de 5 minutos', async () => {
+    let now = NOW
+    const { service, memory } = build({
+      now: () => now,
+      routes: { [SPOTIFY_NOW]: { body: JSON.stringify({ is_playing: true, item: TRACK }) } },
+    })
+    seedSpotify(memory)
+    await service.spotifyPlayback('alice')
+    expect(spotifyStatus(memory)).toMatchObject({ lastSuccessAt: NOW.toISOString() })
+    now = minutes(4)
+    await service.spotifyPlayback('alice')
+    expect(spotifyStatus(memory)).toMatchObject({ lastSuccessAt: NOW.toISOString() })
+    now = minutes(5)
+    await service.spotifyPlayback('alice')
+    expect(spotifyStatus(memory)).toMatchObject({ lastSuccessAt: now.toISOString() })
+  })
+
+  it('acesso revogado no Spotify (401) fica gravado; a leitura seguinte que dá certo limpa', async () => {
+    const routes: Parameters<typeof fakeFetch>[0] = {
+      [SPOTIFY_NOW]: { ok: false, status: 401, body: '' },
+    }
+    const { service, memory } = build({ routes })
+    seedSpotify(memory)
+    expect(await service.spotifyPlayback('alice')).toMatchObject({ issue: 'reauth' })
+    expect(spotifyStatus(memory)).toMatchObject({
+      lastError: { code: 'reauth', at: NOW.toISOString() },
+    })
+    routes[SPOTIFY_NOW] = { body: JSON.stringify({ is_playing: true, item: TRACK }) }
+    await service.spotifyPlayback('alice')
+    expect(spotifyStatus(memory)).toMatchObject({ lastError: null })
+  })
+
+  it('falta de Premium é do comando, não da conexão', async () => {
+    const { service, memory } = build({
+      routes: {
+        'https://api.spotify.com/v1/me/player/play': { ok: false, status: 403, body: '' },
+      },
+    })
+    seedSpotify(memory, { scopes: [...READ_SCOPES, 'user-modify-playback-state'] })
+    await expect(service.spotifyControl('alice', { action: 'play' })).rejects.toMatchObject({
+      code: 'integration.premium_required',
+    })
+    expect(spotifyStatus(memory)).not.toHaveProperty('lastError')
+  })
+
+  it('ListenBrainz fora do ar mantém a última atualização e guarda o erro', async () => {
+    const routes: Parameters<typeof fakeFetch>[0] = { [LISTENS]: { body: EMPTY } }
+    const { service, memory } = build({ routes })
+    await service.connectListenBrainz('alice', { username: 'ana' })
+    delete routes[LISTENS]
+    await expect(service.listenBrainzRecent('alice')).rejects.toMatchObject({
+      code: 'integration.exchange_failed',
+    })
+    expect(memory.connections.get('alice:listenbrainz')?.status).toMatchObject({
+      lastSuccessAt: NOW.toISOString(),
+      lastError: { code: 'unavailable' },
+    })
+  })
+
+  it('troca de conta: resposta atrasada da conta antiga não altera a nova', async () => {
+    let now = NOW
+    let release = () => {}
+    const waiting = new Promise<void>((resolve) => (release = resolve))
+    const { service, memory } = build({
+      now: () => now,
+      fetch: async (url) => {
+        if (url.includes('/ana/') && url.endsWith('count=10')) {
+          await waiting
+          return { ok: false, status: 404, text: async () => '' }
+        }
+        return { ok: true, status: 200, text: async () => EMPTY }
+      },
+    })
+    await service.connectListenBrainz('alice', { username: 'ana' })
+    const late = service.listenBrainzRecent('alice')
+    now = minutes(1)
+    await service.connectListenBrainz('alice', { username: 'bia' })
+    release()
+    await expect(late).rejects.toMatchObject({ code: 'integration.user_not_found' })
+    expect(memory.connections.get('alice:listenbrainz')?.status).toMatchObject({
+      account: 'bia',
+      lastSuccessAt: now.toISOString(),
+      lastError: null,
+    })
+  })
+
+  it('desconectar durante a renovação não recria a conexão nem os tokens', async () => {
+    const memory = memoryStore()
+    const { service } = build({
+      store: memory.store,
+      fetch: async (url) => {
+        if (url === SPOTIFY_TOKEN) {
+          await memory.store.deleteConnection('alice', 'spotify')
+          const body = JSON.stringify({ access_token: 'AT-NEW', expires_in: 3600 })
+          return { ok: true, status: 200, text: async () => body }
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify({ items: [] }) }
+      },
+    })
+    seedSpotify(memory as ReturnType<typeof build>['memory'], { expiresAt: PAST })
+    await service.spotifyPlayback('alice')
+    expect(memory.connections.size).toBe(0)
   })
 })

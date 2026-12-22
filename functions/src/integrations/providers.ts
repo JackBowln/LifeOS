@@ -26,6 +26,8 @@ export function spotifyAuthorizeUrl(input: {
   url.searchParams.set('redirect_uri', input.redirectUri)
   url.searchParams.set('state', input.state)
   url.searchParams.set('scope', input.scope)
+  // Sem isto, o Spotify aprova direto a conta já aberta no navegador e não deixa trocar.
+  url.searchParams.set('show_dialog', 'true')
   return url.toString()
 }
 
