@@ -3,6 +3,7 @@ import {
   NoteDraftSession,
   copyOf,
   hasContent,
+  noteName,
   type NoteFields,
   type NoteSaveOutcome,
 } from './note-draft'
@@ -110,13 +111,32 @@ describe('rascunho de nota: gravações', () => {
     expect(h.saves).toHaveLength(1)
   })
 
-  it('nota sem título não cria registro e fica como rascunho deste dispositivo', async () => {
+  it('nota sem título vai para a conta quando tem texto (LIFE-21)', async () => {
     const h = harness()
     h.session.edit({ title: '', tags: [], body: 'só corpo' })
-    await h.session.tick()
+    const write = h.session.tick()
+    await settle()
+    expect(h.saves).toHaveLength(1)
+    h.respond({ kind: 'saved', id: 'nota-1', version: 0 })
+    await write
+    expect(h.session.snapshot().status).toBe('saved')
+  })
+
+  it('esvaziar título e texto não grava: a versão da conta continua como estava', async () => {
+    const h = harness({ id: 'n1', version: 2, fields: { title: 'A', tags: [], body: 'x' } })
+    h.session.edit({ title: ' ', tags: [], body: '\n' })
+    await h.session.flush()
     expect(h.saves).toHaveLength(0)
     expect(h.session.snapshot().status).toBe('local')
-    expect(h.session.snapshot().id).not.toBeNull()
+  })
+
+  it.each([
+    [{ title: 'Casa', body: 'x' }, 'Casa'],
+    [{ title: '', body: '\n\n## Comprar pão\nleite' }, 'Sem título: Comprar pão'],
+    [{ title: '', body: '- [ ] ligar' }, 'Sem título: ligar'],
+    [{ title: ' ', body: '---' }, 'Sem título'],
+  ])('nome de %j na lista: %s', (fields, expected) => {
+    expect(noteName(fields)).toBe(expected)
   })
 
   it('o identificador nasce no primeiro conteúdo e não muda nas gravações seguintes', async () => {

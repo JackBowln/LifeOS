@@ -6,8 +6,7 @@
  * Regras:
  * - Uma escrita por vez. Cada escrita leva uma cópia do conteúdo e a revisão que originou a edição.
  * - Sem mudança, nenhuma escrita. Texto digitado durante uma escrita continua pendente, não é apagado.
- * - Nota só vai para a conta com título (a regra do Firestore exige). Sem título, o rascunho fica
- *   neste dispositivo e não cria registro.
+ * - Nota vai para a conta com título ou texto (a regra do Firestore exige um dos dois, ADR-108).
  * - O identificador nasce no primeiro conteúdo útil e não muda depois, então repetir a gravação
  *   nunca cria outra nota.
  * - Conflito e nota na lixeira param as gravações. Nada é sobrescrito sem decisão da pessoa.
@@ -25,7 +24,7 @@ export type NoteSaveOutcome =
   | { kind: 'trashed' }
   | { kind: 'failed' }
 
-/** empty: sem conteúdo · local: só neste dispositivo (sem título) · pending: a gravar. */
+/** empty: sem conteúdo · local: só neste dispositivo (título e texto vazios) · pending: a gravar. */
 export type NoteSyncStatus =
   'empty' | 'local' | 'pending' | 'saving' | 'saved' | 'conflict' | 'trashed' | 'failed'
 
@@ -63,6 +62,16 @@ export function printOf(fields: NoteFields): string {
 
 export function hasContent(fields: NoteFields): boolean {
   return fields.title.trim() !== '' || fields.body.trim() !== ''
+}
+
+/** Nome para listas e botões. Sem título, o começo do texto diz qual é a nota. */
+export function noteName({ title, body }: Pick<NoteFields, 'title' | 'body'>): string {
+  if (title.trim()) return title
+  const start = body
+    .split('\n')
+    .map((line) => line.replace(/^[\s#>*+-]+(\[[ xX]\] )?/, '').trim())
+    .find((line) => line !== '')
+  return start ? `Sem título: ${start.slice(0, 60)}` : 'Sem título'
 }
 
 export class NoteDraftSession {
@@ -142,7 +151,7 @@ export class NoteDraftSession {
   }
 
   private canSync(): boolean {
-    return this.fields.title.trim() !== ''
+    return hasContent(this.fields)
   }
 
   private canWrite(): boolean {

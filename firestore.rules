@@ -242,8 +242,10 @@ service cloud.firestore {
       return commonOk(ws, noteId)
         && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'body', 'tags', 'searchKey', 'deletedAt'])
         && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'body', 'tags', 'searchKey', 'deletedAt'])
-        && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.title is string && d.title.size() <= 200
         && d.body is string && d.body.size() <= 20000
+        // Rascunho pode não ter título (ADR-108); nota sem título e sem texto, não.
+        && (d.title.size() >= 1 || d.body.size() >= 1)
         && d.tags is list && d.tags.size() <= 10;
     }
 

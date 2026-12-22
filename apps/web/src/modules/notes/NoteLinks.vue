@@ -2,6 +2,7 @@
 import { computed, useId } from 'vue'
 import { FileText } from 'lucide-vue-next'
 import { searchKeyOf, type Note } from '@lifeos/contracts'
+import { noteName } from '@/core/notes/note-draft'
 import { backlinksOf, linkedTitles, notesByTitle } from '@/core/notes/note-links'
 import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import Button from '@/shared/ui/Button.vue'
@@ -38,7 +39,7 @@ const groups = computed(() =>
       <li v-for="note in group.notes" :key="note.id" class="max-w-full">
         <Button variant="outline" size="sm" class="max-w-full" @click="emit('open', note)">
           <FileText class="size-4" aria-hidden="true" />
-          <span class="truncate">{{ note.title }}</span>
+          <span class="truncate">{{ noteName(note) }}</span>
         </Button>
       </li>
     </ul>

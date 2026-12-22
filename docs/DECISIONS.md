@@ -1010,3 +1010,11 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Sem scripts:** a página é montada a partir do esquema do editor, que não tem scripts nem eventos, num documento à parte onde nada executa. HTML escrito na nota sai como texto. A política de segurança dentro do arquivo bloqueia scripts mesmo se algo passar.
 - **Colar:** o esquema descarta scripts, estilos, formulários e quadros. Links só com http, https ou mailto; os demais viram texto. Imagens só com http, https ou `anexo:`; as demais ficam de fora, com aviso. A mesma regra vale ao digitar e ao abrir links.
 - **Limites:** Markdown colado no modo Visual entra como texto comum; para interpretá-lo, use o modo Markdown. Colar o arquivo de uma imagem não a envia. Não há exportação de várias notas de uma vez, nem do diário.
+
+## ADR-108 — Notas: rascunho sem título na conta
+
+- **Muda a ADR-059:** uma nota vai para a conta quando tem título ou texto. Antes, sem título, ela ficava só no dispositivo. O contrato e as regras do Firestore recusam a nota sem os dois.
+- **Nome na tela:** sem título, a lista mostra "Sem título:" e o começo do texto. É só exibição: nada é gravado no lugar do título.
+- **Links:** nota sem título não entra nas sugestões de `[[`, porque o link é feito pelo título.
+- **Esvaziar uma nota já salva** não grava: a versão da conta continua como estava. Para tirar a nota, use a lixeira.
+- **Publicar:** as regras antes do site. Com as regras antigas, a gravação sem título é recusada e a cópia continua no dispositivo. Uma aba aberta com a versão antiga do site não reconhece nota sem título até ser recarregada.

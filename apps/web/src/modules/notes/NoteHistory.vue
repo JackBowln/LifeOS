@@ -59,7 +59,7 @@ watch(
             </span>
           </summary>
           <div class="space-y-2 rounded-md bg-muted p-3">
-            <p class="font-medium wrap-anywhere">{{ entry.title }}</p>
+            <p class="font-medium wrap-anywhere">{{ entry.title || 'Sem título' }}</p>
             <p v-if="entry.tags.length" class="text-xs text-muted-foreground">
               {{ entry.tags.map((tag) => `#${tag}`).join(' ') }}
             </p>

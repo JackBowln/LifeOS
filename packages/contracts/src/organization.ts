@@ -38,15 +38,23 @@ const TagsSchema = z
   .max(NOTE_TAGS_MAX, `Use até ${NOTE_TAGS_MAX} etiquetas por nota`)
   .transform((tags) => [...new Set(tags)])
 
-export const NoteDraftSchema = z.object({
-  title: TitleSchema,
-  body: TextSchema(NOTE_BODY_MAX).default(''),
-  tags: TagsSchema.default([]),
-})
+/** Nota pode ficar sem título enquanto é rascunho, desde que tenha texto (ADR-108). */
+const NoteTitleSchema = z.string().trim().max(200, 'Use até 200 caracteres')
+
+export const NoteDraftSchema = z
+  .object({
+    title: NoteTitleSchema,
+    body: TextSchema(NOTE_BODY_MAX).default(''),
+    tags: TagsSchema.default([]),
+  })
+  .refine(({ title, body }) => title !== '' || body.trim() !== '', {
+    message: 'Escreva um título ou um texto',
+    path: ['title'],
+  })
 export type NoteDraft = z.infer<typeof NoteDraftSchema>
 
 export const NoteSchema = RecordBaseSchema.extend({
-  title: TitleSchema,
+  title: NoteTitleSchema,
   body: TextSchema(NOTE_BODY_MAX),
   tags: z.array(TagSchema).max(NOTE_TAGS_MAX),
   searchKey: z.string(),

@@ -34,6 +34,7 @@ export function notesByTitle(notes: Note[]): Map<string, Note> {
   for (const note of notes) {
     if (note.state !== 'active') continue
     const key = searchKeyOf(note.title)
+    if (!key) continue
     const known = found.get(key)
     if (
       !known ||

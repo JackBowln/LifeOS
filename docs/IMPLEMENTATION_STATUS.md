@@ -44,7 +44,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento), com ordem, largura e ocultação salvas na conta (ADR-036).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Publicação de 2026-12-22:** regras do Firestore, as 24 funções e o site estão na versão `c5935e9` (até a LIFE-53), após CI verde. Vale sobre as notas mais antigas deste documento que dizem "não publicado", exceto LIFE-13, LIFE-81, LIFE-63, LIFE-15, LIFE-85, LIFE-16, LIFE-17, LIFE-18, LIFE-19 e LIFE-20, que vieram depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build testado, modo offline ativo e funções recusando chamada anônima. Falta o dono conferir com a própria conta (LIFE-58).
+**Publicação de 2026-12-22:** regras do Firestore, as 24 funções e o site estão na versão `c5935e9` (até a LIFE-53), após CI verde. Vale sobre as notas mais antigas deste documento que dizem "não publicado", exceto LIFE-13, LIFE-81, LIFE-63, LIFE-15, LIFE-85, LIFE-16, LIFE-17, LIFE-18, LIFE-19, LIFE-20 e LIFE-21, que vieram depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build testado, modo offline ativo e funções recusando chamada anônima. Falta o dono conferir com a própria conta (LIFE-58).
 
 **Backup (LIFE-53, ADR-098):** `tools/backup.mjs` salva Firestore, contas e arquivos e restaura em destino vazio. O ciclo completo foi ensaiado nos emuladores, pelo app, em desktop e celular. Backup do projeto real feito em 2026-12-22; a restauração num projeto novo ainda não foi ensaiada. Procedimento em [BACKUP.md](BACKUP.md).
 
@@ -62,7 +62,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 ## Fase 4 — o que existe agora
 
-- **Notas** (`/notas`, aba Notas): editor visual ou Markdown (ADR-095), etiquetas, busca sem acento e lixeira com restauração (ADR-041). Salvamento automático a cada 5 s, cópia de recuperação neste dispositivo e conflito entre abas sem sobrescrever (ADR-059). Nota sem título fica neste dispositivo até ganhar título. Barra de formatação (negrito, itálico, riscado, código, título, listas, checklist, citação e link) e atalhos Ctrl/⌘+B, Ctrl/⌘+I e Enter continua listas, sem mudar o formato gravado (ADR-080). Código: `apps/web/src/core/notes/markdown-format.ts`, `apps/web/src/modules/notes/NotesPanel.vue`.
+- **Notas** (`/notas`, aba Notas): editor visual ou Markdown (ADR-095), etiquetas, busca sem acento e lixeira com restauração (ADR-041). Salvamento automático a cada 5 s, cópia de recuperação neste dispositivo e conflito entre abas sem sobrescrever (ADR-059). Nota sem título também vai para a conta, desde que tenha texto (ADR-108). Barra de formatação (negrito, itálico, riscado, código, título, listas, checklist, citação e link) e atalhos Ctrl/⌘+B, Ctrl/⌘+I e Enter continua listas, sem mudar o formato gravado (ADR-080). Código: `apps/web/src/core/notes/markdown-format.ts`, `apps/web/src/modules/notes/NotesPanel.vue`.
 - **Diário privado** (`/notas`, aba Diário): entradas por data, busca e lixeira. Só a conta que escreveu lê (ADR-042).
 - **Documentos** (`/documentos`): categoria, emissão, vencimento, responsável e lembrete em dias. A situação é vencido, vence em breve, em dia ou sem vencimento. Avisos na central, como a regra `documento-vencendo`. Sem arquivo anexado (ADR-043).
 - **Armazenamento de arquivos** (ADR-077): cota de 1 GiB por espaço, conferida antes de cada envio. Limpeza manual de arquivos sem item (mais de um dia), pelas funções `attachmentStorageUsage` e `cleanupOrphanAttachments`, publicadas em 2026-12-19. Limite: a cota no servidor depende do navegador.
@@ -96,6 +96,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 ## Casa — o que existe agora
 
 - **Leitura de recibo na compra (ADR-085):** Nova compra aceita foto de recibo com autorização; o rascunho preenche os itens para revisão. A foto é reduzida no aparelho e vai sem localização. Não testada com recibo real.
+- **Rascunho de nota sem título na conta (LIFE-21, ADR-108):** nota com texto e sem título é salva e aparece nos outros dispositivos. Muda contrato e regras do Firestore: publicar as regras antes do site. **Não publicado.** Testes de regras e E2E em desktop e celular.
 - **Exportar notas e colar com segurança (LIFE-20, ADR-107):** Markdown, HTML e PDF sem scripts; links e imagens colados com endereço recusado são descartados. Só a tela muda. **Não publicado.** E2E em desktop e celular.
 - **Índice, busca e modo foco nas notas (LIFE-19, ADR-106):** índice pelos títulos, busca com destaque e só a nota na tela. Só a tela muda. **Não publicado.** E2E em desktop e celular.
 - **Links entre notas (LIFE-18, ADR-105):** `[[nota]]` abre a nota ligada, com lista ao digitar `[[`, e cada nota mostra quais apontam para ela. Só a tela muda. **Não publicado.** E2E em desktop e celular.

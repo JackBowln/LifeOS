@@ -29,6 +29,7 @@ import { useOrganizationStore } from '@/core/organization/organization.store'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
 import {
   NoteDraftSession,
+  noteName,
   printOf,
   type NoteBase,
   type NoteFields,
@@ -73,7 +74,7 @@ interface PendingDraft {
   key: string
   fields: NoteFields
   savedAt: string
-  /** Verdadeiro quando a nota ainda não existe na conta (ex.: sem título, ou só neste dispositivo). */
+  /** Verdadeiro quando a nota ainda não existe na conta (só neste dispositivo). */
   isNew: boolean
 }
 
@@ -132,7 +133,7 @@ const savedNote = computed(() =>
 
 const STATUS_TEXT: Record<NoteSyncStatus, string> = {
   empty: '',
-  local: 'Neste dispositivo. Informe um título para salvar na conta.',
+  local: 'Neste dispositivo. Escreva um título ou um texto para salvar na conta.',
   pending: 'Alterações ainda não enviadas',
   saving: 'Salvando…',
   saved: 'Salvo',
@@ -338,7 +339,7 @@ async function saveNow(): Promise<void> {
   formError.value = null
   if (!session) return
   if (session.snapshot().status === 'local') {
-    formError.value = 'Informe um título para salvar esta nota na conta.'
+    formError.value = 'Escreva um título ou um texto para salvar esta nota na conta.'
     return
   }
   await session.flush()
@@ -562,7 +563,7 @@ onBeforeUnmount(() => {
           :class="view.id === note.id ? 'bg-accent text-accent-foreground' : ''"
         >
           <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-medium" :title="note.title">{{ note.title }}</p>
+            <p class="truncate text-sm font-medium" :title="noteName(note)">{{ noteName(note) }}</p>
             <p v-if="note.tags.length" class="truncate text-xs text-muted-foreground">
               {{ note.tags.map((tag) => `#${tag}`).join(' ') }}
             </p>
@@ -572,7 +573,7 @@ onBeforeUnmount(() => {
               <Button
                 variant="outline"
                 size="sm"
-                :aria-label="`Abrir nota ${note.title}`"
+                :aria-label="`Abrir nota ${noteName(note)}`"
                 :disabled="organization.isBusy || !organization.workspaceReady"
                 @click="openNote(note)"
                 ><FileText class="size-4" aria-hidden="true" />Abrir</Button
@@ -581,7 +582,7 @@ onBeforeUnmount(() => {
                 variant="ghost"
                 size="icon-sm"
                 title="Lixeira"
-                :aria-label="`Enviar para a lixeira: ${note.title}`"
+                :aria-label="`Enviar para a lixeira: ${noteName(note)}`"
                 :disabled="organization.isBusy || !organization.workspaceReady"
                 @click="changeState(note, 'deleted')"
                 ><Trash2 class="size-4" aria-hidden="true"
@@ -591,7 +592,7 @@ onBeforeUnmount(() => {
               v-else
               variant="outline"
               size="sm"
-              :aria-label="`Restaurar nota ${note.title}`"
+              :aria-label="`Restaurar nota ${noteName(note)}`"
               :disabled="organization.isBusy || !organization.workspaceReady"
               @click="changeState(note, 'active')"
               ><RotateCcw class="size-4" aria-hidden="true" />Restaurar</Button
@@ -638,7 +639,7 @@ onBeforeUnmount(() => {
             class="flex flex-wrap items-center justify-between gap-2"
           >
             <span class="min-w-0 truncate">
-              {{ draft.fields.title || 'Sem título' }}
+              {{ noteName(draft.fields) }}
               <span class="text-xs text-muted-foreground">
                 ({{ draft.isNew ? 'não salvo na conta' : 'mais recente que a versão salva' }})
               </span>

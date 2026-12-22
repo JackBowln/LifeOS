@@ -266,6 +266,26 @@ describe('notas (espaço)', () => {
     await assertFails(deleteDoc(at('alice')))
   })
 
+  it('título vazio: aceito com texto, recusado sem texto, em nota nova e na edição (LIFE-21)', async () => {
+    const bob = env.authenticatedContext('bob').firestore()
+    const create = (id: string, over: Record<string, unknown>) =>
+      setDoc(doc(bob, `workspaces/ws1/notes/${id}`), noteDoc('ws1', id, 'bob', over))
+    await assertSucceeds(create('n2', { title: '' }))
+    await assertSucceeds(create('n3', { body: '' }))
+    await assertFails(create('n4', { title: '', body: '' }))
+    await assertFails(create('n5', { title: null }))
+    await assertFails(create('n6', { title: 'a'.repeat(201) }))
+
+    const n1 = doc(bob, 'workspaces/ws1/notes/n1')
+    await assertFails(updateDoc(n1, { title: '', body: '', updatedBy: 'bob', version: 1 }))
+    await assertSucceeds(updateDoc(n1, { title: '', updatedBy: 'bob', version: 1 }))
+
+    const carol = env.authenticatedContext('carol').firestore()
+    await assertFails(
+      setDoc(doc(carol, 'workspaces/ws1/notes/n7'), noteDoc('ws1', 'n7', 'carol', { title: '' })),
+    )
+  })
+
   it('recusa mais de 10 etiquetas e corpo acima de 20 mil caracteres', async () => {
     const bob = env.authenticatedContext('bob').firestore()
     const tags = Array.from({ length: 11 }, (_, i) => `t${i}`)
