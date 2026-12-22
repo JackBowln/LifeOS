@@ -11,7 +11,7 @@ import { useCasaStore } from '@/core/casa/casa.store'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
-const props = defineProps<{ uid: string }>()
+const props = defineProps<{ uid: string; canEdit: boolean }>()
 
 const KIND_LABEL: Record<CasaGroupKind, string> = { couple: 'Casal', group: 'Grupo' }
 
@@ -123,18 +123,18 @@ async function toggle(group: CasaGroup): Promise<void> {
     class="space-y-3 rounded-lg border border-border bg-card p-5"
   >
     <h2 id="casa-grupos" class="text-base font-semibold">Casais e grupos</h2>
-    <p class="text-sm text-muted-foreground">
+    <p v-if="canEdit" class="text-sm text-muted-foreground">
       Escolha um deles em Nova compra para dividir só entre os membros. Mudar um grupo não altera
       compras já registradas.
     </p>
     <p v-if="!casa.groups" class="text-sm text-muted-foreground">
       Casais e grupos não estão disponíveis agora.
     </p>
-    <p v-else-if="!casa.people.length" class="text-sm text-muted-foreground">
+    <p v-else-if="canEdit && !casa.people.length" class="text-sm text-muted-foreground">
       Cadastre as pessoas primeiro.
     </p>
     <template v-else>
-      <form class="space-y-3" @submit.prevent="save">
+      <form v-if="canEdit" class="space-y-3" @submit.prevent="save">
         <fieldset :disabled="busy" class="flex flex-wrap items-end gap-3">
           <legend class="sr-only">Nome e tipo</legend>
           <div class="space-y-1">
@@ -188,11 +188,12 @@ async function toggle(group: CasaGroup): Promise<void> {
             <span :class="group.active ? '' : 'text-muted-foreground line-through'">{{
               group.name
             }}</span>
+            <span v-if="!canEdit && !group.active" class="text-muted-foreground"> (inativo)</span>
             <span class="block text-muted-foreground">
               {{ KIND_LABEL[group.kind] }}: {{ membersText(group) }}
             </span>
           </span>
-          <span class="flex flex-wrap gap-1">
+          <span v-if="canEdit" class="flex flex-wrap gap-1">
             <Button
               v-if="group.active"
               variant="ghost"

@@ -44,7 +44,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento), com ordem, largura e ocultação salvas na conta (ADR-036).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Publicação de 2026-12-22:** regras do Firestore, as 24 funções e o site estão na versão `c5935e9` (até a LIFE-53), após CI verde. Vale sobre as notas mais antigas deste documento que dizem "não publicado", exceto LIFE-13, LIFE-81, LIFE-63 e LIFE-15, que vieram depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build testado, modo offline ativo e funções recusando chamada anônima. Falta o dono conferir com a própria conta (LIFE-58).
+**Publicação de 2026-12-22:** regras do Firestore, as 24 funções e o site estão na versão `c5935e9` (até a LIFE-53), após CI verde. Vale sobre as notas mais antigas deste documento que dizem "não publicado", exceto LIFE-13, LIFE-81, LIFE-63, LIFE-15 e LIFE-85, que vieram depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build testado, modo offline ativo e funções recusando chamada anônima. Falta o dono conferir com a própria conta (LIFE-58).
 
 **Backup (LIFE-53, ADR-098):** `tools/backup.mjs` salva Firestore, contas e arquivos e restaura em destino vazio. O ciclo completo foi ensaiado nos emuladores, pelo app, em desktop e celular. Backup do projeto real feito em 2026-12-22; a restauração num projeto novo ainda não foi ensaiada. Procedimento em [BACKUP.md](BACKUP.md).
 
@@ -96,6 +96,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 ## Casa — o que existe agora
 
 - **Leitura de recibo na compra (ADR-085):** Nova compra aceita foto de recibo com autorização; o rascunho preenche os itens para revisão. A foto é reduzida no aparelho e vai sem localização. Não testada com recibo real.
+- **Casa para leitores (LIFE-85):** quem entra como leitor vê pessoas, compras, estoque, cardápio, acordos e saldos sem formulários nem botões que o servidor recusaria. Só pode desfazer o próprio vínculo. **Não publicado.** E2E com duas contas, em desktop e celular.
 - **Acordos da casa (LIFE-15, ADR-102):** criar, editar e arquivar acordos com data e versões anteriores. Só os participantes leem, garantido pelas regras. Regras e tela **não publicadas**. E2E com duas contas, em desktop e celular.
 - **Cardápio semanal (LIFE-63, ADR-101):** aba Cardápio com os sete dias, ingredientes, preparações e semanas salvas. Ingredientes vão para a lista de compras após revisão, sem duplicar. Envio por e-mail aos membros do espaço, com confirmação. Regras, função e tela **não publicadas**. E2E em desktop e celular; nenhum e-mail real foi enviado.
 - **Pagadores, taxas e exclusão de compra (LIFE-81, ADR-100):** mais de um pagador, desconto geral, entrega e sacolas, quantidade com até três casas e exclusão com confirmação. Funções e tela **não publicadas**. E2E em desktop e celular.

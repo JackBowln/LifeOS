@@ -157,11 +157,7 @@ async function toggle(agreement: CasaAgreement): Promise<void> {
     <h2 id="casa-acordos" class="text-base font-semibold">Acordos da casa</h2>
     <p class="text-sm text-muted-foreground">
       Só os participantes veem cada acordo.
-      {{
-        canEdit
-          ? 'Dono e editores que participam podem alterá-lo.'
-          : 'Você tem acesso de leitura neste espaço.'
-      }}
+      <template v-if="canEdit">Dono e editores que participam podem alterá-lo.</template>
       Acordos não mudam o cálculo das compras.
     </p>
     <p v-if="!casa.agreements" class="text-sm text-muted-foreground">

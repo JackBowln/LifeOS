@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { acionarBotao, confirmEmail, signUpAndEnter, uniqueEmail } from './fixtures'
 
@@ -738,16 +738,12 @@ test('Casa: morador se vincula por convite, e desfazer preserva os saldos (LIFE-
   expect(await saldos()).toBe(antes)
 })
 
-test('Casa: só participantes veem o acordo; editar guarda a versão anterior (LIFE-15)', async ({
-  page,
-  browser,
-}) => {
-  test.setTimeout(90_000)
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  const convidado = uniqueEmail('morador-acordo')
-  await signUpAndEnter(page, uniqueEmail('dono-acordo'))
+/** Casa com Ana (a conta de `page`, dona) e Bruno, que entra por convite como leitor em outra sessão. */
+async function casaComLeitor(page: Page, browser: Browser): Promise<Page> {
+  const convidado = uniqueEmail('leitor-casa')
+  await signUpAndEnter(page, uniqueEmail('dono-casa'))
   await page.goto('/espacos')
-  await page.getByLabel('Nome do espaço').fill('Casa com acordos')
+  await page.getByLabel('Nome do espaço').fill('Casa com leitor')
   await acionarBotao(page.getByRole('button', { name: 'Criar espaço', exact: true }))
   await expect(page.getByRole('status')).toHaveText(/Espaço criado/, {
     timeout: 15_000,
@@ -765,8 +761,7 @@ test('Casa: só participantes veem o acordo; editar guarda a versão anterior (L
   })
   const convite = await page.getByLabel('Link do convite').inputValue()
 
-  const outro = await browser.newContext()
-  const morador = await outro.newPage()
+  const morador = await (await browser.newContext()).newPage()
   await signUpAndEnter(morador, convidado)
   await confirmEmail(morador, convidado)
   await morador.goto(convite)
@@ -774,6 +769,16 @@ test('Casa: só participantes veem o acordo; editar guarda a versão anterior (L
   await expect(morador.getByRole('status')).toContainText('vinculada ao seu cadastro na Casa', {
     timeout: 15_000,
   })
+  return morador
+}
+
+test('Casa: só participantes veem o acordo; editar guarda a versão anterior (LIFE-15)', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const morador = await casaComLeitor(page, browser)
   await abrirCasa(morador)
   await acionarBotao(morador.getByRole('tab', { name: 'Acordos da casa' }))
   const doMorador = morador.getByRole('region', { name: 'Acordos da casa' })
@@ -815,11 +820,77 @@ test('Casa: só participantes veem o acordo; editar guarda a versão anterior (L
 
   await acionarBotao(acordos.getByRole('button', { name: 'Arquivar acordo: Silêncio às 23h' }))
   await expect(doMorador.getByRole('heading', { name: 'Arquivados' })).toBeVisible()
-  await outro.close()
+  await morador.context().close()
   await page.reload()
   await acionarBotao(page.getByRole('tab', { name: 'Acordos da casa' }))
   await expect(
     acordos.getByRole('button', { name: 'Reativar acordo: Silêncio às 23h' }),
   ).toBeVisible()
   await expect(acordos.getByText('Presente surpresa')).toBeVisible()
+})
+
+test('Casa: o leitor vê tudo, sem formulários nem botões que seriam recusados (LIFE-85)', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const leitor = await casaComLeitor(page, browser)
+
+  await abrirCasa(page)
+  await page.getByLabel('Nome do casal ou grupo').fill('Casal AB')
+  await page.getByRole('checkbox', { name: 'Ana' }).check()
+  await page.getByRole('checkbox', { name: 'Bruno' }).check()
+  await acionarBotao(page.getByRole('button', { name: 'Adicionar casal ou grupo' }))
+  await expect(page.getByRole('button', { name: 'Editar Casal AB' })).toBeVisible()
+  await acionarBotao(page.getByRole('tab', { name: 'Compras' }))
+  await page.locator('#casa-item-nome').fill('Leite')
+  await acionarBotao(page.getByRole('button', { name: 'Adicionar à lista' }))
+  await acionarBotao(page.getByRole('button', { name: 'Marcar Leite como comprado' }))
+  await expect(page.getByRole('button', { name: 'Voltar Leite para a lista' })).toBeVisible()
+  await acionarBotao(page.getByRole('tab', { name: 'Nova compra' }))
+  await preencherCompra(page, 'Mercado')
+  await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+  await expect(page.getByText('Compra registrada.')).toBeVisible()
+  await acionarBotao(page.getByRole('tab', { name: 'Estoque' }))
+  await page.locator('#casa-produto-nome').fill('Arroz')
+  await page.locator('#casa-produto-qtd').fill('2')
+  await acionarBotao(page.getByRole('button', { name: 'Adicionar produto' }))
+  await expect(page.getByText('Arroz: salvo.')).toBeVisible()
+  await acionarBotao(page.getByRole('tab', { name: 'Cardápio' }))
+  await page.getByLabel('Prato de Segunda').fill('Sopa')
+  await page.locator('#casa-cardapio-ingredientes').fill('Batata: 2 kg')
+  await acionarBotao(page.getByRole('button', { name: 'Salvar cardápio' }))
+  await expect(page.getByText('Cardápio salvo.')).toBeVisible()
+
+  await abrirCasa(leitor)
+  await expect(leitor.getByText('Você tem acesso de leitura neste espaço.')).toBeVisible()
+  const main = leitor.getByRole('main')
+  const conferir = async (tela: string, textos: (string | RegExp)[], botoes: RegExp[] = []) => {
+    for (const texto of textos) {
+      await expect(main.getByText(texto).first(), tela).toBeVisible()
+    }
+    await expect(main.locator('input, select, textarea, form'), tela).toHaveCount(0)
+    await expect(main.getByRole('button'), tela).toHaveText(botoes)
+    const acessivel = await new AxeBuilder({ page: leitor })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(acessivel.violations, tela).toEqual([])
+  }
+  // Desfazer o próprio vínculo é a única ação que o servidor aceita dele.
+  await conferir('Pessoas', ['Ana', 'Bruno', 'Casal AB'], [/Desfazer vínculo de Bruno/])
+  await acionarBotao(leitor.getByRole('tab', { name: 'Compras' }))
+  await conferir('Compras', ['Leite', 'Comprado'])
+  await expect(leitor.getByRole('tab', { name: 'Nova compra' })).toHaveCount(0)
+  await acionarBotao(leitor.getByRole('tab', { name: 'Estoque' }))
+  await conferir('Estoque', ['Arroz', /2 un/])
+  await acionarBotao(leitor.getByRole('tab', { name: 'Cardápio' }))
+  await conferir('Cardápio', ['Sopa', 'Batata: 2 kg'], [/Semana anterior/, /Próxima semana/])
+  await acionarBotao(leitor.getByRole('tab', { name: 'Acordos da casa' }))
+  await conferir('Acordos', ['Nenhum acordo ainda.'])
+  await acionarBotao(leitor.getByRole('tab', { name: 'Acertos' }))
+  await conferir('Saldos', [/Bruno paga .*5[,.]00/])
+  await acionarBotao(leitor.getByRole('tab', { name: 'Histórico' }))
+  await conferir('Histórico', [/Mercado/, 'Como foi dividida'])
+  await leitor.context().close()
 })

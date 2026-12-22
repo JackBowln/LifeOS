@@ -18,7 +18,7 @@ import { formatDateTime } from '@/shared/lib/format'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 
-const props = defineProps<{ uid: string; timeZone: string }>()
+const props = defineProps<{ uid: string; timeZone: string; canEdit: boolean }>()
 
 const casa = useCasaStore()
 const busy = ref(false)
@@ -223,7 +223,7 @@ const dishCount = (menu: CasaMenu): string => {
         </div>
       </div>
 
-      <form class="space-y-4" @submit.prevent="save">
+      <form v-if="canEdit" class="space-y-4" @submit.prevent="save">
         <fieldset :disabled="busy" class="space-y-4">
           <legend class="sr-only">Pratos da semana</legend>
           <div
@@ -297,14 +297,39 @@ const dishCount = (menu: CasaMenu): string => {
             </Button>
           </template>
         </div>
-        <p v-if="lastSent" class="text-xs text-muted-foreground">
-          Último envio por e-mail: {{ formatDateTime(lastSent, timeZone) }}
-        </p>
       </form>
+      <template v-else-if="saved && !isEmptyMenu(saved)">
+        <dl class="divide-y divide-border text-sm">
+          <template v-for="(day, index) in saved.days" :key="index">
+            <div v-if="day.dish || day.note" class="py-2 sm:flex sm:gap-2">
+              <dt class="font-medium sm:w-36 sm:shrink-0">
+                {{ CASA_WEEKDAYS[index] }}
+                <span class="font-normal text-muted-foreground">{{ shortDay(dates[index]!) }}</span>
+              </dt>
+              <dd class="min-w-0 wrap-anywhere">
+                {{ day.dish }}
+                <span v-if="day.note" class="block text-muted-foreground">{{ day.note }}</span>
+              </dd>
+            </div>
+          </template>
+        </dl>
+        <div v-if="saved.ingredients" class="space-y-1 text-sm">
+          <h3 class="font-medium">Ingredientes</h3>
+          <p class="wrap-anywhere whitespace-pre-line">{{ saved.ingredients }}</p>
+        </div>
+        <div v-if="saved.prep" class="space-y-1 text-sm">
+          <h3 class="font-medium">Preparações que podem ser adiantadas</h3>
+          <p class="wrap-anywhere whitespace-pre-line">{{ saved.prep }}</p>
+        </div>
+      </template>
+      <p v-else class="text-sm text-muted-foreground">Nenhum cardápio salvo para esta semana.</p>
+      <p v-if="lastSent" class="text-xs text-muted-foreground">
+        Último envio por e-mail: {{ formatDateTime(lastSent, timeZone) }}
+      </p>
     </section>
 
     <section
-      v-if="review && !dirty"
+      v-if="review && !dirty && canEdit"
       aria-labelledby="casa-cardapio-revisao"
       class="space-y-3 rounded-lg border border-border bg-card p-5"
     >

@@ -26,7 +26,7 @@ import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 import CasaStockReview from './CasaStockReview.vue'
 
-const props = defineProps<{ uid: string; locale: string }>()
+const props = defineProps<{ uid: string; locale: string; canEdit: boolean }>()
 
 const casa = useCasaStore()
 const busy = ref(false)
@@ -218,7 +218,7 @@ function reviewed(count: number): void {
       class="space-y-4 rounded-lg border border-border bg-card p-5"
     >
       <h2 id="casa-estoque" class="text-base font-semibold">Produtos e estoque</h2>
-      <form class="space-y-3" @submit.prevent="save">
+      <form v-if="canEdit" class="space-y-3" @submit.prevent="save">
         <fieldset :disabled="busy" class="flex flex-wrap items-end gap-3">
           <legend class="sr-only">Dados do produto</legend>
           <div class="min-w-0 basis-56 space-y-1">
@@ -290,6 +290,7 @@ function reviewed(count: number): void {
             </span>
             <span class="flex flex-wrap items-center gap-1">
               <Button
+                v-if="canEdit"
                 variant="outline"
                 size="sm"
                 :disabled="product.qty === 0"
@@ -301,32 +302,34 @@ function reviewed(count: number): void {
               <span class="min-w-16 text-center tabular-nums">
                 {{ qtyText(product.qty) }} {{ UNIT_LABEL[product.unit] }}
               </span>
-              <Button
-                variant="outline"
-                size="sm"
-                :aria-label="`Pôr 1 em ${product.name}`"
-                @click="step(product, 1)"
-              >
-                +1
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                :disabled="busy"
-                :aria-label="`Editar ${product.name}`"
-                @click="edit(product)"
-              >
-                Editar
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                :busy="busy"
-                :aria-label="`Arquivar ${product.name}`"
-                @click="setActive(product, false)"
-              >
-                Arquivar
-              </Button>
+              <template v-if="canEdit">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :aria-label="`Pôr 1 em ${product.name}`"
+                  @click="step(product, 1)"
+                >
+                  +1
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  :disabled="busy"
+                  :aria-label="`Editar ${product.name}`"
+                  @click="edit(product)"
+                >
+                  Editar
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  :busy="busy"
+                  :aria-label="`Arquivar ${product.name}`"
+                  @click="setActive(product, false)"
+                >
+                  Arquivar
+                </Button>
+              </template>
             </span>
           </li>
         </ul>
@@ -341,6 +344,7 @@ function reviewed(count: number): void {
           >
             <span class="min-w-0 wrap-anywhere text-muted-foreground">{{ product.name }}</span>
             <Button
+              v-if="canEdit"
               variant="ghost"
               size="sm"
               :busy="busy"
@@ -355,7 +359,7 @@ function reviewed(count: number): void {
     </section>
 
     <CasaStockReview
-      v-if="review"
+      v-if="review && canEdit"
       title="Conferir a contagem"
       :items="review"
       mode="set"
@@ -364,7 +368,7 @@ function reviewed(count: number): void {
       @cancel="review = null"
     />
     <section
-      v-else
+      v-else-if="canEdit"
       aria-labelledby="casa-contagem"
       class="space-y-3 rounded-lg border border-border bg-card p-5"
     >

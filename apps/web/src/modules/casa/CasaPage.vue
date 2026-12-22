@@ -108,9 +108,18 @@ const TABS: TabDef[] = [
     ],
   },
 ]
+/** Leitor só vê: as regras e as funções recusam qualquer alteração dele. */
+const canEdit = computed(() => spaces.activeSpace?.role !== 'viewer')
 const tab = ref('pessoas')
 const sub = ref('')
 const currentTab = computed(() => TABS.find((t) => t.id === tab.value) ?? TABS[0]!)
+const currentSubs = computed(() =>
+  (currentTab.value.subs ?? []).filter((item) => canEdit.value || item.id !== 'nova'),
+)
+// Trocar para um espaço só de leitura com a compra aberta volta para a lista.
+watch(canEdit, (can) => {
+  if (!can && sub.value === 'nova') sub.value = 'lista'
+})
 
 function selectTab(id: string): void {
   stockPurchase.value = null
@@ -731,6 +740,9 @@ const historySettlements = computed(() =>
     <p v-if="!ready || casa.loading" role="status" class="text-sm text-muted-foreground">
       Carregando a Casa…
     </p>
+    <p v-if="!canEdit" class="text-sm text-muted-foreground">
+      Você tem acesso de leitura neste espaço.
+    </p>
     <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
 
     <nav aria-label="Seções da Casa" class="space-y-2">
@@ -751,13 +763,13 @@ const historySettlements = computed(() =>
         </button>
       </div>
       <div
-        v-if="currentTab.subs"
+        v-if="currentSubs.length > 1"
         role="tablist"
         aria-label="Subseções"
         class="flex flex-wrap gap-1 pl-1"
       >
         <button
-          v-for="item in currentTab.subs"
+          v-for="item in currentSubs"
           :key="item.id"
           type="button"
           role="tab"
@@ -781,7 +793,7 @@ const historySettlements = computed(() =>
       class="space-y-3 rounded-lg border border-border bg-card p-5"
     >
       <h2 id="casa-pessoas" class="text-base font-semibold">Pessoas</h2>
-      <form class="flex flex-wrap items-end gap-3" @submit.prevent="addPerson">
+      <form v-if="canEdit" class="flex flex-wrap items-end gap-3" @submit.prevent="addPerson">
         <div class="space-y-1">
           <label for="casa-nova-pessoa" class="text-sm font-medium">Nome</label>
           <input
@@ -806,6 +818,7 @@ const historySettlements = computed(() =>
             <span :class="person.active ? '' : 'text-muted-foreground line-through'">{{
               person.name
             }}</span>
+            <span v-if="!canEdit && !person.active" class="text-muted-foreground">(inativa)</span>
             <span
               v-if="linkByPerson.has(person.id)"
               class="rounded-sm bg-accent px-1.5 text-xs text-accent-foreground"
@@ -843,7 +856,7 @@ const historySettlements = computed(() =>
                 Convidar {{ person.name }}
               </RouterLink>
             </template>
-            <Button variant="ghost" size="sm" @click="togglePerson(person)">
+            <Button v-if="canEdit" variant="ghost" size="sm" @click="togglePerson(person)">
               {{ person.active ? 'Desativar' : 'Reativar' }} {{ person.name }}
             </Button>
           </span>
@@ -853,7 +866,7 @@ const historySettlements = computed(() =>
     </section>
 
     <CasaStockReview
-      v-if="stockPurchase"
+      v-if="stockPurchase && canEdit"
       :key="stockPurchase.id"
       :title="`Pôr no estoque: ${stockPurchase.description}`"
       :items="purchaseToItems(stockPurchase.items)"
@@ -867,6 +880,7 @@ const historySettlements = computed(() =>
     <CasaStock
       v-if="tab === 'estoque' && ready && !casa.loading"
       :uid="uid"
+      :can-edit="canEdit"
       :locale="preferences.prefs.locale"
     />
 
@@ -874,16 +888,17 @@ const historySettlements = computed(() =>
       v-if="tab === 'acordos' && ready && !casa.loading"
       :uid="uid"
       :time-zone="timeZone"
-      :can-edit="spaces.activeSpace?.role !== 'viewer'"
+      :can-edit="canEdit"
     />
 
     <CasaMenu
       v-if="tab === 'cardapio' && ready && !casa.loading"
       :uid="uid"
+      :can-edit="canEdit"
       :time-zone="timeZone"
     />
 
-    <CasaGroups v-if="tab === 'pessoas' && ready && !casa.loading" :uid="uid" />
+    <CasaGroups v-if="tab === 'pessoas' && ready && !casa.loading" :uid="uid" :can-edit="canEdit" />
 
     <section
       v-if="tab === 'compras' && sub === 'lista'"
@@ -891,7 +906,7 @@ const historySettlements = computed(() =>
       class="space-y-3 rounded-lg border border-border bg-card p-5"
     >
       <h2 id="casa-lista" class="text-base font-semibold">Lista de compras</h2>
-      <form class="flex flex-wrap items-end gap-3" @submit.prevent="addItem">
+      <form v-if="canEdit" class="flex flex-wrap items-end gap-3" @submit.prevent="addItem">
         <div class="space-y-1">
           <label for="casa-item-nome" class="text-sm font-medium">Item</label>
           <input
@@ -926,7 +941,10 @@ const historySettlements = computed(() =>
             {{ item.name
             }}<span v-if="item.qty" class="text-muted-foreground"> — {{ item.qty }}</span>
           </span>
-          <span class="flex gap-1">
+          <span v-if="!canEdit && item.state === 'bought'" class="text-muted-foreground">
+            Comprado
+          </span>
+          <span v-if="canEdit" class="flex gap-1">
             <Button
               variant="ghost"
               size="sm"
@@ -950,7 +968,7 @@ const historySettlements = computed(() =>
     </section>
 
     <section
-      v-if="tab === 'compras' && sub === 'nova'"
+      v-if="tab === 'compras' && sub === 'nova' && canEdit"
       aria-labelledby="casa-compra"
       class="space-y-4 rounded-lg border border-border bg-card p-5"
     >
@@ -1330,29 +1348,31 @@ const historySettlements = computed(() =>
                 >{{ nameOf(transfer.fromId) }} paga {{ money(transfer.cents, currency) }} a
                 {{ nameOf(transfer.toId) }}</span
               >
-              <label
-                class="ml-auto text-xs text-muted-foreground"
-                :for="`casa-acerto-${settleKey(currency, transfer.fromId, transfer.toId)}`"
-                >Pagar só uma parte</label
-              >
-              <input
-                :id="`casa-acerto-${settleKey(currency, transfer.fromId, transfer.toId)}`"
-                v-model="settleTexts[settleKey(currency, transfer.fromId, transfer.toId)]"
-                inputmode="decimal"
-                :aria-label="`Pagar só uma parte: valor de ${nameOf(transfer.fromId)} a ${nameOf(transfer.toId)}`"
-                :placeholder="money(transfer.cents, currency)"
-                :class="fieldClass"
-                class="w-28"
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                :busy="settleBusy"
-                :aria-label="`Registrar acerto: ${nameOf(transfer.fromId)} paga ${money(transfer.cents, currency)} a ${nameOf(transfer.toId)}`"
-                @click="settle(currency, transfer.fromId, transfer.toId, transfer.cents)"
-              >
-                Registrar acerto
-              </Button>
+              <template v-if="canEdit">
+                <label
+                  class="ml-auto text-xs text-muted-foreground"
+                  :for="`casa-acerto-${settleKey(currency, transfer.fromId, transfer.toId)}`"
+                  >Pagar só uma parte</label
+                >
+                <input
+                  :id="`casa-acerto-${settleKey(currency, transfer.fromId, transfer.toId)}`"
+                  v-model="settleTexts[settleKey(currency, transfer.fromId, transfer.toId)]"
+                  inputmode="decimal"
+                  :aria-label="`Pagar só uma parte: valor de ${nameOf(transfer.fromId)} a ${nameOf(transfer.toId)}`"
+                  :placeholder="money(transfer.cents, currency)"
+                  :class="fieldClass"
+                  class="w-28"
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  :busy="settleBusy"
+                  :aria-label="`Registrar acerto: ${nameOf(transfer.fromId)} paga ${money(transfer.cents, currency)} a ${nameOf(transfer.toId)}`"
+                  @click="settle(currency, transfer.fromId, transfer.toId, transfer.cents)"
+                >
+                  Registrar acerto
+                </Button>
+              </template>
             </li>
           </ul>
         </div>
@@ -1379,7 +1399,7 @@ const historySettlements = computed(() =>
           >
           <span class="flex flex-wrap items-center gap-2">
             <Button
-              v-if="canStock(entry)"
+              v-if="canEdit && canStock(entry)"
               variant="ghost"
               size="sm"
               :aria-label="`Pôr ${entry.description} no estoque`"
@@ -1387,24 +1407,26 @@ const historySettlements = computed(() =>
             >
               Pôr no estoque
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              :aria-label="`Editar ${entry.description}`"
-              :disabled="purchaseBusy"
-              @click="startEdit(entry)"
-            >
-              Editar
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              :aria-label="`Excluir ${entry.description}`"
-              :busy="deletingId === entry.id"
-              @click="removePurchase(entry)"
-            >
-              Excluir
-            </Button>
+            <template v-if="canEdit">
+              <Button
+                variant="ghost"
+                size="sm"
+                :aria-label="`Editar ${entry.description}`"
+                :disabled="purchaseBusy"
+                @click="startEdit(entry)"
+              >
+                Editar
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                :aria-label="`Excluir ${entry.description}`"
+                :busy="deletingId === entry.id"
+                @click="removePurchase(entry)"
+              >
+                Excluir
+              </Button>
+            </template>
             <span class="font-medium">{{ money(entry.totalCents, entry.currency) }}</span>
           </span>
           <details
