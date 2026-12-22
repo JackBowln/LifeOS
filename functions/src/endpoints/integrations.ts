@@ -79,8 +79,11 @@ function config(): IntegrationConfig {
   }
 }
 
+let cached: ReturnType<typeof createIntegrationService> | undefined
+
+/** Um serviço por instância: ele guarda na memória as fotos de artista já buscadas (ADR-090). */
 function service() {
-  return createIntegrationService({
+  cached ??= createIntegrationService({
     store: createFirestoreIntegrationStore(getFirestore()),
     fetch: (url, init) => fetch(url, init),
     now: () => new Date(),
@@ -89,6 +92,7 @@ function service() {
     allowedOrigins: ALLOWED_APP_ORIGINS,
     config,
   })
+  return cached
 }
 
 function requireUid(request: CallableRequest<unknown>): string {

@@ -364,7 +364,13 @@ describe('ListenBrainz (ADR-050)', () => {
     expect(recent).toEqual({
       username: 'ana',
       listens: [
-        { listenedAt: 1_700_000_000, artist: 'Radiohead', track: 'Creep', release: 'Pablo Honey' },
+        {
+          listenedAt: 1_700_000_000,
+          artist: 'Radiohead',
+          track: 'Creep',
+          release: 'Pablo Honey',
+          coverUrl: null,
+        },
       ],
     })
     expect(http.calls.at(-1)?.url).toBe(`${API}?count=10`)
@@ -472,6 +478,47 @@ describe('Spotify: estado da reprodução', () => {
     })
     expect(http.calls.map((call) => call.url)).toEqual([SPOTIFY_NOW])
     expect(http.calls[0]!.init.headers['Authorization']).toBe('Bearer AT-OLD')
+  })
+
+  describe('foto do artista (ADR-090)', () => {
+    const ARTIST = 'https://api.spotify.com/v1/artists/4Z8W4fKeB5YxbusRsdQVPb'
+    const link = 'https://open.spotify.com/artist/4Z8W4fKeB5YxbusRsdQVPb'
+    const item = {
+      ...TRACK,
+      artists: [
+        { id: '4Z8W4fKeB5YxbusRsdQVPb', name: 'Radiohead', external_urls: { spotify: link } },
+        { name: 'Outra' },
+      ],
+    }
+    const now = { body: JSON.stringify({ is_playing: true, item }) }
+
+    it('vem do artista principal, com link, e não é buscada de novo a cada atualização', async () => {
+      const images = [{ url: 'https://i.scdn.co/foto', width: 320 }]
+      const { service, memory, http } = build({
+        routes: { [SPOTIFY_NOW]: now, [ARTIST]: { body: JSON.stringify({ images }) } },
+      })
+      seedSpotify(memory)
+      const first = await service.spotifyPlayback('alice')
+      expect(first.track?.artist).toBe('Radiohead, Outra')
+      expect(first.track?.mainArtist).toEqual({
+        name: 'Radiohead',
+        url: link,
+        imageUrl: 'https://i.scdn.co/foto',
+      })
+      expect((await service.spotifyPlayback('alice')).track).toEqual(first.track)
+      expect(http.calls.filter((call) => call.url === ARTIST)).toHaveLength(1)
+    })
+
+    it('recusada pelo Spotify, a reprodução continua, sem foto', async () => {
+      const { service, memory } = build({
+        routes: { [SPOTIFY_NOW]: now, [ARTIST]: { status: 429, body: '' } },
+      })
+      seedSpotify(memory)
+      expect(await service.spotifyPlayback('alice')).toMatchObject({
+        state: 'playing',
+        track: { name: 'Creep', mainArtist: { name: 'Radiohead', imageUrl: null } },
+      })
+    })
   })
 
   it('faixa pausada: estado "paused", sem consultar o histórico', async () => {

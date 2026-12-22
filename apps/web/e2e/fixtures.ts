@@ -73,3 +73,16 @@ export async function accountDoc(page: Page, email: string, path: string): Promi
   const uid = await uidOf(page, email)
   return `http://localhost:8080/v1/projects/demo-lifeos/databases/(default)/documents/users/${uid}/${path}`
 }
+
+/** Responde no lugar de uma função do backend. */
+export async function mockFunction(page: Page, name: string, reply: () => Promise<unknown>) {
+  await page.route(`**/${name}`, async (route) => {
+    const headers = {
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'POST',
+    }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    await route.fulfill({ headers, json: { result: await reply() } })
+  })
+}

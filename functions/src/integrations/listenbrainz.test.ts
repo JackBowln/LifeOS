@@ -25,8 +25,35 @@ describe('parseListens', () => {
   it('lê artista, faixa, álbum e instante de cada escuta', () => {
     const body = { payload: { count: 1, user_id: 'ana', listens: [listen()] } }
     expect(parseListens(body)).toEqual([
-      { listenedAt: 1_700_000_000, artist: 'Radiohead', track: 'Creep', release: 'Pablo Honey' },
+      {
+        listenedAt: 1_700_000_000,
+        artist: 'Radiohead',
+        track: 'Creep',
+        release: 'Pablo Honey',
+        coverUrl: null,
+      },
     ])
+  })
+
+  it('monta a capa pelos identificadores da escuta e recusa identificador estranho', () => {
+    const release = 'f1418001-7f1e-46af-bfdb-95faeded8841'
+    const cover = (mapping: unknown) =>
+      parseListens({
+        payload: {
+          listens: [
+            listen({
+              track_metadata: { artist_name: 'A', track_name: 'B', mbid_mapping: mapping },
+            }),
+          ],
+        },
+      })[0]?.coverUrl
+    expect(cover({ caa_id: 32916450708, caa_release_mbid: release })).toBe(
+      `https://coverartarchive.org/release/${release}/32916450708-250.jpg`,
+    )
+    expect(cover({ caa_id: 1, caa_release_mbid: '../../x' })).toBeNull()
+    expect(cover({ caa_id: '1/../2', caa_release_mbid: release })).toBeNull()
+    expect(cover({ recording_mbid: release })).toBeNull()
+    expect(cover(null)).toBeNull()
   })
 
   it('descarta escutas sem artista ou faixa, sem derrubar a lista', () => {

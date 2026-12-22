@@ -12,6 +12,8 @@ import {
 import { useSpotifyWatch } from '@/core/music/spotify-watch'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import CoverImage from '@/shared/ui/CoverImage.vue'
+import SpotifyIcon from '@/shared/ui/SpotifyIcon.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
@@ -106,7 +108,9 @@ onMounted(() => {
       class="space-y-4 rounded-lg border border-border bg-card p-5"
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="musica-spotify" class="text-base font-semibold">Spotify</h2>
+        <h2 id="musica-spotify" class="flex items-center gap-2 text-base font-semibold">
+          <SpotifyIcon />Spotify
+        </h2>
         <Button
           v-if="music.spotify?.connected"
           variant="outline"
@@ -146,16 +150,13 @@ onMounted(() => {
 
         <template v-else>
           <div class="flex flex-col gap-4 sm:flex-row">
-            <img
-              v-if="music.spotify.track?.imageUrl"
+            <CoverImage
+              v-if="music.spotify.track"
               :src="music.spotify.track.imageUrl"
-              :alt="music.spotify.track.album ? `Capa de ${music.spotify.track.album}` : ''"
-              width="128"
-              height="128"
-              loading="lazy"
-              class="size-32 shrink-0 rounded-md object-cover"
+              :label="`Capa de ${music.spotify.track.album ?? music.spotify.track.name}`"
+              missing-label="Sem capa"
+              class="size-32"
             />
-            <div v-else aria-hidden="true" class="size-32 shrink-0 rounded-md bg-muted" />
 
             <div class="min-w-0 space-y-1">
               <p class="text-xs font-medium text-muted-foreground" data-testid="spotify-estado">
@@ -163,7 +164,26 @@ onMounted(() => {
               </p>
               <template v-if="music.spotify.track">
                 <p class="break-words font-medium">{{ music.spotify.track.name }}</p>
-                <p class="break-words text-sm">{{ music.spotify.track.artist }}</p>
+                <div class="flex items-center gap-2 py-1 text-sm">
+                  <CoverImage
+                    :src="music.spotify.track.mainArtist?.imageUrl ?? null"
+                    :label="`Foto de ${music.spotify.track.mainArtist?.name}`"
+                    missing-label="Sem foto do artista"
+                    class="size-12"
+                  />
+                  <span class="min-w-0">
+                    <span class="block break-words">{{ music.spotify.track.artist }}</span>
+                    <a
+                      v-if="music.spotify.track.mainArtist"
+                      :href="music.spotify.track.mainArtist.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="text-xs underline underline-offset-4"
+                    >
+                      Ver {{ music.spotify.track.mainArtist.name }} no Spotify (nova aba)
+                    </a>
+                  </span>
+                </div>
                 <p
                   v-if="music.spotify.track.album"
                   class="break-words text-sm text-muted-foreground"
@@ -250,16 +270,38 @@ onMounted(() => {
           >
             <h3 class="text-sm font-medium">Recentes</h3>
             <ol v-if="music.recent.items.length" class="divide-y divide-border text-sm">
-              <li v-for="item in music.recent.items" :key="item.playedAt" class="py-2">
-                <span class="font-medium">{{ item.track.name }}</span>
-                <span class="text-muted-foreground"> — {{ item.track.artist }}</span>
-                <span class="block text-xs text-muted-foreground">
-                  Ouvida em {{ isoText(item.playedAt) }}
-                </span>
+              <li
+                v-for="item in music.recent.items"
+                :key="item.playedAt"
+                class="flex items-center gap-3 py-2"
+              >
+                <CoverImage
+                  :src="item.track.imageUrl"
+                  :label="`Capa de ${item.track.album ?? item.track.name}`"
+                  missing-label="Sem capa"
+                  class="size-12"
+                />
+                <div class="min-w-0 break-words">
+                  <a
+                    v-if="item.track.url"
+                    :href="item.track.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="font-medium underline underline-offset-4"
+                    >{{ item.track.name
+                    }}<span class="sr-only"> (abre no Spotify, em nova aba)</span></a
+                  >
+                  <span v-else class="font-medium">{{ item.track.name }}</span>
+                  <span class="text-muted-foreground"> — {{ item.track.artist }}</span>
+                  <span class="block text-xs text-muted-foreground">
+                    Ouvida em {{ isoText(item.playedAt) }}
+                  </span>
+                </div>
               </li>
             </ol>
             <p v-else class="text-sm text-muted-foreground">Nenhuma faixa recente.</p>
           </div>
+          <p class="text-xs text-muted-foreground">Dados, capas e fotos: Spotify.</p>
 
           <p v-if="music.spotifyError" role="alert" class="text-sm text-destructive">
             {{ music.spotifyError }}
@@ -320,6 +362,9 @@ onMounted(() => {
             <dd class="font-medium">{{ artistCount }}</dd>
           </div>
         </dl>
+        <p class="text-xs text-muted-foreground">
+          Resumo, rankings e histórico: ListenBrainz. Capas: Cover Art Archive.
+        </p>
       </section>
 
       <div class="grid gap-6 md:grid-cols-2">
@@ -346,9 +391,15 @@ onMounted(() => {
             <li
               v-for="item in tracks"
               :key="`${item.artist}-${item.track}`"
-              class="flex justify-between gap-2"
+              class="flex items-center gap-3 py-1"
             >
-              <span
+              <CoverImage
+                :src="item.coverUrl"
+                :label="`Capa do disco de ${item.track}`"
+                missing-label="Sem capa"
+                class="size-10"
+              />
+              <span class="min-w-0 flex-1 break-words"
                 >{{ item.track }}
                 <span class="block text-xs text-muted-foreground">{{ item.artist }}</span></span
               >
@@ -368,15 +419,23 @@ onMounted(() => {
           <li
             v-for="(listen, index) in music.listens"
             :key="`${listen.listenedAt}-${index}`"
-            class="py-2"
+            class="flex items-center gap-3 py-2"
           >
-            <span class="font-medium">{{ listen.artist }}</span> — {{ listen.track }}
-            <span class="block text-xs text-muted-foreground">{{
-              whenText(listen.listenedAt)
-            }}</span>
-            <span v-if="listen.release" class="block text-xs text-muted-foreground">{{
-              listen.release
-            }}</span>
+            <CoverImage
+              :src="listen.coverUrl"
+              :label="`Capa de ${listen.release ?? listen.track}`"
+              missing-label="Sem capa"
+              class="size-12"
+            />
+            <div class="min-w-0 break-words">
+              <span class="font-medium">{{ listen.artist }}</span> — {{ listen.track }}
+              <span class="block text-xs text-muted-foreground">{{
+                whenText(listen.listenedAt)
+              }}</span>
+              <span v-if="listen.release" class="block text-xs text-muted-foreground">{{
+                listen.release
+              }}</span>
+            </div>
           </li>
         </ul>
         <p v-else-if="music.loaded" class="text-sm text-muted-foreground">Nenhuma escuta ainda.</p>

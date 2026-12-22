@@ -14,6 +14,8 @@ export interface RankedTrack {
   artist: string
   track: string
   plays: number
+  /** Capa da escuta mais recente que tem capa. */
+  coverUrl: string | null
 }
 
 /** Mesmo instante, artista e faixa são a mesma escuta: evita repetir quando as páginas se tocam. */
@@ -58,8 +60,13 @@ export function topTracks(listens: readonly ListenBrainzListen[], limit = 5): Ra
   for (const listen of listens) {
     const key = `${listen.artist}\u0000${listen.track}`
     const current = counts.get(key)
-    if (current) current.plays += 1
-    else counts.set(key, { artist: listen.artist, track: listen.track, plays: 1 })
+    if (current) {
+      current.plays += 1
+      current.coverUrl ??= listen.coverUrl
+    } else {
+      const { artist, track, coverUrl } = listen
+      counts.set(key, { artist, track, coverUrl, plays: 1 })
+    }
   }
   return [...counts.values()]
     .sort(

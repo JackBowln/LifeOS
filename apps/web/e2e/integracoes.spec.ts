@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { accountDoc, EMULATOR_ADMIN, signUpAndEnter, uniqueEmail } from './fixtures'
+import { accountDoc, EMULATOR_ADMIN, mockFunction, signUpAndEnter, uniqueEmail } from './fixtures'
 
 test.describe('Fase 5: rotas de retorno das conexões', () => {
   test.beforeEach(async ({ page }) => {
@@ -73,19 +73,6 @@ async function seedConnection(
     },
   )
   expect(response.ok(), 'status gravado no emulador').toBe(true)
-}
-
-/** Responde no lugar de uma função do backend. */
-async function mockFunction(page: Page, name: string, reply: () => Promise<unknown>) {
-  await page.route(`**/${name}`, async (route) => {
-    const headers = {
-      'access-control-allow-origin': '*',
-      'access-control-allow-headers': '*',
-      'access-control-allow-methods': 'POST',
-    }
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
-    await route.fulfill({ headers, json: { result: await reply() } })
-  })
 }
 
 test.describe('Configurações: contas conectadas (LIFE-5)', () => {

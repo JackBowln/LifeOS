@@ -22,6 +22,16 @@ export function listensHeaders(): Record<string, string> {
   return { 'User-Agent': USER_AGENT, Accept: 'application/json' }
 }
 
+const MBID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+/** Capa de 250 px no Cover Art Archive, pelos identificadores que o ListenBrainz já envia. */
+function coverUrl(mapping: Record<string, unknown> | undefined): string | null {
+  const id = mapping?.['caa_id']
+  const release = mapping?.['caa_release_mbid']
+  if (!Number.isSafeInteger(id) || typeof release !== 'string' || !MBID.test(release)) return null
+  return `https://coverartarchive.org/release/${release}/${String(id)}-250.jpg`
+}
+
 function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -50,6 +60,7 @@ export function parseListens(body: unknown): ListenBrainzListen[] {
       artist: meta?.['artist_name'],
       track: meta?.['track_name'],
       release: typeof meta?.['release_name'] === 'string' ? meta['release_name'] : null,
+      coverUrl: coverUrl(record(meta?.['mbid_mapping'])),
     }
     const parsed = ListenBrainzListenSchema.safeParse(candidate)
     if (parsed.success) out.push(parsed.data)

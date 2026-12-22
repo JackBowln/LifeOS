@@ -32,6 +32,7 @@ import { env } from '@/core/config/env'
 import { formatLongDate, greetingFor, hourInTimeZone } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import SpotifyIcon from '@/shared/ui/SpotifyIcon.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
 import ExpensesWidget from './ExpensesWidget.vue'
@@ -326,11 +327,25 @@ const preferenceRows = computed(() => [
             </RouterLink>
           </div>
           <template v-if="music.spotify?.connected && !music.spotify.issue">
-            <p class="text-xs font-medium text-muted-foreground" data-testid="hoje-musica-estado">
+            <p
+              class="flex items-center gap-2 text-xs font-medium text-muted-foreground"
+              data-testid="hoje-musica-estado"
+            >
+              <SpotifyIcon />
+              <span class="sr-only">Spotify:</span>
               {{ SPOTIFY_STATE_LABEL[music.spotify.state] }}
             </p>
             <p v-if="music.spotify.track" class="break-words text-sm">
-              <span class="font-medium">{{ music.spotify.track.name }}</span>
+              <a
+                v-if="music.spotify.track.url"
+                :href="music.spotify.track.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="font-medium underline underline-offset-4"
+                >{{ music.spotify.track.name
+                }}<span class="sr-only"> (abre no Spotify, em nova aba)</span></a
+              >
+              <span v-else class="font-medium">{{ music.spotify.track.name }}</span>
               — {{ music.spotify.track.artist }}
             </p>
             <p v-else class="text-sm text-muted-foreground">

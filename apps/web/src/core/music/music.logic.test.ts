@@ -6,8 +6,8 @@ const listen = (
   listenedAt: number,
   artist: string,
   track: string,
-  release: string | null = null,
-): ListenBrainzListen => ({ listenedAt, artist, track, release })
+  coverUrl: string | null = null,
+): ListenBrainzListen => ({ listenedAt, artist, track, release: null, coverUrl })
 
 describe('mergeListens', () => {
   it('não repete escutas que aparecem em duas páginas e ordena do mais recente', () => {
@@ -52,9 +52,18 @@ describe('topTracks', () => {
       listen(3, 'Outra Banda', 'Creep'),
     ]
     expect(topTracks(listens)).toEqual([
-      { artist: 'Radiohead', track: 'Creep', plays: 2 },
-      { artist: 'Outra Banda', track: 'Creep', plays: 1 },
+      { artist: 'Radiohead', track: 'Creep', plays: 2, coverUrl: null },
+      { artist: 'Outra Banda', track: 'Creep', plays: 1, coverUrl: null },
     ])
+  })
+
+  it('usa a capa da escuta mais recente que tem capa', () => {
+    const listens = [
+      listen(3, 'Radiohead', 'Creep'),
+      listen(2, 'Radiohead', 'Creep', 'https://capa/nova'),
+      listen(1, 'Radiohead', 'Creep', 'https://capa/antiga'),
+    ]
+    expect(topTracks(listens)[0]?.coverUrl).toBe('https://capa/nova')
   })
 })
 

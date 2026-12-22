@@ -816,3 +816,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Cada pessoa tem no máximo uma conta, e cada conta, uma pessoa por espaço. Se o vínculo não for possível, o aceite inteiro é recusado e o convite continua válido.
 - A própria pessoa ou o dono desfaz. Sair ou ser removido do espaço também desfaz. A pessoa continua na Casa, sem conta.
 - Ordem de publicação: regras, funções e hosting. Com as funções antigas, o convite daria só acesso ao espaço, sem vincular.
+
+## ADR-090 — Capas e foto do artista na Música
+
+- Spotify: a capa vem com a faixa. A foto é do artista principal, só na faixa atual, por `GET /artists/{id}`, sem escopo novo. A busca de vários artistas saiu da API em fevereiro de 2026, então os recentes ficam sem foto.
+- A foto fica na memória da função por 24 h (10 min após falha), porque a tela consulta a reprodução a cada 30 s. Falha na foto não derruba a reprodução.
+- Termos do Spotify (consultados em 2026-12-22): imagem inteira, sem corte nem sobreposição, cantos de 4 px, link de volta e marca do Spotify. Por isso a foto do artista não é redonda e as faixas viram links, também no Hoje.
+- ListenBrainz: a capa vem do Cover Art Archive, pelo `caa_id` e `caa_release_mbid` que já chegam em cada escuta. Não há chamada extra no servidor. Os identificadores são validados antes de montar o endereço.
+- O ListenBrainz não envia foto de artista. O ranking de artistas fica só com texto: buscar a foto no Spotify pelo nome misturaria as fontes e poderia trocar a pessoa.
+- Privacidade: o navegador baixa as imagens direto de `i.scdn.co`, `coverartarchive.org` e `archive.org`, sem enviar a página de origem.

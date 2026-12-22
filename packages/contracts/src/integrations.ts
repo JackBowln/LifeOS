@@ -62,6 +62,8 @@ export const ListenBrainzListenSchema = z.object({
   artist: z.string().min(1).max(300),
   track: z.string().min(1).max(300),
   release: z.string().max(300).nullable(),
+  /** Capa no Cover Art Archive. Nula quando o ListenBrainz não reconhece o lançamento (ADR-090). */
+  coverUrl: z.string().url().max(500).nullable().default(null),
 })
 export type ListenBrainzListen = z.infer<typeof ListenBrainzListenSchema>
 
@@ -138,12 +140,20 @@ export type SpotifyAction = (typeof SPOTIFY_ACTIONS)[number]
 export const SpotifyControlInputSchema = z.object({ action: z.enum(SPOTIFY_ACTIONS) })
 export type SpotifyControlInput = z.infer<typeof SpotifyControlInputSchema>
 
+/** Artista principal da faixa. A foto só vem na reprodução atual (ADR-090). */
+export const SpotifyArtistSchema = z.object({
+  name: z.string().max(300),
+  url: z.string().url().max(500),
+  imageUrl: z.string().url().max(500).nullable(),
+})
+
 export const SpotifyTrackSchema = z.object({
   name: z.string().max(300),
   artist: z.string().max(300),
   album: z.string().max(300).nullable(),
   /** Capa do álbum, de tamanho próximo a 300 px. Nula quando o Spotify não envia. */
   imageUrl: z.string().url().max(500).nullable(),
+  mainArtist: SpotifyArtistSchema.nullable().default(null),
   /** Link para abrir no Spotify. */
   url: z.string().url().max(500).nullable(),
   durationMs: z.number().int().nonnegative(),

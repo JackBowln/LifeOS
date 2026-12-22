@@ -12,6 +12,9 @@ const API = 'https://api.spotify.com/v1'
 export const spotifyCurrentlyPlayingUrl = `${API}/me/player/currently-playing`
 export const spotifyRecentUrl = (limit: number) => `${API}/me/player/recently-played?limit=${limit}`
 
+/** Um artista por vez: a busca de vários saiu da API em fevereiro de 2026 (ADR-090). */
+export const spotifyArtistUrl = (id: string) => `${API}/artists/${id}`
+
 /** Comandos de reprodução no dispositivo ativo. Sem `device_id`: o Spotify usa o ativo. */
 export const SPOTIFY_COMMANDS: Record<SpotifyAction, { method: 'PUT' | 'POST'; url: string }> = {
   play: { method: 'PUT', url: `${API}/me/player/play` },
@@ -42,16 +45,22 @@ export function spotifyRefreshRequest(input: {
 
 // ---------- Respostas da API ----------
 
+const Images = z.array(z.object({ url: z.string(), width: z.number().nullish() }))
+const Links = z.object({ spotify: z.string().optional() }).optional()
+const SpotifyId = z.string().regex(/^[A-Za-z0-9]{1,64}$/)
+
 const TrackItem = z.object({
   type: z.literal('track'),
   name: z.string(),
   duration_ms: z.number(),
-  external_urls: z.object({ spotify: z.string().optional() }).optional(),
-  artists: z.array(z.object({ name: z.string() })),
+  external_urls: Links,
+  artists: z.array(
+    z.object({ name: z.string(), id: SpotifyId.optional().catch(undefined), external_urls: Links }),
+  ),
   album: z
     .object({
       name: z.string(),
-      images: z.array(z.object({ url: z.string(), width: z.number().nullish() })),
+      images: Images,
     })
     .optional(),
 })
@@ -73,16 +82,33 @@ function toTrack(value: unknown, progressMs: number | null): SpotifyTrack | null
   const parsed = TrackItem.safeParse(value)
   if (!parsed.success) return null
   const item: TrackItemValue = parsed.data
-  const url = item.external_urls?.spotify ?? null
+  const main = item.artists[0]
+  const mainUrl = httpsOrNull(main?.external_urls?.spotify)
   return {
     name: item.name,
     artist: item.artists.map((artist) => artist.name).join(', '),
     album: item.album?.name ?? null,
     imageUrl: pickImage(item.album?.images ?? []),
-    url: url?.startsWith('https://') ? url : null,
+    mainArtist: main && mainUrl ? { name: main.name, url: mainUrl, imageUrl: null } : null,
+    url: httpsOrNull(item.external_urls?.spotify),
     durationMs: item.duration_ms,
     progressMs,
   }
+}
+
+function httpsOrNull(url: string | undefined): string | null {
+  return url?.startsWith('https://') ? url : null
+}
+
+/** Identificador do artista principal, para buscar a foto. */
+function mainArtistId(value: unknown): string | null {
+  return TrackItem.safeParse(value).data?.artists[0]?.id ?? null
+}
+
+/** Foto do artista, ou nulo quando o Spotify não envia nenhuma. */
+export function parseArtistImage(body: unknown): string | null {
+  const parsed = z.object({ images: Images }).safeParse(body)
+  return parsed.success ? pickImage(parsed.data.images) : null
 }
 
 /** Capa mais próxima de 300 px. Só aceita https, como o contrato exige. */
@@ -99,6 +125,7 @@ function pickImage(images: { url: string; width?: number | null }[]): string | n
 export interface CurrentSnapshot {
   track: SpotifyTrack
   isPlaying: boolean
+  artistId: string | null
 }
 
 /** Reprodução atual. Resposta vazia (204) ou sem faixa musical vira nulo. */
@@ -108,12 +135,15 @@ export function parseCurrentlyPlaying(body: unknown): CurrentSnapshot | null {
   if (!parsed.success) return null
   const progressMs = parsed.data.progress_ms ?? null
   const track = toTrack(parsed.data.item, progressMs)
-  return track ? { track, isPlaying: parsed.data.is_playing } : null
+  return track
+    ? { track, isPlaying: parsed.data.is_playing, artistId: mainArtistId(parsed.data.item) }
+    : null
 }
 
 export interface RecentSnapshot {
   track: SpotifyTrack
   playedAt: string
+  artistId: string | null
 }
 
 /** Faixas do histórico, mais novas primeiro. Itens que não são faixa musical ficam de fora. */
@@ -123,7 +153,9 @@ export function parseRecentList(body: unknown): RecentSnapshot[] {
   const list: RecentSnapshot[] = []
   for (const entry of parsed.data.items) {
     const track = toTrack(entry.track, null)
-    if (track) list.push({ track, playedAt: entry.played_at })
+    if (track) {
+      list.push({ track, playedAt: entry.played_at, artistId: mainArtistId(entry.track) })
+    }
   }
   return list
 }

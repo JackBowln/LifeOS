@@ -30,11 +30,13 @@ import { hasListensPayload, listensHeaders, listensUrl, parseListens } from './l
 import {
   disconnectedPlayback,
   parseCurrentlyPlaying,
+  parseArtistImage,
   parseRecent,
   parseRecentList,
   playbackState,
   SPOTIFY_COMMANDS,
   spotifyCurrentlyPlayingUrl,
+  spotifyArtistUrl,
   spotifyRecentUrl,
   spotifyRefreshRequest,
   type CurrentSnapshot,
@@ -574,6 +576,29 @@ export function createIntegrationService(deps: IntegrationDeps) {
     }
   }
 
+  /**
+   * Foto do artista. É um extra: falha vira "sem foto" e nunca derruba a reprodução. A memória evita
+   * repetir a busca a cada atualização da tela (30 s).
+   * shortcut: memória por instância da função; guardar no Firestore se o limite do Spotify apertar.
+   */
+  const artistImages = new Map<string, { url: string | null; until: number }>()
+  async function artistImage(token: string, id: string): Promise<string | null> {
+    const now = deps.now().getTime()
+    const known = artistImages.get(id)
+    if (known && known.until > now) return known.url
+    let url: string | null = null
+    let minutes = 10
+    try {
+      url = parseArtistImage(await spotifyRequest('GET', spotifyArtistUrl(id), token))
+      minutes = 24 * 60
+    } catch {
+      // Sem foto por 10 minutos.
+    }
+    if (artistImages.size >= 500) artistImages.clear()
+    artistImages.set(id, { url, until: now + minutes * 60_000 })
+    return url
+  }
+
   /** Lê a reprodução atual; sem ela, a última faixa do histórico. Só chama o histórico se preciso. */
   async function readPlayback(token: string, canControl: boolean): Promise<SpotifyPlayback> {
     const current: CurrentSnapshot | null = parseCurrentlyPlaying(
@@ -582,6 +607,10 @@ export function createIntegrationService(deps: IntegrationDeps) {
     const recent: RecentSnapshot | null = current
       ? null
       : parseRecent(await spotifyRequest('GET', spotifyRecentUrl(1), token))
+    const shown = current ?? recent
+    if (shown?.artistId && shown.track.mainArtist) {
+      shown.track.mainArtist.imageUrl = await artistImage(token, shown.artistId)
+    }
     return playbackState({
       current,
       recent,
