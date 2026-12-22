@@ -5,9 +5,9 @@ status: To Do
 assignee:
   - '@dono'
 created_date: '2026-12-22T16:27:44Z'
-updated_date: '2026-12-22T20:07:39Z'
+updated_date: '2026-12-22T20:23:48Z'
 field_updated_at:
-  content: '2026-12-22T20:07:39.455Z'
+  content: '2026-12-22T20:23:48.125Z'
 labels:
   - acao-do-dono
   - casa
@@ -40,4 +40,6 @@ Segundo o ADR-084, sem as regras a Casa recusa pessoas e lista em produção. O 
 
 <!-- SECTION:NOTES:BEGIN -->
 LIFE-8 (ADR-093): os cartões do Kanban têm campos novos. Publicar regras e funções antes do hosting; com a função antiga, a limpeza de anexos apagaria as capas.
+
+LIFE-9 (ADR-094): o arraste no Kanban grava a posição do cartão. Com as regras antigas, arrastar para outra coluna é recusado: publicar as regras antes do hosting.
 <!-- SECTION:NOTES:END -->

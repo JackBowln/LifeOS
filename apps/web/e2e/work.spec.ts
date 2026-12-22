@@ -690,4 +690,121 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(status).toHaveText('Capa removida.')
     await expect(cover).toHaveCount(0)
   })
+
+  test('Kanban: reordena por arraste, teclado e menu, desfaz e mantém ao recarregar (ADR-094)', async ({
+    page,
+  }) => {
+    // Sem prioridade nem prazo, a ordem automática é a do título.
+    for (const title of ['Tarefa A', 'Tarefa B', 'Tarefa C']) await createTask(page, title)
+    await page.goto('/tarefas')
+    const todo = page.locator('section[aria-labelledby="coluna-todo"]')
+    const titles = todo.locator('article').getByRole('heading')
+    const status = page.getByRole('status')
+    await expect(titles).toHaveText(['Tarefa A', 'Tarefa B', 'Tarefa C'])
+
+    // Arraste: A para depois de B, com a prévia no destino.
+    const handle = page.getByRole('button', { name: 'Arrastar: Tarefa A' })
+    // A no alto da tela, para B ficar fora da faixa de baixo, que rola a página.
+    await handle.evaluate((element) => {
+      element.scrollIntoView({ block: 'start' })
+      window.scrollBy(0, -110)
+    })
+    const from = (await handle.boundingBox())!
+    await page.mouse.move(from.x + 5, from.y + 5)
+    await page.mouse.down()
+    await page.mouse.move(from.x + 20, from.y + 30, { steps: 4 })
+    await expect(todo.locator('[data-previa]')).toHaveCount(0)
+    const cardB = (await todo.locator('article').nth(1).boundingBox())!
+    await page.mouse.move(cardB.x + 20, cardB.y + cardB.height * 0.6, { steps: 6 })
+    await expect(todo.locator('[data-previa]')).toHaveText('Soltar aqui')
+    await page.mouse.up()
+    await expect(titles).toHaveText(['Tarefa B', 'Tarefa A', 'Tarefa C'])
+    await expect(status).toHaveText('Ordem atualizada.')
+    await expect(todo.locator('[data-previa]')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Desfazer movimento' }).click()
+    await expect(titles).toHaveText(['Tarefa A', 'Tarefa B', 'Tarefa C'])
+    await expect(status).toHaveText('Movimento desfeito.')
+
+    // Teclado: C sobe um lugar, e o foco continua na alça dela.
+    const handleC = page.getByRole('button', { name: 'Arrastar: Tarefa C' })
+    await handleC.focus()
+    await page.keyboard.press(' ')
+    await page.keyboard.press('ArrowUp')
+    await expect(todo.locator('[data-previa]')).toBeInViewport()
+    await expect(page.getByText('Destino: A fazer, posição 2.')).toBeAttached()
+    await page.keyboard.press(' ')
+    await expect(titles).toHaveText(['Tarefa A', 'Tarefa C', 'Tarefa B'])
+    await expect(handleC).toBeFocused()
+
+    // Menu.
+    const menuB = page.getByLabel('Mover "Tarefa B"', { exact: true })
+    await menuB.selectOption('top')
+    await expect(titles).toHaveText(['Tarefa B', 'Tarefa A', 'Tarefa C'])
+    await expect(menuB).toHaveValue('todo')
+    await expect(menuB.locator('option[value="up"]')).toBeDisabled()
+    await menuB.selectOption('down')
+    await expect(titles).toHaveText(['Tarefa A', 'Tarefa B', 'Tarefa C'])
+
+    await page.reload()
+    await expect(titles).toHaveText(['Tarefa A', 'Tarefa B', 'Tarefa C'])
+  })
+
+  test('Kanban: se a gravação falha, o cartão continua no lugar (ADR-094)', async ({ page }) => {
+    for (const title of ['Tarefa A', 'Tarefa B']) await createTask(page, title)
+    await page.goto('/tarefas')
+    const titles = page
+      .locator('section[aria-labelledby="coluna-todo"] article')
+      .getByRole('heading')
+    await expect(titles).toHaveText(['Tarefa A', 'Tarefa B'])
+    await page.route('**/documents:commit*', (route) => {
+      return route.fulfill({
+        status: 403,
+        headers: {
+          'access-control-allow-origin': new URL(page.url()).origin,
+          'access-control-allow-credentials': 'true',
+        },
+        json: { error: { code: 403, status: 'PERMISSION_DENIED', message: 'negado' } },
+      })
+    })
+    const handle = page.getByRole('button', { name: 'Arrastar: Tarefa A' })
+    await handle.focus()
+    await page.keyboard.press(' ')
+    await page.keyboard.press('ArrowDown')
+    const preview = page.locator('[data-previa]')
+    await expect(preview).toHaveCSS('transition-duration', '0.15s')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(preview).toHaveCSS('transition-property', 'none')
+    await page.keyboard.press(' ')
+    await expect(page.getByRole('alert')).toHaveText('Não foi possível mover a tarefa agora.')
+    await expect(page.locator('[data-previa]')).toHaveCount(0)
+    await expect(titles).toHaveText(['Tarefa A', 'Tarefa B'])
+    await expect(page.getByRole('button', { name: 'Desfazer movimento' })).toHaveCount(0)
+  })
+
+  test('Kanban: no celular, o dedo leva o cartão a outra coluna e a página rola (ADR-094)', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'Colunas empilhadas e toque só existem no perfil de celular.')
+    for (const title of ['Tarefa A', 'Tarefa B', 'Tarefa C']) await createTask(page, title)
+    await page.goto('/tarefas')
+    const handle = page.getByRole('button', { name: 'Arrastar: Tarefa A' })
+    await handle.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    const box = (await handle.boundingBox())!
+    const touch = await page.context().newCDPSession(page)
+    const point = (y: number) => ({ touchPoints: [{ x: box.x + 10, y }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...point(box.y + 10) })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...point(box.y + 40) })
+    const edge = page.viewportSize()!.height - 90
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...point(edge) })
+    // O dedo fica parado na borda: a página rola até outra coluna passar por baixo dele.
+    const elsewhere = page.locator('section[data-status]:not([data-status="todo"]) [data-previa]')
+    await expect(elsewhere).toHaveCount(1)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(page.getByRole('status')).toHaveText(/Movida para/)
+    await expect(
+      page.locator('section[data-status="todo"]').getByRole('heading', { name: 'Tarefa A' }),
+    ).toHaveCount(0)
+  })
 })

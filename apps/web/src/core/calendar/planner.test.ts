@@ -25,6 +25,7 @@ function task(overrides: Partial<Task> & { id: string; title: string }): Task {
     labels: [],
     checklist: [],
     progress: null,
+    order: null,
     recurrence: null,
     searchKey: overrides.title.toLowerCase(),
     deletedAt: null,

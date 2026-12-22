@@ -8,6 +8,7 @@ import {
   nextDueDate,
   filterTasks,
   groupByStatus,
+  placeInColumn,
   projectProgress,
   addDaysTo,
   taskProgress,
@@ -43,6 +44,7 @@ function task(overrides: Partial<Task> & { id: string; title: string }): Task {
     labels: [],
     checklist: [],
     progress: null,
+    order: null,
     searchKey: overrides.title.toLowerCase(),
     deletedAt: null,
     ...overrides,
@@ -323,5 +325,66 @@ describe('progresso do cartão (ADR-093)', () => {
   it('com checklist, vale a checklist', () => {
     const checklist = [step('a', true), step('b', false), step('c', false)]
     expect(taskProgress({ checklist, progress: 90 })).toEqual({ percent: 33, text: '1 de 3' })
+  })
+})
+
+describe('posição manual na coluna (ADR-094)', () => {
+  const card = (id: string, order: number | null = null) => task({ id, title: id, order })
+  /** Aplica as posições e devolve a ordem que a tela mostra. */
+  function placed(column: Task[], id: string, beforeId: string | null, afterId: string | null) {
+    const writes = placeInColumn(column, id, { beforeId, afterId })
+    const orders = new Map(writes.map((write) => [write.id, write.order]))
+    const next = column.map((item) => ({ ...item, order: orders.get(item.id) ?? item.order }))
+    return { count: writes.length, ids: groupByStatus(next).todo.map((item) => item.id) }
+  }
+
+  it('sem posição manual, vale a ordem automática; as manuais vêm antes', () => {
+    const urgent = task({ id: 'urgente', title: 'urgente', priority: 'high' })
+    expect(groupByStatus([card('b'), urgent, card('a')]).todo.map((t) => t.id)).toEqual([
+      'urgente',
+      'a',
+      'b',
+    ])
+    expect(groupByStatus([urgent, card('b', 5), card('a', 9)]).todo.map((t) => t.id)).toEqual([
+      'b',
+      'a',
+      'urgente',
+    ])
+  })
+
+  it('levar ao topo grava só o cartão', () => {
+    expect(placed([card('a'), card('b'), card('c')], 'c', 'a', null)).toEqual({
+      count: 1,
+      ids: ['c', 'a', 'b'],
+    })
+  })
+
+  it('no meio de uma coluna automática, grava só o cartão e os que ficam acima', () => {
+    expect(placed([card('a'), card('b'), card('c'), card('d')], 'a', 'c', 'b')).toEqual({
+      count: 2,
+      ids: ['b', 'a', 'c', 'd'],
+    })
+  })
+
+  it('entre dois cartões com posição, grava só o cartão', () => {
+    expect(placed([card('a', 0), card('b', 10), card('c', 20)], 'c', 'b', 'a')).toEqual({
+      count: 1,
+      ids: ['a', 'c', 'b'],
+    })
+  })
+
+  it('sem espaço entre os vizinhos, numera de novo só os que têm posição', () => {
+    expect(placed([card('a', 1), card('b', 1), card('c', 1), card('d')], 'c', 'b', 'a')).toEqual({
+      count: 3,
+      ids: ['a', 'c', 'b', 'd'],
+    })
+  })
+
+  it('no fim da lista filtrada, fica logo depois do último cartão visível', () => {
+    expect(placed([card('a'), card('b'), card('oculto')], 'a', null, 'b').ids).toEqual([
+      'b',
+      'a',
+      'oculto',
+    ])
   })
 })

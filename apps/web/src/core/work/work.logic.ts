@@ -67,6 +67,58 @@ export function compareTasks(a: Task, b: Task): number {
   return a.title.localeCompare(b.title, 'pt-BR')
 }
 
+/** Ordem na coluna: primeiro as posições manuais, depois a ordem automática (ADR-094). */
+function compareInColumn(a: Task, b: Task): number {
+  if (a.order !== null && b.order !== null) return a.order - b.order || compareTasks(a, b)
+  if (a.order !== null) return -1
+  if (b.order !== null) return 1
+  return compareTasks(a, b)
+}
+
+const ORDER_GAP = 1024
+/** Posições gravadas de uma vez. Acima disso, a coluna automática é longa demais para fixar. */
+export const ORDER_WRITES_MAX = 100
+
+/** Lugar de um cartão pelos vizinhos que a pessoa vê. Filtros podem esconder os que estão no meio. */
+export interface CardPlace {
+  beforeId: string | null
+  afterId: string | null
+}
+
+/**
+ * Posições a gravar para pôr o cartão no lugar pedido. Em geral, só a dele. Os cartões acima que
+ * ainda seguem a ordem automática também ganham posição, para continuarem acima.
+ */
+export function placeInColumn(
+  column: Task[],
+  taskId: string,
+  place: CardPlace,
+): { id: string; order: number }[] {
+  const others = column.filter((task) => task.id !== taskId)
+  const before = others.findIndex((task) => task.id === place.beforeId)
+  const after = others.findIndex((task) => task.id === place.afterId)
+  const index = before >= 0 ? before : after >= 0 ? after + 1 : others.length
+
+  const writes: { id: string; order: number }[] = []
+  let previous: number | null = null
+  for (const task of others.slice(0, index)) {
+    if (task.order === null) {
+      previous = (previous ?? 0) + ORDER_GAP
+      writes.push({ id: task.id, order: previous })
+    } else previous = task.order
+  }
+  const next = others[index]?.order ?? null
+  if (previous === null) return [{ id: taskId, order: next === null ? 0 : next - ORDER_GAP }]
+  if (next === null) return [...writes, { id: taskId, order: previous + ORDER_GAP }]
+  const middle = (previous + next) / 2
+  if (middle > previous && middle < next) return [{ id: taskId, order: middle }]
+
+  // Sem espaço entre os vizinhos: numera de novo só os cartões que já têm posição.
+  const manual = others.filter((task) => task.order !== null).map((task) => task.id)
+  manual.splice(index, 0, taskId)
+  return manual.map((id, position) => ({ id, order: position * ORDER_GAP }))
+}
+
 /** Agrupa tarefas ativas por coluna do Kanban, já ordenadas. */
 export function groupByStatus(tasks: Task[]): Record<TaskStatus, Task[]> {
   const groups = Object.fromEntries(
@@ -76,7 +128,7 @@ export function groupByStatus(tasks: Task[]): Record<TaskStatus, Task[]> {
     if (task.state !== 'active') continue
     groups[task.status].push(task)
   }
-  for (const status of TASK_STATUSES) groups[status].sort(compareTasks)
+  for (const status of TASK_STATUSES) groups[status].sort(compareInColumn)
   return groups
 }
 

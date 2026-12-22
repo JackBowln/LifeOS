@@ -166,7 +166,7 @@ export async function fetchHistory(
   return snapshot.docs.map((item) => item.data())
 }
 
-export async function updateRecord(
+export function updateRecord(
   workspaceId: string,
   name: WorkCollection,
   id: string,
@@ -175,33 +175,46 @@ export async function updateRecord(
   uid: string,
   now: string,
 ): Promise<void> {
+  return updateRecords(workspaceId, name, [{ id, expectedVersion, changes }], uid, now)
+}
+
+export interface RecordChange {
+  id: string
+  expectedVersion: number
+  changes: Record<string, unknown>
+  /** Falso quando nada do que o histórico guarda muda (ex.: só a posição no quadro). */
+  history?: boolean
+}
+
+/** Altera vários registros da mesma coleção numa transação: tudo ou nada, cada um com sua versão. */
+export async function updateRecords(
+  workspaceId: string,
+  name: WorkCollection,
+  records: RecordChange[],
+  uid: string,
+  now: string,
+): Promise<void> {
   const { db } = getFirebase()
-  const ref = doc(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name], id)
+  const refOf = (id: string) => doc(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name], id)
   await runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(ref)
-    if (!snapshot.exists()) throw new Error('Item não encontrado.')
-    const current = snapshot.data() as { version?: unknown }
-    if (current.version !== expectedVersion) throw new ConflictError()
-    if (HISTORY_FIELDS[name]) {
-      // A versão anterior é gravada na mesma transação: sem alteração sem histórico.
-      transaction.set(
-        doc(
-          db,
-          'workspaces',
-          workspaceId,
-          WORK_COLLECTIONS[name],
-          id,
-          'history',
-          String(expectedVersion),
-        ),
-        historyEntryOf(name, snapshot.data(), expectedVersion),
-      )
-    }
-    transaction.update(ref, {
-      ...changes,
-      version: expectedVersion + 1,
-      updatedBy: uid,
-      updatedAt: now,
+    const snapshots = await Promise.all(records.map(({ id }) => transaction.get(refOf(id))))
+    records.forEach(({ id, expectedVersion, changes, history = true }, index) => {
+      const data = snapshots[index]?.data()
+      if (!data) throw new Error('Item não encontrado.')
+      if (data.version !== expectedVersion) throw new ConflictError()
+      if (history && HISTORY_FIELDS[name]) {
+        // A versão anterior é gravada na mesma transação: sem alteração sem histórico.
+        transaction.set(
+          doc(refOf(id), 'history', String(expectedVersion)),
+          historyEntryOf(name, data, expectedVersion),
+        )
+      }
+      transaction.update(refOf(id), {
+        ...changes,
+        version: expectedVersion + 1,
+        updatedBy: uid,
+        updatedAt: now,
+      })
     })
   })
 }

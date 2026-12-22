@@ -86,7 +86,7 @@ service cloud.firestore {
     function validTask(ws, taskId) {
       let d = request.resource.data;
       return commonOk(ws, taskId)
-        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'blockedBy', 'recurrence', 'cover', 'labels', 'checklist', 'progress', 'searchKey', 'deletedAt'])
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'blockedBy', 'recurrence', 'cover', 'labels', 'checklist', 'progress', 'order', 'searchKey', 'deletedAt'])
         && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'description', 'status', 'priority', 'projectId', 'dueDate', 'estimateMinutes', 'completedAt', 'origin', 'searchKey', 'deletedAt'])
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
         && d.description is string && d.description.size() <= 5000
@@ -95,11 +95,14 @@ service cloud.firestore {
         && (!('cover' in d) || validCover(ws, d.cover))
         && (!('labels' in d) || (d.labels is list && d.labels.size() <= 5))
         && (!('checklist' in d) || (d.checklist is list && d.checklist.size() <= 30))
+        && (!('order' in d) || (d.order is number && d.order >= -1000000000000 && d.order <= 1000000000000))
         && (!('progress' in d) || (d.progress is int && d.progress >= 0 && d.progress <= 100))
         && d.status in ['todo', 'planned', 'doing', 'waiting', 'done']
         && d.priority in ['none', 'low', 'medium', 'high']
         && d.origin in ['manual', 'inbox']
-        && (d.projectId == null || exists(/databases/$(database)/documents/workspaces/$(ws)/projects/$(d.projectId)))
+        // Projeto que não mudou não é lido de novo: reordenar grava várias tarefas, e o Firestore limita as leituras.
+        && (d.projectId == null || (resource != null && resource.data.projectId == d.projectId)
+          || exists(/databases/$(database)/documents/workspaces/$(ws)/projects/$(d.projectId)))
         && validDue(d.dueDate)
         && (d.estimateMinutes == null || (d.estimateMinutes is int && d.estimateMinutes >= 0 && d.estimateMinutes <= 100000))
         && timestampSet(d.completedAt);

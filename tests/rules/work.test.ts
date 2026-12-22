@@ -7,7 +7,15 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { doc, deleteDoc, getDoc, setDoc, updateDoc, type Firestore } from 'firebase/firestore'
+import {
+  doc,
+  deleteDoc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  type Firestore,
+} from 'firebase/firestore'
 
 const rules = readFileSync(join(import.meta.dirname, '../../firestore.rules'), 'utf8')
 const NOW = '2026-12-17T10:00:00.000Z'
@@ -503,6 +511,63 @@ describe('tarefas: capa, etiquetas e progresso (ADR-093)', () => {
     await assertFails(edit('bob', { progress: 101 }))
     await assertFails(edit('bob', { progress: -1 }))
     await assertFails(edit('bob', { progress: '40' }))
+  })
+})
+
+describe('tarefas: posição na coluna (ADR-094)', () => {
+  function edit(uid: string, order: unknown) {
+    const db = env.authenticatedContext(uid).firestore()
+    return updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+      version: 1,
+      updatedBy: uid,
+      updatedAt: LATER,
+      order,
+    })
+  }
+
+  it('editor grava um número; leitor, texto e valor sem limite são recusados', async () => {
+    await assertFails(edit('carol', 1))
+    await assertFails(edit('bob', '1'))
+    await assertFails(edit('bob', 1e13))
+    await assertFails(edit('bob', Infinity))
+    await assertFails(edit('bob', NaN))
+    await assertSucceeds(edit('bob', -512.5))
+  })
+
+  it('100 tarefas de projetos diferentes são reordenadas numa gravação só', async () => {
+    const ids = Array.from({ length: 100 }, (_, index) => `ordem${index}`)
+    await env.withSecurityRulesDisabled(async (context) => {
+      const admin = writeBatch(context.firestore())
+      for (const id of ids)
+        admin.set(doc(context.firestore(), `workspaces/ws1/tasks/${id}`), {
+          ...taskDoc('ws1', id, 'alice'),
+          projectId: `projeto-${id}`,
+        })
+      await admin.commit()
+    })
+    const db = env.authenticatedContext('bob').firestore()
+    const batch = writeBatch(db)
+    ids.forEach((id, index) =>
+      batch.update(doc(db, `workspaces/ws1/tasks/${id}`), {
+        version: 1,
+        updatedBy: 'bob',
+        updatedAt: LATER,
+        order: index * 1024,
+      }),
+    )
+    await assertSucceeds(batch.commit())
+  })
+
+  it('trocar para um projeto que não existe continua recusado', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(
+      updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+        version: 1,
+        updatedBy: 'bob',
+        updatedAt: LATER,
+        projectId: 'inexistente',
+      }),
+    )
   })
 })
 

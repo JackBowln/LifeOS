@@ -862,3 +862,15 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Progresso:** com checklist (até 30 passos), vale a contagem dela; sem checklist, a porcentagem informada. Ao concluir uma tarefa repetida, a próxima ocorrência volta com os passos desmarcados e sem porcentagem.
 - As regras conferem o tamanho das listas, não cada etiqueta ou passo, como já acontece com as fotos dos itens. O contrato confere o conteúdo na leitura e na escrita.
 - Fora deste corte: filtro por etiqueta, etiquetas nas visões de lista e tabela, ordem manual e animações (LIFE-9).
+
+## ADR-094 — Kanban: ordem manual dentro da coluna
+
+- Completa as ADRs 061 e 079. A tarefa ganha `order`, um número opcional. Na coluna, vêm primeiro os cartões com posição, em ordem crescente, e depois os demais, na ordem automática (prioridade, prazo, título). Coluna que ninguém arrumou continua como antes. Tarefa nova entra depois das posicionadas, mesmo que seja urgente.
+- **Gravação:** o cartão recebe um valor entre os dos vizinhos, então só ele é gravado. Exceções: os cartões acima que ainda estão na ordem automática também ganham posição, e vizinhos sem espaço entre si fazem os posicionados da coluna serem numerados de novo. Tudo vai numa transação, com até 100 posições. Acima disso, reordenar é recusado com aviso, e trocar de coluna funciona sem fixar o lugar.
+- Mudar só a posição não cria versão no histórico, porque nada do que ele guarda muda.
+- **Mudança de coluna:** arrastar fixa o lugar em que o cartão foi solto. O seletor e o botão Concluir levam o cartão à ordem automática da outra coluna. Desfazer devolve a coluna e a posição.
+- **Controles:** arraste por mouse e toque, com rolagem da página junto às bordas; no teclado, as setas para cima e para baixo; no menu "Mover", "Levar ao topo", "Subir" e "Descer".
+- **Prévia:** um espaço "Soltar aqui" abre no destino em 150 ms e fica até a gravação terminar. O cartão só muda de lugar depois de gravado, então uma falha o deixa onde estava. Sem rede, o SDK tenta por alguns segundos antes do aviso. Com movimento reduzido, não há transição.
+- **Regras:** a existência do projeto só é conferida quando ele muda. O Firestore limita as leituras por transação, e reordenar cartões de muitos projetos passaria do limite.
+- **Com as regras antigas, arrastar para outra coluna é recusado**, porque o arraste agora grava a posição. Publicar as regras antes do hosting.
+- Fora deste corte: ordem manual nas visões de lista e tabela, e cartão que acompanha o ponteiro.

@@ -40,9 +40,20 @@ import {
   removeField,
   subscribeCollection,
   updateRecord,
+  updateRecords,
+  type RecordChange,
   type Subscription,
 } from './work.repo'
-import { blockersOf, createsCycle, nextDueDate, titleFromText } from './work.logic'
+import {
+  ORDER_WRITES_MAX,
+  blockersOf,
+  createsCycle,
+  groupByStatus,
+  nextDueDate,
+  placeInColumn,
+  titleFromText,
+  type CardPlace,
+} from './work.logic'
 
 /** Erro de validação do contrato: a mensagem já vem em PT-BR e pode ser exibida ao usuário. */
 export class ValidationError extends Error {
@@ -245,53 +256,60 @@ export const useWorkStore = defineStore('work', () => {
     }, 'Não foi possível criar a tarefa agora.')
   }
 
-  /** Atualiza campos de uma tarefa com controle de versão. Recalcula busca e conclusão quando preciso. */
+  /** Valida a mudança e monta o que gravar. Recalcula busca, conclusão e repetição quando preciso. */
+  function taskPatch(
+    task: Task,
+    changes: Partial<TaskDraft>,
+    now: string,
+  ): Record<string, unknown> {
+    const merged = parseOrThrow(
+      TaskDraftSchema.safeParse({
+        title: task.title,
+        description: task.description,
+        status: task.status,
+        priority: task.priority,
+        projectId: task.projectId,
+        dueDate: task.dueDate,
+        estimateMinutes: task.estimateMinutes,
+        recurrence: task.recurrence,
+        ...changes,
+      }),
+    )
+    if (merged.status === 'done' && task.status !== 'done') {
+      const open = blockersOf(task, tasks.value)
+      if (open.length > 0) {
+        const titles = open.map((blocker) => `"${blocker.title}"`).join(', ')
+        throw new ValidationError(`Conclua antes: ${titles}.`)
+      }
+    }
+    const patch: Record<string, unknown> = {
+      ...merged,
+      searchKey: searchKeyOf(merged.title, merged.description),
+      recurrence: merged.recurrence ?? removeField(),
+    }
+    if (changes.status !== undefined) {
+      patch.completedAt = merged.status === 'done' ? (task.completedAt ?? now) : null
+    }
+    // Tarefa repetida que é concluída volta a "A fazer" com o próximo prazo, em vez de ficar concluída.
+    if (merged.status === 'done' && task.status !== 'done' && merged.recurrence && merged.dueDate) {
+      patch.status = 'todo'
+      patch.dueDate = nextDueDate(merged.dueDate, merged.recurrence)
+      patch.completedAt = null
+      // A próxima ocorrência começa do zero.
+      if (task.checklist.length > 0)
+        patch.checklist = task.checklist.map((step) => ({ ...step, done: false }))
+      if (task.progress !== null) patch.progress = removeField()
+    }
+    // A posição vale para uma coluna: em outra, o cartão volta à ordem automática.
+    if (patch.status !== task.status) patch.order = removeField()
+    return patch
+  }
+
+  /** Atualiza campos de uma tarefa com controle de versão. */
   async function updateTask(task: Task, changes: Partial<TaskDraft>): Promise<boolean> {
     return run(async () => {
-      const merged = parseOrThrow(
-        TaskDraftSchema.safeParse({
-          title: task.title,
-          description: task.description,
-          status: task.status,
-          priority: task.priority,
-          projectId: task.projectId,
-          dueDate: task.dueDate,
-          estimateMinutes: task.estimateMinutes,
-          recurrence: task.recurrence,
-          ...changes,
-        }),
-      )
-      if (merged.status === 'done' && task.status !== 'done') {
-        const open = blockersOf(task, tasks.value)
-        if (open.length > 0) {
-          const titles = open.map((blocker) => `"${blocker.title}"`).join(', ')
-          throw new ValidationError(`Conclua antes: ${titles}.`)
-        }
-      }
       const now = new Date().toISOString()
-      const patch: Record<string, unknown> = {
-        ...merged,
-        searchKey: searchKeyOf(merged.title, merged.description),
-        recurrence: merged.recurrence ?? removeField(),
-      }
-      if (changes.status !== undefined) {
-        patch.completedAt = merged.status === 'done' ? (task.completedAt ?? now) : null
-      }
-      // Tarefa repetida que é concluída volta a "A fazer" com o próximo prazo, em vez de ficar concluída.
-      if (
-        merged.status === 'done' &&
-        task.status !== 'done' &&
-        merged.recurrence &&
-        merged.dueDate
-      ) {
-        patch.status = 'todo'
-        patch.dueDate = nextDueDate(merged.dueDate, merged.recurrence)
-        patch.completedAt = null
-        // A próxima ocorrência começa do zero.
-        if (task.checklist.length > 0)
-          patch.checklist = task.checklist.map((step) => ({ ...step, done: false }))
-        if (task.progress !== null) patch.progress = removeField()
-      }
+      const patch = taskPatch(task, changes, now)
       await updateRecord(
         currentWorkspace(),
         'tasks',
@@ -337,6 +355,59 @@ export const useWorkStore = defineStore('work', () => {
 
   function moveTask(task: Task, status: TaskStatus): Promise<boolean> {
     return updateTask(task, { status })
+  }
+
+  /**
+   * Põe o cartão num lugar da coluna, a mesma ou outra (ADR-094). Grava as posições necessárias numa
+   * transação: se falhar, nada muda.
+   */
+  function placeTask(task: Task, status: TaskStatus, place: CardPlace): Promise<boolean> {
+    return run(async () => {
+      const now = new Date().toISOString()
+      const moved = status !== task.status
+      const own: Record<string, unknown> = moved ? taskPatch(task, { status }, now) : {}
+      const records: RecordChange[] = [
+        { id: task.id, expectedVersion: task.version, changes: own, history: moved },
+      ]
+      // Tarefa repetida concluída volta a "A fazer": a posição pedida em "Concluído" não se aplica.
+      if (!moved || own.status === status) {
+        const plan = placeInColumn(groupByStatus(tasks.value)[status], task.id, place)
+        if (plan.length <= ORDER_WRITES_MAX) {
+          const byId = new Map(tasks.value.map((item) => [item.id, item]))
+          for (const { id, order } of plan) {
+            const other = byId.get(id)
+            if (id === task.id) own.order = order
+            else if (other)
+              records.push({
+                id,
+                expectedVersion: other.version,
+                changes: { order },
+                history: false,
+              })
+          }
+        } else if (!moved)
+          throw new ValidationError(
+            'Há cartões demais acima desse lugar. Solte o cartão mais perto do topo.',
+          )
+      }
+      await updateRecords(currentWorkspace(), 'tasks', records, currentUid(), now)
+    }, 'Não foi possível mover a tarefa agora.')
+  }
+
+  /** Desfaz a troca de coluna: devolve a coluna e a posição que o cartão tinha. */
+  function undoColumnMove(task: Task, status: TaskStatus, order: number | null): Promise<boolean> {
+    return run(async () => {
+      const now = new Date().toISOString()
+      await updateRecord(
+        currentWorkspace(),
+        'tasks',
+        task.id,
+        task.version,
+        { ...taskPatch(task, { status }, now), order: order ?? removeField() },
+        currentUid(),
+        now,
+      )
+    }, 'Não foi possível desfazer o movimento agora.')
   }
 
   function toggleDone(task: Task): Promise<boolean> {
@@ -726,6 +797,8 @@ export const useWorkStore = defineStore('work', () => {
     loadTaskHistory,
     restoreTaskVersion,
     moveTask,
+    placeTask,
+    undoColumnMove,
     toggleDone,
     trashTask,
     restoreTask,

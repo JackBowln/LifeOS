@@ -134,6 +134,9 @@ export const TaskCardSchema = z.object({
 })
 export type TaskCard = z.infer<typeof TaskCardSchema>
 
+/** Mesmo limite das regras do Firestore. */
+export const TASK_ORDER_LIMIT = 1e12
+
 /** Dados editáveis de uma tarefa, vindos do formulário. Campos de autoria não entram aqui. */
 export const TaskDraftSchema = z
   .object({
@@ -172,6 +175,8 @@ export const TaskSchema = RecordBaseSchema.extend({
    */
   blockedBy: TaskDependenciesSchema.default([]),
   ...TaskCardSchema.shape,
+  /** Posição manual na coluna do Kanban (ADR-094). Nula = ordem automática, depois das manuais. */
+  order: z.number().min(-TASK_ORDER_LIMIT).max(TASK_ORDER_LIMIT).nullable().default(null),
   recurrence: RecurrenceSchema.nullable().default(null),
   searchKey: z.string(),
   deletedAt: UtcInstantSchema.nullable(),

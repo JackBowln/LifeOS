@@ -35,6 +35,7 @@ function task(id: string, dueDate: string | null, state: Task['state'] = 'active
     labels: [],
     checklist: [],
     progress: null,
+    order: null,
     recurrence: null,
     searchKey: id,
     deletedAt: null,
