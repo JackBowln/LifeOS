@@ -49,7 +49,11 @@ test.describe('Notas: editor visual', () => {
     await page.keyboard.press('Tab')
     await page.keyboard.type('Local')
     await page.getByRole('button', { name: 'Remover coluna' }).click()
-    await editor(page).getByRole('checkbox', { name: 'Concluir: Passagem' }).check()
+    const passagem = editor(page).getByRole('checkbox', { name: 'Concluir: Passagem' })
+    await passagem.check()
+    // O axe só acusa alvo pequeno quando as linhas ficam juntas, o que muda com a fonte do sistema.
+    const caixa = await passagem.boundingBox()
+    expect(Math.min(caixa?.width ?? 0, caixa?.height ?? 0)).toBeGreaterThanOrEqual(24)
 
     await page.getByRole('button', { name: 'Salvar agora' }).click()
     await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/)

@@ -530,9 +530,10 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .note-doc ul[data-type='taskList'] input {
-  width: 1.125rem;
-  height: 1.125rem;
-  vertical-align: -0.2rem;
+  /* Alvo mínimo de toque da WCAG 2.2: 24 px. */
+  width: 1.5rem;
+  height: 1.5rem;
+  vertical-align: top;
   accent-color: var(--primary);
 }
 .note-doc ul[data-type='taskList'] li[data-checked='true'] > div > p {
