@@ -124,5 +124,7 @@ export const SpaceErrorCodes = [
   'invite.revoked',
   'invite.limit_reached',
   'validation.failed',
+  'receipt.invalid_image',
+  'receipt.quota_exceeded',
 ] as const
 export type SpaceErrorCode = (typeof SpaceErrorCodes)[number]

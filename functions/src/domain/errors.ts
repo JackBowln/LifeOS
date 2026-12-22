@@ -17,6 +17,9 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'invite.limit_reached':
     'Este espaço já tem o máximo de convites pendentes. Revogue um convite para enviar outro.',
   'validation.failed': 'Dados inválidos.',
+  'receipt.invalid_image': 'A imagem precisa ser uma foto JPEG ou PNG de até 4 MB.',
+  'receipt.quota_exceeded':
+    'A leitura automática de fotos atingiu o limite do mês. Cadastre o item manualmente por enquanto.',
 }
 
 /** Erro de regra de negócio. O código é estável; a mensagem é segura para exibir. */

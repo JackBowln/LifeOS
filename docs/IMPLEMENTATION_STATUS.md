@@ -75,6 +75,10 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Música (ADR-052):** página `/musica` com histórico do ListenBrainz em páginas de 25 escutas ("Carregar mais"), artistas e faixas mais tocados calculados sobre as escutas carregadas (nada gravado no Firestore). Código: `apps/web/src/core/music/` (lógica pura, store e testes em `music.logic.test.ts`), `apps/web/src/modules/music/MusicPage.vue` e `apps/web/e2e/musica.spec.ts`. A paginação de `listenBrainzRecent` foi implantada em 2026-12-18.
 - Pendente: lembretes, rotinas matinal e noturna, calendário, gráficos, reagendar e arquivar entrevistas, currículo, estudos, repertório guardado da Música e a ligação dele com a prática de violão. Spotify: validar com a conta do dono depois de reconectar.
 
+## Casa — o que existe agora
+
+- **Leitura de notas e recibos (ADR-083):** função `readReceipt` (`europe-west1`) com Cloud Vision (texto) e um analisador de itens, total e avisos, sem IA. Só owner e editor, com consentimento, teto de 900 leituras por mês no projeto. Devolve rascunho; nada é gravado. Sem interface ainda: depende do módulo Casa. Não testada com nota real.
+
 ## Arquivos principais
 
 - `apps/web/src/core/auth/` — sessão (`auth.store.ts`), guarda de rotas (`guard.ts`), erros em pt-BR

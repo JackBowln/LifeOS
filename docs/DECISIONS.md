@@ -741,3 +741,27 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - Diagnóstico no CI (run 51046471138, com o teclado só em "Criar candidatura"): as 3 falhas seguintes eram cliques em "Arquivar candidatura", "Arquivadas", "Agendar entrevista" e "Marcar realizada" no celular. Os botões ficam perto da barra inferior fixa, e o Playwright não consegue deixá-los acima dela. Solução: os cliques desses testes de carreira e entrevistas no celular usam o mesmo `acionarBotao`. O `pb-28` do `<main>` já reserva o espaço da barra. Não verificado se há um problema de layout real em celular: só vimos o caso no viewport do CI (412 x 763), e não testamos um aparelho de verdade.
 - Não verificado localmente: Firefox. O Firefox empacotado pelo Playwright 1.66 não abre neste macOS: falha com "Could not find profile folder", em headless e com janela. Por isso a verificação do Firefox fica com o CI (Ubuntu).
 - Limites: a matriz com quatro projetos é mais lenta no CI. Firefox e WebKit não cobrem Safari real nem Firefox em Windows.
+
+## ADR-083 — Leitura de notas e recibos com Cloud Vision
+
+- Contexto: a casa precisa ler talões por foto (spec §5). O dono escolheu o Google Cloud Vision: com poucas leituras por mês (cerca de 50), o uso cabe na cota gratuita de 1.000 unidades por mês. Pela pesquisa de 2026-12-22, DOCUMENT_TEXT_DETECTION tem a mesma cota. Não foi confirmado nos termos do Google Cloud se as imagens são usadas para treino.
+- Decisão:
+  - Função `readReceipt` (callable, `europe-west1`). Exige login, papel `owner` ou `editor` no espaço, consentimento explícito (`consent: true`), imagem JPEG ou PNG de até 4 MB. O tipo é conferido pelos bytes, não pelo nome.
+  - O Cloud Vision só extrai texto (DOCUMENT_TEXT_DETECTION, idioma pt). A interpretação fica em `functions/src/domain/receipt-parser.ts`: heurística pura, sem IA. Devolve linhas, total e avisos. Nada é gravado: o resultado é um rascunho para revisão.
+  - Teto de 900 leituras por mês no projeto, em `visionUsage/{AAAA-MM}`, só leitura e escrita pelo servidor. Abaixo da cota gratuita de 1.000. Ao atingir o teto, a função responde `receipt.quota_exceeded` e a casa cadastra à mão.
+  - A API `vision.googleapis.com` foi ativada no projeto `life-os-c856a`, com autorização do dono. A chamada usa a conta de serviço da função.
+  - Dependência nova: `google-auth-library`, para obter o token da API.
+- Verificado:
+  - `pnpm check`: funções 100 testes, contratos 129, web 348, regras 116.
+  - Parser: 7 testes. Serviço: 5 testes (permissão, tipo real do arquivo, tamanho, teto mensal, nada chamado sem permissão).
+  - Função em estado ACTIVE em `europe-west1`. Chamada sem login recusada com 401.
+  - Chamada direta à API com imagem de 1×1 pixel: respondeu sem erro, gastando uma unidade da cota.
+- Não verificado:
+  - Leitura de um talão real. O parser foi testado só com textos escritos à mão.
+  - Interface de revisão. Ainda não existe, porque depende do módulo Casa.
+  - Termos do Google Cloud sobre uso de dados para treino.
+- Limites:
+  - A heurística pode falhar em layouts com colunas ou tabelas. Descontos sempre pedem revisão.
+  - O teto conta também leituras que falharam (contagem conservadora).
+  - A conta de serviço da função tem papel `roles/editor`, herdado do padrão do projeto. Restringir a um papel específico é uma melhoria futura.
+- Revisar se o volume passar de cerca de 900 leituras por mês, ou se o parser não cobrir as lojas usadas pela casa. Nesse caso, avaliar um provedor com extração estruturada.

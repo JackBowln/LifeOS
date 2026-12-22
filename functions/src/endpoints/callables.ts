@@ -48,6 +48,8 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'invite.revoked': 'failed-precondition',
   'invite.limit_reached': 'resource-exhausted',
   'validation.failed': 'invalid-argument',
+  'receipt.invalid_image': 'invalid-argument',
+  'receipt.quota_exceeded': 'resource-exhausted',
 }
 
 let service: SpaceService | undefined
