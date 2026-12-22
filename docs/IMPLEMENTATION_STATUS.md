@@ -80,7 +80,8 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 - **Leitura de recibo na compra (ADR-085):** Nova compra aceita foto de recibo com autorização; o rascunho preenche os itens para revisão. Não testada com recibo real.
 - **Pessoas, lista, compras e acertos (ADR-084):** tela em abas (Pessoas; Compras: Lista e Nova compra; Acertos: Saldos e Histórico). Rateio igual, percentual ou valor fixo em centavos; cálculo e gravação de compra e acerto só no servidor (`saveCasaPurchase`, `saveCasaSettlement`, deployadas). Regras no repositório, **não publicadas**: em produção a escrita de pessoas e lista fica recusada até publicar. E2E em desktop e mobile.
-- **Leitura de notas e recibos (ADR-083):** função `readReceipt` (`europe-west1`) com Cloud Vision (texto) e um analisador de itens, total e avisos, sem IA. Só owner e editor, com consentimento, teto de 900 leituras por mês no projeto. Devolve rascunho; nada é gravado. Sem interface ainda: depende do módulo Casa. Não testada com nota real.
+- **Sem compra ou acerto duplicado (LIFE-75):** a tela usa um identificador por compra ou acerto, não por clique, e bloqueia o botão durante a gravação. Clique duplo e nova tentativa após resposta perdida gravam uma vez só. Se a compra mudou entre as tentativas, a tela avisa que a primeira versão já foi gravada. Recarregar a página ou sair da Casa entre as tentativas perde o identificador.
+- **Leitura de notas e recibos (ADR-083):** função `readReceipt` (`europe-west1`) com Cloud Vision (texto) e um analisador de itens, total e avisos, sem IA. Só owner e editor, com consentimento, teto de 900 leituras por mês no projeto. Devolve rascunho; nada é gravado. A tela está em Compras > Nova compra (ADR-085). Não testada com nota real.
 
 ## Arquivos principais
 

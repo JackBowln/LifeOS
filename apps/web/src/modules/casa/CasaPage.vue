@@ -15,6 +15,7 @@ import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { parseAmountToCents } from '@/core/finance/finance.logic'
 import { fileToBase64, receiptFileProblem, receiptRowsFromDraft } from '@/core/casa/casa.receipt'
+import { isSamePurchase } from '@/core/casa/casa.retry'
 import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -183,9 +184,13 @@ const purchase = reactive({
 const participantsOrder = computed(() => casa.activePeople.map((person) => person.id))
 /** Pessoas que o formulário já conhece: quem entra depois começa marcado para dividir. */
 let knownPeople = new Set<string>()
+/** Um id por compra, não por clique: assim o servidor reconhece a nova tentativa e não duplica. */
+let purchaseId = crypto.randomUUID()
+const purchaseBusy = ref(false)
 
 function resetPurchase(): void {
   const currency = preferences.prefs.currency
+  purchaseId = crypto.randomUUID()
   purchase.description = ''
   purchase.date = todayIn(timeZone.value, new Date())
   purchase.currency = (CURRENCIES as readonly string[]).includes(currency) ? currency : 'EUR'
@@ -279,7 +284,7 @@ function buildPurchaseInput(): SavePurchaseInput | string {
 
   return {
     workspaceId: casa.workspaceId ?? '',
-    purchaseId: crypto.randomUUID(),
+    purchaseId,
     date: purchase.date,
     description,
     currency: purchase.currency,
@@ -291,19 +296,29 @@ function buildPurchaseInput(): SavePurchaseInput | string {
 }
 
 async function submitPurchase(): Promise<void> {
+  if (purchaseBusy.value) return
   formError.value = ''
   const input = buildPurchaseInput()
   if (typeof input === 'string') {
     formError.value = input
     return
   }
+  purchaseBusy.value = true
   try {
-    await casa.savePurchase(input)
+    const saved = await casa.savePurchase(input)
+    if (!isSamePurchase(input, saved)) {
+      // A tentativa anterior tinha sido gravada e o formulário mudou depois dela.
+      purchaseId = crypto.randomUUID()
+      formError.value = `A compra "${saved.description}" já foi registrada na tentativa anterior, sem as mudanças feitas depois. Confira no Histórico. Se esta for outra compra, registre de novo.`
+      return
+    }
     message.value = 'Compra registrada.'
     resetPurchase()
   } catch (error) {
     formError.value =
       error instanceof CasaApiError ? error.message : 'Não foi possível registrar agora.'
+  } finally {
+    purchaseBusy.value = false
   }
 }
 
@@ -365,16 +380,30 @@ const weightLabel = computed(() => (purchase.method === 'percentage' ? 'Percentu
 
 // ---------- Acertos ----------
 
+const settleBusy = ref(false)
+const settlementIds = new Map<string, string>()
+
+/** Repete o id do mesmo acerto até ele aparecer nos dados: antes disso, clicar de novo é repetição. */
+function settlementIdFor(key: string): string {
+  const pending = settlementIds.get(key)
+  if (pending && !casa.settlements.some((entry) => entry.id === pending)) return pending
+  const id = crypto.randomUUID()
+  settlementIds.set(key, id)
+  return id
+}
+
 async function settle(
   currency: string,
   fromId: string,
   toId: string,
   cents: number,
 ): Promise<void> {
+  if (settleBusy.value) return
+  settleBusy.value = true
   try {
     await casa.saveSettlement({
       workspaceId: casa.workspaceId ?? '',
-      settlementId: crypto.randomUUID(),
+      settlementId: settlementIdFor([casa.workspaceId, currency, fromId, toId, cents].join('|')),
       date: todayIn(timeZone.value, new Date()),
       currency,
       fromId,
@@ -385,6 +414,8 @@ async function settle(
   } catch (error) {
     message.value =
       error instanceof CasaApiError ? error.message : 'Não foi possível registrar o acerto.'
+  } finally {
+    settleBusy.value = false
   }
 }
 
@@ -760,7 +791,9 @@ const historySettlements = computed(() =>
         </fieldset>
 
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-        <Button type="submit" :disabled="!ready">Registrar compra</Button>
+        <Button type="submit" :disabled="!ready || purchaseBusy">
+          {{ purchaseBusy ? 'Registrando…' : 'Registrar compra' }}
+        </Button>
       </form>
     </section>
 
@@ -804,6 +837,7 @@ const historySettlements = computed(() =>
               <Button
                 variant="outline"
                 size="sm"
+                :disabled="settleBusy"
                 :aria-label="`Registrar acerto: ${nameOf(transfer.fromId)} paga ${money(transfer.cents, currency)} a ${nameOf(transfer.toId)}`"
                 @click="settle(currency, transfer.fromId, transfer.toId, transfer.cents)"
               >

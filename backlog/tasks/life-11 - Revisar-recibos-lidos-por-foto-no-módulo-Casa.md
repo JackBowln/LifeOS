@@ -4,9 +4,9 @@ title: Revisar recibos lidos por foto no módulo Casa
 status: To Do
 assignee: []
 created_date: '2026-12-22T16:27:40Z'
-updated_date: '2026-12-22T17:06:25Z'
+updated_date: '2026-12-22T17:14:17Z'
 field_updated_at:
-  content: '2026-12-22T17:06:25.870Z'
+  content: '2026-12-22T17:14:17.769Z'
 labels:
   - pedido
   - casa
@@ -25,19 +25,21 @@ workflow_history:
     status: To Do
   - at: '2026-12-22T17:06:25Z'
     checked: {ac: [2]}
+  - at: '2026-12-22T17:14:17Z'
+    checked: {ac: [1, 3]}
 ---
 
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-A tela já existe (ADR-085): em Compras > Nova compra, a foto autorizada preenche os itens para revisão. Falta: (1) evitar compra duplicada, porque CasaPage.vue gera um purchaseId novo a cada envio e não bloqueia o botão durante a gravação; o servidor só reconhece o reenvio com o mesmo id; (2) testar na tela o preenchimento e a edição do rascunho com resposta simulada; (3) testar uma nota real em produção.
+A tela existe (ADR-085): em Compras > Nova compra, a foto autorizada preenche os itens para revisão. A duplicação ao reenviar foi corrigida na LIFE-75, e o preenchimento está coberto por E2E com resposta simulada. Falta só testar uma nota real em produção.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A foto do recibo preenche um rascunho de compra editável
+- [x] #1 A foto do recibo preenche um rascunho de compra editável
 - [x] #2 O consentimento é pedido antes do envio
-- [ ] #3 Nada é gravado sem confirmação e reenviar não duplica a compra
+- [x] #3 Nada é gravado sem confirmação e reenviar não duplica a compra
 - [ ] #4 Uma nota real foi testada
 <!-- AC:END -->
 
