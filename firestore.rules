@@ -27,6 +27,30 @@ service cloud.firestore {
       return isMember(workspaceId) && roleOf(workspaceId) in ['owner', 'editor'];
     }
 
+    // Módulo Casa (ADR-084). Formatos espelham packages/contracts/src/casa.ts.
+    function casaPersonOk(ws, docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['id', 'workspaceId', 'name', 'active', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
+        && d.keys().hasAll(['id', 'workspaceId', 'name', 'active', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
+        && d.id == docId && d.workspaceId == ws && d.schemaVersion == 1
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 60
+        && d.active is bool
+        && d.createdAt is string && d.updatedAt is string
+        && d.version is int && d.version >= 0;
+    }
+
+    function casaItemOk(ws, docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['id', 'workspaceId', 'name', 'qty', 'state', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
+        && d.keys().hasAll(['id', 'workspaceId', 'name', 'qty', 'state', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
+        && d.id == docId && d.workspaceId == ws && d.schemaVersion == 1
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.qty is string && d.qty.size() <= 40
+        && d.state in ['to_buy', 'bought', 'removed']
+        && d.createdAt is string && d.updatedAt is string
+        && d.version is int && d.version >= 0;
+    }
+
     // Formatos de cada entidade de trabalho. Listas espelham packages/contracts/src/work.ts.
     function timestampSet(value) {
       return value == null || value is string;
@@ -516,6 +540,48 @@ service cloud.firestore {
       allow write: if false;
 
       match /members/{memberUid} {
+        allow read: if isMember(workspaceId);
+        allow write: if false;
+      }
+
+      // Módulo Casa (ADR-084). Pessoas e lista: owner e editor escrevem, com versão otimista.
+      // Compras e acertos mexem em dinheiro: só o servidor grava (regras negam escrita).
+      match /casaPeople/{personId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && casaPersonOk(workspaceId, personId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0;
+        allow update: if canWrite(workspaceId) && casaPersonOk(workspaceId, personId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      match /casaShopping/{itemId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && casaItemOk(workspaceId, itemId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0;
+        allow update: if canWrite(workspaceId) && casaItemOk(workspaceId, itemId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      match /casaPurchases/{purchaseId} {
+        allow read: if isMember(workspaceId);
+        allow write: if false;
+      }
+
+      match /casaSettlements/{settlementId} {
         allow read: if isMember(workspaceId);
         allow write: if false;
       }

@@ -17,6 +17,7 @@ export {
 } from './endpoints/callables'
 export { attachmentStorageUsage, cleanupOrphanAttachments } from './endpoints/attachments'
 export { readReceipt } from './endpoints/receipts'
+export { saveCasaPurchase, saveCasaSettlement } from './endpoints/casa'
 export {
   completeIntegrationAuth,
   connectListenBrainz,

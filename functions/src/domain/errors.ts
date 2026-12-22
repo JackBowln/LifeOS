@@ -20,6 +20,11 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'receipt.invalid_image': 'A imagem precisa ser uma foto JPEG ou PNG de até 4 MB.',
   'receipt.quota_exceeded':
     'A leitura automática de fotos atingiu o limite do mês. Cadastre o item manualmente por enquanto.',
+  'casa.split_mismatch':
+    'A divisão não fecha com o valor da compra. Confira o valor de cada pessoa.',
+  'casa.item_invalid': 'Um item tem desconto maior que o próprio valor.',
+  'casa.total_invalid': 'O total da compra é alto demais.',
+  'casa.person_invalid': 'Uma das pessoas não existe ou está inativa neste espaço.',
 }
 
 /** Erro de regra de negócio. O código é estável; a mensagem é segura para exibir. */

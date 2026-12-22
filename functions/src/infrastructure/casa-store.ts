@@ -1,0 +1,33 @@
+import type { Firestore } from 'firebase-admin/firestore'
+import { WorkspaceRoleSchema } from '@lifeos/contracts'
+import type { CasaStore } from '../application/casa.service'
+
+export function createCasaStore(db: Firestore): CasaStore {
+  return {
+    async role(workspaceId, uid) {
+      const snap = await db.doc(`workspaces/${workspaceId}/members/${uid}`).get()
+      if (!snap.exists) return null
+      const parsed = WorkspaceRoleSchema.safeParse(snap.get('role'))
+      return parsed.success ? parsed.data : null
+    },
+
+    async activePersonIds(workspaceId) {
+      const snap = await db
+        .collection(`workspaces/${workspaceId}/casaPeople`)
+        .where('active', '==', true)
+        .select()
+        .get()
+      return new Set(snap.docs.map((doc) => doc.id))
+    },
+
+    async createOnce(workspaceId, collection, record) {
+      const ref = db.doc(`workspaces/${workspaceId}/${collection}/${record.id}`)
+      return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref)
+        if (snap.exists) return { record: snap.data() as typeof record, created: false }
+        tx.set(ref, record)
+        return { record, created: true }
+      })
+    },
+  }
+}

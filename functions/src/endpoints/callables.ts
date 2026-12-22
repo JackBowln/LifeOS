@@ -50,6 +50,10 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'validation.failed': 'invalid-argument',
   'receipt.invalid_image': 'invalid-argument',
   'receipt.quota_exceeded': 'resource-exhausted',
+  'casa.split_mismatch': 'invalid-argument',
+  'casa.item_invalid': 'invalid-argument',
+  'casa.total_invalid': 'invalid-argument',
+  'casa.person_invalid': 'failed-precondition',
 }
 
 let service: SpaceService | undefined

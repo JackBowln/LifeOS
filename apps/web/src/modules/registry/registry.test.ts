@@ -22,6 +22,7 @@ describe('registro de módulos', () => {
       'automations',
       'calendar',
       'career',
+      'casa',
       'collections',
       'documents',
       'finance',

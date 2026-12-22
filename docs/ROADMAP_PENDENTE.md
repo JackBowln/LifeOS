@@ -174,6 +174,8 @@ Origem: spec §Melhorias transversais, passos 20, 21 e 23.
 
 Origem: pedido ("tenho um app chamado house management na pasta pai, quero integrá-lo aqui, ajude a reunir os requisitos") e spec §5.
 
+**Progresso (ADR-084):** incremento 1 feito: pessoas, lista de compras, compras com três formas de rateio, saldos e acertos, em abas. Falta publicar as regras do Firestore e o hosting; grupos/casais, estoque, cardápio, e-mail, voz, orçamento e migração seguem pendentes.
+
 ### 9.1 Decisões já aprovadas (não reabrir)
 
 - Migrar o House Management por completo para o módulo Casa do LifeOS, com todo o histórico. Não manter dois sistemas sincronizados.

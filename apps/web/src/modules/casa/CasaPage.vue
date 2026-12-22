@@ -1,0 +1,765 @@
+<script setup lang="ts">
+import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import {
+  CASA_MAX_ITEMS,
+  CASA_MAX_PARTICIPANTS,
+  type CasaPerson,
+  type CasaShoppingItem,
+  type SavePurchaseInput,
+} from '@lifeos/contracts'
+import { useCasaStore } from '@/core/casa/casa.store'
+import { CasaApiError } from '@/core/casa/casa.repo'
+import { useSpacesStore } from '@/core/spaces/spaces.store'
+import { useAuthStore } from '@/core/auth/auth.store'
+import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { env } from '@/core/config/env'
+import { parseAmountToCents } from '@/core/finance/finance.logic'
+import { todayIn } from '@/core/work/work.logic'
+import { formatMoney } from '@/shared/lib/format'
+import PageHeader from '@/shared/ui/PageHeader.vue'
+import Button from '@/shared/ui/Button.vue'
+import { fieldClass } from '@/shared/ui/field.variants'
+
+const casa = useCasaStore()
+const spaces = useSpacesStore()
+const auth = useAuthStore()
+const preferences = usePreferencesStore()
+
+const CURRENCIES = ['EUR', 'BRL', 'USD'] as const
+const METHOD_LABEL = {
+  equal: 'Igual para todos',
+  percentage: 'Percentual',
+  fixed: 'Valor fixo por pessoa',
+} as const
+type Method = keyof typeof METHOD_LABEL
+
+const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
+const uid = computed(() => auth.user?.uid ?? '')
+// Sem espaço carregado, escrever falharia: as ações ficam desligadas até o espaço chegar.
+const ready = computed(() => casa.workspaceId !== null)
+const message = ref('')
+const formError = ref('')
+
+interface SubTab {
+  id: string
+  label: string
+}
+interface TabDef {
+  id: string
+  label: string
+  subs?: SubTab[]
+}
+const TABS: TabDef[] = [
+  { id: 'pessoas', label: 'Pessoas' },
+  {
+    id: 'compras',
+    label: 'Compras',
+    subs: [
+      { id: 'lista', label: 'Lista de compras' },
+      { id: 'nova', label: 'Nova compra' },
+    ],
+  },
+  {
+    id: 'acertos',
+    label: 'Acertos',
+    subs: [
+      { id: 'saldos', label: 'Saldos' },
+      { id: 'historico', label: 'Histórico' },
+    ],
+  },
+]
+const tab = ref('pessoas')
+const sub = ref('')
+const currentTab = computed(() => TABS.find((t) => t.id === tab.value) ?? TABS[0]!)
+
+function selectTab(id: string): void {
+  tab.value = id
+  sub.value = TABS.find((t) => t.id === id)?.subs?.[0]?.id ?? ''
+}
+
+function tabClass(active: boolean): string {
+  return active
+    ? 'border-primary text-foreground font-medium'
+    : 'border-transparent text-muted-foreground hover:text-foreground'
+}
+
+// Ligação ao espaço ativo: trocar de espaço reabre as assinaturas; sair encerra tudo.
+watch(
+  () => spaces.activeSpace?.id ?? null,
+  (id) => {
+    if (id) casa.start(id)
+    else casa.stop()
+  },
+  { immediate: true },
+)
+onUnmounted(() => casa.stop())
+
+function money(cents: number, currency: string): string {
+  return formatMoney(cents, currency, preferences.prefs.locale)
+}
+
+function nameOf(personId: string): string {
+  return casa.peopleById.get(personId)?.name ?? 'Pessoa removida'
+}
+
+function balanceText(cents: number, currency: string): string {
+  if (cents === 0) return 'em dia'
+  return cents > 0 ? `a receber ${money(cents, currency)}` : `a pagar ${money(-cents, currency)}`
+}
+
+// ---------- Pessoas ----------
+
+const newPersonName = ref('')
+async function addPerson(): Promise<void> {
+  const name = newPersonName.value.trim()
+  if (!name) return
+  try {
+    await casa.addPerson(name, uid.value)
+    newPersonName.value = ''
+    message.value = `${name} foi adicionada.`
+  } catch {
+    message.value = 'Não foi possível adicionar agora. Tente de novo.'
+  }
+}
+
+async function togglePerson(person: CasaPerson): Promise<void> {
+  try {
+    await casa.setPersonActive(person, !person.active, uid.value)
+    message.value = person.active ? `${person.name} foi desativada.` : `${person.name} voltou.`
+  } catch {
+    message.value = 'Não foi possível atualizar a pessoa. Tente de novo.'
+  }
+}
+
+// ---------- Lista de compras ----------
+
+const newItemName = ref('')
+const newItemQty = ref('')
+async function addItem(): Promise<void> {
+  const name = newItemName.value.trim()
+  if (!name) return
+  try {
+    await casa.addShoppingItem(name, newItemQty.value, uid.value)
+    newItemName.value = ''
+    newItemQty.value = ''
+  } catch {
+    message.value = 'Não foi possível adicionar o item. Tente de novo.'
+  }
+}
+
+async function setItemState(
+  item: CasaShoppingItem,
+  state: CasaShoppingItem['state'],
+): Promise<void> {
+  try {
+    await casa.setShoppingState(item, state, uid.value)
+  } catch {
+    message.value = 'Não foi possível atualizar o item. Tente de novo.'
+  }
+}
+
+// ---------- Nova compra ----------
+
+interface ItemRow {
+  name: string
+  price: string
+  qty: string
+  discount: string
+}
+
+const purchase = reactive({
+  description: '',
+  date: '',
+  currency: '',
+  payerId: '',
+  method: 'equal' as Method,
+  participantIds: [] as string[],
+  items: [{ name: '', price: '', qty: '1', discount: '' }] as ItemRow[],
+  /** Texto digitado por pessoa: porcentagem (método percentual) ou valor (método fixo). */
+  weights: {} as Record<string, string>,
+})
+
+const participantsOrder = computed(() => casa.activePeople.map((person) => person.id))
+/** Pessoas que o formulário já conhece: quem entra depois começa marcado para dividir. */
+let knownPeople = new Set<string>()
+
+function resetPurchase(): void {
+  const currency = preferences.prefs.currency
+  purchase.description = ''
+  purchase.date = todayIn(timeZone.value, new Date())
+  purchase.currency = (CURRENCIES as readonly string[]).includes(currency) ? currency : 'EUR'
+  purchase.payerId = participantsOrder.value[0] ?? ''
+  purchase.method = 'equal'
+  purchase.participantIds = [...participantsOrder.value]
+  purchase.items = [{ name: '', price: '', qty: '1', discount: '' }]
+  purchase.weights = {}
+  knownPeople = new Set(participantsOrder.value)
+}
+
+resetPurchase()
+watch(participantsOrder, (active) => {
+  if (!purchase.payerId) {
+    resetPurchase()
+    return
+  }
+  for (const id of active) {
+    if (!knownPeople.has(id)) {
+      knownPeople.add(id)
+      purchase.participantIds.push(id)
+    }
+  }
+  purchase.participantIds = purchase.participantIds.filter((id) => active.includes(id))
+  if (!active.includes(purchase.payerId)) purchase.payerId = active[0] ?? ''
+})
+
+function toggleParticipant(id: string, checked: boolean): void {
+  purchase.participantIds = checked
+    ? [...purchase.participantIds, id]
+    : purchase.participantIds.filter((value) => value !== id)
+}
+
+function addRow(): void {
+  if (purchase.items.length < CASA_MAX_ITEMS) {
+    purchase.items.push({ name: '', price: '', qty: '1', discount: '' })
+  }
+}
+
+function removeRow(index: number): void {
+  if (purchase.items.length > 1) purchase.items.splice(index, 1)
+}
+
+/** Porcentagem digitada ("33,33") vira pontos básicos inteiros (3333). */
+function percentToBps(text: string): number | null {
+  const value = Number(text.trim().replace(',', '.'))
+  if (!Number.isFinite(value) || value < 0) return null
+  return Math.round(value * 100)
+}
+
+function buildPurchaseInput(): SavePurchaseInput | string {
+  const description = purchase.description.trim()
+  if (!description) return 'Informe uma descrição para a compra.'
+  if (!purchase.payerId) return 'Escolha quem pagou.'
+  if (purchase.participantIds.length === 0) return 'Escolha pelo menos uma pessoa para dividir.'
+  if (purchase.participantIds.length > CASA_MAX_PARTICIPANTS) return 'Participantes demais.'
+
+  const items = []
+  for (const row of purchase.items) {
+    if (!row.name.trim()) continue
+    const unit = parseAmountToCents(row.price)
+    if (unit === null || unit < 0) return `Preço inválido em "${row.name.trim()}".`
+    const qty = Number(row.qty.replace(',', '.'))
+    if (!Number.isInteger(qty) || qty < 1) return `Quantidade inválida em "${row.name.trim()}".`
+    const discount = row.discount.trim() === '' ? 0 : parseAmountToCents(row.discount)
+    if (discount === null || discount < 0) return `Desconto inválido em "${row.name.trim()}".`
+    items.push({ name: row.name.trim(), unitCents: unit, qty, discountCents: discount })
+  }
+  if (items.length === 0) return 'Adicione pelo menos um item com nome e preço.'
+
+  let split: SavePurchaseInput['split']
+  if (purchase.method === 'equal') {
+    split = { method: 'equal' }
+  } else if (purchase.method === 'percentage') {
+    const bps: Record<string, number> = {}
+    for (const id of purchase.participantIds) {
+      const value = percentToBps(purchase.weights[id] ?? '')
+      if (value === null) return `Percentual inválido para ${nameOf(id)}.`
+      bps[id] = value
+    }
+    split = { method: 'percentage', bps }
+  } else {
+    const cents: Record<string, number> = {}
+    for (const id of purchase.participantIds) {
+      const value = parseAmountToCents(purchase.weights[id] ?? '')
+      if (value === null || value < 0) return `Valor inválido para ${nameOf(id)}.`
+      cents[id] = value
+    }
+    split = { method: 'fixed', cents }
+  }
+
+  return {
+    workspaceId: casa.workspaceId ?? '',
+    purchaseId: crypto.randomUUID(),
+    date: purchase.date,
+    description,
+    currency: purchase.currency,
+    items,
+    payerId: purchase.payerId,
+    participantIds: [...purchase.participantIds],
+    split,
+  }
+}
+
+async function submitPurchase(): Promise<void> {
+  formError.value = ''
+  const input = buildPurchaseInput()
+  if (typeof input === 'string') {
+    formError.value = input
+    return
+  }
+  try {
+    await casa.savePurchase(input)
+    message.value = 'Compra registrada.'
+    resetPurchase()
+  } catch (error) {
+    formError.value =
+      error instanceof CasaApiError ? error.message : 'Não foi possível registrar agora.'
+  }
+}
+
+const weightsNeeded = computed(() => purchase.method !== 'equal')
+const weightLabel = computed(() => (purchase.method === 'percentage' ? 'Percentual' : 'Valor'))
+
+// ---------- Acertos ----------
+
+async function settle(
+  currency: string,
+  fromId: string,
+  toId: string,
+  cents: number,
+): Promise<void> {
+  try {
+    await casa.saveSettlement({
+      workspaceId: casa.workspaceId ?? '',
+      settlementId: crypto.randomUUID(),
+      date: todayIn(timeZone.value, new Date()),
+      currency,
+      fromId,
+      toId,
+      cents,
+    })
+    message.value = `Acerto de ${money(cents, currency)} registrado.`
+  } catch (error) {
+    message.value =
+      error instanceof CasaApiError ? error.message : 'Não foi possível registrar o acerto.'
+  }
+}
+
+const balanceCurrencies = computed(() => Object.keys(casa.balances))
+const historyPurchases = computed(() =>
+  [...casa.purchases].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+)
+const historySettlements = computed(() =>
+  [...casa.settlements].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+)
+</script>
+
+<template>
+  <div class="space-y-8">
+    <PageHeader
+      title="Casa"
+      description="Pessoas, lista de compras, divisão de despesas e acertos do espaço."
+    />
+
+    <p v-if="casa.error" role="alert" class="text-sm text-destructive">{{ casa.error }}</p>
+    <p v-if="!ready || casa.loading" role="status" class="text-sm text-muted-foreground">
+      Carregando a Casa…
+    </p>
+    <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
+
+    <nav aria-label="Seções da Casa" class="space-y-2">
+      <div role="tablist" aria-label="Seções" class="flex flex-wrap gap-1 border-b border-border">
+        <button
+          v-for="item in TABS"
+          :key="item.id"
+          type="button"
+          role="tab"
+          :aria-selected="tab === item.id"
+          :class="[
+            '-mb-px border-b-2 px-3 py-2 text-sm transition-colors',
+            tabClass(tab === item.id),
+          ]"
+          @click="selectTab(item.id)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+      <div
+        v-if="currentTab.subs"
+        role="tablist"
+        aria-label="Subseções"
+        class="flex flex-wrap gap-1 pl-1"
+      >
+        <button
+          v-for="item in currentTab.subs"
+          :key="item.id"
+          type="button"
+          role="tab"
+          :aria-selected="sub === item.id"
+          :class="[
+            'rounded-md px-3 py-1 text-sm transition-colors',
+            sub === item.id
+              ? 'bg-muted text-foreground font-medium'
+              : 'text-muted-foreground hover:text-foreground',
+          ]"
+          @click="sub = item.id"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+    </nav>
+
+    <section
+      v-if="tab === 'pessoas'"
+      aria-labelledby="casa-pessoas"
+      class="space-y-3 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="casa-pessoas" class="text-base font-semibold">Pessoas</h2>
+      <form class="flex flex-wrap items-end gap-3" @submit.prevent="addPerson">
+        <div class="space-y-1">
+          <label for="casa-nova-pessoa" class="text-sm font-medium">Nome</label>
+          <input
+            id="casa-nova-pessoa"
+            v-model="newPersonName"
+            :class="fieldClass"
+            class="w-56"
+            maxlength="60"
+          />
+        </div>
+        <Button type="submit" :disabled="!ready || !newPersonName.trim()">Adicionar pessoa</Button>
+      </form>
+      <ul v-if="casa.people.length" class="divide-y divide-border text-sm">
+        <li
+          v-for="person in casa.people"
+          :key="person.id"
+          class="flex items-center justify-between gap-3 py-2"
+        >
+          <span :class="person.active ? '' : 'text-muted-foreground line-through'">{{
+            person.name
+          }}</span>
+          <Button variant="ghost" size="sm" @click="togglePerson(person)">
+            {{ person.active ? 'Desativar' : 'Reativar' }} {{ person.name }}
+          </Button>
+        </li>
+      </ul>
+      <p v-else class="text-sm text-muted-foreground">Nenhuma pessoa cadastrada ainda.</p>
+    </section>
+
+    <section
+      v-if="tab === 'compras' && sub === 'lista'"
+      aria-labelledby="casa-lista"
+      class="space-y-3 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="casa-lista" class="text-base font-semibold">Lista de compras</h2>
+      <form class="flex flex-wrap items-end gap-3" @submit.prevent="addItem">
+        <div class="space-y-1">
+          <label for="casa-item-nome" class="text-sm font-medium">Item</label>
+          <input
+            id="casa-item-nome"
+            v-model="newItemName"
+            :class="fieldClass"
+            class="w-56"
+            maxlength="120"
+          />
+        </div>
+        <div class="space-y-1">
+          <label for="casa-item-qtd" class="text-sm font-medium">Quantidade</label>
+          <input
+            id="casa-item-qtd"
+            v-model="newItemQty"
+            :class="fieldClass"
+            class="w-32"
+            maxlength="40"
+          />
+        </div>
+        <Button type="submit" :disabled="!ready || !newItemName.trim()">Adicionar à lista</Button>
+      </form>
+      <ul v-if="casa.openShopping.length" class="divide-y divide-border text-sm">
+        <li
+          v-for="item in casa.openShopping"
+          :key="item.id"
+          class="flex flex-wrap items-center justify-between gap-3 py-2"
+        >
+          <span :class="item.state === 'bought' ? 'text-muted-foreground line-through' : ''">
+            {{ item.name
+            }}<span v-if="item.qty" class="text-muted-foreground"> — {{ item.qty }}</span>
+          </span>
+          <span class="flex gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              :aria-label="`${item.state === 'bought' ? 'Voltar' : 'Marcar'} ${item.name} ${item.state === 'bought' ? 'para a lista' : 'como comprado'}`"
+              @click="setItemState(item, item.state === 'bought' ? 'to_buy' : 'bought')"
+            >
+              {{ item.state === 'bought' ? 'Voltar à lista' : 'Comprado' }}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              :aria-label="`Remover ${item.name} da lista`"
+              @click="setItemState(item, 'removed')"
+            >
+              Remover
+            </Button>
+          </span>
+        </li>
+      </ul>
+      <p v-else class="text-sm text-muted-foreground">A lista está vazia.</p>
+    </section>
+
+    <section
+      v-if="tab === 'compras' && sub === 'nova'"
+      aria-labelledby="casa-compra"
+      class="space-y-4 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="casa-compra" class="text-base font-semibold">Nova compra</h2>
+      <p v-if="casa.activePeople.length < 1" class="text-sm text-muted-foreground">
+        Cadastre pelo menos uma pessoa para registrar compras.
+      </p>
+      <form v-else class="space-y-4" @submit.prevent="submitPurchase">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="space-y-1">
+            <label for="casa-compra-descricao" class="text-sm font-medium">Descrição</label>
+            <input
+              id="casa-compra-descricao"
+              v-model="purchase.description"
+              :class="fieldClass"
+              class="w-64"
+              maxlength="120"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="casa-compra-data" class="text-sm font-medium">Data</label>
+            <input
+              id="casa-compra-data"
+              v-model="purchase.date"
+              type="date"
+              :class="fieldClass"
+              class="w-44"
+            />
+          </div>
+          <div class="space-y-1">
+            <label for="casa-compra-moeda" class="text-sm font-medium">Moeda</label>
+            <select
+              id="casa-compra-moeda"
+              v-model="purchase.currency"
+              :class="fieldClass"
+              class="w-28"
+            >
+              <option v-for="code in CURRENCIES" :key="code" :value="code">{{ code }}</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label for="casa-compra-pagador" class="text-sm font-medium">Quem pagou</label>
+            <select
+              id="casa-compra-pagador"
+              v-model="purchase.payerId"
+              :class="fieldClass"
+              class="w-48"
+            >
+              <option v-for="person in casa.activePeople" :key="person.id" :value="person.id">
+                {{ person.name }}
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium">Itens</legend>
+          <div
+            v-for="(row, index) in purchase.items"
+            :key="index"
+            class="flex flex-wrap items-end gap-2"
+          >
+            <div class="space-y-1">
+              <label :for="`casa-item-${index}-nome`" class="text-xs text-muted-foreground"
+                >Nome</label
+              >
+              <input
+                :id="`casa-item-${index}-nome`"
+                v-model="row.name"
+                :class="fieldClass"
+                class="w-48"
+                maxlength="120"
+              />
+            </div>
+            <div class="space-y-1">
+              <label :for="`casa-item-${index}-preco`" class="text-xs text-muted-foreground"
+                >Preço unitário</label
+              >
+              <input
+                :id="`casa-item-${index}-preco`"
+                v-model="row.price"
+                inputmode="decimal"
+                :class="fieldClass"
+                class="w-28"
+              />
+            </div>
+            <div class="space-y-1">
+              <label :for="`casa-item-${index}-qtd`" class="text-xs text-muted-foreground"
+                >Qtd.</label
+              >
+              <input
+                :id="`casa-item-${index}-qtd`"
+                v-model="row.qty"
+                inputmode="numeric"
+                :class="fieldClass"
+                class="w-20"
+              />
+            </div>
+            <div class="space-y-1">
+              <label :for="`casa-item-${index}-desconto`" class="text-xs text-muted-foreground"
+                >Desconto</label
+              >
+              <input
+                :id="`casa-item-${index}-desconto`"
+                v-model="row.discount"
+                inputmode="decimal"
+                :class="fieldClass"
+                class="w-28"
+              />
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              :disabled="purchase.items.length < 2"
+              @click="removeRow(index)"
+            >
+              Remover item {{ index + 1 }}
+            </Button>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="purchase.items.length >= CASA_MAX_ITEMS"
+            @click="addRow"
+          >
+            Adicionar item
+          </Button>
+        </fieldset>
+
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-medium">Quem divide</legend>
+          <div class="flex flex-wrap gap-4">
+            <label
+              v-for="person in casa.activePeople"
+              :key="person.id"
+              class="flex items-center gap-2 text-sm"
+            >
+              <input
+                type="checkbox"
+                :checked="purchase.participantIds.includes(person.id)"
+                @change="toggleParticipant(person.id, ($event.target as HTMLInputElement).checked)"
+              />
+              {{ person.name }}
+            </label>
+          </div>
+          <div class="space-y-1">
+            <label for="casa-metodo" class="text-sm font-medium">Forma de divisão</label>
+            <select id="casa-metodo" v-model="purchase.method" :class="fieldClass" class="w-64">
+              <option v-for="(label, key) in METHOD_LABEL" :key="key" :value="key">
+                {{ label }}
+              </option>
+            </select>
+          </div>
+          <div v-if="weightsNeeded" class="flex flex-wrap gap-3">
+            <div v-for="id in purchase.participantIds" :key="id" class="space-y-1">
+              <label :for="`casa-peso-${id}`" class="text-xs text-muted-foreground"
+                >{{ weightLabel }} de {{ nameOf(id) }}</label
+              >
+              <input
+                :id="`casa-peso-${id}`"
+                v-model="purchase.weights[id]"
+                inputmode="decimal"
+                :class="fieldClass"
+                class="w-32"
+              />
+            </div>
+          </div>
+        </fieldset>
+
+        <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
+        <Button type="submit" :disabled="!ready">Registrar compra</Button>
+      </form>
+    </section>
+
+    <section
+      v-if="tab === 'acertos' && sub === 'saldos'"
+      aria-labelledby="casa-saldos"
+      class="space-y-4 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="casa-saldos" class="text-base font-semibold">Saldos e acertos</h2>
+      <p v-if="balanceCurrencies.length === 0" class="text-sm text-muted-foreground">
+        Nenhuma compra registrada ainda.
+      </p>
+      <div v-for="currency in balanceCurrencies" :key="currency" class="space-y-2">
+        <h3 class="text-sm font-medium">{{ currency }}</h3>
+        <ul class="divide-y divide-border text-sm">
+          <li
+            v-for="(cents, personId) in casa.balances[currency]"
+            :key="personId"
+            class="flex items-center justify-between py-2"
+          >
+            <span>{{ nameOf(String(personId)) }}</span>
+            <span :class="cents < 0 ? 'text-destructive' : ''">{{
+              balanceText(cents, currency)
+            }}</span>
+          </li>
+        </ul>
+        <div v-if="casa.suggested[currency]?.length" class="space-y-2">
+          <p class="text-xs text-muted-foreground">
+            Acertos sugeridos (o menor número de pagamentos):
+          </p>
+          <ul class="space-y-2 text-sm">
+            <li
+              v-for="transfer in casa.suggested[currency]"
+              :key="`${transfer.fromId}-${transfer.toId}`"
+              class="flex flex-wrap items-center justify-between gap-2"
+            >
+              <span
+                >{{ nameOf(transfer.fromId) }} paga {{ money(transfer.cents, currency) }} a
+                {{ nameOf(transfer.toId) }}</span
+              >
+              <Button
+                variant="outline"
+                size="sm"
+                :aria-label="`Registrar acerto: ${nameOf(transfer.fromId)} paga ${money(transfer.cents, currency)} a ${nameOf(transfer.toId)}`"
+                @click="settle(currency, transfer.fromId, transfer.toId, transfer.cents)"
+              >
+                Registrar acerto
+              </Button>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section
+      v-if="tab === 'acertos' && sub === 'historico'"
+      aria-labelledby="casa-historico"
+      class="space-y-3 rounded-lg border border-border bg-card p-5"
+    >
+      <h2 id="casa-historico" class="text-base font-semibold">Histórico</h2>
+      <ul v-if="historyPurchases.length" class="divide-y divide-border text-sm">
+        <li
+          v-for="entry in historyPurchases"
+          :key="entry.id"
+          class="flex flex-wrap justify-between gap-2 py-2"
+        >
+          <span
+            >{{ entry.date }} · {{ entry.description }} · pago por {{ nameOf(entry.payerId) }}</span
+          >
+          <span class="font-medium">{{ money(entry.totalCents, entry.currency) }}</span>
+        </li>
+      </ul>
+      <ul v-if="historySettlements.length" class="divide-y divide-border text-sm">
+        <li
+          v-for="entry in historySettlements"
+          :key="entry.id"
+          class="flex flex-wrap justify-between gap-2 py-2"
+        >
+          <span
+            >{{ entry.date }} · acerto: {{ nameOf(entry.fromId) }} pagou a
+            {{ nameOf(entry.toId) }}</span
+          >
+          <span class="font-medium">{{ money(entry.cents, entry.currency) }}</span>
+        </li>
+      </ul>
+      <p
+        v-if="!historyPurchases.length && !historySettlements.length"
+        class="text-sm text-muted-foreground"
+      >
+        Nada registrado ainda.
+      </p>
+    </section>
+  </div>
+</template>

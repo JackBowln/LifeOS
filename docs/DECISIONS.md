@@ -765,3 +765,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
   - O teto conta também leituras que falharam (contagem conservadora).
   - A conta de serviço da função tem papel `roles/editor`, herdado do padrão do projeto. Restringir a um papel específico é uma melhoria futura.
 - Revisar se o volume passar de cerca de 900 leituras por mês, ou se o parser não cobrir as lojas usadas pela casa. Nesse caso, avaliar um provedor com extração estruturada.
+
+## ADR-084 — Módulo Casa: pessoas, lista, compras e acertos (incremento 1)
+
+- Decisão: o dinheiro é calculado e gravado só pelo servidor. As funções `saveCasaPurchase` e `saveCasaSettlement` (`europe-west1`) recalculam total e cotas, conferem pessoas ativas e gravam uma vez por `purchaseId` / `settlementId` (idempotente). Pessoas e lista de compras são gravadas direto pelo cliente, com versão otimista nas regras.
+- Rateio em centavos inteiros. Igual: o resto vai para a primeira pessoa da lista (1000 entre três = 334 + 333 + 333). Percentual: pontos básicos, soma obrigatória de 100%. Valor fixo: soma obrigatória igual ao total. Acerto não é despesa.
+- Interface em abas: Pessoas; Compras (Lista de compras, Nova compra); Acertos (Saldos, Histórico). Saldos mostram quem recebe e quem paga, com sugestão de menor número de transferências.
+- Regras: `casaPeople`, `casaShopping` (membro lê; owner/editor escreve); `casaPurchases` e `casaSettlements` só leitura no cliente (escrita fechada, só pela função).
+- Verificado: `pnpm check` (funções 107 testes, contratos 143, web 348, regras 125); E2E `casa.spec.ts` em desktop e mobile (compra de 10,00 entre três, saldos, acerto que zera, lista de compras, checagem de acessibilidade WCAG 2.2 AA).
+- Não verificado: navegadores Firefox e WebKit (só no CI com `E2E_TODOS_NAVEGADORES=1`); uso com dados reais da casa de origem.
+- Pendente antes de funcionar em produção: publicar `firestore.rules` (não autorizado ainda; sem isso as escritas de pessoas e lista são recusadas) e publicar o hosting.
+- Limites: sem grupos/casais na divisão, sem estoque, cardápio, e-mail, voz, orçamento, leitura de recibo na interface (a função `readReceipt` existe, sem tela).

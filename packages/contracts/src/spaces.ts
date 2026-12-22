@@ -126,5 +126,9 @@ export const SpaceErrorCodes = [
   'validation.failed',
   'receipt.invalid_image',
   'receipt.quota_exceeded',
+  'casa.split_mismatch',
+  'casa.item_invalid',
+  'casa.total_invalid',
+  'casa.person_invalid',
 ] as const
 export type SpaceErrorCode = (typeof SpaceErrorCodes)[number]
