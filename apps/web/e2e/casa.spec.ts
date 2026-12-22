@@ -920,6 +920,8 @@ test('Casa: o leitor vê tudo, sem formulários nem botões que seriam recusados
   await page.getByRole('checkbox', { name: 'Bruno' }).check()
   await acionarBotao(page.getByRole('button', { name: 'Adicionar casal ou grupo' }))
   await expect(page.getByRole('button', { name: 'Editar Casal AB' })).toBeVisible()
+  // O formulário devolve o foco ao nome depois de salvar: sem esperar, ele levaria a próxima tecla.
+  await expect(page.getByLabel('Nome do casal ou grupo')).toBeFocused()
   await acionarBotao(page.getByRole('tab', { name: 'Compras' }))
   await page.locator('#casa-item-nome').fill('Leite')
   await acionarBotao(page.getByRole('button', { name: 'Adicionar à lista' }))

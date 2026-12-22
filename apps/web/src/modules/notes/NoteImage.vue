@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { NodeViewWrapper, nodeViewProps } from '@tiptap/vue-3'
-import { attachmentPath, parseNoteImageUrl } from '@lifeos/contracts'
+import { parseNoteImageUrl } from '@lifeos/contracts'
 import { useAttachmentUrl } from '@/core/attachments/useAttachmentUrl'
+import { noteImageFile } from '@/core/notes/note-safety'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 
 /**
@@ -15,20 +16,9 @@ const organization = useOrganizationStore()
 const src = computed(() => String(props.node.attrs.src ?? ''))
 const alt = computed(() => String(props.node.attrs.alt ?? ''))
 
-function contentTypeOf(name: string): string {
-  if (/\.png$/i.test(name)) return 'image/png'
-  return /\.webp$/i.test(name) ? 'image/webp' : 'image/jpeg'
-}
-
-const { url, failed } = useAttachmentUrl(() => {
-  const image = parseNoteImageUrl(src.value)
-  const workspaceId = organization.currentWorkspaceId()
-  if (!image || !workspaceId) return null
-  return {
-    path: attachmentPath(workspaceId, image.id, image.name),
-    type: contentTypeOf(image.name),
-  }
-})
+const { url, failed } = useAttachmentUrl(() =>
+  noteImageFile(src.value, organization.currentWorkspaceId()),
+)
 const shown = computed(() => (/^https?:\/\//i.test(src.value) ? src.value : url.value))
 const loading = computed(() => parseNoteImageUrl(src.value) !== null && !failed.value)
 </script>

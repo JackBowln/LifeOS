@@ -31,6 +31,7 @@ import {
   type NoteHeading,
   type TextRange,
 } from '@/core/notes/note-find'
+import { isSafeImage } from '@/core/notes/note-safety'
 import { useUiStore } from '@/core/ui/ui.store'
 import { NOTE_LINK, canLinkTo, notesByTitle } from '@/core/notes/note-links'
 import { byUpdatedDesc } from '@/core/organization/organization.logic'
@@ -71,17 +72,24 @@ const MENU_WIDTH = 224
 const menu = ref<Menu | null>(null)
 const menuIndex = ref(0)
 const frame = ref<HTMLElement | null>(null)
+const bar = ref<HTMLElement | null>(null)
 
-/** Abaixo do cursor; acima quando não cabe (no celular, o teclado cobre a parte de baixo). */
+/**
+ * Abaixo do cursor; acima quando não cabe e lá há mais espaço (no celular, o teclado cobre a parte de
+ * baixo). Encolhe para não cobrir a barra do editor.
+ */
 function menuStyle(caret: DOMRect | null | undefined): Record<string, string> {
   const box = frame.value?.getBoundingClientRect()
   if (!caret || !box) return {}
   const visible = window.visualViewport?.height ?? window.innerHeight
   const left = Math.max(0, Math.min(caret.left - box.left, box.width - MENU_WIDTH))
-  const above = caret.bottom + MENU_HEIGHT > visible && caret.top > MENU_HEIGHT
+  const below = visible - caret.bottom
+  const over = caret.top - (bar.value?.getBoundingClientRect().bottom ?? 0)
+  const above = below < MENU_HEIGHT && over > below
+  const maxHeight = `${Math.max(96, Math.min(MENU_HEIGHT, (above ? over : below) - 8))}px`
   return above
-    ? { left: `${left}px`, bottom: `${box.bottom - caret.top + 4}px` }
-    : { left: `${left}px`, top: `${caret.bottom - box.top + 4}px` }
+    ? { maxHeight, left: `${left}px`, bottom: `${box.bottom - caret.top + 4}px` }
+    : { maxHeight, left: `${left}px`, top: `${caret.bottom - box.top + 4}px` }
 }
 
 function onMenuKey(event: KeyboardEvent): boolean {
@@ -307,6 +315,16 @@ const editor = new Editor({
       ui.setFocusMode(false)
       return true
     },
+    // O esquema do editor descarta scripts, estilos e endereços recusados; aqui só avisamos a perda.
+    transformPastedHTML: (html) => {
+      const images = new DOMParser().parseFromString(html, 'text/html').querySelectorAll('img')
+      if ([...images].some((image) => !isSafeImage(image.getAttribute('src') ?? '')))
+        void nextTick(() => {
+          message.value =
+            'Uma imagem colada não pôde ser incluída. Salve o arquivo e use o botão Imagem.'
+        })
+      return html
+    },
     // O cursor não pode parar atrás do cabeçalho e da barra fixa.
     scrollMargin: { top: 180, bottom: 90, left: 0, right: 0 },
     scrollThreshold: { top: 180, bottom: 90, left: 0, right: 0 },
@@ -510,6 +528,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="space-y-1" @keydown="onFindShortcut">
     <div
+      ref="bar"
       class="sticky z-10 space-y-1 rounded-md bg-muted p-1"
       :class="ui.focusMode ? 'top-0' : 'top-16'"
     >
@@ -760,7 +779,7 @@ onBeforeUnmount(() => {
         role="listbox"
         tabindex="0"
         :aria-label="menu.name"
-        class="absolute z-20 max-h-64 w-56 overflow-y-auto rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg"
+        class="absolute z-20 w-56 overflow-y-auto rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg"
         :style="menu.style"
       >
         <li

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { signUpAndEnter, uniqueEmail } from './fixtures'
@@ -72,12 +73,14 @@ test.describe('Notas: editor visual', () => {
       await editor(page).click({ position: { x: 5, y: 5 } })
       await page.keyboard.press('ControlOrMeta+End')
       await page.keyboard.press('Enter')
+      const axe = () => new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      const closed = await axe().analyze()
+      expect(closed.violations, `violações no tema ${colorScheme}`).toEqual([])
       await page.keyboard.type('/')
       await expect(page.getByRole('option', { name: 'Tabela' })).toBeVisible()
-      const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-        .analyze()
-      expect(results.violations, `violações no tema ${colorScheme}`).toEqual([])
+      // O menu aberto cobre parte do que está atrás: o tamanho dos alvos foi medido sem ele.
+      const opened = await axe().disableRules(['target-size']).analyze()
+      expect(opened.violations, `violações com o menu, tema ${colorScheme}`).toEqual([])
     }
   })
 
@@ -225,5 +228,12 @@ test.describe('Notas: editor visual', () => {
     await expect(page.locator('#nota-corpo')).toHaveValue(
       /^!\[Praia no verão\]\(anexo:[\w-]+\/praia%20%281%29\.\w+\)$/,
     )
+
+    // Exportar em HTML leva a imagem dentro do arquivo (LIFE-20).
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Baixar HTML' }).click()
+    const html = await readFile(await (await download).path(), 'utf8')
+    expect(html).toMatch(/<img [^>]*src="data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]{20,}/)
+    expect(html).not.toContain('anexo:')
   })
 })

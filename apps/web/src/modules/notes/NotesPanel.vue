@@ -56,6 +56,7 @@ import {
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
 import NoteEditor from './NoteEditor.vue'
+import NoteExport from './NoteExport.vue'
 import NoteHistory from './NoteHistory.vue'
 import NoteLinks from './NoteLinks.vue'
 
@@ -794,6 +795,8 @@ onBeforeUnmount(() => {
           :notes="organization.notes"
           @open="followLink"
         />
+
+        <NoteExport :fields="fieldsFromForm()" />
 
         <NoteHistory
           v-if="editingExisting && view.id"

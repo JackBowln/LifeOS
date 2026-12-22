@@ -10,6 +10,7 @@ import { busyMinutesOn, planDay } from '@/core/calendar/planner'
 import { zonedToUtc } from '@/core/calendar/zone'
 import { env } from '@/core/config/env'
 import { formatDateTime } from '@/shared/lib/format'
+import { downloadFile } from '@/shared/lib/download'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
@@ -57,16 +58,7 @@ function toggleBlock(taskId: string, accepted: boolean): void {
     : [...rejected.value, taskId]
 }
 
-function download(fileName: string, content: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/calendar;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
-}
+const ICS_MIME = 'text/calendar;charset=utf-8'
 
 function exportBlocks(): void {
   const events: IcsOutEvent[] = acceptedBlocks.value.map((block) => ({
@@ -76,7 +68,7 @@ function exportBlocks(): void {
     start: zonedToUtc(planDate.value, block.start, timeZone.value),
     end: zonedToUtc(planDate.value, block.end, timeZone.value),
   }))
-  download(`blocos-${planDate.value}.ics`, buildIcs(events, new Date()))
+  downloadFile(`blocos-${planDate.value}.ics`, buildIcs(events, new Date()), ICS_MIME)
   notice.value = `Arquivo com ${events.length} ${events.length === 1 ? 'bloco' : 'blocos'} baixado.`
 }
 
@@ -87,7 +79,7 @@ function exportDueDates(): void {
     allDay: true,
     date: task.dueDate ?? planDate.value,
   }))
-  download('prazos.ics', buildIcs(events, new Date()))
+  downloadFile('prazos.ics', buildIcs(events, new Date()), ICS_MIME)
   notice.value = `Arquivo com ${events.length} ${events.length === 1 ? 'prazo' : 'prazos'} baixado.`
 }
 

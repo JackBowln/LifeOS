@@ -16,6 +16,7 @@ import {
 } from '@/core/organization/collection-io'
 import { readXlsxTable, xlsxTooLarge } from '@/core/organization/xlsx-import'
 import { exportXlsx } from '@/core/organization/xlsx-export'
+import { downloadFile } from '@/shared/lib/download'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 
@@ -42,24 +43,13 @@ const writable = computed(() =>
 const duplicates = computed(() => plan.value?.rows.filter((row) => row.duplicate).length ?? 0)
 const failedRows = computed(() => plan.value?.rows.filter((row) => row.errors.length > 0) ?? [])
 
-function download(file: { filename: string; mime: string; content: string | Blob }): void {
-  const url = URL.createObjectURL(new Blob([file.content], { type: file.mime }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = file.filename
-  document.body.append(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
 async function exportFormat(format: IoFormat): Promise<void> {
   feedback.value = null
   const file =
     format === 'xlsx'
       ? await exportXlsx(props.collection, props.activeItems)
       : exportItems(props.collection, props.activeItems, format, new Date().toISOString())
-  download(file)
+  downloadFile(file.filename, file.content, file.mime)
   feedback.value = `Exportado: ${file.filename}`
 }
 

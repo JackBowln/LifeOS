@@ -5,6 +5,7 @@ import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table'
 import { MarkdownManager } from '@tiptap/markdown'
 import type { Node as DocNode } from '@tiptap/pm/model'
 import StarterKit from '@tiptap/starter-kit'
+import { isSafeImage, isSafeLink } from './note-safety'
 
 /**
  * Nota em Markdown aberta como documento de blocos (ADR-095). A nota continua gravada em Markdown.
@@ -31,7 +32,11 @@ export function noteExtensions(image: AnyExtension = Image): AnyExtension[] {
   return [
     StarterKit.configure({
       underline: false, // não existe em Markdown
-      link: { openOnClick: false, protocols: ['http', 'https', 'mailto'] },
+      link: {
+        openOnClick: false,
+        protocols: ['http', 'https', 'mailto'],
+        isAllowedUri: isSafeLink,
+      },
     }),
     TaskList,
     TaskItem.configure({
@@ -42,7 +47,18 @@ export function noteExtensions(image: AnyExtension = Image): AnyExtension[] {
     // Célula em Markdown é uma linha: só texto, sem listas nem títulos.
     TableCell.extend({ content: 'paragraph+' }),
     TableHeader.extend({ content: 'paragraph+' }),
-    image.configure({ inline: true }),
+    // Vale para o que é colado ou arrastado: a imagem da nota gravada não passa por HTML.
+    image
+      .extend({
+        parseHTML: () => [
+          {
+            tag: 'img[src]',
+            getAttrs: (element: HTMLElement) =>
+              isSafeImage(element.getAttribute('src') ?? '') && null,
+          },
+        ],
+      })
+      .configure({ inline: true }),
     RawMarkdown,
   ]
 }

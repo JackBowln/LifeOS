@@ -1000,3 +1000,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Busca:** botão ou Ctrl/⌘+F com o cursor no editor. Dentro do campo de busca, o mesmo atalho volta a ser o do navegador. Não diferencia maiúsculas e acentos, acha trechos com formatação no meio e percorre em círculo com Enter e Shift+Enter. Fechar deixa o cursor no resultado atual.
 - **Modo foco:** esconde o menu lateral, a barra do topo, a navegação do celular, a lista de notas, etiquetas, links e versões. Ficam título, texto, salvamento e avisos. O estado está em `core/ui`, porque a moldura do app não pode importar o módulo. Esc sai, e sair da página desliga.
 - **Limites:** índice e busca existem só no modo Visual; no modo Markdown, serve a busca do navegador. A busca não substitui texto. O modo foco não é lembrado nem usa a tela cheia do navegador.
+
+## ADR-107 — Notas: exportar e colar com segurança
+
+- **Exportar** usa o texto que está na tela, salvo ou não, e tudo acontece no navegador.
+  - **Markdown:** o texto exato da nota, com título e etiquetas num cabeçalho YAML, que o Obsidian também lê. As imagens enviadas não vão, e a tela avisa.
+  - **HTML:** um arquivo só, com as imagens enviadas dentro dele. Imagens de endereço externo continuam apontando para fora.
+  - **PDF:** a mesma página, impressa pelo navegador ("Salvar como PDF"). Uma biblioteca de PDF pesaria na tela e faria pior a quebra de páginas e a seleção de texto.
+- **Sem scripts:** a página é montada a partir do esquema do editor, que não tem scripts nem eventos, num documento à parte onde nada executa. HTML escrito na nota sai como texto. A política de segurança dentro do arquivo bloqueia scripts mesmo se algo passar.
+- **Colar:** o esquema descarta scripts, estilos, formulários e quadros. Links só com http, https ou mailto; os demais viram texto. Imagens só com http, https ou `anexo:`; as demais ficam de fora, com aviso. A mesma regra vale ao digitar e ao abrir links.
+- **Limites:** Markdown colado no modo Visual entra como texto comum; para interpretá-lo, use o modo Markdown. Colar o arquivo de uma imagem não a envia. Não há exportação de várias notas de uma vez, nem do diário.
