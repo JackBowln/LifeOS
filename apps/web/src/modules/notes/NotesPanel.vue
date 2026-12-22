@@ -48,7 +48,7 @@ import {
   sectionClass,
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
-import MarkdownView from './MarkdownView.vue'
+import NoteEditor from './NoteEditor.vue'
 
 /**
  * Notas com salvamento automático (docs/PROMPT_EVOLUCAO_LIFEOS.md, seção 1). A regra de gravação fica
@@ -82,6 +82,10 @@ const view = ref<NoteSnapshot>({
   savedAt: null,
 })
 const drafts = ref<PendingDraft[]>([])
+/** Visual ou Markdown (ADR-095): os dois editam o mesmo texto. */
+const mode = ref<'visual' | 'markdown'>('visual')
+/** Muda a cada texto carregado, para o editor visual recomeçar sem o desfazer da nota anterior. */
+const loadedText = ref(0)
 const feedback = ref('')
 
 let session: NoteDraftSession | null = null
@@ -159,6 +163,7 @@ function setForm(fields: NoteFields): void {
   form.tags = fields.tags.join(', ')
   form.body = fields.body
   loadingForm = false
+  loadedText.value += 1
 }
 
 function recoveryStore(): RecoveryStore {
@@ -428,7 +433,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+  <div class="grid grid-cols-1 gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
     <section aria-labelledby="notas-lista" :class="sectionClass" class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 id="notas-lista" :class="sectionTitleClass">
@@ -551,7 +556,7 @@ onBeforeUnmount(() => {
         </ul>
       </section>
 
-      <form class="grid gap-3" novalidate @submit.prevent="saveNow">
+      <form class="grid grid-cols-1 gap-3" novalidate @submit.prevent="saveNow">
         <div class="space-y-1">
           <label for="nota-titulo" class="text-sm font-medium">Título</label>
           <input
@@ -574,35 +579,64 @@ onBeforeUnmount(() => {
           />
         </div>
         <div class="space-y-1">
-          <label for="nota-corpo" class="text-sm font-medium">Texto (Markdown)</label>
-          <div
-            role="toolbar"
-            aria-label="Formatação do texto"
-            aria-controls="nota-corpo"
-            class="flex flex-wrap gap-1 rounded-md bg-muted p-1"
-          >
-            <Button
-              v-for="item in FORMAT_BUTTONS"
-              :key="item.label"
-              variant="ghost"
-              size="icon-sm"
-              :title="item.label"
-              :aria-label="item.label"
-              @click="editSelection(item.make)"
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label v-if="mode === 'markdown'" for="nota-corpo" class="text-sm font-medium"
+              >Texto (Markdown)</label
             >
-              <component :is="item.icon" :size="16" aria-hidden="true" />
-            </Button>
+            <span v-else id="nota-corpo-rotulo" class="text-sm font-medium">Texto</span>
+            <div role="group" aria-label="Modo do editor" class="flex gap-1">
+              <Button
+                v-for="option in [
+                  { value: 'visual', label: 'Visual' },
+                  { value: 'markdown', label: 'Markdown' },
+                ] as const"
+                :key="option.value"
+                variant="ghost"
+                size="sm"
+                :aria-pressed="mode === option.value"
+                class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                @click="mode = option.value"
+                >{{ option.label }}</Button
+              >
+            </div>
           </div>
-          <textarea
-            id="nota-corpo"
-            ref="bodyField"
+          <NoteEditor
+            v-if="mode === 'visual'"
+            :key="loadedText"
             v-model="form.body"
-            :class="areaClass"
-            :maxlength="NOTE_BODY_MAX"
-            rows="16"
-            placeholder="# Título&#10;Use **negrito**, *itálico*, - listas e [links](https://)"
-            @keydown="onBodyKeydown"
+            input-id="nota-corpo"
+            labelledby="nota-corpo-rotulo"
           />
+          <template v-else>
+            <div
+              role="toolbar"
+              aria-label="Formatação do texto"
+              aria-controls="nota-corpo"
+              class="flex flex-wrap gap-1 rounded-md bg-muted p-1"
+            >
+              <Button
+                v-for="item in FORMAT_BUTTONS"
+                :key="item.label"
+                variant="ghost"
+                size="icon-sm"
+                :title="item.label"
+                :aria-label="item.label"
+                @click="editSelection(item.make)"
+              >
+                <component :is="item.icon" :size="16" aria-hidden="true" />
+              </Button>
+            </div>
+            <textarea
+              id="nota-corpo"
+              ref="bodyField"
+              v-model="form.body"
+              :class="areaClass"
+              :maxlength="NOTE_BODY_MAX"
+              rows="16"
+              placeholder="# Título&#10;Use **negrito**, *itálico*, - listas e [links](https://)"
+              @keydown="onBodyKeydown"
+            />
+          </template>
         </div>
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
         <div class="flex flex-wrap items-center gap-3">
@@ -657,15 +691,6 @@ onBeforeUnmount(() => {
           </Button>
         </div>
       </form>
-
-      <section
-        v-if="form.body.trim()"
-        aria-label="Pré-visualização"
-        class="space-y-2 border-t border-border pt-4"
-      >
-        <h3 class="font-display text-base font-semibold">Pré-visualização</h3>
-        <MarkdownView :source="form.body" />
-      </section>
     </section>
   </div>
 </template>

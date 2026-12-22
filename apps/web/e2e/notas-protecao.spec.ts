@@ -32,28 +32,28 @@ test.describe('Notas: proteção do texto', () => {
     await page.locator('#nota-corpo').fill('Texto digitado antes de trocar')
     await page.getByRole('button', { name: 'Nova nota' }).click()
     await page.getByRole('button', { name: 'Abrir nota Primeira' }).click()
-    await expect(page.locator('#nota-corpo')).toHaveValue('Texto digitado antes de trocar')
+    await expect(page.locator('#nota-corpo')).toHaveText('Texto digitado antes de trocar')
   })
 
   test('texto não salvo sobrevive a recarregar a página', async ({ page }) => {
     await page.goto('/notas')
     await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled()
     // Bloqueia só a gravação na conta: a leitura continua, e a cópia deste dispositivo é o que sobra.
-    await page.route(/google\.firestore\.v1\.Firestore\/Commit/, (route) => route.abort())
+    await page.route('**/documents:commit*', (route) => route.abort())
     await page.locator('#nota-titulo').fill('Sem conexão')
     await page.locator('#nota-corpo').fill('Escrito antes de recarregar')
     await page.reload()
 
     const banner = page.getByRole('region', { name: 'Rascunhos neste dispositivo' })
     await expect(banner).toContainText('Sem conexão')
-    await page.unroute(/google\.firestore\.v1\.Firestore\/Commit/)
+    await page.unroute('**/documents:commit*')
     // Com a gravação liberada de novo, o botão volta a ficar disponível.
     await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled({
       timeout: 20_000,
     })
 
     await banner.getByRole('button', { name: 'Restaurar' }).click()
-    await expect(page.locator('#nota-corpo')).toHaveValue('Escrito antes de recarregar')
+    await expect(page.locator('#nota-corpo')).toHaveText('Escrito antes de recarregar')
     await page.getByRole('button', { name: 'Salvar agora' }).click()
     await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/)
     await expect(page.getByRole('heading', { name: /Notas \(1\)/ })).toBeVisible()
@@ -86,12 +86,12 @@ test.describe('Notas: proteção do texto', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'Conflito' })).toBeVisible()
 
     await page.getByRole('button', { name: 'Usar a versão salva' }).click()
-    await expect(page.locator('#nota-corpo')).toHaveValue('mudança na outra aba')
+    await expect(page.locator('#nota-corpo')).toHaveText('mudança na outra aba')
 
     // A versão desta aba continua disponível para restaurar.
     const banner = page.getByRole('region', { name: 'Rascunhos neste dispositivo' })
     await banner.getByRole('button', { name: 'Restaurar' }).click()
-    await expect(page.locator('#nota-corpo')).toHaveValue('mudança nesta aba')
+    await expect(page.locator('#nota-corpo')).toHaveText('mudança nesta aba')
     await page.getByRole('button', { name: 'Salvar agora' }).click()
     await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/)
   })
@@ -101,7 +101,7 @@ test.describe('Notas: proteção do texto', () => {
   }) => {
     await page.goto('/notas')
     await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled()
-    await page.route(/google\.firestore\.v1\.Firestore\/Commit/, (route) => route.abort())
+    await page.route('**/documents:commit*', (route) => route.abort())
     await page.locator('#nota-titulo').fill('Pendente ao sair')
     await page.goto('/configuracoes')
 

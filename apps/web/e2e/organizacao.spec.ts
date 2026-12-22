@@ -51,26 +51,28 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await signUpAndEnter(page, uniqueEmail('organizacao'))
   })
 
-  test('nota em Markdown: pré-visualização segura, etiquetas, busca e lixeira', async ({
+  test('nota em Markdown: leitura segura no editor visual, etiquetas, busca e lixeira', async ({
     page,
   }) => {
     await page.goto('/notas')
     await page.locator('#nota-titulo').fill('Ideias da semana')
     await page.locator('#nota-etiquetas').fill('Casa, Trabalho, casa')
-    await page
-      .locator('#nota-corpo')
-      .fill('# Plano\n\nFaça **isto** e veja [o site](https://exemplo.com)\n\n<b>texto cru</b>')
+    const markdown =
+      '# Plano\n\nFaça **isto** e veja [o site](https://exemplo.com)\n\n<b>texto cru</b>'
+    await page.getByRole('button', { name: 'Markdown', exact: true }).click()
+    await page.locator('#nota-corpo').fill(markdown)
+    await page.getByRole('button', { name: 'Visual', exact: true }).click()
 
-    const preview = page.getByRole('region', { name: 'Pré-visualização' })
-    await expect(preview.getByRole('heading', { name: 'Plano' })).toBeVisible()
-    await expect(preview.getByText('isto', { exact: true })).toBeVisible()
-    await expect(preview.getByRole('link', { name: 'o site' })).toHaveAttribute(
+    const visual = page.getByRole('textbox', { name: 'Texto', exact: true })
+    await expect(visual.getByRole('heading', { name: 'Plano' })).toBeVisible()
+    await expect(visual.locator('strong')).toHaveText('isto')
+    await expect(visual.getByRole('link', { name: 'o site' })).toHaveAttribute(
       'href',
       'https://exemplo.com',
     )
     // HTML digitado pelo usuário aparece como texto, não como elemento.
-    await expect(preview.getByText('<b>texto cru</b>')).toBeVisible()
-    await expect(preview.locator('b')).toHaveCount(0)
+    await expect(visual.getByText('<b>texto cru</b>')).toBeVisible()
+    await expect(visual.locator('b')).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Salvar agora' }).click()
     await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/)

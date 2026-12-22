@@ -110,3 +110,32 @@ export function attachmentPath(
 export function attachmentThumbPath(workspaceId: string, attachmentId: string): string {
   return `workspaces/${workspaceId}/attachments/${attachmentId}/miniatura-${attachmentId}.jpg`
 }
+
+// ---------- Imagens dentro das notas (ADR-095) ----------
+
+/**
+ * Endereço de uma imagem enviada, no Markdown da nota: `anexo:{id}/{nome}`. Não é link público: a
+ * tela monta o caminho no Storage e lê com a sessão da pessoa.
+ */
+export function noteImageUrl(attachmentId: string, fileName: string): string {
+  const name = encodeURIComponent(safeFileName(fileName)).replace(
+    /[()'*_~!]/g,
+    (char) => `%${char.charCodeAt(0).toString(16)}`,
+  )
+  return `anexo:${attachmentId}/${name}`
+}
+
+export function parseNoteImageUrl(url: string): { id: string; name: string } | null {
+  const match = /^anexo:([A-Za-z0-9_-]{1,64})\/([^/\s]+)$/.exec(url)
+  if (!match?.[1] || !match[2]) return null
+  try {
+    return { id: match[1], name: decodeURIComponent(match[2]) }
+  } catch {
+    return null
+  }
+}
+
+/** Ids das imagens citadas no texto de uma nota. A limpeza de anexos os trata como em uso. */
+export function noteImageIds(body: string): string[] {
+  return Array.from(body.matchAll(/anexo:([A-Za-z0-9_-]{1,64})\//g), (match) => match[1] ?? '')
+}

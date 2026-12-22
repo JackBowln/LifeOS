@@ -10,6 +10,7 @@ test.describe('Notas: formatação em Markdown', () => {
 
   test('botão Negrito marca o trecho selecionado', async ({ page }) => {
     await page.goto('/notas')
+    await page.getByRole('button', { name: 'Markdown', exact: true }).click()
     const body = page.locator('#nota-corpo')
     await body.fill('compre pão hoje')
     await body.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(7, 10))
@@ -22,6 +23,7 @@ test.describe('Notas: formatação em Markdown', () => {
 
   test('Ctrl/Cmd+B e Ctrl/Cmd+I marcam o texto selecionado', async ({ page }) => {
     await page.goto('/notas')
+    await page.getByRole('button', { name: 'Markdown', exact: true }).click()
     const body = page.locator('#nota-corpo')
     await body.fill('abc')
     await body.focus()
@@ -35,6 +37,7 @@ test.describe('Notas: formatação em Markdown', () => {
 
   test('Enter continua a lista e, num item vazio, sai dela', async ({ page }) => {
     await page.goto('/notas')
+    await page.getByRole('button', { name: 'Markdown', exact: true }).click()
     const body = page.locator('#nota-corpo')
     await body.fill('- leite')
     await body.focus()

@@ -874,3 +874,18 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Regras:** a existência do projeto só é conferida quando ele muda. O Firestore limita as leituras por transação, e reordenar cartões de muitos projetos passaria do limite.
 - **Com as regras antigas, arrastar para outra coluna é recusado**, porque o arraste agora grava a posição. Publicar as regras antes do hosting.
 - Fora deste corte: ordem manual nas visões de lista e tabela, e cartão que acompanha o ponteiro.
+
+## ADR-095 — Notas: editor visual por blocos sobre o mesmo Markdown
+
+- Completa as ADRs 041, 059 e 080. A nota abre num editor visual e continua gravada em Markdown. O contrato da nota, as regras do Firestore e o salvamento não mudaram.
+- **Biblioteca:** Tiptap 3 (MIT), com a extensão oficial de Markdown. O Milkdown Crepe, também MIT, traz CodeMirror e KaTeX, que não usamos. O CodeMirror edita Markdown com destaque, mas não por blocos. A tela de Notas passou a cerca de 186 KB comprimidos, carregados só ao abri-la.
+- **O Markdown não se perde** (`core/notes/note-document.ts`). O Tiptap sozinho regravaria a nota no estilo dele (`*` vira `-`) e descartaria HTML e notas de rodapé. Por isso:
+  - cada bloco guarda o texto de origem, e o que a pessoa não mudou volta caractere por caractere;
+  - cada bloco é convertido, regravado e relido ao abrir. O que não volta igual vira um bloco "Markdown", com o texto puro editável;
+  - abrir uma nota não grava nada. Um bloco editado é regravado no estilo do editor, sem tocar nos outros.
+- **Modos:** Visual (padrão) e Markdown, com a barra da ADR-080. A pré-visualização saiu: o modo Visual cumpre esse papel e mostra também tabelas, checklists e imagens. O interpretador próprio da ADR-041 foi removido. HTML continua aparecendo como texto, e link só abre com http, https ou mailto.
+- **Menu `/`:** texto, títulos 1 a 3, lista, lista numerada, checklist, citação, código, tabela, imagem e linha divisória. Busca sem acento, setas, Enter e Esc.
+- **Imagens:** o arquivo vai para o Storage, como os outros anexos, e a nota guarda `![descrição](anexo:{id}/{nome})`. Não há link público, então a imagem não aparece em outro leitor de Markdown. Imagens http e https carregam do endereço, sem informar a origem.
+- **Limpeza de anexos:** passou a contar as imagens citadas nas notas, inclusive as da lixeira. Publicar as funções antes do hosting: a versão antiga apagaria as imagens das notas. Tirar uma imagem da nota não apaga o arquivo na hora, para o desfazer funcionar; a limpeza o remove depois. Uma imagem citada só num rascunho deste dispositivo não é contada.
+- **Limites:** tabela não aceita listas dentro da célula, e o endereço colado sozinho é gravado como `[endereço](endereço)` quando o parágrafo é editado. O modo escolhido não é lembrado.
+- Fora deste corte: links entre notas (LIFE-18), índice, modo foco e busca (LIFE-19), exportação e colagem (LIFE-20).
