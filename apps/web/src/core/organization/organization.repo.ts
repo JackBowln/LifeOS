@@ -2,6 +2,8 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -99,7 +101,8 @@ export async function createOrg(
 
 /**
  * Atualiza com controle de concorrência otimista: só grava se a versão ainda for a esperada.
- * Mesmo contrato de updateRecord (work.repo), sem histórico nesta fase.
+ * Mesmo contrato de updateRecord (work.repo). `keep` devolve o que vai para o histórico, na mesma
+ * transação, ou nulo quando a versão atual não precisa ser guardada.
  */
 export async function updateOrg(
   owner: Owner,
@@ -109,14 +112,17 @@ export async function updateOrg(
   changes: Record<string, unknown>,
   uid: string,
   now: string,
+  keep?: (current: Record<string, unknown>) => Record<string, unknown> | null,
 ): Promise<number> {
   const { db } = getFirebase()
   const ref = doc(db, pathOf(owner, name), id)
   return runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error('Item não encontrado.')
-    const current = snapshot.data() as { version?: unknown }
+    const current = snapshot.data()
     if (current.version !== expectedVersion) throw new ConflictError()
+    const kept = keep?.(current)
+    if (kept) transaction.set(doc(ref, 'history', String(expectedVersion)), kept)
     transaction.update(ref, {
       ...changes,
       version: expectedVersion + 1,
@@ -125,6 +131,26 @@ export async function updateOrg(
     })
     return expectedVersion + 1
   })
+}
+
+/**
+ * Versões anteriores, da mais nova para a mais antiga.
+ * shortcut: só as 50 mais novas aparecem; paginar se alguém precisar das outras, que seguem gravadas.
+ */
+export async function fetchOrgHistory(
+  owner: Owner,
+  name: OrgName,
+  id: string,
+): Promise<Record<string, unknown>[]> {
+  const { db } = getFirebase()
+  const snapshot = await getDocs(
+    query(
+      collection(db, pathOf(owner, name), id, 'history'),
+      orderBy('version', 'desc'),
+      limit(50),
+    ),
+  )
+  return snapshot.docs.map((item) => item.data())
 }
 
 /** Cria só se o documento ainda não existe. Um id já usado vira conflito, nunca sobrescrita. */

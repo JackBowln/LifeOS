@@ -54,6 +54,17 @@ export const NoteSchema = RecordBaseSchema.extend({
 })
 export type Note = z.infer<typeof NoteSchema>
 
+/** Versão anterior de uma nota, em notes/{id}/history (ADR-104). As regras impedem reescrever. */
+export const NoteVersionSchema = NoteSchema.pick({
+  version: true,
+  title: true,
+  body: true,
+  tags: true,
+  updatedBy: true,
+  updatedAt: true,
+})
+export type NoteVersion = z.infer<typeof NoteVersionSchema>
+
 /** Chave de busca de nota: título, etiquetas e corpo, sem acento e sem maiúsculas. */
 export function noteSearchKey(draft: { title: string; body: string; tags: string[] }): string {
   return searchKeyOf(draft.title, draft.tags.join(' '), draft.body)

@@ -13,6 +13,7 @@ import {
   JournalEntrySchema,
   NoteDraftSchema,
   NoteSchema,
+  NoteVersionSchema,
   checkItemValues,
   itemSearchKey,
   noteSearchKey,
@@ -25,6 +26,7 @@ import {
   type Item,
   type JournalEntry,
   type Note,
+  type NoteVersion,
 } from '@lifeos/contracts'
 import { ValidationError } from '@/core/work/work.store'
 import { ConflictError, newRecordId, type Subscription } from '@/core/work/work.repo'
@@ -32,12 +34,14 @@ import {
   createOrg,
   createOrgBatch,
   createOrgIfAbsent,
+  fetchOrgHistory,
   subscribeOrg,
   updateOrg,
   type OrgName,
   type Owner,
 } from './organization.repo'
 import type { NoteFields, NoteSaveOutcome } from '@/core/notes/note-draft'
+import { keepsVersion } from '@/core/notes/note-history'
 import { rowsToWrite, type DuplicatePolicy, type ImportRow } from './collection-io'
 import { byUpdatedDesc, controlFieldsFor, UNFILED_VIEW } from './organization.logic'
 
@@ -280,6 +284,8 @@ export const useOrganizationStore = defineStore('organization', () => {
     id: string
     version: number | null
     fields: NoteFields
+    /** Guarda a versão atual no histórico mesmo dentro da janela, como ao restaurar outra. */
+    keepCurrent?: boolean
   }): Promise<NoteSaveOutcome> {
     try {
       const owner = workspaceOwner()
@@ -301,10 +307,38 @@ export const useOrganizationStore = defineStore('organization', () => {
       }
       const current = notes.value.find((note) => note.id === draft.id)
       if (current && current.state !== 'active') return { kind: 'trashed' }
-      const version = await updateOrg(owner, 'notes', draft.id, draft.version, changes, by, now)
+      const version = await updateOrg(
+        owner,
+        'notes',
+        draft.id,
+        draft.version,
+        changes,
+        by,
+        now,
+        (stored) => {
+          // Escolhe os campos sem validar: uma nota antiga fora do contrato ainda pode ser corrigida.
+          const { version, title, body, tags, updatedBy, updatedAt } = stored as Note
+          return draft.keepCurrent || keepsVersion({ updatedAt, updatedBy }, by, now)
+            ? { version, title, body, tags, updatedBy, updatedAt }
+            : null
+        },
+      )
       return { kind: 'saved', id: draft.id, version }
     } catch (cause) {
       return cause instanceof ConflictError ? { kind: 'conflict' } : { kind: 'failed' }
+    }
+  }
+
+  /** Versões anteriores da nota; nulo quando não foi possível carregar. */
+  async function loadNoteHistory(id: string): Promise<NoteVersion[] | null> {
+    try {
+      const raw = await fetchOrgHistory(workspaceOwner(), 'notes', id)
+      return raw.flatMap((entry) => {
+        const parsed = NoteVersionSchema.safeParse(entry)
+        return parsed.success ? [parsed.data] : []
+      })
+    } catch {
+      return null
     }
   }
 
@@ -575,6 +609,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     stopPersonal,
     selectCollection,
     saveNoteDraft,
+    loadNoteHistory,
     currentWorkspaceId,
     setNoteState,
     createJournal,

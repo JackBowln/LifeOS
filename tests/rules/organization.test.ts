@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
+import { deleteDoc, doc, getDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
 
 const rules = readFileSync(join(import.meta.dirname, '../../firestore.rules'), 'utf8')
 const NOW = '2026-12-17T10:00:00.000Z'
@@ -227,6 +227,43 @@ describe('notas (espaço)', () => {
     await assertSucceeds(setDoc(doc(bob, 'workspaces/ws1/notes/n2'), noteDoc('ws1', 'n2', 'bob')))
     const carol = env.authenticatedContext('carol').firestore()
     await assertFails(setDoc(doc(carol, 'workspaces/ws1/notes/n3'), noteDoc('ws1', 'n3', 'carol')))
+  })
+
+  it('histórico: só cópia fiel da versão gravada, no mesmo lote da edição (LIFE-17)', async () => {
+    const at = (uid: string, version = '0') =>
+      doc(env.authenticatedContext(uid).firestore(), `workspaces/ws1/notes/n1/history/${version}`)
+    const { title, body, tags, updatedBy, updatedAt } = noteDoc('ws1', 'n1', 'alice') as Record<
+      string,
+      unknown
+    >
+    const copy = { version: 0, title, body, tags, updatedBy, updatedAt }
+    for (const over of [
+      { title: 'Outro' },
+      { body: 'inventado' },
+      { tags: ['outra'] },
+      { updatedBy: 'bob' },
+      { updatedAt: '2020-01-01T00:00:00.000Z' },
+      { version: 1 },
+      { extra: 1 },
+    ]) {
+      await assertFails(setDoc(at('bob'), { ...copy, ...over }))
+    }
+    await assertFails(setDoc(at('bob', '7'), copy))
+    await assertFails(setDoc(at('carol'), copy))
+    await assertFails(setDoc(at('mallory'), copy))
+
+    const db = env.authenticatedContext('bob').firestore()
+    const batch = writeBatch(db)
+    batch.set(doc(db, 'workspaces/ws1/notes/n1/history/0'), copy)
+    batch.update(doc(db, 'workspaces/ws1/notes/n1'), { body: 'novo', updatedBy: 'bob', version: 1 })
+    await assertSucceeds(batch.commit())
+
+    await assertSucceeds(getDoc(at('carol')))
+    await assertFails(getDoc(at('mallory')))
+    // A nota já está na versão 1: a versão 0 não pode mais ser escrita, trocada nem apagada.
+    await assertFails(setDoc(at('bob'), copy))
+    await assertFails(updateDoc(at('alice'), { body: 'x' }))
+    await assertFails(deleteDoc(at('alice')))
   })
 
   it('recusa mais de 10 etiquetas e corpo acima de 20 mil caracteres', async () => {

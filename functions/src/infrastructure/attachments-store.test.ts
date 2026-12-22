@@ -2,17 +2,21 @@ import { describe, expect, it } from 'vitest'
 import type { Firestore } from 'firebase-admin/firestore'
 import { createAttachmentsStore } from './attachments-store'
 
-/** Firestore mínimo: coleções com documentos lidos por `select().get()`. */
+/** Firestore mínimo: coleções com documentos lidos por `select().get()`. O id é a posição na lista. */
 function fakeDb(data: Record<string, Record<string, unknown>[]>): Firestore {
-  return {
+  const db = {
     collection: (path: string) => ({
       select: () => ({
         get: async () => ({
-          docs: (data[path] ?? []).map((doc) => ({ get: (field: string) => doc[field] })),
+          docs: (data[path] ?? []).map((doc, index) => ({
+            get: (field: string) => doc[field],
+            ref: { collection: (name: string) => db.collection(`${path}/${index}/${name}`) },
+          })),
         }),
       }),
     }),
-  } as unknown as Firestore
+  }
+  return db as unknown as Firestore
 }
 
 describe('anexos em uso', () => {
@@ -22,8 +26,11 @@ describe('anexos em uso', () => {
         'workspaces/ws1/items': [{ photos: [{ id: 'foto' }], values: { nota: [{ id: 'pdf' }] } }],
         'workspaces/ws1/tasks': [{ cover: { id: 'capa' } }, { cover: null }, {}],
         'workspaces/ws1/notes': [{ body: 'oi ![x](anexo:imagem/foto%20a.png)' }, {}],
+        'workspaces/ws1/notes/1/history': [{ body: '![y](anexo:antiga/b.png)' }],
       }),
     )
-    expect(await store.referencedIds('ws1')).toEqual(new Set(['foto', 'pdf', 'capa', 'imagem']))
+    expect(await store.referencedIds('ws1')).toEqual(
+      new Set(['foto', 'pdf', 'capa', 'imagem', 'antiga']),
+    )
   })
 })

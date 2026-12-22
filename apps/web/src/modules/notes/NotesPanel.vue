@@ -17,8 +17,11 @@ import {
   Strikethrough,
   Trash2,
 } from 'lucide-vue-next'
-import { NOTE_BODY_MAX, type Note } from '@lifeos/contracts'
+import { NOTE_BODY_MAX, type Note, type NoteVersion } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
+import { env } from '@/core/config/env'
+import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
 import {
@@ -49,6 +52,7 @@ import {
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
 import NoteEditor from './NoteEditor.vue'
+import NoteHistory from './NoteHistory.vue'
 
 /**
  * Notas com salvamento automático (docs/PROMPT_EVOLUCAO_LIFEOS.md, seção 1). A regra de gravação fica
@@ -69,6 +73,8 @@ interface PendingDraft {
 
 const organization = useOrganizationStore()
 const auth = useAuthStore()
+const preferences = usePreferencesStore()
+const spaces = useSpacesStore()
 
 const query = ref('')
 const showTrash = ref(false)
@@ -171,11 +177,50 @@ function recoveryStore(): RecoveryStore {
   return createRecoveryStore(browserStorage(), scope)
 }
 
+/** Nota que recebeu uma versão antiga: a próxima gravação guarda o texto que ela substitui. */
+let restoring: string | null = null
+const historyRevision = ref(0)
+const restoreBusy = ref(false)
+
+async function restoreVersion(entry: NoteVersion): Promise<void> {
+  const current = session
+  if (!current || restoreBusy.value) return
+  restoreBusy.value = true
+  feedback.value = ''
+  try {
+    // O que ainda não foi enviado precisa estar na conta para entrar no histórico.
+    await current.flush()
+    if (session !== current || current.snapshot().status !== 'saved') return
+    const fields = { title: entry.title, tags: [...entry.tags], body: entry.body }
+    if (printOf(fields) === printOf(current.snapshot().fields)) {
+      feedback.value = 'A nota já está igual a essa versão.'
+      return
+    }
+    restoring = current.snapshot().id
+    setForm(fields)
+    current.edit(fields)
+    await current.flush()
+    if (current.snapshot().status === 'saved') {
+      feedback.value = 'Versão restaurada. O texto que estava aqui foi para as versões anteriores.'
+    }
+  } finally {
+    restoreBusy.value = false
+  }
+}
+
 /** Mostra o estado da sessão ativa. Sessões antigas só limpam a cópia de recuperação ao salvar. */
 function startSession(base: NoteBase): void {
   const next: NoteDraftSession = new NoteDraftSession(
     {
-      save: (input) => organization.saveNoteDraft(input),
+      save: async (input) => {
+        const keepCurrent = restoring === input.id
+        const outcome = await organization.saveNoteDraft({ ...input, keepCurrent })
+        if (keepCurrent && outcome.kind === 'saved') {
+          restoring = null
+          historyRevision.value += 1
+        }
+        return outcome
+      },
       newId: () => newRecordId(),
       now: () => new Date(),
       onChange: () => {
@@ -691,6 +736,18 @@ onBeforeUnmount(() => {
           </Button>
         </div>
       </form>
+
+      <NoteHistory
+        v-if="editingExisting && view.id"
+        :key="view.id"
+        :note-id="view.id"
+        :uid="auth.user?.uid ?? ''"
+        :time-zone="preferences.prefs.timeZone || env.defaultTimeZone"
+        :can-restore="spaces.activeSpace?.role !== 'viewer'"
+        :busy="restoreBusy || view.status === 'conflict' || view.status === 'trashed'"
+        :revision="historyRevision"
+        @restore="restoreVersion"
+      />
     </section>
   </div>
 </template>

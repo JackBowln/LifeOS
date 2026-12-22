@@ -952,7 +952,7 @@ service cloud.firestore {
         }
       }
 
-      // Notas em Markdown (Fase 4, ADR-041). Mesmo padrão de tarefas, sem histórico por enquanto.
+      // Notas em Markdown (Fase 4, ADR-041). Mesmo padrão de tarefas.
       match /notes/{noteId} {
         allow read: if isMember(workspaceId);
         allow create: if canWrite(workspaceId) && validNote(workspaceId, noteId)
@@ -968,6 +968,25 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
+
+        // Versões anteriores (ADR-104): só a cópia fiel do que está gravado agora; nunca muda nem sai.
+        match /history/{version} {
+          function savedNote() {
+            return get(/databases/$(database)/documents/workspaces/$(workspaceId)/notes/$(noteId)).data;
+          }
+          allow read: if isMember(workspaceId);
+          allow create: if canWrite(workspaceId)
+            && request.resource.data.keys().hasOnly(['version', 'title', 'body', 'tags', 'updatedBy', 'updatedAt'])
+            && request.resource.data.keys().hasAll(['version', 'title', 'body', 'tags', 'updatedBy', 'updatedAt'])
+            && version == string(savedNote().version)
+            && request.resource.data.version == savedNote().version
+            && request.resource.data.title == savedNote().title
+            && request.resource.data.body == savedNote().body
+            && request.resource.data.tags == savedNote().tags
+            && request.resource.data.updatedBy == savedNote().updatedBy
+            && request.resource.data.updatedAt == savedNote().updatedAt;
+          allow update, delete: if false;
+        }
       }
 
       // Coleções com schema (ADR-041). Campos só são acrescentados; remover um campo não é suportado.

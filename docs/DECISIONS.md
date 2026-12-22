@@ -973,3 +973,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Limite conhecido:** o valor atual do orçamento vale também ao olhar meses passados.
 - **Acessibilidade:** as barras têm uma cor só e repetem o nome e o valor escritos em cada linha; ficam fora do leitor de tela. Pessoas e casais são tabelas. O estado do orçamento é escrito, não só colorido.
 - **Publicação:** regras, funções e site, nesta ordem. A função antiga descarta a categoria sem avisar. Uma aba com o site antigo aberta que edite uma compra também apaga a categoria dela.
+
+## ADR-104 — Notas: versões anteriores
+
+- **Dados:** `notes/{id}/history/{versão}`, com título, texto, etiquetas, autor e data. É o mesmo caminho do histórico de tarefas (ADR-035). Quem lê a nota lê o histórico.
+- **Quando guarda:** a nota salva sozinha a cada 5 segundos, então nem toda gravação vira versão. O texto gravado vai para o histórico, na mesma transação que o troca, se foi o último de uma janela de 10 minutos ou se é de outra pessoa. O que mudou e foi trocado dentro da mesma janela não fica.
+- **Restaurar:** salva o que estiver pendente, guarda o texto atual sempre, mesmo dentro da janela, e grava a versão escolhida como uma nova. Nada se perde, e dá para voltar.
+- **Regras:** só aceitam cópia idêntica à nota gravada naquele momento. Não dá para inventar, alterar nem apagar uma versão.
+- **Imagens:** a limpeza de anexos conta também as imagens citadas nas versões. Por isso, tirar uma imagem de uma nota já guardada no histórico não libera mais o espaço dela.
+- **Limites:** notas antigas começam sem histórico. A tela mostra as 50 versões mais novas e não compara duas versões. Nada é apagado com o tempo. O diário não tem histórico.
+- **Publicação:** regras, funções e site, nesta ordem. Com o site novo e as regras antigas, uma edição que guarda versão seria recusada. Com a função antiga, a limpeza poderia apagar uma imagem citada só no histórico.

@@ -41,7 +41,11 @@ export function createAttachmentsStore(db: Firestore): AttachmentStore {
       ])
       const ids = new Set<string>()
       for (const doc of tasks.docs) idsIn([doc.get('cover')], ids)
-      for (const doc of notes.docs)
+      // Restaurar uma versão antiga da nota tem que trazer as imagens dela.
+      const versions = await Promise.all(
+        notes.docs.map((note) => note.ref.collection('history').select('body').get()),
+      )
+      for (const doc of [notes, ...versions].flatMap(({ docs }) => docs))
         for (const id of noteImageIds(String(doc.get('body') ?? ''))) ids.add(id)
       for (const doc of snap.docs) {
         idsIn(doc.get('photos'), ids)
