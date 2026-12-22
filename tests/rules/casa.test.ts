@@ -7,7 +7,15 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { collection, deleteDoc, doc, getDocs, setDoc, updateDoc } from 'firebase/firestore'
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore'
 
 const rules = readFileSync(join(import.meta.dirname, '../../firestore.rules'), 'utf8')
 const NOW = '2026-12-22T10:00:00.000Z'
@@ -163,6 +171,79 @@ describe('Casa — casais e grupos (LIFE-12)', () => {
     await assertSucceeds(
       setDoc(doc(db, `${PATH}/g1`), group('bob', { kind: 'group', memberIds: ['ana'] })),
     )
+  })
+})
+
+describe('Casa — produtos e estoque (LIFE-14)', () => {
+  const PRODUCTS = 'workspaces/ws1/casaProducts'
+  const ENTRIES = 'workspaces/ws1/casaStockEntries'
+  const product = (id: string, by: string, over: Record<string, unknown> = {}) => ({
+    ...personDoc(id, by, 'Arroz'),
+    unit: 'kg',
+    qty: 1.5,
+    minQty: null,
+    location: 'pantry',
+    ...over,
+  })
+  const entry = (by: string, over: Record<string, unknown> = {}) => ({
+    id: 'p1',
+    workspaceId: 'ws1',
+    schemaVersion: 1,
+    createdBy: by,
+    createdAt: NOW,
+    ...over,
+  })
+
+  it('editor cria e altera com versão +1; leitor só lê; não membro nem lê', async () => {
+    const editor = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(setDoc(doc(editor, `${PRODUCTS}/a`), product('a', 'bob')))
+    await assertSucceeds(updateDoc(doc(editor, `${PRODUCTS}/a`), { qty: 3, version: 1 }))
+    await assertFails(updateDoc(doc(editor, `${PRODUCTS}/a`), { qty: 9, version: 1 }))
+    await assertFails(deleteDoc(doc(editor, `${PRODUCTS}/a`)))
+    const viewer = env.authenticatedContext('carol').firestore()
+    await assertSucceeds(getDocs(collection(viewer, PRODUCTS)))
+    await assertFails(updateDoc(doc(viewer, `${PRODUCTS}/a`), { qty: 0, version: 2 }))
+    await assertFails(setDoc(doc(viewer, `${ENTRIES}/p1`), entry('carol')))
+    const outsider = env.authenticatedContext('mallory').firestore()
+    await assertFails(getDocs(collection(outsider, PRODUCTS)))
+    await assertFails(getDocs(collection(outsider, ENTRIES)))
+  })
+
+  it('recusa quantidade negativa, texto, unidade, local e campo desconhecidos', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    for (const over of [
+      { qty: -1 },
+      { qty: '2' },
+      { qty: 1_000_001 },
+      { minQty: -1 },
+      { unit: 'saco' },
+      { location: 'quintal' },
+      { extra: 1 },
+    ]) {
+      await assertFails(setDoc(doc(db, `${PRODUCTS}/a`), product('a', 'bob', over)))
+    }
+  })
+
+  it('compra de 50 itens entra uma vez só: repetir recusa o lote inteiro', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    const send = (prefix: string) => {
+      const batch = writeBatch(db)
+      for (let i = 0; i < 50; i += 1) {
+        batch.set(doc(db, `${PRODUCTS}/${prefix}${i}`), product(`${prefix}${i}`, 'bob'))
+      }
+      batch.set(doc(db, `${ENTRIES}/p1`), entry('bob'))
+      return batch.commit()
+    }
+    await assertSucceeds(send('a'))
+    await assertFails(send('b'))
+    await assertFails(deleteDoc(doc(db, `${ENTRIES}/p1`)))
+  })
+
+  it('marca exige compra existente e autoria própria', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(setDoc(doc(db, `${ENTRIES}/p9`), entry('bob', { id: 'p9' })))
+    await assertFails(setDoc(doc(db, `${ENTRIES}/p1`), entry('alice')))
+    await assertFails(setDoc(doc(db, `${ENTRIES}/p1`), entry('bob', { extra: 1 })))
   })
 })
 

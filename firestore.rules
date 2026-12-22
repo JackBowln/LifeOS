@@ -55,6 +55,22 @@ service cloud.firestore {
         && d.version is int && d.version >= 0;
     }
 
+    // Produto e estoque (ADR-097).
+    function casaProductOk(ws, docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['id', 'workspaceId', 'name', 'unit', 'qty', 'minQty', 'location', 'active', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
+        && d.keys().hasAll(['id', 'workspaceId', 'name', 'unit', 'qty', 'minQty', 'location', 'active', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
+        && d.id == docId && d.workspaceId == ws && d.schemaVersion == 1
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.unit in ['un', 'kg', 'g', 'l', 'ml']
+        && d.qty is number && d.qty >= 0 && d.qty <= 1000000
+        && (d.minQty == null || (d.minQty is number && d.minQty >= 0 && d.minQty <= 1000000))
+        && d.location in ['pantry', 'fridge', 'freezer', 'cleaning', 'other']
+        && d.active is bool
+        && d.createdAt is string && d.updatedAt is string
+        && d.version is int && d.version >= 0;
+    }
+
     function casaItemOk(ws, docId) {
       let d = request.resource.data;
       return d.keys().hasOnly(['id', 'workspaceId', 'name', 'qty', 'state', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
@@ -640,6 +656,35 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
+      }
+
+      match /casaProducts/{productId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && casaProductOk(workspaceId, productId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0;
+        allow update: if canWrite(workspaceId) && casaProductOk(workspaceId, productId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      // Marca de compra que já entrou no estoque: criada uma vez, nunca alterada (ADR-097).
+      match /casaStockEntries/{purchaseId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId)
+          && request.resource.data.keys().hasOnly(['id', 'workspaceId', 'schemaVersion', 'createdBy', 'createdAt'])
+          && request.resource.data.id == purchaseId
+          && request.resource.data.workspaceId == workspaceId
+          && request.resource.data.schemaVersion == 1
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt is string
+          && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/casaPurchases/$(purchaseId));
+        allow update, delete: if false;
       }
 
       match /casaShopping/{itemId} {

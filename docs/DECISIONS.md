@@ -899,3 +899,15 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **A compra guarda `groupId`** (opcional) para o histórico e para relatórios futuros. O servidor recusa a compra se os participantes não forem exatamente os membros ativos do grupo. Marcar ou desmarcar alguém à mão desfaz a escolha do grupo.
 - **Histórico estável:** a compra guarda as pessoas e as cotas do momento. Editar ou desativar o grupo depois não muda nada já registrado; só o nome exibido acompanha o atual. Grupos são desativados, não apagados.
 - **Ordem de publicação:** regras, funções e depois hosting. A função antiga descarta o `groupId`, e a tela nova entenderia isso como uma compra diferente.
+
+## ADR-097 — Casa: produtos e estoque numa coleção só, com entrada por compra e ditado
+
+- Completa a ADR-084. A Casa 6 separava o catálogo (`products`) do inventário (`inventory`), ligados pelo nome. As duas coleções estavam vazias no backup. Aqui cada produto (`casaProducts`) guarda nome, unidade, quantidade, mínimo opcional e local. Owner e editor escrevem; todo membro lê. Produto é arquivado, não apagado.
+- **Quantidade é número**, com até três decimais, e não o texto livre da origem: assim dá para somar e avisar quando está abaixo do mínimo. Unidades: un., kg, g, L e ml. Só há conversão entre kg e g e entre L e ml.
+- **Entrada pela compra:** depois de registrar, ou mais tarde pelo Histórico, a pessoa revisa os itens e confirma. O item é ligado ao produto de mesmo nome, sem diferenciar acento nem maiúscula. A compra conta unidades; se o produto é medido em peso ou volume, a quantidade fica vazia para preencher.
+- **Uma vez por compra:** a confirmação grava, no mesmo lote, os produtos e uma marca em `casaStockEntries` com o id da compra. As regras só deixam criar a marca, nunca trocar nem apagar. Dois aparelhos não somam a mesma compra.
+- **Mudanças simultâneas:** cada escrita exige a versão seguinte, como no resto da Casa. Editar um produto que mudou nesse meio tempo avisa antes de sobrescrever.
+- **Ditado:** Web Speech API do navegador, sem custo e sem IA. O navegador pode enviar o áudio ao serviço de voz dele, e a tela diz isso; o LifeOS recebe só o texto. As frases caem num campo editável, que também aceita digitação onde não há ditado. Um leitor de regras separa itens, números e unidades, e tudo passa por revisão. Na contagem a quantidade **substitui** a atual; na compra, **soma**.
+- **Cabeçalho:** `Permissions-Policy` passou de `microphone=()` para `microphone=(self)`. Sem isso o ditado é bloqueado em produção.
+- **Ordem de publicação:** regras e depois hosting. Sem as regras novas, a aba avisa que o estoque não está disponível e o resto da Casa funciona.
+- Fora deste corte: validade, categoria, marca e a quem pertence cada produto (LIFE-80); preços (LIFE-74); baixa automática pelo cardápio (LIFE-63).

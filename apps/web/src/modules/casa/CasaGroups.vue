@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import {
   CASA_GROUP_KINDS,
   CASA_MAX_PARTICIPANTS,
@@ -72,8 +72,15 @@ async function save(): Promise<void> {
   else if (form.memberIds.length > CASA_MAX_PARTICIPANTS)
     problem.value = `Escolha até ${CASA_MAX_PARTICIPANTS} pessoas.`
   if (problem.value) return
+  const live = casa.groups?.find((group) => group.id === editing.value?.id)
+  if (editing.value && live && live.version !== editing.value.version) {
+    editing.value = live
+    problem.value = `${live.name} mudou enquanto você editava (membros: ${membersText(live)}). Confira e salve de novo.`
+    return
+  }
 
   busy.value = true
+  let saved = false
   try {
     await casa.saveGroup(
       editing.value,
@@ -82,11 +89,14 @@ async function save(): Promise<void> {
     )
     reset()
     message.value = `${name}: salvo.`
+    saved = true
   } catch {
     problem.value = 'Não foi possível salvar agora. Tente de novo.'
   } finally {
     busy.value = false
   }
+  // Os campos ficam bloqueados ao gravar e perdem o foco: devolve ao primeiro.
+  if (saved) await nextTick(() => document.getElementById('casa-grupo-nome')?.focus())
 }
 
 async function toggle(group: CasaGroup): Promise<void> {
@@ -125,7 +135,8 @@ async function toggle(group: CasaGroup): Promise<void> {
     </p>
     <template v-else>
       <form class="space-y-3" @submit.prevent="save">
-        <div class="flex flex-wrap items-end gap-3">
+        <fieldset :disabled="busy" class="flex flex-wrap items-end gap-3">
+          <legend class="sr-only">Nome e tipo</legend>
           <div class="space-y-1">
             <label for="casa-grupo-nome" class="text-sm font-medium">Nome do casal ou grupo</label>
             <input
@@ -144,8 +155,8 @@ async function toggle(group: CasaGroup): Promise<void> {
               </option>
             </select>
           </div>
-        </div>
-        <fieldset>
+        </fieldset>
+        <fieldset :disabled="busy">
           <legend class="text-sm font-medium">Membros</legend>
           <div class="flex flex-wrap gap-x-4">
             <label
@@ -182,10 +193,16 @@ async function toggle(group: CasaGroup): Promise<void> {
             </span>
           </span>
           <span class="flex flex-wrap gap-1">
-            <Button v-if="group.active" variant="ghost" size="sm" @click="edit(group)">
+            <Button
+              v-if="group.active"
+              variant="ghost"
+              size="sm"
+              :disabled="busy"
+              @click="edit(group)"
+            >
               Editar {{ group.name }}
             </Button>
-            <Button variant="ghost" size="sm" @click="toggle(group)">
+            <Button variant="ghost" size="sm" :busy="busy" @click="toggle(group)">
               {{ group.active ? 'Desativar' : 'Reativar' }} {{ group.name }}
             </Button>
           </span>

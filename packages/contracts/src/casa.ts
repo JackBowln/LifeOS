@@ -91,6 +91,46 @@ export const CasaShoppingItemSchema = z.object({
 })
 export type CasaShoppingItem = z.infer<typeof CasaShoppingItemSchema>
 
+export const CASA_UNITS = ['un', 'kg', 'g', 'l', 'ml'] as const
+export type CasaUnit = (typeof CASA_UNITS)[number]
+export const CASA_LOCATIONS = ['pantry', 'fridge', 'freezer', 'cleaning', 'other'] as const
+export type CasaLocation = (typeof CASA_LOCATIONS)[number]
+export const CASA_MAX_QTY = 1_000_000
+const CasaQtySchema = z.number().min(0).max(CASA_MAX_QTY)
+
+/** Produto da Casa com a quantidade em estoque (ADR-097). Quantidade com até três casas decimais. */
+export const CasaProductSchema = z.object({
+  id: WorkspaceIdSchema,
+  workspaceId: WorkspaceIdSchema,
+  name: z.string().trim().min(1).max(120),
+  unit: z.enum(CASA_UNITS),
+  qty: CasaQtySchema,
+  /** Abaixo disso a tela avisa. Nulo: sem aviso. */
+  minQty: CasaQtySchema.nullable(),
+  location: z.enum(CASA_LOCATIONS),
+  active: z.boolean(),
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  createdBy: z.string().min(1),
+  updatedBy: z.string().min(1),
+  createdAt: UtcInstantSchema,
+  updatedAt: UtcInstantSchema,
+  version: z.number().int().nonnegative(),
+})
+export type CasaProduct = z.infer<typeof CasaProductSchema>
+
+/**
+ * Marca de que uma compra já entrou no estoque. O id é o da compra e só pode ser criado uma vez, no
+ * mesmo lote das quantidades: dois aparelhos não somam a mesma compra.
+ */
+export const CasaStockEntrySchema = z.object({
+  id: WorkspaceIdSchema,
+  workspaceId: WorkspaceIdSchema,
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  createdBy: z.string().min(1),
+  createdAt: UtcInstantSchema,
+})
+export type CasaStockEntry = z.infer<typeof CasaStockEntrySchema>
+
 /** Como o valor da compra é dividido entre os participantes. */
 export const CasaSplitSchema = z.discriminatedUnion('method', [
   z.object({ method: z.literal('equal') }),

@@ -4,6 +4,7 @@ import {
   getDocs,
   onSnapshot,
   setDoc,
+  writeBatch,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore'
 import { FirebaseError } from 'firebase/app'
@@ -13,15 +14,19 @@ import {
   CasaGroupSchema,
   CasaPersonLinkSchema,
   CasaPersonSchema,
+  CasaProductSchema,
   CasaPurchaseSchema,
   CasaSettlementSchema,
   CasaShoppingItemSchema,
+  CasaStockEntrySchema,
   type CasaGroup,
   type CasaPerson,
   type CasaPersonLinkInput,
+  type CasaProduct,
   type CasaPurchase,
   type CasaSettlement,
   type CasaShoppingItem,
+  type CasaStockEntry,
   type ReadReceiptInput,
   type ReceiptDraft,
   type SavePurchaseInput,
@@ -34,6 +39,8 @@ export const CASA_COLLECTIONS = {
   people: 'casaPeople',
   groups: 'casaGroups',
   links: 'casaPersonLinks',
+  products: 'casaProducts',
+  stockEntries: 'casaStockEntries',
   shopping: 'casaShopping',
   purchases: 'casaPurchases',
   settlements: 'casaSettlements',
@@ -77,6 +84,8 @@ export const casaSchemas = {
   people: CasaPersonSchema,
   groups: CasaGroupSchema,
   links: CasaPersonLinkSchema,
+  products: CasaProductSchema,
+  stockEntries: CasaStockEntrySchema,
   shopping: CasaShoppingItemSchema,
   purchases: CasaPurchaseSchema,
   settlements: CasaSettlementSchema,
@@ -90,6 +99,20 @@ export async function writeCasaRecord(
 ): Promise<void> {
   const { db } = getFirebase()
   await setDoc(doc(db, `workspaces/${workspaceId}/${name}/${record.id}`), record)
+}
+
+/** Grava produtos num lote só. Com `entry`, a compra fica marcada como já somada ao estoque. */
+export async function writeCasaProducts(
+  workspaceId: string,
+  products: CasaProduct[],
+  entry: CasaStockEntry | null,
+): Promise<void> {
+  const { db } = getFirebase()
+  const batch = writeBatch(db)
+  const ref = (name: string, id: string) => doc(db, `workspaces/${workspaceId}/${name}/${id}`)
+  for (const product of products) batch.set(ref(CASA_COLLECTIONS.products, product.id), product)
+  if (entry) batch.set(ref(CASA_COLLECTIONS.stockEntries, entry.id), entry)
+  await batch.commit()
 }
 
 /** Chama uma função de dinheiro. O servidor recalcula e confere tudo. */

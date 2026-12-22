@@ -5,6 +5,7 @@ import {
   CASA_MAX_ITEMS,
   CASA_MAX_PARTICIPANTS,
   type CasaPerson,
+  type CasaPurchase,
   type CasaShoppingItem,
   type SavePurchaseInput,
 } from '@lifeos/contracts'
@@ -22,10 +23,13 @@ import {
   receiptFileProblem,
   receiptRowsFromDraft,
 } from '@/core/casa/casa.receipt'
+import { purchaseToItems } from '@/core/casa/casa.stock'
 import { isSamePurchase } from '@/core/casa/casa.retry'
 import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
 import CasaGroups from './CasaGroups.vue'
+import CasaStock from './CasaStock.vue'
+import CasaStockReview from './CasaStockReview.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
@@ -70,6 +74,7 @@ const TABS: TabDef[] = [
       { id: 'nova', label: 'Nova compra' },
     ],
   },
+  { id: 'estoque', label: 'Estoque' },
   {
     id: 'acertos',
     label: 'Acertos',
@@ -84,6 +89,7 @@ const sub = ref('')
 const currentTab = computed(() => TABS.find((t) => t.id === tab.value) ?? TABS[0]!)
 
 function selectTab(id: string): void {
+  stockPurchase.value = null
   tab.value = id
   sub.value = TABS.find((t) => t.id === id)?.subs?.[0]?.id ?? ''
 }
@@ -396,12 +402,28 @@ async function submitPurchase(): Promise<void> {
     }
     message.value = 'Compra registrada.'
     resetPurchase()
+    if (canStock(saved.id)) stockPurchase.value = saved
   } catch (error) {
     formError.value =
       error instanceof CasaApiError ? error.message : 'Não foi possível registrar agora.'
   } finally {
     purchaseBusy.value = false
   }
+}
+
+// ---------- Compra no estoque: só depois de confirmar, uma vez por compra ----------
+
+const stockPurchase = ref<CasaPurchase | null>(null)
+const stockedIds = computed(() => new Set(casa.stockEntries?.map((entry) => entry.id)))
+
+/** Sem saber o que já entrou, não oferece: somaria duas vezes. */
+function canStock(purchaseId: string): boolean {
+  return casa.products !== null && casa.stockEntries !== null && !stockedIds.value.has(purchaseId)
+}
+
+function stocked(count: number): void {
+  message.value = count === 1 ? '1 item entrou no estoque.' : `${count} itens entraram no estoque.`
+  stockPurchase.value = null
 }
 
 // ---------- Recibo (leitura assistida; o rascunho só entra no formulário) ----------
@@ -641,6 +663,24 @@ const historySettlements = computed(() =>
       </ul>
       <p v-else class="text-sm text-muted-foreground">Nenhuma pessoa cadastrada ainda.</p>
     </section>
+
+    <CasaStockReview
+      v-if="stockPurchase"
+      :key="stockPurchase.id"
+      :title="`Pôr no estoque: ${stockPurchase.description}`"
+      :items="purchaseToItems(stockPurchase.items)"
+      mode="add"
+      :uid="uid"
+      :purchase-id="stockPurchase.id"
+      @done="stocked"
+      @cancel="stockPurchase = null"
+    />
+
+    <CasaStock
+      v-if="tab === 'estoque' && ready && !casa.loading"
+      :uid="uid"
+      :locale="preferences.prefs.locale"
+    />
 
     <CasaGroups v-if="tab === 'pessoas' && ready && !casa.loading" :uid="uid" />
 
@@ -1010,7 +1050,18 @@ const historySettlements = computed(() =>
               entry.groupId ? ` · dividido por ${groupNames.get(entry.groupId) ?? 'um grupo'}` : ''
             }}</span
           >
-          <span class="font-medium">{{ money(entry.totalCents, entry.currency) }}</span>
+          <span class="flex flex-wrap items-center gap-2">
+            <Button
+              v-if="canStock(entry.id)"
+              variant="ghost"
+              size="sm"
+              :aria-label="`Pôr ${entry.description} no estoque`"
+              @click="stockPurchase = entry"
+            >
+              Pôr no estoque
+            </Button>
+            <span class="font-medium">{{ money(entry.totalCents, entry.currency) }}</span>
+          </span>
         </li>
       </ul>
       <ul v-if="historySettlements.length" class="divide-y divide-border text-sm">

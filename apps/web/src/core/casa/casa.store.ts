@@ -6,9 +6,11 @@ import {
   type CasaGroup,
   type CasaPerson,
   type CasaPersonLink,
+  type CasaProduct,
   type CasaPurchase,
   type CasaSettlement,
   type CasaShoppingItem,
+  type CasaStockEntry,
   type ReadReceiptInput,
   type ReceiptDraft,
   type SavePurchaseInput,
@@ -23,8 +25,10 @@ import {
   saveSettlementCall,
   subscribeCasa,
   unlinkPersonCall,
+  writeCasaProducts,
   writeCasaRecord,
 } from './casa.repo'
+import type { ProductChange } from './casa.stock'
 
 type Subscription = () => void
 
@@ -36,6 +40,9 @@ export const useCasaStore = defineStore('casa', () => {
   const links = ref<CasaPersonLink[] | null>(null)
   /** Casais e grupos. Nulo enquanto não se sabe: a tela não oferece dividir por eles. */
   const groups = ref<CasaGroup[] | null>(null)
+  /** Produtos e marcas de entrada no estoque. Nulos enquanto não se sabe. */
+  const products = ref<CasaProduct[] | null>(null)
+  const stockEntries = ref<CasaStockEntry[] | null>(null)
   const shopping = ref<CasaShoppingItem[]>([])
   const purchases = ref<CasaPurchase[]>([])
   const settlements = ref<CasaSettlement[]>([])
@@ -79,7 +86,7 @@ export const useCasaStore = defineStore('casa', () => {
       loading.value = false
     }
     subscriptions = [
-      // Vínculos e grupos ficam fora da contagem de carga: sem eles, o resto da Casa funciona igual.
+      // Vínculos, grupos e estoque ficam fora da contagem de carga: sem eles, o resto da Casa funciona igual.
       subscribeCasa(id, CASA_COLLECTIONS.links, casaSchemas.links, {
         onData: (items) => {
           links.value = items
@@ -94,6 +101,22 @@ export const useCasaStore = defineStore('casa', () => {
         },
         onError: () => {
           groups.value = null
+        },
+      }),
+      subscribeCasa(id, CASA_COLLECTIONS.products, casaSchemas.products, {
+        onData: (items) => {
+          products.value = items
+        },
+        onError: () => {
+          products.value = null
+        },
+      }),
+      subscribeCasa(id, CASA_COLLECTIONS.stockEntries, casaSchemas.stockEntries, {
+        onData: (items) => {
+          stockEntries.value = items
+        },
+        onError: () => {
+          stockEntries.value = null
         },
       }),
       subscribeCasa(id, CASA_COLLECTIONS.people, casaSchemas.people, {
@@ -135,6 +158,8 @@ export const useCasaStore = defineStore('casa', () => {
     people.value = []
     links.value = null
     groups.value = null
+    products.value = null
+    stockEntries.value = null
     shopping.value = []
     purchases.value = []
     settlements.value = []
@@ -194,6 +219,51 @@ export const useCasaStore = defineStore('casa', () => {
     })
   }
 
+  /** Cria ou altera produtos. Com `purchaseId`, só funciona na primeira vez para aquela compra. */
+  async function saveProducts(
+    changes: ProductChange[],
+    uid: string,
+    purchaseId: string | null = null,
+  ): Promise<void> {
+    const ws = requireSpace()
+    const now = new Date().toISOString()
+    const written = changes.map(({ current, fields }): CasaProduct => ({
+      id: current?.id ?? crypto.randomUUID(),
+      workspaceId: ws,
+      ...fields,
+      schemaVersion: 1,
+      createdBy: current?.createdBy ?? uid,
+      updatedBy: uid,
+      createdAt: current?.createdAt ?? now,
+      updatedAt: now,
+      version: current ? current.version + 1 : 0,
+    }))
+    // Mostra já: um segundo toque em "+1" precisa partir da versão nova, antes de o Firestore avisar.
+    const ids = new Set(written.map((product) => product.id))
+    const others = (products.value ?? []).filter((product) => !ids.has(product.id))
+    products.value = [...others, ...written]
+    try {
+      await writeCasaProducts(
+        ws,
+        written,
+        purchaseId
+          ? { id: purchaseId, workspaceId: ws, schemaVersion: 1, createdBy: uid, createdAt: now }
+          : null,
+      )
+    } catch (failure) {
+      // Desfaz só o que ainda mostra esta escrita recusada; o que o servidor já corrigiu fica.
+      const before = new Map(changes.map(({ current }, index) => [written[index], current]))
+      products.value =
+        products.value?.flatMap((product) => {
+          const mine = written.find(
+            (entry) => entry.id === product.id && entry.updatedAt === product.updatedAt,
+          )
+          return mine ? (before.get(mine) ?? []) : [product]
+        }) ?? null
+      throw failure
+    }
+  }
+
   function linkMe(person: CasaPerson): Promise<void> {
     return linkOwnPersonCall({ workspaceId: requireSpace(), personId: person.id })
   }
@@ -251,6 +321,8 @@ export const useCasaStore = defineStore('casa', () => {
     people,
     links,
     groups,
+    products,
+    stockEntries,
     shopping,
     purchases,
     settlements,
@@ -267,6 +339,7 @@ export const useCasaStore = defineStore('casa', () => {
     addPerson,
     setPersonActive,
     saveGroup,
+    saveProducts,
     linkMe,
     unlink,
     addShoppingItem,

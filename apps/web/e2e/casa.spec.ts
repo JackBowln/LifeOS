@@ -238,16 +238,19 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await expect(grupos.getByRole('alert')).toHaveText('Escolha pelo menos 2 pessoas.')
     await grupos.getByLabel('Bruno', { exact: true }).check()
     await acionarBotao(adicionar)
+    await expect(grupos.getByText('Ana e Bruno: salvo.')).toBeVisible()
     await expect(grupos.getByText('Casal: Ana, Bruno')).toBeVisible()
 
     await grupos.getByLabel('Nome do casal ou grupo').fill('Térreo')
     await grupos.getByLabel('Tipo').selectOption('Grupo')
     await grupos.getByLabel('Carla', { exact: true }).check()
     await acionarBotao(adicionar)
+    await expect(grupos.getByText('Térreo: salvo.')).toBeVisible()
     await expect(grupos.getByText('Grupo: Carla')).toBeVisible()
     await acionarBotao(grupos.getByRole('button', { name: 'Editar Térreo' }))
     await grupos.getByLabel('Bruno', { exact: true }).check()
     await acionarBotao(grupos.getByRole('button', { name: 'Salvar alterações' }))
+    await expect(grupos.getByText('Térreo: salvo.')).toBeVisible()
     await expect(grupos.getByText('Grupo: Carla, Bruno')).toBeVisible()
     const acessibilidade = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
@@ -285,6 +288,98 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await expect(grupos.getByRole('button', { name: 'Reativar Térreo' })).toBeVisible()
     await abrirNovaCompra(page)
     await expect(divisao.getByRole('option', { name: 'Térreo' })).toHaveCount(0)
+  })
+
+  test('estoque: cadastro, mínimo e ditado com revisão (LIFE-14)', async ({ page }) => {
+    // Ditado simulado: o navegador de teste não tem serviço de voz.
+    await page.addInitScript(() => {
+      class Ditado {
+        onresult: ((evento: unknown) => void) | null = null
+        onend: (() => void) | null = null
+        falou = false
+        start(): void {
+          if (this.falou) return
+          this.falou = true
+          const frase = { 0: { transcript: 'dois quilos de arroz seis ovos' }, isFinal: true }
+          setTimeout(() => this.onresult?.({ results: [frase] }))
+        }
+        stop(): void {
+          setTimeout(() => this.onend?.())
+        }
+        abort(): void {}
+      }
+      Object.assign(window, { SpeechRecognition: Ditado, webkitSpeechRecognition: Ditado })
+    })
+    await abrirCasa(page)
+    await acionarBotao(page.getByRole('tab', { name: 'Estoque' }))
+    const estoque = page.getByRole('region', { name: 'Produtos e estoque' })
+    await estoque.getByLabel('Produto', { exact: true }).fill('Arroz')
+    await estoque.getByLabel('Quantidade').fill('0,5')
+    await estoque.getByLabel('Unidade').selectOption('kg')
+    await estoque.getByLabel('Mínimo (opcional)').fill('1')
+    await acionarBotao(estoque.getByRole('button', { name: 'Adicionar produto' }))
+    await expect(estoque.getByText('0,5 kg', { exact: true })).toBeVisible()
+    await expect(estoque.getByText('Abaixo do mínimo de 1 kg')).toBeVisible()
+    await expect(estoque.getByText('Arroz: salvo.')).toBeVisible()
+
+    // Toques seguidos somam todos; editar um produto que mudou avisa antes de sobrescrever.
+    await acionarBotao(estoque.getByRole('button', { name: 'Editar Arroz' }))
+    await acionarBotao(estoque.getByRole('button', { name: 'Pôr 1 em Arroz' }))
+    await acionarBotao(estoque.getByRole('button', { name: 'Pôr 1 em Arroz' }))
+    await expect(estoque.getByText('2,5 kg', { exact: true })).toBeVisible()
+    await estoque.getByLabel('Quantidade').fill('1,5')
+    await acionarBotao(estoque.getByRole('button', { name: 'Salvar alterações' }))
+    await expect(estoque.getByRole('alert')).toContainText('mudou enquanto você editava')
+    await acionarBotao(estoque.getByRole('button', { name: 'Salvar alterações' }))
+    await expect(estoque.getByText('Arroz: salvo.')).toBeVisible()
+    await expect(estoque.getByText('1,5 kg', { exact: true })).toBeVisible()
+    await expect(estoque.getByText(/Abaixo do mínimo/)).toHaveCount(0)
+
+    await acionarBotao(page.getByRole('button', { name: 'Ditar', exact: true }))
+    await expect(page.getByLabel('Itens e quantidades')).toHaveValue(
+      'dois quilos de arroz seis ovos',
+    )
+    await acionarBotao(page.getByRole('button', { name: 'Parar ditado' }))
+    await expect(page.getByRole('button', { name: 'Revisar itens' })).toBeEnabled()
+    await acionarBotao(page.getByRole('button', { name: 'Revisar itens' }))
+    const revisao = page.getByRole('region', { name: 'Conferir a contagem' })
+    await expect(revisao.getByText('Substitui o que há: 1,5 kg')).toBeVisible()
+    await expect(revisao.getByLabel('Produto 2')).toHaveValue('ovos')
+    await expect(estoque.getByText('1,5 kg', { exact: true })).toBeVisible()
+    await revisao.getByLabel('Quantidade 1').fill('2,5')
+    const acessibilidade = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(acessibilidade.violations, 'violações em Estoque').toEqual([])
+    await acionarBotao(revisao.getByRole('button', { name: 'Confirmar no estoque' }))
+    await expect(estoque.getByText('2,5 kg', { exact: true })).toBeVisible()
+    await expect(estoque.getByText('6 un.', { exact: true })).toBeVisible()
+    await expect(estoque.getByText('2 produtos atualizados.')).toBeVisible()
+
+    await acionarBotao(estoque.getByRole('button', { name: 'Arquivar ovos' }))
+    await expect(estoque.getByText('Arquivados (1)')).toBeVisible()
+  })
+
+  test('compra entra no estoque só após confirmar, e uma vez só (LIFE-14)', async ({ page }) => {
+    await adicionarPessoas(page, ['Ana'])
+    await abrirNovaCompra(page)
+    await preencherCompra(page, 'Feira')
+    await page.locator('#casa-item-0-qtd').fill('3')
+    await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+    const revisao = page.getByRole('region', { name: 'Pôr no estoque: Feira' })
+    await expect(revisao).toBeVisible()
+    await acionarBotao(revisao.getByRole('button', { name: 'Agora não' }))
+    await acionarBotao(page.getByRole('tab', { name: 'Estoque' }))
+    await expect(page.getByText('Nenhum produto no estoque ainda.')).toBeVisible()
+
+    const historico = await abrirHistorico(page)
+    const por = historico.getByRole('button', { name: 'Pôr Feira no estoque' })
+    await acionarBotao(por)
+    await cliqueDuplo(revisao.getByRole('button', { name: 'Confirmar no estoque' }))
+    await expect(page.getByText('1 item entrou no estoque.')).toBeVisible()
+    await expect(por).toHaveCount(0)
+    await acionarBotao(page.getByRole('tab', { name: 'Estoque' }))
+    await expect(page.getByText('3 un.', { exact: true })).toBeVisible()
   })
 
   test('recibo lido preenche itens editáveis e só grava ao registrar (LIFE-11)', async ({
