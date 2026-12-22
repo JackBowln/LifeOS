@@ -952,3 +952,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Remetente:** sem `MAIL_FROM`, usa o endereço de teste do Resend, que só entrega ao dono da conta. Para os outros membros, é preciso verificar um domínio no Resend e definir `MAIL_FROM` em `functions/.env.<projeto>` (fora do Git).
 - **Fora deste corte:** importar o texto do e-mail da rotina semanal (LIFE-82), pessoas sem conta no LifeOS (LIFE-83) e baixa do estoque pelo cardápio (LIFE-84).
 - **Publicação:** regras, funções e depois o site. Sem as regras, a aba avisa que o cardápio não está disponível.
+
+## ADR-102 — Casa: acordos
+
+- **Dados:** `casaAgreements/{id}` com texto, data em que passa a valer, participantes, situação e versões anteriores. Arquivar guarda o acordo; nada é apagado.
+- **Quem vê:** os participantes são contas (`participantUids`), e as regras do Firestore só deixam ler quem está na lista e ainda é membro do espaço. Nem o dono do espaço vê um acordo de que não participa. A consulta filtra pela conta; sem o filtro, as regras a recusam. Os backups são feitos fora das regras e incluem todos.
+- **Só contas vinculadas a uma pessoa da Casa** aparecem para escolher, porque o membro do espaço não tem nome próprio. Quem entrar depois não vê os acordos antigos até alguém o incluir.
+- **Edição:** dono e editores que participam. Leitores veem, sem botões. Quem grava continua participante.
+- **Histórico:** mudar texto ou data guarda a versão anterior, e as regras conferem que ela é exatamente a que estava gravada. São até 50 versões. Quem é incluído depois vê também as versões anteriores.
+- **Diferença da Casa 6:** lá todos os moradores liam todos os acordos, com ordem manual e exclusão. A origem não tem acordos gravados, então não há o que migrar.
+- **Publicação:** regras antes do site. Sem elas, a aba avisa que os acordos não estão disponíveis.

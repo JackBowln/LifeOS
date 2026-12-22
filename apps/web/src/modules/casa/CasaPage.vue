@@ -46,6 +46,7 @@ import {
 } from '@/core/casa/casa.form'
 import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
+import CasaAgreements from './CasaAgreements.vue'
 import CasaGroups from './CasaGroups.vue'
 import CasaMenu from './CasaMenu.vue'
 import CasaShares from './CasaShares.vue'
@@ -97,6 +98,7 @@ const TABS: TabDef[] = [
   },
   { id: 'estoque', label: 'Estoque' },
   { id: 'cardapio', label: 'Cardápio' },
+  { id: 'acordos', label: 'Acordos da casa' },
   {
     id: 'acertos',
     label: 'Acertos',
@@ -126,7 +128,7 @@ function tabClass(active: boolean): string {
 watch(
   () => spaces.activeSpace?.id ?? null,
   (id) => {
-    if (id) casa.start(id)
+    if (id) casa.start(id, uid.value)
     else casa.stop()
   },
   { immediate: true },
@@ -866,6 +868,13 @@ const historySettlements = computed(() =>
       v-if="tab === 'estoque' && ready && !casa.loading"
       :uid="uid"
       :locale="preferences.prefs.locale"
+    />
+
+    <CasaAgreements
+      v-if="tab === 'acordos' && ready && !casa.loading"
+      :uid="uid"
+      :time-zone="timeZone"
+      :can-edit="spaces.activeSpace?.role !== 'viewer'"
     />
 
     <CasaMenu

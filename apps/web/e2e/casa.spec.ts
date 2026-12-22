@@ -737,3 +737,89 @@ test('Casa: morador se vincula por convite, e desfazer preserva os saldos (LIFE-
   await expect(pessoas.getByRole('link', { name: 'Convidar Bruno' })).toBeVisible()
   expect(await saldos()).toBe(antes)
 })
+
+test('Casa: só participantes veem o acordo; editar guarda a versão anterior (LIFE-15)', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(90_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const convidado = uniqueEmail('morador-acordo')
+  await signUpAndEnter(page, uniqueEmail('dono-acordo'))
+  await page.goto('/espacos')
+  await page.getByLabel('Nome do espaço').fill('Casa com acordos')
+  await acionarBotao(page.getByRole('button', { name: 'Criar espaço', exact: true }))
+  await expect(page.getByRole('status')).toHaveText(/Espaço criado/, {
+    timeout: 15_000,
+  })
+  await abrirCasa(page)
+  await adicionarPessoas(page, ['Ana', 'Bruno'])
+  const pessoas = page.getByRole('region', { name: 'Pessoas' })
+  await acionarBotao(pessoas.getByRole('button', { name: /Sou eu.*Ana/ }))
+  await expect(pessoas.getByText('Você')).toBeVisible({ timeout: 15_000 })
+  await pessoas.getByRole('link', { name: 'Convidar Bruno' }).click()
+  await page.getByLabel('E-mail da pessoa').fill(convidado)
+  await acionarBotao(page.getByRole('button', { name: 'Criar convite', exact: true }))
+  await expect(page.getByLabel('Link do convite')).toHaveValue(/convite/, {
+    timeout: 15_000,
+  })
+  const convite = await page.getByLabel('Link do convite').inputValue()
+
+  const outro = await browser.newContext()
+  const morador = await outro.newPage()
+  await signUpAndEnter(morador, convidado)
+  await confirmEmail(morador, convidado)
+  await morador.goto(convite)
+  await morador.getByRole('button', { name: 'Já confirmei o e-mail' }).click()
+  await expect(morador.getByRole('status')).toContainText('vinculada ao seu cadastro na Casa', {
+    timeout: 15_000,
+  })
+  await abrirCasa(morador)
+  await acionarBotao(morador.getByRole('tab', { name: 'Acordos da casa' }))
+  const doMorador = morador.getByRole('region', { name: 'Acordos da casa' })
+  await expect(doMorador.getByText('Nenhum acordo ainda.')).toBeVisible()
+
+  await abrirCasa(page)
+  await acionarBotao(page.getByRole('tab', { name: 'Acordos da casa' }))
+  const acordos = page.getByRole('region', { name: 'Acordos da casa' })
+  const criar = async (texto: string, comBruno: boolean) => {
+    await acordos.getByLabel('Acordo', { exact: true }).fill(texto)
+    await acordos.getByLabel('Vale desde').fill('2026-12-01')
+    await acordos.getByRole('checkbox', { name: 'Bruno' }).setChecked(comBruno)
+    await acionarBotao(acordos.getByRole('button', { name: 'Adicionar acordo' }))
+    await expect(acordos.getByRole('listitem').filter({ hasText: texto })).toBeVisible()
+    await expect(acordos.getByText('Acordo salvo.')).toBeVisible()
+  }
+  await expect(acordos.getByRole('checkbox', { name: 'Bruno' })).toBeChecked()
+  await criar('Presente surpresa', false)
+  await criar('Silêncio às 22h', true)
+  await expect(doMorador.getByText('Silêncio às 22h')).toBeVisible()
+  await expect(doMorador.getByText('Presente surpresa')).toHaveCount(0)
+
+  // O convite entra como leitor: vê o acordo, sem botões que seriam recusados.
+  await expect(doMorador.getByRole('button')).toHaveCount(0)
+
+  await acionarBotao(acordos.getByRole('button', { name: 'Editar acordo: Silêncio às 22h' }))
+  await acordos.getByLabel('Acordo', { exact: true }).fill('Silêncio às 23h')
+  await acordos.getByLabel('Vale desde').fill('2026-12-15')
+  await acionarBotao(acordos.getByRole('button', { name: 'Salvar alterações' }))
+  await expect(acordos.getByText('Acordo salvo.')).toBeVisible()
+  await expect(doMorador.getByText('Silêncio às 23h')).toBeVisible()
+  await expect(acordos.getByText(/Desde 15\/12\/2026, entre .*Bruno/)).toBeVisible()
+  await acordos.getByText('Versões anteriores (1)').click()
+  await expect(acordos.getByText('Silêncio às 22h')).toBeVisible()
+  const acessivel = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+    .analyze()
+  expect(acessivel.violations).toEqual([])
+
+  await acionarBotao(acordos.getByRole('button', { name: 'Arquivar acordo: Silêncio às 23h' }))
+  await expect(doMorador.getByRole('heading', { name: 'Arquivados' })).toBeVisible()
+  await outro.close()
+  await page.reload()
+  await acionarBotao(page.getByRole('tab', { name: 'Acordos da casa' }))
+  await expect(
+    acordos.getByRole('button', { name: 'Reativar acordo: Silêncio às 23h' }),
+  ).toBeVisible()
+  await expect(acordos.getByText('Presente surpresa')).toBeVisible()
+})

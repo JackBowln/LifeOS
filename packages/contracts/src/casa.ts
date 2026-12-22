@@ -176,6 +176,35 @@ export const CasaMenuSchema = z.object({
 })
 export type CasaMenu = z.infer<typeof CasaMenuSchema>
 
+export const CASA_AGREEMENT_MAX_VERSIONS = 50
+const AgreementTextSchema = z.string().trim().min(1).max(2000)
+
+/** Acordo da casa (ADR-102). Só as contas em `participantUids` conseguem ler, por regra do banco. */
+export const CasaAgreementSchema = z.object({
+  id: WorkspaceIdSchema,
+  workspaceId: WorkspaceIdSchema,
+  text: AgreementTextSchema,
+  /** Desde quando vale. */
+  date: CivilDateSchema,
+  participantUids: z
+    .array(UidSchema)
+    .min(1)
+    .max(CASA_MAX_PARTICIPANTS)
+    .refine((uids) => new Set(uids).size === uids.length, 'Participante repetido'),
+  active: z.boolean(),
+  /** Versões anteriores, da mais antiga para a mais nova. As regras impedem reescrever. */
+  history: z
+    .array(z.object({ text: AgreementTextSchema, date: CivilDateSchema }))
+    .max(CASA_AGREEMENT_MAX_VERSIONS),
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  createdBy: z.string().min(1),
+  updatedBy: z.string().min(1),
+  createdAt: UtcInstantSchema,
+  updatedAt: UtcInstantSchema,
+  version: z.number().int().nonnegative(),
+})
+export type CasaAgreement = z.infer<typeof CasaAgreementSchema>
+
 export const SendMenuInputSchema = z.object({
   workspaceId: WorkspaceIdSchema,
   weekStart: CasaWeekSchema,

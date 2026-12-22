@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   assertFails,
   assertSucceeds,
@@ -11,9 +11,12 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
+  query,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore'
 
@@ -295,6 +298,87 @@ describe('Casa — cardápio (LIFE-63)', () => {
     const db = env.authenticatedContext('alice').firestore()
     await assertSucceeds(getDocs(collection(db, SENDS)))
     await assertFails(setDoc(doc(db, `${SENDS}/s1`), { id: 's1', workspaceId: 'ws1' }))
+  })
+})
+
+describe('Casa — acordos (LIFE-15)', () => {
+  const AGREEMENTS = 'workspaces/ws1/casaAgreements'
+  const dbOf = (uid: string) => env.authenticatedContext(uid).firestore()
+  const agreement = (by: string, participantUids: string[], over: Record<string, unknown> = {}) => {
+    const meta: Record<string, unknown> = personDoc('a', by)
+    delete meta.name
+    return { ...meta, text: 'Silêncio', date: '2026-12-01', participantUids, history: [], ...over }
+  }
+  const mine = (uid: string) =>
+    getDocs(
+      query(collection(dbOf(uid), AGREEMENTS), where('participantUids', 'array-contains', uid)),
+    )
+
+  it('só participantes leem, nem o dono do espaço escapa', async () => {
+    const ref = (uid: string) => doc(dbOf(uid), `${AGREEMENTS}/a`)
+    await assertSucceeds(setDoc(ref('bob'), agreement('bob', ['bob', 'carol'])))
+    await assertSucceeds(getDoc(ref('bob')))
+    await assertSucceeds(getDoc(ref('carol')))
+    await assertFails(getDoc(ref('alice')))
+    await assertFails(updateDoc(ref('alice'), { active: false, updatedBy: 'alice', version: 1 }))
+    await assertFails(
+      setDoc(ref('alice'), agreement('bob', ['alice'], { updatedBy: 'alice', version: 1 })),
+    )
+    // Sem o filtro por participante, a consulta inteira é recusada.
+    await assertFails(getDocs(collection(dbOf('bob'), AGREEMENTS)))
+    expect((await assertSucceeds(mine('bob'))).size).toBe(1)
+    expect((await assertSucceeds(mine('alice'))).size).toBe(0)
+    // Quem saiu do espaço não lê, mesmo que ainda esteja na lista.
+    await env.withSecurityRulesDisabled((ctx) =>
+      deleteDoc(doc(ctx.firestore(), 'workspaces/ws1/members/carol')),
+    )
+    await assertFails(getDoc(ref('carol')))
+  })
+
+  it('outro editor que participa pode alterar e incluir gente, mas não sair calado', async () => {
+    const ref = (uid: string) => doc(dbOf(uid), `${AGREEMENTS}/a`)
+    await assertSucceeds(setDoc(ref('bob'), agreement('bob', ['bob', 'alice'])))
+    const change = (participantUids: string[]) =>
+      updateDoc(ref('alice'), { participantUids, updatedBy: 'alice', version: 1 })
+    await assertFails(change(['bob']))
+    await assertSucceeds(change(['alice', 'bob', 'carol']))
+    await assertSucceeds(getDoc(ref('carol')))
+  })
+
+  it('leitor vê, mas não altera; ninguém apaga', async () => {
+    const ref = (uid: string) => doc(dbOf(uid), `${AGREEMENTS}/a`)
+    await assertSucceeds(setDoc(ref('bob'), agreement('bob', ['bob', 'carol'])))
+    await assertFails(updateDoc(ref('carol'), { active: false, updatedBy: 'carol', version: 1 }))
+    await assertFails(deleteDoc(ref('bob')))
+    await assertSucceeds(updateDoc(ref('bob'), { active: false, version: 1 }))
+  })
+
+  it('mudar texto ou data guarda a versão anterior, e o histórico não se reescreve', async () => {
+    const ref = doc(dbOf('bob'), `${AGREEMENTS}/a`)
+    await assertSucceeds(setDoc(ref, agreement('bob', ['bob'])))
+    const old = { text: 'Silêncio', date: '2026-12-01' }
+    await assertFails(updateDoc(ref, { text: 'Novo', version: 1 }))
+    await assertFails(
+      updateDoc(ref, { text: 'Novo', history: [{ ...old, text: 'Outro' }], version: 1 }),
+    )
+    await assertSucceeds(updateDoc(ref, { text: 'Novo', history: [old], version: 1 }))
+    await assertFails(updateDoc(ref, { history: [], version: 2 }))
+    await assertSucceeds(updateDoc(ref, { active: false, version: 2 }))
+  })
+
+  it('recusa acordo sem quem grava, repetido, com histórico inventado ou fora do formato', async () => {
+    const ref = doc(dbOf('bob'), `${AGREEMENTS}/a`)
+    for (const value of [
+      agreement('bob', ['alice']),
+      agreement('bob', ['bob', 'bob']),
+      agreement('bob', ['bob'], { history: [{ text: 'x', date: '2026-01-01' }] }),
+      agreement('bob', ['bob'], { text: '' }),
+      agreement('bob', ['bob'], { text: 'x'.repeat(2001) }),
+      agreement('bob', ['bob'], { date: 'ontem' }),
+      agreement('bob', ['bob'], { extra: 1 }),
+    ]) {
+      await assertFails(setDoc(ref, value))
+    }
   })
 })
 

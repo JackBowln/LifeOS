@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import {
   computeBalances,
   suggestTransfers,
+  type CasaAgreement,
   type CasaGroup,
   type CasaMenu,
   type CasaMenuSend,
@@ -52,6 +53,8 @@ export const useCasaStore = defineStore('casa', () => {
   /** Cardápios e envios por e-mail. Nulos enquanto não se sabe. */
   const menus = ref<CasaMenu[] | null>(null)
   const menuSends = ref<CasaMenuSend[] | null>(null)
+  /** Acordos de que esta conta participa. Nulo enquanto não se sabe. */
+  const agreements = ref<CasaAgreement[] | null>(null)
   const shopping = ref<CasaShoppingItem[]>([])
   const purchases = ref<CasaPurchase[]>([])
   const settlements = ref<CasaSettlement[]>([])
@@ -80,7 +83,7 @@ export const useCasaStore = defineStore('casa', () => {
     return result
   })
 
-  function start(id: string): void {
+  function start(id: string, uid: string): void {
     stop()
     workspaceId.value = id
     loading.value = true
@@ -95,7 +98,7 @@ export const useCasaStore = defineStore('casa', () => {
       loading.value = false
     }
     subscriptions = [
-      // Vínculos, grupos, estoque e cardápio ficam fora da contagem de carga: sem eles, o resto da Casa funciona igual.
+      // Vínculos, grupos, estoque, cardápio e acordos ficam fora da contagem de carga: sem eles, o resto da Casa funciona igual.
       subscribeCasa(id, CASA_COLLECTIONS.links, casaSchemas.links, {
         onData: (items) => {
           links.value = items
@@ -144,6 +147,20 @@ export const useCasaStore = defineStore('casa', () => {
           menuSends.value = null
         },
       }),
+      subscribeCasa(
+        id,
+        CASA_COLLECTIONS.agreements,
+        casaSchemas.agreements,
+        {
+          onData: (items) => {
+            agreements.value = items
+          },
+          onError: () => {
+            agreements.value = null
+          },
+        },
+        uid,
+      ),
       subscribeCasa(id, CASA_COLLECTIONS.people, casaSchemas.people, {
         onData: (items, invalid) => {
           people.value = items
@@ -187,6 +204,7 @@ export const useCasaStore = defineStore('casa', () => {
     stockEntries.value = null
     menus.value = null
     menuSends.value = null
+    agreements.value = null
     shopping.value = []
     purchases.value = []
     settlements.value = []
@@ -355,6 +373,32 @@ export const useCasaStore = defineStore('casa', () => {
     return menu
   }
 
+  /** Cria (sem `current`) ou altera um acordo. Mudar texto ou data guarda a versão anterior. */
+  async function saveAgreement(
+    current: CasaAgreement | null,
+    fields: Pick<CasaAgreement, 'text' | 'date' | 'participantUids' | 'active'>,
+    uid: string,
+  ): Promise<void> {
+    const ws = requireSpace()
+    const now = new Date().toISOString()
+    const changed = current && (current.text !== fields.text || current.date !== fields.date)
+    await writeCasaRecord(ws, CASA_COLLECTIONS.agreements, {
+      id: current?.id ?? crypto.randomUUID(),
+      workspaceId: ws,
+      ...fields,
+      history: [
+        ...(current?.history ?? []),
+        ...(changed ? [{ text: current.text, date: current.date }] : []),
+      ],
+      schemaVersion: 1,
+      createdBy: current?.createdBy ?? uid,
+      updatedBy: uid,
+      createdAt: current?.createdAt ?? now,
+      updatedAt: now,
+      version: current ? current.version + 1 : 0,
+    })
+  }
+
   /** Põe ingredientes na lista, menos os que já estão lá. Devolve quantos entraram. */
   async function addMenuItems(weekStart: string, items: MenuItem[], uid: string): Promise<number> {
     const ws = requireSpace()
@@ -412,6 +456,7 @@ export const useCasaStore = defineStore('casa', () => {
     stockEntries,
     menus,
     menuSends,
+    agreements,
     shopping,
     purchases,
     settlements,
@@ -434,6 +479,7 @@ export const useCasaStore = defineStore('casa', () => {
     addShoppingItem,
     setShoppingState,
     saveMenu,
+    saveAgreement,
     addMenuItems,
     sendMenu,
     savePurchase,

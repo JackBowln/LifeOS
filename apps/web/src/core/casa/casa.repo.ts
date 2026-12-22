@@ -3,7 +3,9 @@ import {
   doc,
   getDocs,
   onSnapshot,
+  query,
   setDoc,
+  where,
   writeBatch,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore'
@@ -11,6 +13,7 @@ import { FirebaseError } from 'firebase/app'
 import { httpsCallable } from 'firebase/functions'
 import type { z } from 'zod'
 import {
+  CasaAgreementSchema,
   CasaGroupSchema,
   CasaMenuSchema,
   CasaMenuSendSchema,
@@ -21,6 +24,7 @@ import {
   CasaSettlementSchema,
   CasaShoppingItemSchema,
   CasaStockEntrySchema,
+  type CasaAgreement,
   type CasaGroup,
   type CasaMenu,
   type CasaPerson,
@@ -49,6 +53,7 @@ export const CASA_COLLECTIONS = {
   shopping: 'casaShopping',
   menus: 'casaMenus',
   menuSends: 'casaMenuSends',
+  agreements: 'casaAgreements',
   purchases: 'casaPurchases',
   settlements: 'casaSettlements',
 } as const
@@ -69,10 +74,13 @@ export function subscribeCasa<S extends z.ZodType>(
     onData: (items: z.infer<S>[], invalid: number) => void
     onError: (message: string) => void
   },
+  /** Só registros de que esta conta participa. As regras exigem o filtro nos acordos. */
+  participantUid?: string,
 ): () => void {
   const { db } = getFirebase()
+  const all = collection(db, `workspaces/${workspaceId}/${name}`)
   return onSnapshot(
-    collection(db, `workspaces/${workspaceId}/${name}`),
+    participantUid ? query(all, where('participantUids', 'array-contains', participantUid)) : all,
     (snapshot) => {
       const items: z.infer<S>[] = []
       let invalid = 0
@@ -96,15 +104,16 @@ export const casaSchemas = {
   shopping: CasaShoppingItemSchema,
   menus: CasaMenuSchema,
   menuSends: CasaMenuSendSchema,
+  agreements: CasaAgreementSchema,
   purchases: CasaPurchaseSchema,
   settlements: CasaSettlementSchema,
 }
 
-/** Grava pessoa, grupo, item da lista ou cardápio (escrita direta, com versão otimista nas regras). */
+/** Grava pessoa, grupo, item da lista, cardápio ou acordo (escrita direta, com versão otimista nas regras). */
 export async function writeCasaRecord(
   workspaceId: string,
-  name: (typeof CASA_COLLECTIONS)['people' | 'groups' | 'shopping' | 'menus'],
-  record: CasaPerson | CasaGroup | CasaShoppingItem | CasaMenu,
+  name: (typeof CASA_COLLECTIONS)['people' | 'groups' | 'shopping' | 'menus' | 'agreements'],
+  record: CasaPerson | CasaGroup | CasaShoppingItem | CasaMenu | CasaAgreement,
 ): Promise<void> {
   const { db } = getFirebase()
   await setDoc(doc(db, `workspaces/${workspaceId}/${name}/${record.id}`), record)
