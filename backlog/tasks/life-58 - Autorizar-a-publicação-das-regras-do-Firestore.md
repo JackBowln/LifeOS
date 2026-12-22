@@ -5,9 +5,9 @@ status: To Do
 assignee:
   - '@dono'
 created_date: '2026-12-22T16:27:44Z'
-updated_date: '2026-12-22T17:41:23Z'
+updated_date: '2026-12-22T20:07:39Z'
 field_updated_at:
-  content: '2026-12-22T17:41:23.057Z'
+  content: '2026-12-22T20:07:39.455Z'
 labels:
   - acao-do-dono
   - casa
@@ -35,3 +35,9 @@ Segundo o ADR-084, sem as regras a Casa recusa pessoas e lista em produção. O 
 - [ ] #1 O dono autorizou a publicação
 - [ ] #2 Regras e hosting foram publicados e a Casa grava em produção
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+LIFE-8 (ADR-093): os cartões do Kanban têm campos novos. Publicar regras e funções antes do hosting; com a função antiga, a limpeza de anexos apagaria as capas.
+<!-- SECTION:NOTES:END -->

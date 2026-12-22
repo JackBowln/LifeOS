@@ -100,6 +100,18 @@ export function filterTasks(tasks: Task[], filter: TaskFilter): Task[] {
   })
 }
 
+/** Progresso do cartão: pela checklist quando existe, senão pela porcentagem. Sem nenhum, null. */
+export function taskProgress(
+  task: Pick<Task, 'checklist' | 'progress'>,
+): { percent: number; text: string } | null {
+  const total = task.checklist.length
+  if (total > 0) {
+    const done = task.checklist.filter((step) => step.done).length
+    return { percent: Math.round((done / total) * 100), text: `${done} de ${total}` }
+  }
+  return task.progress === null ? null : { percent: task.progress, text: `${task.progress}%` }
+}
+
 export interface ProjectProgress {
   done: number
   total: number

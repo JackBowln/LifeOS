@@ -34,11 +34,12 @@ export function createAttachmentsStore(db: Firestore): AttachmentStore {
     },
 
     async referencedIds(workspaceId) {
-      const snap = await db
-        .collection(`workspaces/${workspaceId}/items`)
-        .select('photos', 'values')
-        .get()
+      const [snap, tasks] = await Promise.all([
+        db.collection(`workspaces/${workspaceId}/items`).select('photos', 'values').get(),
+        db.collection(`workspaces/${workspaceId}/tasks`).select('cover').get(),
+      ])
       const ids = new Set<string>()
+      for (const doc of tasks.docs) idsIn([doc.get('cover')], ids)
       for (const doc of snap.docs) {
         idsIn(doc.get('photos'), ids)
         const values = doc.get('values')

@@ -851,3 +851,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Leitor próprio** (`chart.logic.ts`): aceita acordes na linha acima da letra ou entre colchetes (ChordPro). ChordSheetJS é GPL-2.0 e chordproject-parser é AGPL-3.0; o repositório não tem licença definida, e usá-los traria obrigações para o código do app. O texto guardado nunca muda: a troca de tom vale só na tela.
 - **Reprodução:** `spotifyControl` passa a aceitar `trackId`, só com `play`. O áudio continua no aparelho da pessoa. **Uma função antiga ignora o campo e retoma a faixa anterior**: publicar regras e funções antes do hosting.
 - Fora deste corte: partituras e tablaturas (LIFE-78), desenho dos acordes (LIFE-79), favoritos e listas (LIFE-36), letra sincronizada com a reprodução, rolagem automática e tom guardado por música.
+
+## ADR-093 — Cartões do Kanban: capa, etiquetas e progresso
+
+- Completa a ADR-078, que deixou os três de fora por exigirem campo novo. A tarefa ganha `cover`, `labels`, `checklist` e `progress`, todos opcionais. Tarefa antiga abre com os padrões, sem migração.
+- **Gravação:** os campos ficam fora de `TaskDraftSchema`, como `blockedBy`: só `setCard` os altera, e edições comuns não os apagam. Campo vazio sai do documento. Assim, tarefa que não os usa continua aceita por regras antigas. O histórico de versões não guarda esses campos, e restaurar uma versão não os muda.
+- **Capa:** um anexo de imagem do espaço (ADR-063), com a mesma cota, limpeza de metadados e miniatura. A regra só aceita caminho do próprio espaço. Trocar ou remover apaga o arquivo antigo depois de gravar.
+- **Limpeza de anexos (ADR-077):** passa a contar as capas como arquivos em uso. **Uma função antiga não as conhece e apagaria capas com mais de um dia**: publicar regras e funções antes do hosting.
+- **Etiquetas:** até 5 por tarefa, com nome e uma das seis cores `--hue-*`, que agora têm contraste testado sobre o cartão. A cor nunca aparece sem o nome. As etiquetas ficam na tarefa: repetir um nome já usado no espaço traz a cor dele, mas mudar a cor em uma não muda nas outras.
+- **Progresso:** com checklist (até 30 passos), vale a contagem dela; sem checklist, a porcentagem informada. Ao concluir uma tarefa repetida, a próxima ocorrência volta com os passos desmarcados e sem porcentagem.
+- As regras conferem o tamanho das listas, não cada etiqueta ou passo, como já acontece com as fotos dos itens. O contrato confere o conteúdo na leitura e na escrita.
+- Fora deste corte: filtro por etiqueta, etiquetas nas visões de lista e tabela, ordem manual e animações (LIFE-9).

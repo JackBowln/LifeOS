@@ -8,6 +8,8 @@ import {
   type Priority,
   type Recurrence,
   type Task,
+  type TaskCard,
+  type TaskLabel,
   type TaskStatus,
   type TaskVersion,
 } from '@lifeos/contracts'
@@ -37,6 +39,7 @@ import {
   filterTasks,
   groupByStatus,
   nextDueDate,
+  taskProgress,
   tasksForView,
   todayIn,
   type TaskView,
@@ -52,7 +55,10 @@ import {
   type TaskScreenState,
 } from '@/core/work/saved-filters'
 import BoardColumnsPanel from './BoardColumnsPanel.vue'
+import AttachmentThumb from '@/core/attachments/AttachmentThumb.vue'
+import TaskCardDetails from './TaskCardDetails.vue'
 import TaskDescription from './TaskDescription.vue'
+import { LABEL_TONE } from './task-labels'
 import {
   CARD_FIELD_KEYS,
   CARD_PREFS_KEY,
@@ -98,10 +104,13 @@ function liftClass(task: Task): string {
 
 /** Aparência dos cartões, guardada neste aparelho (ADR-078). */
 const CARD_FIELD_OPTIONS: { key: CardFieldKey; label: string }[] = [
+  { key: 'cover', label: 'Capa' },
+  { key: 'labels', label: 'Etiquetas' },
   { key: 'priority', label: 'Prioridade' },
   { key: 'project', label: 'Projeto' },
   { key: 'due', label: 'Prazo' },
   { key: 'recurrence', label: 'Recorrência' },
+  { key: 'progress', label: 'Progresso' },
 ]
 function readCardPrefs(): string | null {
   try {
@@ -456,6 +465,25 @@ function saveDescription(task: Task, description: string): Promise<void> {
   return run(() => work.updateTask(task, { description }), 'Descrição salva.')
 }
 
+/** Etiquetas em uso no espaço, uma por nome. */
+const knownLabels = computed<TaskLabel[]>(() => [
+  ...new Map(
+    work.tasks.flatMap((task) => task.labels).map((label) => [label.name, label]),
+  ).values(),
+])
+
+/** Usa a versão atual da tarefa: o envio da capa demora e ela pode ter mudado no meio. */
+async function saveCard(
+  taskId: string,
+  changes: Partial<TaskCard>,
+  success: string,
+): Promise<boolean> {
+  const task = work.tasks.find((item) => item.id === taskId)
+  if (!task) return false
+  await run(() => work.setCard(task, changes), success)
+  return listError.value === null
+}
+
 function setPriority(task: Task, value: Priority): Promise<void> {
   return run(() => work.updateTask(task, { priority: value }), 'Prioridade atualizada.')
 }
@@ -652,6 +680,25 @@ const PRIORITY_OPTIONS = PRIORITIES
             ]"
             :data-arrasto="dragStateOf(task)"
           >
+            <AttachmentThumb
+              v-if="cardPrefs.fields.cover && task.cover"
+              :attachment="task.cover"
+              :alt="`Capa de ${task.title}`"
+            />
+            <ul
+              v-if="cardPrefs.fields.labels && task.labels.length > 0"
+              class="flex flex-wrap gap-1"
+              aria-label="Etiquetas"
+            >
+              <li
+                v-for="label in task.labels"
+                :key="label.name"
+                class="max-w-full break-words rounded-sm border border-current px-1.5 text-xs font-medium"
+                :class="LABEL_TONE[label.color]"
+              >
+                {{ label.name }}
+              </li>
+            </ul>
             <div class="flex items-start gap-1">
               <button
                 type="button"
@@ -709,6 +756,26 @@ const PRIORITY_OPTIONS = PRIORITIES
                 }}</span
               >
             </p>
+            <div
+              v-if="cardPrefs.fields.progress && taskProgress(task)"
+              class="flex items-center gap-2 text-xs text-muted-foreground"
+            >
+              <div
+                role="progressbar"
+                class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                :aria-valuenow="taskProgress(task)?.percent"
+                :aria-valuetext="taskProgress(task)?.text"
+                :aria-label="`Progresso de ${task.title}`"
+              >
+                <div
+                  class="h-full bg-primary"
+                  :style="{ width: `${taskProgress(task)?.percent ?? 0}%` }"
+                />
+              </div>
+              <span class="tabular-nums">{{ taskProgress(task)?.text }}</span>
+            </div>
             <p v-if="openBlockers(task).length > 0" class="text-xs text-destructive">
               Bloqueada por:
               {{
@@ -764,6 +831,13 @@ const PRIORITY_OPTIONS = PRIORITIES
                 :can-edit="canEdit"
                 :busy="work.isBusy || !work.ready"
                 @save="saveDescription(task, $event)"
+              />
+              <TaskCardDetails
+                :task="task"
+                :known-labels="knownLabels"
+                :can-edit="canEdit"
+                :busy="work.isBusy || !work.ready"
+                :save="(changes, success) => saveCard(task.id, changes, success)"
               />
               <details class="open:basis-full">
                 <summary class="cursor-pointer py-1 text-muted-foreground">Repetição</summary>

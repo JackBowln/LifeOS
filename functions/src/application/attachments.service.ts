@@ -7,7 +7,7 @@ import { orphanObjects, usedBytes, type StoredObject } from '../domain/attachmen
 export interface AttachmentStore {
   role(workspaceId: string, uid: string): Promise<WorkspaceRole | null>
   listObjects(workspaceId: string): Promise<StoredObject[]>
-  /** Ids de anexos citados por algum item do espaço, inclusive itens na lixeira. */
+  /** Ids de anexos citados por item de coleção ou capa de tarefa do espaço, inclusive na lixeira. */
   referencedIds(workspaceId: string): Promise<Set<string>>
   deleteObject(name: string): Promise<void>
 }

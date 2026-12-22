@@ -39,7 +39,7 @@ import {
   NO_CROP,
   type CropInset,
 } from '@/core/attachments/attachment-image'
-import CollectionItemThumb from './CollectionItemThumb.vue'
+import AttachmentThumb from '@/core/attachments/AttachmentThumb.vue'
 import ReaderAttachments from './ReaderAttachments.vue'
 import StoragePanel from './StoragePanel.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -1194,7 +1194,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
                 class="flex flex-col gap-2 rounded-lg border border-border bg-card p-3"
               >
                 <template v-if="hasImageField || item.photos.length > 0">
-                  <CollectionItemThumb
+                  <AttachmentThumb
                     v-for="thumb in thumbsOf(item)"
                     :key="thumb.id"
                     :attachment="thumb"
@@ -1524,7 +1524,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
         >
           <div class="flex min-w-0 items-center gap-3">
             <div v-for="photo in item.photos.slice(0, 1)" :key="photo.id" class="w-20 shrink-0">
-              <CollectionItemThumb :attachment="photo" />
+              <AttachmentThumb :attachment="photo" />
             </div>
             <p class="break-words font-medium">{{ item.title }}</p>
           </div>

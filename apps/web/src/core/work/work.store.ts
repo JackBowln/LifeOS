@@ -10,6 +10,7 @@ import {
   ProjectTemplateSchema,
   type ProjectTemplateDraft,
   type SavedProjectTemplate,
+  TaskCardSchema,
   TaskDependenciesSchema,
   TaskDraftSchema,
   TaskSchema,
@@ -24,6 +25,7 @@ import {
   type TaskVersion,
   type ProjectDraft,
   type Task,
+  type TaskCard,
   type TaskDraft,
   type TaskStatus,
 } from '@lifeos/contracts'
@@ -285,6 +287,10 @@ export const useWorkStore = defineStore('work', () => {
         patch.status = 'todo'
         patch.dueDate = nextDueDate(merged.dueDate, merged.recurrence)
         patch.completedAt = null
+        // A próxima ocorrência começa do zero.
+        if (task.checklist.length > 0)
+          patch.checklist = task.checklist.map((step) => ({ ...step, done: false }))
+        if (task.progress !== null) patch.progress = removeField()
       }
       await updateRecord(
         currentWorkspace(),
@@ -378,6 +384,32 @@ export const useWorkStore = defineStore('work', () => {
         now,
       )
     }, 'Não foi possível salvar as dependências agora.')
+  }
+
+  /**
+   * Capa, etiquetas, checklist e porcentagem (ADR-093). Campo vazio sai do documento, para que
+   * tarefas que não usam esses campos continuem aceitas por regras que ainda não os conhecem.
+   */
+  function setCard(task: Task, changes: Partial<TaskCard>): Promise<boolean> {
+    return run(async () => {
+      const parsed = parseOrThrow(TaskCardSchema.partial().safeParse(changes))
+      const patch = Object.fromEntries(
+        (Object.keys(changes) as (keyof TaskCard)[]).map((key) => {
+          const value = parsed[key] ?? null
+          const empty = value === null || (Array.isArray(value) && value.length === 0)
+          return [key, empty ? removeField() : value]
+        }),
+      )
+      await updateRecord(
+        currentWorkspace(),
+        'tasks',
+        task.id,
+        task.version,
+        patch,
+        currentUid(),
+        new Date().toISOString(),
+      )
+    }, 'Não foi possível salvar o cartão agora.')
   }
 
   // ---------- Projetos ----------
@@ -698,6 +730,7 @@ export const useWorkStore = defineStore('work', () => {
     trashTask,
     restoreTask,
     setDependencies,
+    setCard,
     createProject,
     createProjectFromTemplate,
     createTemplate,

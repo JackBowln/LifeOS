@@ -4,7 +4,15 @@
  */
 export type CardDensity = 'comfortable' | 'compact'
 
-export const CARD_FIELD_KEYS = ['priority', 'project', 'due', 'recurrence'] as const
+export const CARD_FIELD_KEYS = [
+  'cover',
+  'labels',
+  'priority',
+  'project',
+  'due',
+  'recurrence',
+  'progress',
+] as const
 export type CardFieldKey = (typeof CARD_FIELD_KEYS)[number]
 
 export interface CardPrefs {
@@ -16,7 +24,15 @@ export const CARD_PREFS_KEY = 'lifeos.kanbanCards.v1'
 
 export const DEFAULT_CARD_PREFS: CardPrefs = {
   density: 'comfortable',
-  fields: { priority: true, project: true, due: true, recurrence: true },
+  fields: {
+    cover: true,
+    labels: true,
+    priority: true,
+    project: true,
+    due: true,
+    recurrence: true,
+    progress: true,
+  },
 }
 
 /** Lê o que foi salvo. Texto inválido, valores desconhecidos ou ausentes voltam ao padrão. */

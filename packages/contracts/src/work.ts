@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { CivilDateSchema, UtcInstantSchema } from './primitives'
 import { RecordBaseSchema } from './records'
+import { AttachmentSchema, IMAGE_CONTENT_TYPES } from './attachments'
 
 /** Status padrão do Kanban (Caixa de entrada é um módulo próprio, com itens em inboxItems). */
 export const TASK_STATUSES = ['todo', 'planned', 'doing', 'waiting', 'done'] as const
@@ -68,6 +69,71 @@ export const TaskDependenciesSchema = z
   .array(z.string().min(1))
   .max(MAX_DEPENDENCIES, `Use até ${MAX_DEPENDENCIES} dependências por tarefa`)
 
+// ---------- Aparência do cartão: capa, etiquetas e progresso (ADR-093) ----------
+
+export const TASK_LABELS_MAX = 5
+export const TASK_LABEL_NAME_MAX = 30
+export const TASK_CHECKLIST_MAX = 30
+/** Cores de identificação do tema (tokens `--hue-*`). A cor nunca vai sozinha: a etiqueta tem nome. */
+export const TASK_LABEL_COLORS = ['teal', 'indigo', 'amber', 'rose', 'sky', 'violet'] as const
+export type TaskLabelColor = (typeof TASK_LABEL_COLORS)[number]
+
+export const TaskLabelSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Dê um nome à etiqueta')
+    .max(TASK_LABEL_NAME_MAX, `Use até ${TASK_LABEL_NAME_MAX} caracteres na etiqueta`),
+  color: z.enum(TASK_LABEL_COLORS),
+})
+export type TaskLabel = z.infer<typeof TaskLabelSchema>
+
+export const ChecklistItemSchema = z.object({
+  id: z.string().min(1).max(64),
+  text: z
+    .string()
+    .trim()
+    .min(1, 'Escreva o passo')
+    .max(TITLE_MAX, `Use até ${TITLE_MAX} caracteres`),
+  done: z.boolean(),
+})
+export type ChecklistItem = z.infer<typeof ChecklistItemSchema>
+
+/**
+ * Campos do cartão. Opcionais em documentos antigos e, como `blockedBy`, fora de TaskDraftSchema:
+ * edições comuns não os apagam. Com checklist, o progresso vem dela; `progress` vale sem checklist.
+ */
+export const TaskCardSchema = z.object({
+  cover: AttachmentSchema.refine(
+    (cover) => (IMAGE_CONTENT_TYPES as readonly string[]).includes(cover.contentType),
+    'A capa precisa ser uma imagem',
+  )
+    .nullable()
+    .default(null),
+  labels: z
+    .array(TaskLabelSchema)
+    .max(TASK_LABELS_MAX, `Use até ${TASK_LABELS_MAX} etiquetas por tarefa`)
+    .refine(
+      (labels) =>
+        new Set(labels.map((label) => label.name.toLocaleLowerCase('pt-BR'))).size ===
+        labels.length,
+      'Esta tarefa já tem uma etiqueta com esse nome',
+    )
+    .default([]),
+  checklist: z
+    .array(ChecklistItemSchema)
+    .max(TASK_CHECKLIST_MAX, `Use até ${TASK_CHECKLIST_MAX} passos por tarefa`)
+    .default([]),
+  progress: z
+    .number('Use um número de 0 a 100')
+    .int('Use um número inteiro de 0 a 100')
+    .min(0, 'Use um número de 0 a 100')
+    .max(100, 'Use um número de 0 a 100')
+    .nullable()
+    .default(null),
+})
+export type TaskCard = z.infer<typeof TaskCardSchema>
+
 /** Dados editáveis de uma tarefa, vindos do formulário. Campos de autoria não entram aqui. */
 export const TaskDraftSchema = z
   .object({
@@ -105,6 +171,7 @@ export const TaskSchema = RecordBaseSchema.extend({
    * Não entra em TaskDraftSchema: só setDependencies altera o campo, para edições comuns não o apagarem.
    */
   blockedBy: TaskDependenciesSchema.default([]),
+  ...TaskCardSchema.shape,
   recurrence: RecurrenceSchema.nullable().default(null),
   searchKey: z.string(),
   deletedAt: UtcInstantSchema.nullable(),

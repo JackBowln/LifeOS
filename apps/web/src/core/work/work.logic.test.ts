@@ -10,6 +10,7 @@ import {
   groupByStatus,
   projectProgress,
   addDaysTo,
+  taskProgress,
   tasksForView,
   timelineBarOf,
   timelinePositionOf,
@@ -38,6 +39,10 @@ function task(overrides: Partial<Task> & { id: string; title: string }): Task {
     origin: 'manual',
     blockedBy: [],
     recurrence: null,
+    cover: null,
+    labels: [],
+    checklist: [],
+    progress: null,
     searchKey: overrides.title.toLowerCase(),
     deletedAt: null,
     ...overrides,
@@ -301,5 +306,22 @@ describe('linha do tempo de projetos', () => {
       ),
     ).toEqual({ start: '2026-12-05', end: '2027-01-10' })
     expect(timelineRangeOf([], '2026-12-17')).toEqual({ start: '2026-12-10', end: '2026-12-24' })
+  })
+})
+
+describe('progresso do cartão (ADR-093)', () => {
+  const step = (id: string, done: boolean) => ({ id, text: id, done })
+
+  it('sem checklist nem porcentagem não há progresso', () => {
+    expect(taskProgress({ checklist: [], progress: null })).toBeNull()
+  })
+
+  it('porcentagem zero é um progresso, não ausência dele', () => {
+    expect(taskProgress({ checklist: [], progress: 0 })).toEqual({ percent: 0, text: '0%' })
+  })
+
+  it('com checklist, vale a checklist', () => {
+    const checklist = [step('a', true), step('b', false), step('c', false)]
+    expect(taskProgress({ checklist, progress: 90 })).toEqual({ percent: 33, text: '1 de 3' })
   })
 })

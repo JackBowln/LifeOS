@@ -16,7 +16,7 @@ describe('aparência dos cartões do Kanban (ADR-078)', () => {
       JSON.stringify({ density: 'compact', fields: { due: false, project: 'sim', extra: true } }),
     )
     expect(prefs.density).toBe('compact')
-    expect(prefs.fields).toEqual({ priority: true, project: true, due: false, recurrence: true })
+    expect(prefs.fields).toEqual({ ...DEFAULT_CARD_PREFS.fields, due: false })
     expect(parseCardPrefs(JSON.stringify({ density: 'gigante' })).density).toBe('comfortable')
   })
 })

@@ -51,6 +51,13 @@ const TEXT_PAIRS: [string, string][] = [
   ['warning-foreground', 'warning'],
   ['info-foreground', 'info'],
   ['popover-foreground', 'popover'],
+  // Etiquetas dos cartões (ADR-093).
+  ['hue-teal', 'card'],
+  ['hue-indigo', 'card'],
+  ['hue-amber', 'card'],
+  ['hue-rose', 'card'],
+  ['hue-sky', 'card'],
+  ['hue-violet', 'card'],
 ]
 
 describe.each([

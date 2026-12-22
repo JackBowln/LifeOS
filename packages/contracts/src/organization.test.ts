@@ -14,7 +14,7 @@ import {
   NoteDraftSchema,
   safeFileName,
   type CollectionField,
-} from './organization'
+} from './index'
 
 const FIELDS: CollectionField[] = [
   { key: 'artista', label: 'Artista', type: 'text', options: [] },

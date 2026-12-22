@@ -453,6 +453,59 @@ describe('tarefas: repetição (recurrence)', () => {
   })
 })
 
+describe('tarefas: capa, etiquetas e progresso (ADR-093)', () => {
+  const cover = {
+    id: 'a1',
+    name: 'praia.jpg',
+    contentType: 'image/jpeg',
+    size: 10,
+    path: 'workspaces/ws1/attachments/a1/praia.jpg',
+    thumbPath: 'workspaces/ws1/attachments/a1/miniatura-a1.jpg',
+    uploadedAt: NOW,
+  }
+  const labels = (total: number) =>
+    Array.from({ length: total }, (_, index) => ({ name: `e${index}`, color: 'teal' }))
+  const steps = (total: number) =>
+    Array.from({ length: total }, (_, index) => ({ id: `p${index}`, text: 'Passo', done: false }))
+
+  function edit(uid: string, changes: Record<string, unknown>) {
+    const db = env.authenticatedContext(uid).firestore()
+    return updateDoc(doc(db, 'workspaces/ws1/tasks/t1'), {
+      version: 1,
+      updatedBy: uid,
+      updatedAt: LATER,
+      ...changes,
+    })
+  }
+
+  it('editor grava os quatro campos numa tarefa antiga, que não os tinha', async () => {
+    await assertSucceeds(
+      edit('bob', { cover, labels: labels(5), checklist: steps(30), progress: 40 }),
+    )
+  })
+
+  it('leitor não grava', async () => {
+    await assertFails(edit('carol', { progress: 40 }))
+  })
+
+  it('capa de outro espaço, de outro tipo ou com chave extra é recusada', async () => {
+    await assertFails(
+      edit('bob', { cover: { ...cover, path: 'workspaces/ws2/attachments/a1/praia.jpg' } }),
+    )
+    await assertFails(edit('bob', { cover: { ...cover, contentType: 'application/pdf' } }))
+    await assertFails(edit('bob', { cover: { ...cover, link: 'https://exemplo.pt' } }))
+    await assertFails(edit('bob', { cover: 'https://exemplo.pt/capa.jpg' }))
+  })
+
+  it('listas acima do limite e porcentagem fora de 0 a 100 são recusadas', async () => {
+    await assertFails(edit('bob', { labels: labels(6) }))
+    await assertFails(edit('bob', { checklist: steps(31) }))
+    await assertFails(edit('bob', { progress: 101 }))
+    await assertFails(edit('bob', { progress: -1 }))
+    await assertFails(edit('bob', { progress: '40' }))
+  })
+})
+
 describe('tarefas: histórico de versões', () => {
   function entry(version: number, by = 'alice') {
     return {

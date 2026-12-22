@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   InboxCaptureSchema,
   ProjectDraftSchema,
+  TaskCardSchema,
   TaskDraftSchema,
+  TaskSchema,
   ProjectTemplateDraftSchema,
   TaskVersionSchema,
   searchKeyOf,
@@ -154,5 +156,71 @@ describe('modelo de projeto do usuário', () => {
     expect(ProjectTemplateDraftSchema.safeParse({ name: '  ', tasks: ['x'] }).success).toBe(false)
     const many = Array.from({ length: 51 }, (_, i) => `Tarefa ${i}`)
     expect(ProjectTemplateDraftSchema.safeParse({ name: 'Festa', tasks: many }).success).toBe(false)
+  })
+})
+
+describe('capa, etiquetas e progresso do cartão (ADR-093)', () => {
+  const cover = {
+    id: 'a1',
+    name: 'praia.jpg',
+    contentType: 'image/jpeg',
+    size: 10,
+    path: 'workspaces/ws1/attachments/a1/praia.jpg',
+    uploadedAt: '2026-12-01T10:00:00.000Z',
+  }
+
+  it('tarefa antiga, sem os campos novos, continua abrindo com os padrões', () => {
+    const old = {
+      id: 't1',
+      workspaceId: 'ws1',
+      state: 'active',
+      createdBy: 'a',
+      updatedBy: 'a',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+      version: 3,
+      schemaVersion: 1,
+      title: 'Antiga',
+      description: '',
+      status: 'todo',
+      priority: 'none',
+      projectId: null,
+      dueDate: null,
+      estimateMinutes: null,
+      completedAt: null,
+      origin: 'manual',
+      searchKey: 'antiga',
+      deletedAt: null,
+    }
+    expect(TaskSchema.parse(old)).toMatchObject({
+      cover: null,
+      labels: [],
+      checklist: [],
+      progress: null,
+    })
+  })
+
+  it('capa só aceita imagem', () => {
+    expect(TaskCardSchema.safeParse({ cover }).success).toBe(true)
+    expect(
+      TaskCardSchema.safeParse({ cover: { ...cover, contentType: 'application/pdf' } }).success,
+    ).toBe(false)
+  })
+
+  it('etiqueta exige nome e cor do tema, sem repetir nome e até 5', () => {
+    const label = (name: string, color = 'teal') => ({ name, color })
+    const ok = (labels: unknown[]) => TaskCardSchema.safeParse({ labels }).success
+    expect(ok([label('Casa'), label('Banco', 'rose')])).toBe(true)
+    expect(ok([label(' ')])).toBe(false)
+    expect(ok([label('Casa', '#ff0000')])).toBe(false)
+    expect(ok([label('Casa'), label('casa', 'sky')])).toBe(false)
+    expect(ok(['a', 'b', 'c', 'd', 'e', 'f'].map((name) => label(name)))).toBe(false)
+  })
+
+  it('porcentagem é um inteiro de 0 a 100', () => {
+    for (const progress of [0, 100, null])
+      expect(TaskCardSchema.safeParse({ progress }).success).toBe(true)
+    for (const progress of [-1, 101, 12.5])
+      expect(TaskCardSchema.safeParse({ progress }).success).toBe(false)
   })
 })

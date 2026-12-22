@@ -601,4 +601,93 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.getByRole('alert')).toContainText('Conclua antes: Juntar documentos')
     await expect(doing.getByRole('heading', { name: 'Pagar o seguro' })).toBeVisible()
   })
+
+  test('Kanban: capa, etiquetas e progresso ficam no cartão depois de recarregar (ADR-093)', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await createTask(page, 'Planejar viagem', { due: todayLisbon() })
+    await page.goto('/tarefas')
+    const card = page.locator('article', {
+      has: page.getByRole('heading', { name: 'Planejar viagem' }),
+    })
+    const status = page.getByRole('status')
+
+    await card.getByText('Capa e etiquetas', { exact: true }).click()
+    await card.getByLabel('Escolher capa de Planejar viagem').setInputFiles({
+      name: 'capa.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    })
+    await expect(status).toHaveText('Capa salva.')
+    const cover = card.getByRole('img', { name: 'Capa de Planejar viagem' })
+    await expect(cover).toBeVisible()
+
+    const labelName = card.getByLabel('Nova etiqueta de "Planejar viagem"')
+    await labelName.fill('Férias')
+    await card.getByLabel('Cor da nova etiqueta').selectOption('rose')
+    await card.getByRole('button', { name: 'Adicionar etiqueta' }).click()
+    const chips = card.getByRole('list', { name: 'Etiquetas', exact: true })
+    await expect(chips.getByText('Férias')).toHaveClass(/text-hue-rose/)
+    await expect(labelName).toHaveValue('')
+    // Nome repetido é recusado e o texto continua no campo.
+    await labelName.fill('férias')
+    await card.getByRole('button', { name: 'Adicionar etiqueta' }).click()
+    await expect(page.getByRole('alert')).toHaveText(
+      'Esta tarefa já tem uma etiqueta com esse nome',
+    )
+
+    await card.getByText('Progresso', { exact: true }).click()
+    const bar = card.getByRole('progressbar', { name: 'Progresso de Planejar viagem' })
+    await expect(bar).toHaveCount(0)
+    await card.getByLabel('Ou porcentagem').fill('40')
+    await card.getByLabel('Ou porcentagem').blur()
+    await expect(card.getByText('40%')).toBeVisible()
+    for (const text of ['Comprar passagem', 'Reservar hotel']) {
+      await card.getByLabel('Novo passo de "Planejar viagem"').fill(text)
+      await card.getByRole('button', { name: 'Adicionar passo' }).click()
+      await expect(card.getByRole('checkbox', { name: text })).toBeVisible()
+    }
+    await card.getByRole('checkbox', { name: 'Comprar passagem' }).click()
+    await expect(card.getByText('1 de 2')).toBeVisible()
+    await expect(bar).toHaveAttribute('aria-valuenow', '50')
+
+    // Editar a tarefa por outro caminho não apaga os campos do cartão.
+    await card.getByLabel('Mover "Planejar viagem"').selectOption('doing')
+    await expect(status).toHaveText(/Movida para/)
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme })
+      await page.reload()
+      await expect(cover).toBeVisible()
+      await expect(chips.getByText('Férias')).toBeVisible()
+      await expect(card.getByText('1 de 2')).toBeVisible()
+      await card.getByText('Capa e etiquetas', { exact: true }).click()
+      await card.getByText('Progresso', { exact: true }).click()
+      const add = card.getByRole('button', { name: 'Adicionar etiqueta' })
+      const [button, frame] = [await add.boundingBox(), await card.boundingBox()]
+      expect(button!.x + button!.width).toBeLessThanOrEqual(frame!.x + frame!.width)
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze()
+      expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
+    }
+
+    // Repetida e concluída, volta com os passos desmarcados.
+    await card.getByText('Repetição', { exact: true }).click()
+    await card.getByLabel('Repetição de "Planejar viagem"').selectOption('week')
+    await expect(status).toHaveText('Repetição atualizada.')
+    await card.getByRole('button', { name: 'Concluir' }).click()
+    await expect(card.getByText('0 de 2')).toBeVisible()
+
+    await page.getByRole('checkbox', { name: 'Etiquetas' }).uncheck()
+    await expect(chips).toHaveCount(0)
+    // O cartão mudou de coluna e voltou com os blocos fechados.
+    await card.getByText('Capa e etiquetas', { exact: true }).click()
+    await card.getByRole('button', { name: 'Remover capa' }).click()
+    await expect(status).toHaveText('Capa removida.')
+    await expect(cover).toHaveCount(0)
+  })
 })

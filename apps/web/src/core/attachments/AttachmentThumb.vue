@@ -7,7 +7,7 @@ import { readAttachment } from '@/core/attachments/attachments.repo'
  * Prévia de uma imagem na galeria. Lê os bytes com a sessão da pessoa e mostra por endereço local,
  * sem link público. Usa a miniatura quando ela existe; anexos antigos mostram a imagem inteira.
  */
-const props = defineProps<{ attachment: Attachment }>()
+const props = defineProps<{ attachment: Attachment; alt?: string }>()
 
 const source = computed(() =>
   props.attachment.thumbPath
@@ -51,7 +51,7 @@ onBeforeUnmount(release)
   <img
     v-if="url"
     :src="url"
-    :alt="attachment.name"
+    :alt="alt ?? attachment.name"
     class="h-32 w-full rounded-md bg-muted object-cover"
   />
   <p
