@@ -4,6 +4,7 @@ import {
   actualSeconds,
   canAdjust,
   dueAt,
+  focusByLink,
   focusSummary,
   formatClock,
   isDue,
@@ -33,6 +34,7 @@ function session(overrides: Partial<FocusSession> = {}): FocusSession {
     elapsedSeconds: 0,
     endedAt: null,
     adjustments: [],
+    link: null,
     deletedAt: null,
     ...overrides,
   } as FocusSession
@@ -167,5 +169,59 @@ describe('resumo do foco', () => {
     expect(summary.days.at(-1)).toEqual({ date: '2026-12-17', seconds: 1500 })
     expect(summary.days.at(-2)).toEqual({ date: '2026-12-16', seconds: 900 })
     expect(summary.days).toHaveLength(7)
+  })
+})
+
+describe('tempo por projeto e tarefa', () => {
+  const now = at('2026-12-17T18:00:00.000Z')
+  const task = { id: 't1', title: 'Escrever' }
+  const project = { id: 'p1', title: 'Livro' }
+  const done = (id: string, minutes: number, overrides: Partial<FocusSession> = {}) =>
+    session({
+      id,
+      status: 'completed',
+      runningSince: null,
+      elapsedSeconds: minutes * 60,
+      endedAt: START,
+      ...overrides,
+    })
+  const link = (value: Partial<NonNullable<FocusSession['link']>>) => ({
+    link: { workspaceId: 'w1', task: null, project: null, ...value },
+  })
+
+  it('cada sessão conta uma vez: grupos e tempo sem ligação somam o total', () => {
+    const result = focusByLink(
+      [
+        done('a', 25, link({ task, project })),
+        done('b', 10, link({ project })),
+        done('c', 5, link({ task: { id: 't2', title: 'Avulsa' } })),
+        done('d', 7),
+        done('e', 5, { ...link({ project }), kind: 'break' }),
+        session({ id: 'f', ...link({ project }) }),
+      ],
+      now,
+    )
+    expect(result.groups).toEqual([
+      { ...project, kind: 'project', seconds: 35 * 60, tasks: [{ ...task, seconds: 25 * 60 }] },
+      { id: 't2', title: 'Avulsa', kind: 'task', seconds: 5 * 60, tasks: [] },
+    ])
+    expect(result.unlinkedSeconds).toBe(7 * 60)
+    const sum = result.groups.reduce((total, group) => total + group.seconds, 0)
+    expect(sum + result.unlinkedSeconds).toBe(result.totalSeconds)
+  })
+
+  it('usa o nome da sessão mais recente e inclui os ajustes', () => {
+    const renamed = { ...project, title: 'Livro novo' }
+    const result = focusByLink(
+      [
+        done('a', 10, {
+          ...link({ project }),
+          adjustments: [{ at: START, seconds: -300, reason: 'Interrupção' }],
+        }),
+        done('b', 10, { ...link({ project: renamed }), startedAt: '2026-12-17T12:00:00.000Z' }),
+      ],
+      now,
+    )
+    expect(result.groups).toMatchObject([{ title: 'Livro novo', seconds: 15 * 60 }])
   })
 })

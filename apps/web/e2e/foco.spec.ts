@@ -56,4 +56,58 @@ test.describe('Fase 5: foco e pausas', () => {
     await expect(page.locator('p', { hasText: 'Hoje:' })).toContainText('0 sessões')
     await expect(page.getByText('Pausa', { exact: true }).first()).toBeVisible()
   })
+
+  test('sessões ligadas a tarefa e projeto somam cada minuto uma vez (LIFE-35)', async ({
+    page,
+  }) => {
+    await page.goto('/projetos')
+    await page.locator('#projeto-titulo').fill('Férias de julho')
+    await page.locator('#projeto-modelo').selectOption('viagem')
+    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
+    await expect(page.getByRole('status')).toHaveText(/Projeto criado com 5 tarefas/)
+    await page.goto('/foco')
+
+    const ligar = page.getByLabel('Tarefa ou projeto (opcional)')
+    /** Inicia ligado à opção, cancela e lança os minutos por ajuste, sem esperar o relógio. */
+    const registrar = async (opcao: string, assunto: string, minutos: string) => {
+      await page.locator('#foco-assunto').fill(assunto)
+      await ligar.selectOption({ label: opcao })
+      await page.getByRole('button', { name: 'Iniciar foco' }).click()
+      await expect(page.getByText(`Foco: ${assunto} · Em andamento`)).toBeVisible()
+      // A tela mostra o bloco antes da confirmação do servidor; recarregar antes dela o perderia.
+      await expect(page.getByText('Foco iniciado: 25 minutos.')).toBeVisible()
+      // Recarregar não perde a sessão nem a ligação, e não deixa iniciar outra por cima.
+      await page.reload()
+      await expect(page.getByText(/Projeto: Férias de julho$/).first()).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Iniciar foco' })).toHaveCount(0)
+      await page.getByRole('button', { name: 'Cancelar bloco' }).click()
+      await page.getByRole('button', { name: `Ajustar tempo de Foco: ${assunto}` }).click()
+      await page.locator('[id^="ajuste-min-"]').fill(minutos)
+      await page.locator('[id^="ajuste-motivo-"]').fill('Teste')
+      await page.getByRole('button', { name: 'Salvar ajuste' }).click()
+      await expect(page.getByText('Ajuste registrado no histórico.')).toBeVisible()
+    }
+    await registrar('Reservar hospedagem', 'Comparar hotéis', '10')
+    await registrar('Férias de julho', 'Definir datas', '5')
+
+    const grupos = page.getByRole('region', { name: 'Por projeto e tarefa' })
+    // 10 da tarefa + 5 do projeto = 15, e não 25.
+    await expect(grupos.getByText('Projeto: Férias de julho').locator('..')).toContainText('15 min')
+    await expect(grupos.getByText('Reservar hospedagem').locator('..')).toContainText('10 min')
+    await expect(grupos.getByText('Desde o início: 15 min')).toBeVisible()
+    await expect(page.locator('p', { hasText: 'Hoje:' })).toContainText('15 min')
+    await expect(
+      page.getByText('Tarefa: Reservar hospedagem · Projeto: Férias de julho'),
+    ).toBeVisible()
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações em /foco com ligações').toEqual([])
+    if (process.env.CAPTURA)
+      await page.screenshot({
+        path: `${process.env.CAPTURA}/life35-${test.info().project.name}.png`,
+        fullPage: true,
+      })
+  })
 })

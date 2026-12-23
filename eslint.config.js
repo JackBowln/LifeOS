@@ -36,6 +36,9 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
       'vue/multi-word-component-names': 'off',
+      // Existem em `window`: esquecer de declarar a função local chama a do navegador sem erro de tipo.
+      // `window.stop()` já cancelou todas as conexões da página ao abrir o Foco (LIFE-35).
+      'no-restricted-globals': ['error', 'stop', 'close', 'open', 'find', 'print', 'focus', 'blur'],
     },
   },
   prettier,

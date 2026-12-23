@@ -25,11 +25,20 @@ const base = {
 }
 
 describe('FocusStartSchema', () => {
+  it('a ligação precisa de uma tarefa ou de um projeto', () => {
+    const link = { workspaceId: 'w1', task: null, project: null }
+    const parse = (value: unknown) =>
+      FocusStartSchema.safeParse({ plannedMinutes: 25, link: value }).success
+    expect(parse(link)).toBe(false)
+    expect(parse({ ...link, project: { id: 'p1', title: 'Livro' } })).toBe(true)
+  })
+
   it('usa foco como padrão e aparamos o assunto', () => {
     expect(FocusStartSchema.parse({ plannedMinutes: 25, subject: '  Estudo ' })).toEqual({
       kind: 'focus',
       plannedMinutes: 25,
       subject: 'Estudo',
+      link: null,
     })
   })
 

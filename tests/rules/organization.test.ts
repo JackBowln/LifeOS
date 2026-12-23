@@ -617,6 +617,30 @@ describe('foco e pausas privados (ADR-046)', () => {
     )
   })
 
+  it('ligação com tarefa ou projeto: formato conferido e fixa depois de iniciar (ADR-121)', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const task = { id: 't1', title: 'Escrever' }
+    const project = { id: 'p1', title: 'Livro' }
+    const link = { workspaceId: 'w1', task, project }
+    const save = (id: string, value: unknown) =>
+      setDoc(doc(alice, `users/alice/focusSessions/${id}`), focusDoc('alice', id, { link: value }))
+    await assertSucceeds(save('l1', link))
+    await assertSucceeds(save('l2', { ...link, task: null }))
+    await assertSucceeds(save('l3', null))
+    await assertFails(save('l4', { ...link, task: null, project: null }))
+    await assertFails(save('l5', { ...link, project: { id: 'p1' } }))
+    await assertFails(save('l6', { ...link, extra: 1 }))
+    const paused = { status: 'paused', runningSince: null, elapsedSeconds: 60, version: 1 }
+    const ref = doc(alice, 'users/alice/focusSessions/l1')
+    await assertFails(updateDoc(ref, { ...paused, link: { ...link, task: null } }))
+    await assertSucceeds(updateDoc(ref, paused))
+    // Sessão antiga, sem o campo, continua podendo ser pausada.
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/focusSessions/l7'), focusDoc('alice', 'l7')),
+    )
+    await assertSucceeds(updateDoc(doc(alice, 'users/alice/focusSessions/l7'), paused))
+  })
+
   it('recusa corrida sem instante, minutos fora do limite e status desconhecido', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     await assertFails(

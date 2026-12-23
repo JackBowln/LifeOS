@@ -121,6 +121,59 @@ export function focusSummary(
   }
 }
 
+export interface FocusTotal {
+  id: string
+  title: string
+  seconds: number
+}
+
+export interface FocusGroup extends FocusTotal {
+  kind: 'project' | 'task'
+  /** Parte do tempo do projeto que veio de cada tarefa. Já está em `seconds`; não some de novo. */
+  tasks: FocusTotal[]
+}
+
+export interface FocusByLink {
+  totalSeconds: number
+  unlinkedSeconds: number
+  groups: FocusGroup[]
+}
+
+/**
+ * Tempo de foco por projeto, ou por tarefa sem projeto. Cada sessão entra em um grupo só, então os
+ * grupos mais o tempo sem ligação somam exatamente o total. O nome é o da sessão mais recente.
+ */
+export function focusByLink(sessions: FocusSession[], now: Date): FocusByLink {
+  const result: FocusByLink = { totalSeconds: 0, unlinkedSeconds: 0, groups: [] }
+  const groups = new Map<string, FocusGroup>()
+  const newestFirst = sessions
+    .filter(countsInSummary)
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
+  for (const session of newestFirst) {
+    const seconds = actualSeconds(session, now)
+    result.totalSeconds += seconds
+    const { task = null, project = null } = session.link ?? {}
+    const owner = project ?? task
+    if (!owner) {
+      result.unlinkedSeconds += seconds
+      continue
+    }
+    const kind = project ? 'project' : 'task'
+    const key = `${kind}:${owner.id}`
+    const group = groups.get(key) ?? { ...owner, kind, seconds: 0, tasks: [] }
+    groups.set(key, group)
+    group.seconds += seconds
+    if (!project || !task) continue
+    const known = group.tasks.find((item) => item.id === task.id)
+    if (known) known.seconds += seconds
+    else group.tasks.push({ ...task, seconds })
+  }
+  const bySeconds = (a: FocusTotal, b: FocusTotal) => b.seconds - a.seconds
+  result.groups = [...groups.values()].sort(bySeconds)
+  for (const group of result.groups) group.tasks.sort(bySeconds)
+  return result
+}
+
 /** Ajuste manual só faz sentido depois que a sessão terminou. */
 export function canAdjust(session: Pick<FocusSession, 'status'>): boolean {
   return session.status === 'completed' || session.status === 'cancelled'

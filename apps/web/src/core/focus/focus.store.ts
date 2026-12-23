@@ -54,13 +54,15 @@ export const useFocusStore = defineStore('focus', () => {
   /** Abre a assinatura das sessões da conta. Repetir com a mesma conta não faz nada. */
   function connect(id: string): void {
     if (id === uid) return
-    stop()
+    disconnect()
     uid = id
-    ready.value = true
     subs = [
       subscribeOrg({ uid: id }, 'focusSessions', FocusSessionSchema, {
         onData(list) {
           sessions.value = list
+          // Só depois da primeira resposta: antes dela, uma sessão já em andamento passaria
+          // despercebida, e iniciar outra contaria os mesmos minutos duas vezes.
+          ready.value = true
         },
         onError: reportError,
       }),
@@ -128,6 +130,7 @@ export const useFocusStore = defineStore('focus', () => {
   /** Inicia um bloco de foco ou pausa. Só uma sessão em andamento por vez. */
   function startSession(input: unknown): Promise<boolean> {
     return run(async () => {
+      if (!ready.value) throw new ValidationError('Aguarde o carregamento das sessões.')
       if (active.value) throw new ValidationError('Encerre a sessão atual antes de iniciar outra.')
       const draft = parse(FocusStartSchema, input)
       const by = currentUid()
@@ -138,13 +141,18 @@ export const useFocusStore = defineStore('focus', () => {
         kind: draft.kind,
         status: 'running',
         subject: draft.subject,
+        link: draft.link,
         plannedMinutes: draft.plannedMinutes,
         startedAt: now,
         runningSince: now,
         elapsedSeconds: 0,
         endedAt: null,
         adjustments: [],
-        searchKey: searchKeyOf(draft.subject),
+        searchKey: searchKeyOf(
+          draft.subject,
+          draft.link?.task?.title ?? '',
+          draft.link?.project?.title ?? '',
+        ),
       })
     }, 'Não foi possível iniciar agora.')
   }

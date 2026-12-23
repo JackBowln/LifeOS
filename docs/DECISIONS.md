@@ -1138,3 +1138,15 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Evolução calculada no cliente:** calendário do mês e taxa das últimas 12 semanas, por hábito. Usa os dias e a meta atuais; mudá-los recalcula o passado.
 - **Dias antes da criação** não contam mais como "não feito" nos quadradinhos de 14 dias.
 - **Regras:** os dois campos são opcionais, e os hábitos antigos continuam válidos. Publicar antes do site; sem elas, salvar um hábito falha.
+
+## ADR-121 — Foco ligado a tarefas e projetos
+
+- **Uma ligação por sessão** (`link` em `focusSessions`), escolhida ao iniciar: uma tarefa aberta ou um projeto do espaço ativo. Ligar a uma tarefa guarda também o projeto dela.
+- **Cada minuto conta uma vez:** a sessão entra em um grupo só, o do projeto ou o da tarefa sem projeto. O tempo das tarefas aparece dentro do projeto e já está no total dele. Os grupos mais o tempo sem ligação somam exatamente o total.
+- **Nomes e projeto daquele momento:** a sessão guarda os títulos, então o histórico não depende do espaço ativo nem de a tarefa ainda existir. Se a tarefa mudar de projeto, o tempo antigo fica no projeto antigo.
+- **A ligação não muda depois de iniciar**, e as regras garantem isso. Sessões antigas continuam válidas, sem ligação.
+- **Só inicia depois de carregar as sessões:** antes, dava para iniciar outra por cima de uma já em andamento e contar o mesmo período duas vezes.
+- **Defeito corrigido:** ao abrir, o Foco chamava `window.stop()` por engano e cancelava as conexões da página. Aberto direto pelo endereço, o app ficava sem os espaços da conta. O lint agora recusa esses nomes globais do navegador.
+- **Privacidade:** a sessão continua privada, mesmo ligada a uma tarefa de espaço compartilhado. Os outros membros não veem o tempo.
+- **Limites:** o tempo aparece só na página de Foco, e dois aparelhos que iniciem no mesmo instante ainda podem criar duas sessões.
+- **Regras:** publicar antes do site; sem elas, iniciar um bloco falha.

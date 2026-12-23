@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { UtcInstantSchema } from './primitives'
 import { PersonalRecordBaseSchema } from './organization'
+import { TITLE_MAX } from './work'
 
 /**
  * Sessões de foco e pausas (Fase 5, ADR-046). Ficam em users/{uid}/focusSessions, privadas.
@@ -31,6 +32,26 @@ const PlannedMinutesSchema = z
   .min(FOCUS_MINUTES_MIN, `Use pelo menos ${FOCUS_MINUTES_MIN} minuto`)
   .max(FOCUS_MINUTES_MAX, `Use até ${FOCUS_MINUTES_MAX} minutos`)
 
+const LinkedRecordSchema = z.object({
+  id: z.string().min(1).max(128),
+  title: z.string().min(1).max(TITLE_MAX),
+})
+
+/**
+ * Tarefa e projeto da sessão (ADR-121), com os nomes daquele momento. Ligar a uma tarefa guarda
+ * também o projeto dela, então o tempo não muda de projeto se a tarefa mudar depois.
+ */
+export const FocusLinkSchema = z
+  .object({
+    workspaceId: z.string().min(1).max(128),
+    task: LinkedRecordSchema.nullable(),
+    project: LinkedRecordSchema.nullable(),
+  })
+  .refine((link) => link.task !== null || link.project !== null, {
+    message: 'Escolha uma tarefa ou um projeto',
+  })
+export type FocusLink = z.infer<typeof FocusLinkSchema>
+
 export const FocusStartSchema = z.object({
   kind: z.enum(FOCUS_KINDS).default('focus'),
   plannedMinutes: PlannedMinutesSchema,
@@ -39,6 +60,7 @@ export const FocusStartSchema = z.object({
     .trim()
     .max(FOCUS_SUBJECT_MAX, `Use até ${FOCUS_SUBJECT_MAX} caracteres`)
     .default(''),
+  link: FocusLinkSchema.nullable().default(null),
 })
 export type FocusStart = z.output<typeof FocusStartSchema>
 
@@ -74,6 +96,8 @@ export const FocusSessionSchema = PersonalRecordBaseSchema.extend({
   kind: z.enum(FOCUS_KINDS),
   status: z.enum(FOCUS_STATUSES),
   subject: z.string().max(FOCUS_SUBJECT_MAX),
+  /** Ausente nas sessões anteriores à ADR-121. */
+  link: FocusLinkSchema.nullable().default(null),
   plannedMinutes: PlannedMinutesSchema,
   startedAt: UtcInstantSchema,
   runningSince: UtcInstantSchema.nullable(),

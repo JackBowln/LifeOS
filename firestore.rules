@@ -351,14 +351,33 @@ service cloud.firestore {
     }
 
     // Sessões de foco e pausas (ADR-046): tempo por instantes; ajustes só se acumulam (trilha).
+    // Tarefa e projeto da sessão (ADR-121): nulos ou { id, title }.
+    function focusRefOk(r) {
+      return r == null
+        || (r is map && r.keys().hasOnly(['id', 'title']) && r.keys().hasAll(['id', 'title'])
+          && r.id is string && r.id.size() >= 1 && r.id.size() <= 128
+          && r.title is string && r.title.size() >= 1 && r.title.size() <= 200);
+    }
+
+    function focusLinkOk(link) {
+      return link == null
+        || (link is map
+          && link.keys().hasOnly(['workspaceId', 'task', 'project'])
+          && link.keys().hasAll(['workspaceId', 'task', 'project'])
+          && link.workspaceId is string && link.workspaceId.size() >= 1 && link.workspaceId.size() <= 128
+          && focusRefOk(link.task) && focusRefOk(link.project)
+          && (link.task != null || link.project != null));
+    }
+
     function validFocus(uid, sessionId) {
       let d = request.resource.data;
       return personalOk(uid, sessionId)
-        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'status', 'subject', 'plannedMinutes', 'startedAt', 'runningSince', 'elapsedSeconds', 'endedAt', 'adjustments', 'searchKey', 'deletedAt'])
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'status', 'subject', 'link', 'plannedMinutes', 'startedAt', 'runningSince', 'elapsedSeconds', 'endedAt', 'adjustments', 'searchKey', 'deletedAt'])
         && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'status', 'subject', 'plannedMinutes', 'startedAt', 'runningSince', 'elapsedSeconds', 'endedAt', 'adjustments', 'searchKey', 'deletedAt'])
         && d.kind in ['focus', 'break']
         && d.status in ['running', 'paused', 'completed', 'cancelled']
         && d.subject is string && d.subject.size() <= 120
+        && focusLinkOk(d.get('link', null))
         && d.plannedMinutes is int && d.plannedMinutes >= 1 && d.plannedMinutes <= 240
         && d.startedAt is string
         && (d.runningSince == null || d.runningSince is string)
@@ -818,6 +837,7 @@ service cloud.firestore {
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedBy == uid
           && request.resource.data.adjustments.size() >= resource.data.adjustments.size()
+          && request.resource.data.get('link', null) == resource.data.get('link', null)
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
       }
