@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import type { HabitCheckin } from '@lifeos/contracts'
+import type { Habit, HabitCheckin } from '@lifeos/contracts'
 import {
   completionRate,
   currentStreak,
   dayState,
+  dueReminders,
+  groupByRoutine,
   isScheduled,
   lastDays,
   progressText,
   weekdayOf,
+  weeklyRates,
   type CheckinsByDate,
 } from './habits.logic'
 
@@ -137,15 +140,22 @@ describe('taxa de cumprimento', () => {
 
 describe('estado do dia', () => {
   it('distingue feito, parcial, falhou, pendente, pausa e folga', () => {
-    expect(dayState(WEEKDAYS, undefined, TODAY, TODAY)).toBe('pendente')
-    expect(dayState(WEEKDAYS, undefined, '2026-12-16', TODAY)).toBe('falhou')
-    expect(dayState(WEEKDAYS, checkin('2026-12-16'), '2026-12-16', TODAY)).toBe('feito')
-    expect(dayState(WEEKDAYS, checkin('2026-12-14', 'pausa'), '2026-12-14', TODAY)).toBe('pausa')
-    expect(dayState(WEEKDAYS, undefined, '2026-12-13', TODAY)).toBe('folga')
-    expect(dayState(READING, checkin('2026-12-16', 'feito', 3), '2026-12-16', TODAY)).toBe(
+    expect(dayState(WEEKDAYS, undefined, TODAY, TODAY, START)).toBe('pendente')
+    expect(dayState(WEEKDAYS, undefined, '2026-12-16', TODAY, START)).toBe('falhou')
+    expect(dayState(WEEKDAYS, checkin('2026-12-16'), '2026-12-16', TODAY, START)).toBe('feito')
+    expect(dayState(WEEKDAYS, checkin('2026-12-14', 'pausa'), '2026-12-14', TODAY, START)).toBe(
+      'pausa',
+    )
+    expect(dayState(WEEKDAYS, undefined, '2026-12-13', TODAY, START)).toBe('folga')
+    expect(dayState(READING, checkin('2026-12-16', 'feito', 3), '2026-12-16', TODAY, START)).toBe(
       'parcial',
     )
-    expect(dayState(READING, checkin(TODAY, 'feito', 3), TODAY, TODAY)).toBe('parcial')
+    expect(dayState(READING, checkin(TODAY, 'feito', 3), TODAY, TODAY, START)).toBe('parcial')
+  })
+
+  it('antes da criação e no futuro não há o que avaliar', () => {
+    expect(dayState(EVERY_DAY, undefined, '2026-12-15', TODAY, '2026-12-16')).toBe('fora')
+    expect(dayState(EVERY_DAY, undefined, '2026-12-18', TODAY, START)).toBe('fora')
   })
 })
 
@@ -155,5 +165,79 @@ describe('texto de progresso', () => {
     expect(progressText(WEEKDAYS, checkin('2026-12-16'))).toBe('Feito')
     expect(progressText(WEEKDAYS, checkin('2026-12-14', 'pausa'))).toBe('Pausado')
     expect(progressText(WEEKDAYS, undefined)).toBe('Sem registro')
+  })
+})
+
+describe('taxa por semana', () => {
+  it('separa as semanas pelo primeiro dia escolhido e respeita a criação', () => {
+    const checkins = indexOf(checkin('2026-12-10'), checkin('2026-12-14'), checkin('2026-12-15'))
+    const period = { today: TODAY, startDate: '2026-12-09', weekStart: 'monday' as const }
+    expect(weeklyRates(WEEKDAYS, checkins, period, 3)).toEqual([
+      { from: '2026-11-30', to: '2026-12-06', done: 0, scheduled: 0, rate: null },
+      // Criado na quarta, 9: valem 9, 10 e 11.
+      { from: '2026-12-07', to: '2026-12-13', done: 1, scheduled: 3, rate: 33 },
+      // Hoje (17) pendente e os dias futuros ficam fora.
+      { from: '2026-12-14', to: '2026-12-20', done: 2, scheduled: 3, rate: 67 },
+    ])
+    expect(weeklyRates(WEEKDAYS, checkins, { ...period, weekStart: 'sunday' }, 1)[0]?.from).toBe(
+      '2026-12-13',
+    )
+  })
+})
+
+function habit(id: string, overrides: Partial<Habit> = {}): Habit {
+  return {
+    ...EVERY_DAY,
+    id,
+    ownerId: 'u1',
+    name: id,
+    state: 'active',
+    createdBy: 'u1',
+    updatedBy: 'u1',
+    createdAt: '2026-08-01T10:00:00.000Z',
+    updatedAt: '2026-08-01T10:00:00.000Z',
+    version: 0,
+    schemaVersion: 1,
+    routine: null,
+    reminderTime: null,
+    searchKey: id,
+    deletedAt: null,
+    ...overrides,
+  }
+}
+
+describe('rotinas e lembretes', () => {
+  it('agrupa em manhã, ao longo do dia e noite, sem grupos vazios', () => {
+    const groups = groupByRoutine([
+      habit('noite', { routine: 'noite' }),
+      habit('solto'),
+      habit('manha', { routine: 'manha' }),
+    ])
+    expect(groups.map((group) => group.habits[0]?.id)).toEqual(['manha', 'solto', 'noite'])
+    expect(groupByRoutine([habit('solto')])).toHaveLength(1)
+  })
+
+  it('lembra só depois do horário, no fuso da pessoa, e para quando o hábito é feito', () => {
+    const list = [
+      habit('tarde', { reminderTime: '12:30' }),
+      habit('cedo', { reminderTime: '07:00' }),
+      habit('sem horário'),
+      habit('folga', { reminderTime: '07:00', weekdays: [0] }),
+      habit('arquivado', { reminderTime: '07:00', state: 'archived' }),
+    ]
+    const at = (iso: string, zone = 'Europe/Lisbon', done?: HabitCheckin) =>
+      dueReminders(
+        list,
+        (id) => (id === 'cedo' ? done : undefined),
+        new Date(iso),
+        TODAY,
+        zone,
+      ).map((item) => item.id)
+    expect(at('2026-12-17T06:59:00.000Z')).toEqual([])
+    expect(at('2026-12-17T07:00:00.000Z')).toEqual(['cedo'])
+    expect(at('2026-12-17T12:30:00.000Z')).toEqual(['cedo', 'tarde'])
+    expect(at('2026-12-17T12:30:00.000Z', 'America/Sao_Paulo')).toEqual(['cedo'])
+    expect(at('2026-12-17T07:00:00.000Z', 'Europe/Lisbon', checkin(TODAY))).toEqual([])
+    expect(at('2026-12-17T07:00:00.000Z', 'Europe/Lisbon', checkin(TODAY, 'pausa'))).toEqual([])
   })
 })

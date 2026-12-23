@@ -1127,3 +1127,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Formulário travado durante o envio:** a lista mostra o registro antes da confirmação do servidor, e limpar o formulário depois apagaria o que já se digitava.
 - **Regras:** duas coleções novas. Publicar antes do site; sem elas, a página de Estudos mostra erro.
 - **Limites:** sem sessões de estudo, pagamentos, instrutor em campo próprio, avisos na central nem no Hoje. Precisa de conexão para gravar.
+
+## ADR-120 — Hábitos: rotinas, lembretes no app e evolução
+
+- **Rotina é um campo do hábito** (`routine`: manhã, noite ou nenhuma), não um registro à parte. A página de Hábitos e o bloco do Hoje agrupam por ela.
+- **Lembrete é um horário** (`reminderTime`, HH:MM no fuso de preferência). Depois dele, um hábito de hoje ainda não feito aparece em uma barra em qualquer tela e na central de avisos. Concluir ou pausar tira o lembrete; "Dispensar por hoje" vale só para aquele aparelho.
+- **Desligar:** limpar o horário desliga um hábito; a regra `habito-lembrete` das preferências (ADR-039) desliga todos, na página de Hábitos ou em Automações.
+- **Só com o app aberto:** não há envio ao celular nem notificação do navegador. Isso depende da LIFE-65.
+- **Custo:** com os lembretes ligados, toda tela assina os hábitos e os check-ins do dia. Isso amplia a ADR-086, em que só o Hoje fazia essa leitura.
+- **Evolução calculada no cliente:** calendário do mês e taxa das últimas 12 semanas, por hábito. Usa os dias e a meta atuais; mudá-los recalcula o passado.
+- **Dias antes da criação** não contam mais como "não feito" nos quadradinhos de 14 dias.
+- **Regras:** os dois campos são opcionais, e os hábitos antigos continuam válidos. Publicar antes do site; sem elas, salvar um hábito falha.

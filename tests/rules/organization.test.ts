@@ -533,6 +533,17 @@ describe('hábitos privados (ADR-045)', () => {
     )
   })
 
+  it('rotina e lembrete são opcionais e só aceitam valores conhecidos (ADR-120)', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const save = (id: string, extra: Record<string, unknown>) =>
+      setDoc(doc(alice, `users/alice/habits/${id}`), habitDoc('alice', id, extra))
+    await assertSucceeds(save('r1', { routine: 'manha', reminderTime: '07:30' }))
+    await assertSucceeds(save('r2', { routine: null, reminderTime: null }))
+    await assertFails(save('r3', { routine: 'tarde', reminderTime: null }))
+    await assertFails(save('r4', { routine: null, reminderTime: '24:00' }))
+    await assertFails(save('r5', { routine: null, reminderTime: 730 }))
+  })
+
   it('não troca o tipo do dono do hábito nem a data de criação', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     await assertSucceeds(

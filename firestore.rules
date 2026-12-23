@@ -316,7 +316,7 @@ service cloud.firestore {
     function validHabit(uid, habitId) {
       let d = request.resource.data;
       return personalOk(uid, habitId)
-        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'name', 'kind', 'unit', 'target', 'weekdays', 'searchKey', 'deletedAt'])
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'name', 'kind', 'unit', 'target', 'weekdays', 'routine', 'reminderTime', 'searchKey', 'deletedAt'])
         && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'name', 'kind', 'unit', 'target', 'weekdays', 'searchKey', 'deletedAt'])
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
         && d.kind in ['binary', 'numeric', 'duration']
@@ -324,7 +324,11 @@ service cloud.firestore {
         && d.unit is string && d.unit.size() <= 20
         && d.target is number && d.target > 0 && d.target <= 100000
         && d.weekdays is list && d.weekdays.size() >= 1 && d.weekdays.size() <= 7
-        && d.weekdays.hasOnly([0, 1, 2, 3, 4, 5, 6]);
+        && d.weekdays.hasOnly([0, 1, 2, 3, 4, 5, 6])
+        // Rotina e lembrete são opcionais: hábitos antigos não têm os campos (ADR-120).
+        && d.get('routine', null) in [null, 'manha', 'noite']
+        && (d.get('reminderTime', null) == null
+          || (d.reminderTime is string && d.reminderTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')));
     }
 
     // Check-in de hábito (ADR-045): um por hábito e dia, com id determinístico e hábito existente.

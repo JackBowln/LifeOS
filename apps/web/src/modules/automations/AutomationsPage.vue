@@ -8,6 +8,7 @@ import { useOrganizationStore } from '@/core/organization/organization.store'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import { useApplicationsStore } from '@/core/career/applications.store'
 import { useApplicationsData } from '@/core/career/useApplicationsData'
+import { useHabitReminders } from '@/core/habits/useHabitReminders'
 import { todayIn } from '@/core/work/work.logic'
 import { evaluateRules, type AlertContext } from '@/core/automations/alert-rules'
 import { env } from '@/core/config/env'
@@ -26,6 +27,7 @@ const work = useWorkStore()
 const organization = useOrganizationStore()
 const applications = useApplicationsStore()
 const preferences = usePreferencesStore()
+const { due: habitReminders } = useHabitReminders()
 
 /** Avisos são recalculados quando os dados mudam; não há envio nem registro de execução. */
 const reports = computed(() => {
@@ -37,6 +39,7 @@ const reports = computed(() => {
     inboxItems: work.inboxItems,
     documents: organization.documents,
     applications: applications.applications,
+    habitReminders: habitReminders.value,
   }
   return evaluateRules(context, preferences.prefs.disabledAlertRules)
 })

@@ -1,15 +1,25 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { HABIT_KINDS, type Habit, type HabitKind } from '@lifeos/contracts'
+import {
+  HABIT_KINDS,
+  HABIT_ROUTINES,
+  type Habit,
+  type HabitKind,
+  type HabitRoutine,
+} from '@lifeos/contracts'
+import { HABIT_REMINDER_RULE } from '@/core/automations/alert-rules'
 import { useHabitsStore } from '@/core/habits/habits.store'
 import { useHabitsData } from '@/core/habits/useHabitsData'
 import {
   KIND_LABEL,
+  ROUTINE_LABEL,
   WEEKDAY_SHORT,
   completionRate,
   currentStreak,
   dayState,
+  groupByRoutine,
   habitsFor,
+  isDone,
   lastDays,
   progressText,
   type DayState,
@@ -18,6 +28,7 @@ import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
+import HabitEvolution from './HabitEvolution.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
@@ -49,6 +60,7 @@ const DAY_LABEL: Record<DayState, string> = {
   pendente: 'pendente',
   pausa: 'pausado',
   folga: 'folga',
+  fora: 'antes da criação',
 }
 
 const DAY_CLASS: Record<DayState, string> = {
@@ -58,6 +70,7 @@ const DAY_CLASS: Record<DayState, string> = {
   pendente: 'border border-dashed border-border',
   pausa: 'bg-muted-foreground/30',
   folga: 'bg-muted',
+  fora: 'border border-border',
 }
 
 const VIEW_LABEL = { active: 'Ativos', archived: 'Arquivados', deleted: 'Lixeira' } as const
@@ -73,6 +86,8 @@ const kind = ref<HabitKind>('binary')
 const unit = ref('')
 const target = ref('1')
 const weekdays = ref<number[]>([1, 2, 3, 4, 5])
+const routine = ref<HabitRoutine | ''>('')
+const reminderTime = ref('')
 
 const selected = computed(
   () => habits.habits.find((habit) => habit.id === selectedId.value) ?? null,
@@ -84,6 +99,27 @@ const visible = computed(() =>
 
 /** Hábitos ativos que valem hoje, na ordem em que foram criados ou alterados. */
 const todayList = computed(() => habitsFor(habits.habits, today.value))
+const todayGroups = computed(() =>
+  groupByRoutine(todayList.value).map((group) => ({
+    ...group,
+    done: group.habits.filter((habit) => isDone(habit, todayCheckin(habit))).length,
+  })),
+)
+
+/** Hábitos com histórico para mostrar: ativos primeiro, depois os arquivados. */
+const evolutionList = computed(() => [
+  ...byUpdatedDesc(habits.habits.filter((habit) => habit.state === 'active')),
+  ...byUpdatedDesc(habits.habits.filter((habit) => habit.state === 'archived')),
+])
+
+const remindersOn = computed(
+  () => !preferences.prefs.disabledAlertRules.includes(HABIT_REMINDER_RULE),
+)
+
+function setReminders(on: boolean): void {
+  const others = preferences.prefs.disabledAlertRules.filter((id) => id !== HABIT_REMINDER_RULE)
+  preferences.update({ disabledAlertRules: on ? others : [...others, HABIT_REMINDER_RULE] })
+}
 
 function todayCheckin(habit: Habit) {
   return habits.checkinsOf(habit.id).get(today.value)
@@ -115,7 +151,8 @@ function rateText(habit: Habit): string {
 }
 
 function stateOf(habit: Habit, date: string): DayState {
-  return dayState(habit, habits.checkinsOf(habit.id).get(date), date, today.value)
+  const checkin = habits.checkinsOf(habit.id).get(date)
+  return dayState(habit, checkin, date, today.value, startOf(habit))
 }
 
 function dayName(date: string): string {
@@ -124,6 +161,15 @@ function dayName(date: string): string {
 
 function weekdaysText(habit: Habit): string {
   return habit.weekdays.map((day) => WEEKDAY_SHORT[day]).join(', ')
+}
+
+function routineText(habit: Habit): string {
+  return [
+    habit.routine ? ROUTINE_LABEL[habit.routine] : '',
+    habit.reminderTime ? `lembrete às ${habit.reminderTime}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function targetText(habit: Habit): string {
@@ -172,6 +218,8 @@ function open(habit: Habit): void {
   unit.value = habit.unit
   target.value = String(habit.target)
   weekdays.value = [...habit.weekdays]
+  routine.value = habit.routine ?? ''
+  reminderTime.value = habit.reminderTime ?? ''
   feedback.value = null
   habits.clearActionError()
 }
@@ -183,6 +231,8 @@ function reset(): void {
   unit.value = ''
   target.value = '1'
   weekdays.value = [1, 2, 3, 4, 5]
+  routine.value = ''
+  reminderTime.value = ''
   habits.clearActionError()
 }
 
@@ -194,6 +244,8 @@ function draft() {
     unit: numeric ? unit.value : '',
     target: numeric ? Number(target.value) : 1,
     weekdays: weekdays.value,
+    routine: routine.value || null,
+    reminderTime: reminderTime.value || null,
   }
 }
 
@@ -243,89 +295,102 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
       <p v-else-if="todayList.length === 0" :class="emptyClass">
         Nenhum hábito programado para hoje.
       </p>
-      <ul v-else class="grid gap-x-8 border-b border-border md:grid-cols-2">
-        <li
-          v-for="habit in todayList"
-          :key="habit.id"
-          class="space-y-3 border-t border-border py-4"
-        >
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <p class="min-w-0 truncate font-medium">{{ habit.name }}</p>
-            <p class="text-xs text-muted-foreground">Sequência: {{ streakText(habit) }}</p>
-          </div>
-          <p class="text-sm text-muted-foreground">
-            {{ progressText(habit, todayCheckin(habit)) }}
-          </p>
-
-          <div v-if="habit.kind !== 'binary' && !isPaused(habit)" class="flex items-end gap-2">
-            <div class="space-y-1">
-              <label :for="`valor-${habit.id}`" class="text-sm font-medium">
-                Valor de hoje{{ habit.unit ? ` (${habit.unit})` : '' }}
-              </label>
-              <input
-                :id="`valor-${habit.id}`"
-                v-model="amounts[habit.id]"
-                type="number"
-                min="0"
-                step="any"
-                :class="fieldClass"
-                class="w-32"
-              />
+      <section
+        v-for="group in todayList.length ? todayGroups : []"
+        :key="group.title"
+        :aria-label="group.title"
+        class="space-y-2"
+      >
+        <h3 class="flex justify-between gap-2 text-sm font-semibold">
+          <span>{{ group.title }}</span>
+          <span class="font-normal text-muted-foreground"
+            >{{ group.done }} de {{ group.habits.length }} feitos</span
+          >
+        </h3>
+        <ul class="grid gap-x-8 border-b border-border md:grid-cols-2">
+          <li
+            v-for="habit in group.habits"
+            :key="habit.id"
+            class="space-y-3 border-t border-border py-4"
+          >
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <p class="min-w-0 truncate font-medium">{{ habit.name }}</p>
+              <p class="text-xs text-muted-foreground">Sequência: {{ streakText(habit) }}</p>
             </div>
-            <Button
-              size="sm"
-              :aria-label="`Registrar valor de hoje para ${habit.name}`"
-              :busy="habits.isBusy"
-              :disabled="!habits.ready"
-              @click="recordAmount(habit)"
-            >
-              Registrar
-            </Button>
-          </div>
+            <p class="text-sm text-muted-foreground">
+              {{ progressText(habit, todayCheckin(habit)) }}
+            </p>
 
-          <div class="flex flex-wrap gap-2">
-            <Button
-              v-if="habit.kind === 'binary' && !todayCheckin(habit)"
-              size="sm"
-              :aria-label="`Marcar ${habit.name} como feito hoje`"
-              :disabled="habits.isBusy || !habits.ready"
-              @click="record(habit, 'feito', 1)"
-            >
-              Marcar como feito
-            </Button>
-            <Button
-              v-if="!todayCheckin(habit)"
-              variant="ghost"
-              size="sm"
-              :aria-label="`Pausar ${habit.name} hoje`"
-              :disabled="habits.isBusy || !habits.ready"
-              @click="record(habit, 'pausa')"
-            >
-              Pausar hoje
-            </Button>
-            <Button
-              v-if="todayCheckin(habit) && !isPaused(habit)"
-              variant="outline"
-              size="sm"
-              :aria-label="`Desfazer registro de hoje de ${habit.name}`"
-              :disabled="habits.isBusy || !habits.ready"
-              @click="undo(habit)"
-            >
-              Desfazer
-            </Button>
-            <Button
-              v-if="isPaused(habit)"
-              variant="outline"
-              size="sm"
-              :aria-label="`Retomar ${habit.name} hoje`"
-              :disabled="habits.isBusy || !habits.ready"
-              @click="undo(habit)"
-            >
-              Retomar
-            </Button>
-          </div>
-        </li>
-      </ul>
+            <div v-if="habit.kind !== 'binary' && !isPaused(habit)" class="flex items-end gap-2">
+              <div class="space-y-1">
+                <label :for="`valor-${habit.id}`" class="text-sm font-medium">
+                  Valor de hoje{{ habit.unit ? ` (${habit.unit})` : '' }}
+                </label>
+                <input
+                  :id="`valor-${habit.id}`"
+                  v-model="amounts[habit.id]"
+                  type="number"
+                  min="0"
+                  step="any"
+                  :class="fieldClass"
+                  class="w-32"
+                />
+              </div>
+              <Button
+                size="sm"
+                :aria-label="`Registrar valor de hoje para ${habit.name}`"
+                :busy="habits.isBusy"
+                :disabled="!habits.ready"
+                @click="recordAmount(habit)"
+              >
+                Registrar
+              </Button>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <Button
+                v-if="habit.kind === 'binary' && !todayCheckin(habit)"
+                size="sm"
+                :aria-label="`Marcar ${habit.name} como feito hoje`"
+                :disabled="habits.isBusy || !habits.ready"
+                @click="record(habit, 'feito', 1)"
+              >
+                Marcar como feito
+              </Button>
+              <Button
+                v-if="!todayCheckin(habit)"
+                variant="ghost"
+                size="sm"
+                :aria-label="`Pausar ${habit.name} hoje`"
+                :disabled="habits.isBusy || !habits.ready"
+                @click="record(habit, 'pausa')"
+              >
+                Pausar hoje
+              </Button>
+              <Button
+                v-if="todayCheckin(habit) && !isPaused(habit)"
+                variant="outline"
+                size="sm"
+                :aria-label="`Desfazer registro de hoje de ${habit.name}`"
+                :disabled="habits.isBusy || !habits.ready"
+                @click="undo(habit)"
+              >
+                Desfazer
+              </Button>
+              <Button
+                v-if="isPaused(habit)"
+                variant="outline"
+                size="sm"
+                :aria-label="`Retomar ${habit.name} hoje`"
+                :disabled="habits.isBusy || !habits.ready"
+                @click="undo(habit)"
+              >
+                Retomar
+              </Button>
+            </div>
+          </li>
+        </ul>
+      </section>
     </section>
 
     <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -371,6 +436,9 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
               </span>
             </div>
             <p class="text-xs text-muted-foreground">Dias: {{ weekdaysText(habit) }}</p>
+            <p v-if="routineText(habit)" class="text-xs text-muted-foreground">
+              {{ routineText(habit) }}
+            </p>
             <p class="text-sm">Sequência: {{ streakText(habit) }} · Taxa: {{ rateText(habit) }}</p>
 
             <ol
@@ -513,6 +581,32 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
             </p>
           </fieldset>
 
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="space-y-1">
+              <label for="habito-rotina" class="text-sm font-medium">Rotina</label>
+              <select id="habito-rotina" v-model="routine" :class="fieldClass">
+                <option value="">Nenhuma</option>
+                <option v-for="option in HABIT_ROUTINES" :key="option" :value="option">
+                  {{ ROUTINE_LABEL[option] }}
+                </option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label for="habito-lembrete" class="text-sm font-medium">Lembrete (opcional)</label>
+              <input
+                id="habito-lembrete"
+                v-model="reminderTime"
+                type="time"
+                :class="fieldClass"
+                aria-describedby="habito-lembrete-ajuda"
+              />
+            </div>
+            <p id="habito-lembrete-ajuda" class="text-xs text-muted-foreground sm:col-span-2">
+              O lembrete aparece dentro do LifeOS, com o app aberto. Deixe o horário vazio para não
+              ser lembrado deste hábito.
+            </p>
+          </div>
+
           <div class="flex flex-wrap gap-2">
             <Button type="submit" :busy="habits.isBusy" :disabled="!habits.ready">
               {{ selected ? 'Salvar hábito' : 'Criar hábito' }}
@@ -520,7 +614,26 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
             <Button variant="ghost" type="button" @click="reset">Novo hábito</Button>
           </div>
         </form>
+
+        <label class="flex items-center gap-2 border-t border-border pt-4 text-sm">
+          <input
+            type="checkbox"
+            :checked="remindersOn"
+            @change="setReminders(($event.target as HTMLInputElement).checked)"
+          />
+          Mostrar lembretes de hábitos
+        </label>
       </section>
     </div>
+
+    <section
+      v-if="habits.loaded && evolutionList.length"
+      aria-labelledby="habitos-evolucao"
+      :class="sectionClass"
+      class="space-y-4"
+    >
+      <h2 id="habitos-evolucao" :class="sectionTitleClass">Evolução</h2>
+      <HabitEvolution :options="evolutionList" :today="today" :start-of="startOf" />
+    </section>
   </div>
 </template>

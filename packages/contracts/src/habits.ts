@@ -15,6 +15,17 @@ export type HabitKind = (typeof HABIT_KINDS)[number]
 export const CHECKIN_STATUSES = ['feito', 'pausa'] as const
 export type CheckinStatus = (typeof CHECKIN_STATUSES)[number]
 
+/** Momento do dia em que o hábito entra como rotina. Sem rotina = nulo. */
+export const HABIT_ROUTINES = ['manha', 'noite'] as const
+export type HabitRoutine = (typeof HABIT_ROUTINES)[number]
+
+/** Horário de parede HH:MM, no fuso de preferência. Nulo = sem lembrete. */
+const ReminderTimeSchema = z
+  .string()
+  .regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Informe um horário válido para o lembrete')
+  .nullable()
+  .default(null)
+
 export const HABIT_NAME_MAX = 120
 export const HABIT_UNIT_MAX = 20
 export const HABIT_TARGET_MAX = 100_000
@@ -41,6 +52,8 @@ export const HabitDraftSchema = z
       .max(HABIT_TARGET_MAX, `Use uma meta até ${HABIT_TARGET_MAX}`)
       .default(1),
     weekdays: WeekdaysSchema,
+    routine: z.enum(HABIT_ROUTINES).nullable().default(null),
+    reminderTime: ReminderTimeSchema,
   })
   /** Hábito binário tem meta 1 por definição: feito ou não feito. */
   .transform((draft) => ({ ...draft, target: draft.kind === 'binary' ? 1 : draft.target }))
@@ -52,6 +65,9 @@ export const HabitSchema = PersonalRecordBaseSchema.extend({
   unit: z.string().max(HABIT_UNIT_MAX),
   target: z.number().positive().max(HABIT_TARGET_MAX),
   weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+  /** Ausentes nos hábitos criados antes das rotinas (ADR-120). */
+  routine: z.enum(HABIT_ROUTINES).nullable().default(null),
+  reminderTime: ReminderTimeSchema,
   searchKey: z.string(),
   deletedAt: UtcInstantSchema.nullable(),
 })

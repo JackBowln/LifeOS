@@ -149,6 +149,8 @@ export const useHabitsStore = defineStore('habits', () => {
       unit: draft.unit,
       target: draft.target,
       weekdays: draft.weekdays,
+      routine: draft.routine,
+      reminderTime: draft.reminderTime,
       searchKey: habitSearchKey(draft),
     }
   }

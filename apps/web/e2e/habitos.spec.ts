@@ -151,4 +151,85 @@ test.describe('Fase 5: hábitos e check-ins', () => {
     await page.getByRole('checkbox', { name: 'Hábitos de hoje' }).uncheck()
     await expect(bloco).toHaveCount(0)
   })
+
+  test('rotinas, lembretes que podem ser desligados e evolução (LIFE-34)', async ({ page }) => {
+    // 00:00 já passou a qualquer hora do dia; 23:59 só no último minuto.
+    const criar = async (nome: string, rotina: string, hora: string) => {
+      await page.locator('#habito-nome').fill(nome)
+      await everyDay(page)
+      await page.getByLabel('Rotina', { exact: true }).selectOption(rotina)
+      await page.getByLabel('Lembrete (opcional)').fill(hora)
+      await page.getByRole('button', { name: 'Criar hábito' }).click()
+      await expect(page.getByRole('button', { name: `Editar hábito ${nome}` })).toBeVisible()
+      await expect(page.locator('#habito-nome')).toHaveValue('')
+    }
+    await criar('Alongar', 'manha', '00:00')
+    await criar('Ler', 'noite', '23:59')
+
+    const manha = page.getByRole('region', { name: 'Rotina matinal' })
+    await expect(manha.getByText('0 de 1 feitos')).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: 'Rotina noturna' }).getByText('Ler'),
+    ).toBeVisible()
+
+    // O lembrete aparece em outra tela, só para o horário que já passou.
+    const barra = page.getByRole('complementary', { name: 'Lembretes de hábitos' })
+    await page.goto('/hoje')
+    await expect(barra).toContainText('Alongar (00:00)')
+    await expect(barra).not.toContainText('Ler')
+    const bloco = page.getByTestId('widget-habitos')
+    await expect(bloco.getByRole('heading', { name: 'Rotina matinal' })).toBeVisible()
+    let results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'violações em /hoje com lembrete').toEqual([])
+
+    // Dispensar vale para o dia, mesmo recarregando.
+    await barra.getByRole('button', { name: 'Dispensar por hoje' }).click()
+    await expect(barra).toHaveCount(0)
+    await page.goto('/automacoes')
+    await expect(page.getByText('Lembrete das 00:00')).toBeVisible()
+    await expect(barra).toHaveCount(0)
+    await page.evaluate(() => localStorage.removeItem('lifeos.habit-reminders.dismissed'))
+
+    // A chave geral desliga em todas as telas e fica salva na conta.
+    await page.goto('/habitos')
+    await expect(barra).toBeVisible()
+    await page.getByRole('checkbox', { name: 'Mostrar lembretes de hábitos' }).uncheck()
+    await expect(barra).toHaveCount(0)
+    await page.goto('/automacoes')
+    await expect(
+      page.getByRole('checkbox', { name: 'Ativar Lembretes de hábitos' }),
+    ).not.toBeChecked()
+    await page.getByRole('checkbox', { name: 'Ativar Lembretes de hábitos' }).check()
+    await expect(barra).toBeVisible()
+
+    // Feito: o lembrete some, e o dia entra no calendário e na semana.
+    await page.goto('/habitos')
+    await page.getByRole('button', { name: 'Marcar Alongar como feito hoje' }).click()
+    await expect(barra).toHaveCount(0)
+    await expect(manha.getByText('1 de 1 feitos')).toBeVisible()
+    const evolucao = page.getByRole('region', { name: 'Evolução' })
+    await evolucao.getByLabel('Hábito').selectOption({ label: 'Alongar' })
+    // Criado hoje: só um dia do mês tem resultado, e os outros ficam sem dados.
+    await expect(evolucao.locator('td[data-date]').filter({ hasText: 'Feito' })).toHaveCount(1)
+    await expect(evolucao.locator('td[data-date]').filter({ hasText: 'Não feito' })).toHaveCount(0)
+    await expect(evolucao.getByText('100% (1 de 1)')).toBeVisible()
+
+    // Limpar o horário tira o lembrete só daquele hábito.
+    await page.getByRole('button', { name: 'Editar hábito Alongar' }).click()
+    await page.getByLabel('Lembrete (opcional)').fill('')
+    await page.getByRole('button', { name: 'Salvar hábito' }).click()
+    await expect(page.getByText('Hábito salvo.')).toBeVisible()
+    await expect(page.getByText('lembrete às 00:00')).toHaveCount(0)
+    await expect(page.getByText('lembrete às 23:59')).toBeVisible()
+
+    results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze()
+    expect(results.violations, 'violações em /habitos com evolução').toEqual([])
+    if (process.env.CAPTURA)
+      await page.screenshot({
+        path: `${process.env.CAPTURA}/life34-${test.info().project.name}.png`,
+        fullPage: true,
+      })
+  })
 })

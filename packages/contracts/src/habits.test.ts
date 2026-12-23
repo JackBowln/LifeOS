@@ -9,6 +9,14 @@ import {
 } from './index'
 
 describe('HabitDraftSchema', () => {
+  it('rotina e lembrete são opcionais; horário inválido é recusado', () => {
+    const base = { name: 'Ler', kind: 'binary', weekdays: [1] }
+    expect(HabitDraftSchema.parse(base)).toMatchObject({ routine: null, reminderTime: null })
+    expect(HabitDraftSchema.safeParse({ ...base, reminderTime: '23:59' }).success).toBe(true)
+    expect(HabitDraftSchema.safeParse({ ...base, reminderTime: '24:00' }).success).toBe(false)
+    expect(HabitDraftSchema.safeParse({ ...base, routine: 'tarde' }).success).toBe(false)
+  })
+
   it('aceita um hábito numérico com dias escolhidos e normaliza a ordem', () => {
     const draft = HabitDraftSchema.parse({
       name: '  Ler  ',

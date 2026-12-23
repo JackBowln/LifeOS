@@ -2,6 +2,7 @@ import {
   isTaskDone,
   type Application,
   type Document,
+  type Habit,
   type InboxItem,
   type Project,
   type Task,
@@ -28,6 +29,8 @@ export interface AlertContext {
   documents?: Document[]
   /** Candidaturas de emprego do usuário. Ausente = nada para avisar. */
   applications?: Application[]
+  /** Hábitos com o horário do lembrete já passado (`dueReminders`). Ausente = nada para avisar. */
+  habitReminders?: Habit[]
 }
 
 export interface AlertItem {
@@ -45,6 +48,9 @@ export interface AlertRuleDefinition {
   href: string
   evaluate: (context: AlertContext) => AlertItem[]
 }
+
+/** Desligar esta regra desliga todos os lembretes de hábitos, em qualquer tela. */
+export const HABIT_REMINDER_RULE = 'habito-lembrete'
 
 const DAY_MS = 86_400_000
 const WAITING_DAYS = 7
@@ -126,6 +132,19 @@ export const ALERT_RULES: readonly AlertRuleDefinition[] = [
           detail: `Pendente há ${daysSince(item.createdAt, now)} dias`,
           href: '/caixa-de-entrada',
         })),
+  },
+  {
+    id: HABIT_REMINDER_RULE,
+    title: 'Lembretes de hábitos',
+    description: 'Hábitos de hoje ainda não feitos, depois do horário que você escolheu.',
+    href: '/habitos',
+    evaluate: ({ habitReminders = [] }) =>
+      habitReminders.map((habit) => ({
+        key: `${HABIT_REMINDER_RULE}:${habit.id}`,
+        title: habit.name,
+        detail: `Lembrete das ${habit.reminderTime}`,
+        href: '/habitos',
+      })),
   },
   {
     id: 'candidatura-sem-retorno',
