@@ -1,9 +1,17 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app'
 import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth'
-import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore'
+import {
+  connectFirestoreEmulator,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore'
 import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions'
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage'
 import { env } from '@/core/config/env'
+import { deviceCopyOwner } from '@/core/offline/device-copy'
 import { resolveFirebaseMode, type FirebaseMode } from './mode'
 
 /** Região das funções. Alinhada aos dados na Europa (ADR-017). */
@@ -59,7 +67,12 @@ export function getFirebase(): FirebaseServices {
 
   const app = getApps().length > 0 ? getApp() : initializeApp(config)
   const auth = getAuth(app)
-  const db = getFirestore(app)
+  // A cópia no aparelho só existe quando a pessoa a ligou nas configurações (ADR-113).
+  const db = deviceCopyOwner()
+    ? initializeFirestore(app, {
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+      })
+    : getFirestore(app)
   const functions = getFunctions(app, FUNCTIONS_REGION)
   const storage = getStorage(app)
 

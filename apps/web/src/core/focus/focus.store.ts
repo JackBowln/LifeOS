@@ -13,7 +13,7 @@ import {
 import { controlFieldsFor } from '@/core/organization/organization.logic'
 import { createOrg, subscribeOrg, updateOrg } from '@/core/organization/organization.repo'
 import { ValidationError } from '@/core/work/work.store'
-import { ConflictError, newRecordId, type Subscription } from '@/core/work/work.repo'
+import { ExpectedError, newRecordId, type Subscription } from '@/core/work/work.repo'
 import { canAdjust, plannedSeconds, recordedSeconds } from './focus.logic'
 
 const ACTIVE = ['running', 'paused'] as const
@@ -84,7 +84,7 @@ export const useFocusStore = defineStore('focus', () => {
       await action()
       return true
     } catch (cause) {
-      const keepMessage = cause instanceof ValidationError || cause instanceof ConflictError
+      const keepMessage = cause instanceof ValidationError || cause instanceof ExpectedError
       actionError.value = keepMessage ? cause.message : fallback
       return false
     } finally {

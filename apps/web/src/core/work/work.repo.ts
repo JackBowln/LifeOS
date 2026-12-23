@@ -8,13 +8,16 @@ import {
   orderBy,
   query,
   runTransaction,
-  setDoc,
-  type DocumentReference,
-  type QueryDocumentSnapshot,
   writeBatch,
+  type DocumentReference,
+  type Query,
 } from 'firebase/firestore'
 import type { z } from 'zod'
 import { getFirebase } from '@/core/firebase/firebase'
+import { ConflictError } from '@/core/offline/errors'
+import { assertOnline, withinReach } from '@/core/offline/network'
+import { outbox, type NewWrite } from '@/core/offline/outbox'
+import { splitRemoved, writeOrQueue } from '@/core/offline/write'
 
 /** Coleções de trabalho por espaço. Nomes espelham as regras (firestore.rules). */
 export const WORK_COLLECTIONS = {
@@ -25,12 +28,10 @@ export const WORK_COLLECTIONS = {
 } as const
 export type WorkCollection = keyof typeof WORK_COLLECTIONS
 
-export class ConflictError extends Error {
-  constructor() {
-    super('Este item foi alterado em outro lugar. Atualize a tela e tente de novo.')
-    this.name = 'ConflictError'
-  }
-}
+const pathOf = (workspaceId: string, name: WorkCollection) =>
+  `workspaces/${workspaceId}/${WORK_COLLECTIONS[name]}`
+
+export { ConflictError, ExpectedError } from '@/core/offline/errors'
 
 /** Função que cancela a assinatura em tempo real. */
 export type Subscription = () => void
@@ -53,20 +54,44 @@ export function subscribeCollection<S extends z.ZodType>(
     collection(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name]),
     orderBy('updatedAt', 'desc'),
   )
-  return onSnapshot(
+  return subscribeWithOutbox(ref, pathOf(workspaceId, name), schema, handlers)
+}
+
+/** Assina a consulta e mostra por cima dela o que ainda espera envio (ADR-113). */
+export function subscribeWithOutbox<S extends z.ZodType>(
+  ref: Query,
+  path: string,
+  schema: S,
+  handlers: {
+    onData(items: z.infer<S>[], invalid: number): void
+    onError(message: string): void
+  },
+): Subscription {
+  let stored: Record<string, unknown>[] | null = null
+  const emit = (countInvalid: boolean) => {
+    if (!stored) return
+    const items: z.infer<S>[] = []
+    let invalid = 0
+    for (const data of outbox.overlay(path, stored)) {
+      const parsed = schema.safeParse(data)
+      if (parsed.success) items.push(parsed.data as z.infer<S>)
+      else invalid += 1
+    }
+    handlers.onData(items, countInvalid ? invalid : 0)
+  }
+  const stopQueue = outbox.onChange(() => emit(false))
+  const stopQuery = onSnapshot(
     ref,
     (snapshot) => {
-      const items: z.infer<S>[] = []
-      let invalid = 0
-      snapshot.docs.forEach((document: QueryDocumentSnapshot) => {
-        const parsed = schema.safeParse(document.data())
-        if (parsed.success) items.push(parsed.data as z.infer<S>)
-        else invalid += 1
-      })
-      handlers.onData(items, invalid)
+      stored = snapshot.docs.map((document) => document.data())
+      emit(true)
     },
     () => handlers.onError('Não foi possível carregar agora. Verifique sua conexão.'),
   )
+  return () => {
+    stopQueue()
+    stopQuery()
+  }
 }
 
 export function newRecordId(): string {
@@ -80,8 +105,7 @@ export async function createRecord(
   id: string,
   data: Record<string, unknown>,
 ): Promise<void> {
-  const { db } = getFirebase()
-  await setDoc(doc(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name], id), data)
+  await createRecordsBatch(workspaceId, name, [{ id, data }])
 }
 
 /** Sentinela que remove um campo do documento num update (usado para retirar a repetição). */
@@ -100,11 +124,29 @@ export async function createRecordsBatch(
   records: { id: string; data: Record<string, unknown> }[],
 ): Promise<void> {
   const { db } = getFirebase()
-  const batch = writeBatch(db)
-  for (const record of records) {
-    batch.set(doc(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name], record.id), record.data)
+  const path = pathOf(workspaceId, name)
+  await writeOrQueue(
+    records.map(({ id, data }) => creationOf(path, id, data)),
+    () => {
+      const batch = writeBatch(db)
+      for (const { id, data } of records) batch.set(doc(db, path, id), data)
+      return withinReach(batch.commit())
+    },
+  )
+}
+
+/** Registro novo na forma que a fila guarda. */
+export function creationOf(path: string, id: string, data: Record<string, unknown>): NewWrite {
+  return {
+    path,
+    id,
+    uid: String(data.createdBy),
+    kind: 'create',
+    base: 0,
+    ...splitRemoved(data),
+    at: String(data.updatedAt),
+    history: 'never',
   }
-  await batch.commit()
 }
 
 /**
@@ -137,7 +179,7 @@ export const HISTORY_FIELDS: Partial<Record<WorkCollection, readonly string[]>> 
 }
 
 /** Versão anterior de um registro: o conteúdo editável que estava gravado antes da alteração. */
-function historyEntryOf(
+export function historyEntryOf(
   name: WorkCollection,
   data: Record<string, unknown>,
   version: number,
@@ -155,6 +197,7 @@ export async function fetchHistory(
   name: WorkCollection,
   id: string,
 ): Promise<Record<string, unknown>[]> {
+  assertOnline()
   const { db } = getFirebase()
   const snapshot = await getDocs(
     query(
@@ -195,28 +238,48 @@ export async function updateRecords(
   now: string,
 ): Promise<void> {
   const { db } = getFirebase()
-  const refOf = (id: string) => doc(db, 'workspaces', workspaceId, WORK_COLLECTIONS[name], id)
-  await runTransaction(db, async (transaction) => {
-    const snapshots = await Promise.all(records.map(({ id }) => transaction.get(refOf(id))))
-    records.forEach(({ id, expectedVersion, changes, history = true }, index) => {
-      const data = snapshots[index]?.data()
-      if (!data) throw new Error('Item não encontrado.')
-      if (data.version !== expectedVersion) throw new ConflictError()
-      if (history && HISTORY_FIELDS[name]) {
-        // A versão anterior é gravada na mesma transação: sem alteração sem histórico.
-        transaction.set(
-          doc(refOf(id), 'history', String(expectedVersion)),
-          historyEntryOf(name, data, expectedVersion),
-        )
-      }
-      transaction.update(refOf(id), {
-        ...changes,
-        version: expectedVersion + 1,
-        updatedBy: uid,
-        updatedAt: now,
+  const path = pathOf(workspaceId, name)
+  const refOf = (id: string) => doc(db, path, id)
+  const current = records.map((record) => ({
+    ...record,
+    expectedVersion: outbox.currentVersion(path, record.id, record.expectedVersion),
+  }))
+  const direct = () =>
+    runTransaction(db, async (transaction) => {
+      const snapshots = await Promise.all(current.map(({ id }) => transaction.get(refOf(id))))
+      current.forEach(({ id, expectedVersion, changes, history = true }, index) => {
+        const data = snapshots[index]?.data()
+        if (!data) throw new Error('Item não encontrado.')
+        if (data.version !== expectedVersion) throw new ConflictError()
+        if (history && HISTORY_FIELDS[name]) {
+          // A versão anterior é gravada na mesma transação: sem alteração sem histórico.
+          transaction.set(
+            doc(refOf(id), 'history', String(expectedVersion)),
+            historyEntryOf(name, data, expectedVersion),
+          )
+        }
+        transaction.update(refOf(id), {
+          ...changes,
+          version: expectedVersion + 1,
+          updatedBy: uid,
+          updatedAt: now,
+        })
       })
     })
-  })
+  // Na fila, cada registro vai sozinho: um conflito num cartão não segura os outros.
+  await writeOrQueue(
+    current.map(({ id, expectedVersion, changes, history = true }) => ({
+      path,
+      id,
+      uid,
+      kind: 'update' as const,
+      base: expectedVersion,
+      ...splitRemoved(changes),
+      at: now,
+      history: history ? ('rule' as const) : ('never' as const),
+    })),
+    direct,
+  )
 }
 
 /**
@@ -232,6 +295,10 @@ export async function processInboxItemRecord(
   uid: string,
   now: string,
 ): Promise<void> {
+  // Tarefa e item mudam juntos: na fila, um poderia chegar sem o outro.
+  assertOnline()
+  if (outbox.find(pathOf(workspaceId, 'inboxItems'), itemId))
+    throw new ConflictError('Espere o envio das alterações deste item e tente de novo.')
   const { db } = getFirebase()
   const itemRef: DocumentReference = doc(
     db,

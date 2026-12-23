@@ -15,3 +15,20 @@ export function keepsVersion(
 ): boolean {
   return current.updatedBy !== uid || windowOf(current.updatedAt) !== windowOf(now)
 }
+
+/**
+ * O que vai para o histórico, ou nulo quando não precisa. Escolhe os campos sem validar: uma nota antiga
+ * fora do contrato ainda pode ser corrigida.
+ */
+export function noteHistoryEntry(
+  stored: Record<string, unknown>,
+  uid: string,
+  now: string,
+  always: boolean,
+): Record<string, unknown> | null {
+  const { version, title, body, tags, updatedBy, updatedAt } = stored
+  const current = { updatedAt: String(updatedAt), updatedBy: String(updatedBy) }
+  return always || keepsVersion(current, uid, now)
+    ? { version, title, body, tags, updatedBy, updatedAt }
+    : null
+}

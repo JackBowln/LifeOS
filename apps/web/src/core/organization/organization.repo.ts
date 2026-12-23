@@ -4,18 +4,25 @@ import {
   doc,
   getDocs,
   limit,
-  onSnapshot,
   orderBy,
   query,
   runTransaction,
   setDoc,
   where,
   writeBatch,
-  type QueryDocumentSnapshot,
 } from 'firebase/firestore'
 import type { z } from 'zod'
 import { getFirebase } from '@/core/firebase/firebase'
-import { ConflictError, type Subscription } from '@/core/work/work.repo'
+import { assertOnline } from '@/core/offline/network'
+import { outbox } from '@/core/offline/outbox'
+import { splitRemoved, writeOrQueue } from '@/core/offline/write'
+import { noteHistoryEntry } from '@/core/notes/note-history'
+import {
+  ConflictError,
+  creationOf,
+  subscribeWithOutbox,
+  type Subscription,
+} from '@/core/work/work.repo'
 
 /**
  * Acesso ao Firestore da organização pessoal (ADR-041 a ADR-043). Notas, coleções e itens ficam
@@ -73,20 +80,7 @@ export function subscribeOrg<S extends z.ZodType>(
           where(byField.field, '<=', byField.to),
         )
       : query(base, where(byField.field, '==', byField.value))
-  return onSnapshot(
-    ref,
-    (snapshot) => {
-      const items: z.infer<S>[] = []
-      let invalid = 0
-      snapshot.docs.forEach((document: QueryDocumentSnapshot) => {
-        const parsed = schema.safeParse(document.data())
-        if (parsed.success) items.push(parsed.data as z.infer<S>)
-        else invalid += 1
-      })
-      handlers.onData(items, invalid)
-    },
-    () => handlers.onError('Não foi possível carregar agora. Verifique sua conexão.'),
-  )
+  return subscribeWithOutbox(ref, pathOf(owner, name), schema, handlers)
 }
 
 export async function createOrg(
@@ -95,14 +89,15 @@ export async function createOrg(
   id: string,
   data: Record<string, unknown>,
 ): Promise<void> {
+  assertOnline()
   const { db } = getFirebase()
   await setDoc(doc(db, pathOf(owner, name), id), data)
 }
 
 /**
  * Atualiza com controle de concorrência otimista: só grava se a versão ainda for a esperada.
- * Mesmo contrato de updateRecord (work.repo). `keep` devolve o que vai para o histórico, na mesma
- * transação, ou nulo quando a versão atual não precisa ser guardada.
+ * Mesmo contrato de updateRecord (work.repo). Só as notas têm fila sem conexão (ADR-113) e histórico:
+ * `history` diz se a versão substituída é guardada pela regra das notas ou sempre.
  */
 export async function updateOrg(
   owner: Owner,
@@ -112,25 +107,38 @@ export async function updateOrg(
   changes: Record<string, unknown>,
   uid: string,
   now: string,
-  keep?: (current: Record<string, unknown>) => Record<string, unknown> | null,
+  history: 'never' | 'rule' | 'always' = 'never',
 ): Promise<number> {
+  if (name !== 'notes') assertOnline()
   const { db } = getFirebase()
-  const ref = doc(db, pathOf(owner, name), id)
-  return runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(ref)
-    if (!snapshot.exists()) throw new Error('Item não encontrado.')
-    const current = snapshot.data()
-    if (current.version !== expectedVersion) throw new ConflictError()
-    const kept = keep?.(current)
-    if (kept) transaction.set(doc(ref, 'history', String(expectedVersion)), kept)
-    transaction.update(ref, {
-      ...changes,
-      version: expectedVersion + 1,
-      updatedBy: uid,
-      updatedAt: now,
+  const path = pathOf(owner, name)
+  const ref = doc(db, path, id)
+  const base = outbox.currentVersion(path, id, expectedVersion)
+  const direct = () =>
+    runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(ref)
+      if (!snapshot.exists()) throw new Error('Item não encontrado.')
+      const current = snapshot.data()
+      if (current.version !== base) throw new ConflictError()
+      const kept =
+        history === 'never' ? null : noteHistoryEntry(current, uid, now, history === 'always')
+      if (kept) transaction.set(doc(ref, 'history', String(base)), kept)
+      transaction.update(ref, {
+        ...changes,
+        version: base + 1,
+        updatedBy: uid,
+        updatedAt: now,
+      })
     })
-    return expectedVersion + 1
-  })
+  if (name !== 'notes') {
+    await direct()
+    return base + 1
+  }
+  const queued = await writeOrQueue(
+    [{ path, id, uid, kind: 'update', base, ...splitRemoved(changes), at: now, history }],
+    direct,
+  )
+  return queued ? base : base + 1
 }
 
 /**
@@ -142,6 +150,7 @@ export async function fetchOrgHistory(
   name: OrgName,
   id: string,
 ): Promise<Record<string, unknown>[]> {
+  assertOnline()
   const { db } = getFirebase()
   const snapshot = await getDocs(
     query(
@@ -161,12 +170,19 @@ export async function createOrgIfAbsent(
   data: Record<string, unknown>,
 ): Promise<void> {
   const { db } = getFirebase()
-  const ref = doc(db, pathOf(owner, name), id)
-  await runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(ref)
-    if (snapshot.exists()) throw new ConflictError()
-    transaction.set(ref, data)
-  })
+  const path = pathOf(owner, name)
+  const ref = doc(db, path, id)
+  const direct = () =>
+    runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(ref)
+      if (snapshot.exists()) throw new ConflictError()
+      transaction.set(ref, data)
+    })
+  if (name === 'notes') await writeOrQueue([creationOf(path, id, data)], direct)
+  else {
+    assertOnline()
+    await direct()
+  }
 }
 
 /**
@@ -179,12 +195,14 @@ export async function upsertOrg(
   id: string,
   data: Record<string, unknown>,
 ): Promise<void> {
+  assertOnline()
   const { db } = getFirebase()
   await setDoc(doc(db, pathOf(owner, name), id), data)
 }
 
 /** Apaga um registro de forma definitiva. Só para dados sem histórico, como check-ins desfeitos. */
 export async function deleteOrg(owner: Owner, name: OrgName, id: string): Promise<void> {
+  assertOnline()
   const { db } = getFirebase()
   await deleteDoc(doc(db, pathOf(owner, name), id))
 }
@@ -195,6 +213,7 @@ export async function createOrgBatch(
   name: OrgName,
   records: { id: string; data: Record<string, unknown> }[],
 ): Promise<void> {
+  assertOnline()
   const { db } = getFirebase()
   const batch = writeBatch(db)
   for (const record of records) {

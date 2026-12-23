@@ -29,7 +29,7 @@ import {
   type NoteVersion,
 } from '@lifeos/contracts'
 import { ValidationError } from '@/core/work/work.store'
-import { ConflictError, newRecordId, type Subscription } from '@/core/work/work.repo'
+import { ConflictError, ExpectedError, newRecordId, type Subscription } from '@/core/work/work.repo'
 import {
   createOrg,
   createOrgBatch,
@@ -41,7 +41,6 @@ import {
   type Owner,
 } from './organization.repo'
 import type { NoteFields, NoteSaveOutcome } from '@/core/notes/note-draft'
-import { keepsVersion } from '@/core/notes/note-history'
 import { rowsToWrite, type DuplicatePolicy, type ImportRow } from './collection-io'
 import { byUpdatedDesc, controlFieldsFor, UNFILED_VIEW } from './organization.logic'
 
@@ -239,7 +238,7 @@ export const useOrganizationStore = defineStore('organization', () => {
       await action()
       return true
     } catch (cause) {
-      const keepMessage = cause instanceof ValidationError || cause instanceof ConflictError
+      const keepMessage = cause instanceof ValidationError || cause instanceof ExpectedError
       actionError.value = keepMessage ? cause.message : fallback
       return false
     } finally {
@@ -340,13 +339,7 @@ export const useOrganizationStore = defineStore('organization', () => {
         changes,
         by,
         now,
-        (stored) => {
-          // Escolhe os campos sem validar: uma nota antiga fora do contrato ainda pode ser corrigida.
-          const { version, title, body, tags, updatedBy, updatedAt } = stored as Note
-          return draft.keepCurrent || keepsVersion({ updatedAt, updatedBy }, by, now)
-            ? { version, title, body, tags, updatedBy, updatedAt }
-            : null
-        },
+        draft.keepCurrent ? 'always' : 'rule',
       )
       return { kind: 'saved', id: draft.id, version }
     } catch (cause) {

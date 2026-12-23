@@ -9,6 +9,8 @@ import {
   fitsQuota,
   type Attachment,
 } from '@lifeos/contracts'
+import { OFFLINE_MESSAGE } from '@/core/offline/errors'
+import { isOnline } from '@/core/offline/network'
 import { newRecordId } from '@/core/work/work.repo'
 import { attachmentName, checkAttachmentFile, type AttachmentKind } from './attachment-files'
 import { makeThumbnail, stripImageMetadata } from './attachment-image'
@@ -123,6 +125,7 @@ export const useAttachmentsStore = defineStore('attachments', () => {
     withHash?: boolean
     onDone: (attachment: Attachment) => void
   }): Promise<string | null> {
+    if (!isOnline.value) return OFFLINE_MESSAGE
     if (input.count >= ATTACHMENTS_PER_FIELD_MAX) {
       return `Use até ${ATTACHMENTS_PER_FIELD_MAX} arquivos neste campo.`
     }

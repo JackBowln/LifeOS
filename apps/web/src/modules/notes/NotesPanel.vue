@@ -47,6 +47,7 @@ import {
   toggleInline,
   type TextEdit,
 } from '@/core/notes/markdown-format'
+import { outbox } from '@/core/offline/outbox'
 import { newRecordId } from '@/core/work/work.repo'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
@@ -144,8 +145,10 @@ const STATUS_TEXT: Record<NoteSyncStatus, string> = {
 }
 
 const statusText = computed(() => {
-  const { status, savedAt } = view.value
+  const { id, status, savedAt } = view.value
   if (status === 'saved' && savedAt) {
+    if (outbox.entries.value.some((write) => write.id === id && write.status === 'pending'))
+      return 'Salvo neste aparelho. Vai para a conta quando a conexão voltar.'
     return `Salvo às ${savedAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
   }
   return STATUS_TEXT[status]

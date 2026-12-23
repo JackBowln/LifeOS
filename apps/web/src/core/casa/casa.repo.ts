@@ -44,6 +44,8 @@ import {
   type SendMenuInput,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
+import { OFFLINE_MESSAGE } from '@/core/offline/errors'
+import { assertOnline, isOnline } from '@/core/offline/network'
 
 /** Coleções do módulo Casa dentro do espaço. Nomes espelham firestore.rules. */
 export const CASA_COLLECTIONS = {
@@ -120,6 +122,7 @@ export async function writeCasaRecord(
     'people' | 'groups' | 'shopping' | 'menus' | 'agreements' | 'budgets'],
   record: CasaPerson | CasaGroup | CasaShoppingItem | CasaMenu | CasaAgreement | CasaBudget,
 ): Promise<void> {
+  assertOnline()
   const { db } = getFirebase()
   await setDoc(doc(db, `workspaces/${workspaceId}/${name}/${record.id}`), record)
 }
@@ -130,6 +133,7 @@ export async function writeCasaProducts(
   products: CasaProduct[],
   entry: CasaStockEntry | null,
 ): Promise<void> {
+  assertOnline()
   const { db } = getFirebase()
   const batch = writeBatch(db)
   const ref = (name: string, id: string) => doc(db, `workspaces/${workspaceId}/${name}/${id}`)
@@ -143,6 +147,7 @@ export async function writeCasaShopping(
   workspaceId: string,
   items: CasaShoppingItem[],
 ): Promise<void> {
+  assertOnline()
   const { db } = getFirebase()
   const batch = writeBatch(db)
   for (const item of items) {
@@ -154,6 +159,7 @@ export async function writeCasaShopping(
 /** Chama uma função do servidor, que confere tudo de novo. */
 async function callCasa<I, O>(name: string, input: I): Promise<O> {
   const { functions } = getFirebase()
+  if (!isOnline.value) throw new CasaApiError(OFFLINE_MESSAGE)
   try {
     const result = await httpsCallable<I, O>(functions, name)(input)
     return result.data

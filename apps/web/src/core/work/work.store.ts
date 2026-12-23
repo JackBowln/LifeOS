@@ -31,7 +31,7 @@ import {
 } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
 import {
-  ConflictError,
+  ExpectedError,
   createRecord,
   newRecordId,
   createRecordsBatch,
@@ -228,7 +228,7 @@ export const useWorkStore = defineStore('work', () => {
       await action()
       return true
     } catch (cause) {
-      const keepMessage = cause instanceof ValidationError || cause instanceof ConflictError
+      const keepMessage = cause instanceof ValidationError || cause instanceof ExpectedError
       actionError.value = keepMessage ? cause.message : fallback
       return false
     } finally {

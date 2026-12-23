@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { SpaceApiError, spacesApi } from '@/core/spaces/spaces.api'
 import { browserStorage, countUnsavedDrafts } from '@/core/notes/note-recovery'
+import { outbox } from '@/core/offline/outbox'
 import { linkableProviders, MIN_PASSWORD_LENGTH } from '@/core/auth/provider-links'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -54,12 +55,13 @@ async function refresh(): Promise<void> {
   }
 }
 
-/** Notas com alterações que ainda não chegaram à conta são apagadas ao sair: avisa antes. */
+/** O que ainda não chegou à conta (notas e fila sem conexão) é apagado ao sair: avisa antes. */
 function confirmDiscardDrafts(): boolean {
-  const pending = countUnsavedDrafts(browserStorage(), auth.user?.uid ?? '')
+  const uid = auth.user?.uid ?? ''
+  const pending = countUnsavedDrafts(browserStorage(), uid) + outbox.count(uid)
   if (pending === 0) return true
   return window.confirm(
-    `Há ${pending} rascunho(s) de nota que ainda não chegaram à conta. Ao sair, essas cópias são apagadas deste dispositivo. Sair mesmo assim?`,
+    `Há ${pending} alteração(ões) neste dispositivo que ainda não chegaram à conta. Ao sair, elas são apagadas. Sair mesmo assim?`,
   )
 }
 

@@ -23,6 +23,9 @@ import { spacesApi } from '@/core/spaces/spaces.api'
 import type { AuthGate } from './guard'
 import { authErrorMessage } from './auth.errors'
 import { browserStorage, clearUserDrafts } from '@/core/notes/note-recovery'
+import { deviceCopyOwner, finishPendingWipe, wipeDeviceCopy } from '@/core/offline/device-copy'
+import { isOnline } from '@/core/offline/network'
+import { outbox } from '@/core/offline/outbox'
 
 export interface AuthUser {
   uid: string
@@ -62,11 +65,21 @@ export const useAuthStore = defineStore('auth', () => {
       ready = Promise.resolve()
       return ready
     }
-    const { auth } = getFirebase()
+    const { auth, db } = getFirebase()
+    // Se a limpeza falhar de novo, ela fica marcada para a próxima abertura.
+    const wiped = finishPendingWipe(db).catch(() => undefined)
     ready = new Promise<void>((resolve) => {
       let first = true
-      onAuthStateChanged(auth, (firebaseUser) => {
+      const onUser = (firebaseUser: User | null) => {
+        const owner = deviceCopyOwner()
+        // A cópia do aparelho é de uma conta só: saiu ou trocou, ela é apagada (ADR-113).
+        if (owner && owner !== firebaseUser?.uid) {
+          void wipeDeviceCopy(db)
+            .catch(() => undefined)
+            .then(() => window.location.replace(firebaseUser ? '/hoje' : '/entrar'))
+        }
         if (firebaseUser) {
+          outbox.open(firebaseUser.uid)
           user.value = toAuthUser(firebaseUser)
           gate.value = 'signed-in'
           void onSignedIn(firebaseUser.uid, firebaseUser.displayName)
@@ -79,7 +92,8 @@ export const useAuthStore = defineStore('auth', () => {
           first = false
           resolve()
         }
-      })
+      }
+      void wiped.then(() => onAuthStateChanged(auth, onUser))
     })
     return ready
   }
@@ -90,16 +104,21 @@ export const useAuthStore = defineStore('auth', () => {
     // Começa já: não depende do perfil nem do espaço, e a tela aceita mudanças desde o início.
     const preferencesBound = preferences.bindRemote(uid)
     try {
-      await ensureProfile(uid, displayName)
-      await spacesApi.ensurePersonalSpace()
+      // Sem conexão, a conta que já entrou aqui abre pela cópia do aparelho.
+      if (isOnline.value) {
+        await ensureProfile(uid, displayName)
+        await spacesApi.ensurePersonalSpace()
+      }
       await preferencesBound
       spaces.start(uid)
     } catch {
+      if (deviceCopyOwner() === uid) return spaces.start(uid)
       actionError.value = 'Não foi possível carregar sua conta agora. Tente novamente.'
     }
   }
 
   function onSignedOut(): void {
+    outbox.close()
     usePreferencesStore().unbindRemote()
     useSpacesStore().stop()
   }
@@ -111,7 +130,8 @@ export const useAuthStore = defineStore('auth', () => {
     const snap = await getDoc(ref)
     const now = new Date().toISOString()
     if (snap.exists()) {
-      if (displayName) await updateDoc(ref, { displayName, updatedAt: now })
+      if (displayName && snap.data().displayName !== displayName)
+        await updateDoc(ref, { displayName, updatedAt: now })
       return
     }
     await setDoc(ref, {
@@ -223,11 +243,14 @@ export const useAuthStore = defineStore('auth', () => {
     }, 'Não foi possível atualizar agora.')
   }
 
-  /** Sair apaga as cópias de rascunho de notas desta conta neste dispositivo (ADR-059). */
+  /** Sair apaga deste dispositivo os rascunhos de notas (ADR-059) e a fila de envio (ADR-113) da conta. */
   function signOut() {
     return run(async () => {
       const uid = user.value?.uid
-      if (uid) clearUserDrafts(browserStorage(), uid)
+      if (uid) {
+        clearUserDrafts(browserStorage(), uid)
+        outbox.clear(uid)
+      }
       await firebaseSignOut(getFirebase().auth)
     }, 'Não foi possível sair agora.')
   }

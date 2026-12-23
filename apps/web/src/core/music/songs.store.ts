@@ -11,7 +11,7 @@ import { useAuthStore } from '@/core/auth/auth.store'
 import { controlFieldsFor } from '@/core/organization/organization.logic'
 import { createOrg, subscribeOrg, updateOrg } from '@/core/organization/organization.repo'
 import { ValidationError } from '@/core/work/work.store'
-import { ConflictError, newRecordId, type Subscription } from '@/core/work/work.repo'
+import { ExpectedError, newRecordId, type Subscription } from '@/core/work/work.repo'
 
 /** Músicas guardadas (ADR-092), privadas em users/{uid}/songs. */
 export const useSongsStore = defineStore('songs', () => {
@@ -56,7 +56,7 @@ export const useSongsStore = defineStore('songs', () => {
       if (!uid) throw new ValidationError('Entre na sua conta para continuar.')
       return await action(uid)
     } catch (cause) {
-      const keepMessage = cause instanceof ValidationError || cause instanceof ConflictError
+      const keepMessage = cause instanceof ValidationError || cause instanceof ExpectedError
       actionError.value = keepMessage ? cause.message : 'Não foi possível salvar a música agora.'
       return null
     } finally {

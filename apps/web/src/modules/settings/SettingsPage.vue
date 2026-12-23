@@ -7,6 +7,7 @@ import { fieldClass } from '@/shared/ui/field.variants'
 import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import AccountSection from './AccountSection.vue'
 import IntegrationsSection from './IntegrationsSection.vue'
+import OfflineSection from './OfflineSection.vue'
 
 const preferences = usePreferencesStore()
 
@@ -48,6 +49,8 @@ const timeZoneChoices = computed(() =>
 
     <form class="space-y-8" @submit.prevent>
       <AccountSection />
+
+      <OfflineSection />
 
       <section aria-labelledby="aparencia" :class="sectionClass" class="space-y-4">
         <h2 id="aparencia" :class="sectionTitleClass">Aparência</h2>

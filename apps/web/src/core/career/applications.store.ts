@@ -16,7 +16,7 @@ import {
   type Owner,
 } from '@/core/organization/organization.repo'
 import { ValidationError } from '@/core/work/work.store'
-import { ConflictError, newRecordId, type Subscription } from '@/core/work/work.repo'
+import { ExpectedError, newRecordId, type Subscription } from '@/core/work/work.repo'
 import { isSentStage } from './applications.logic'
 
 type ApplicationState = 'active' | 'archived' | 'deleted'
@@ -72,7 +72,7 @@ export const useApplicationsStore = defineStore('applications', () => {
       await action()
       return true
     } catch (cause) {
-      const keepMessage = cause instanceof ValidationError || cause instanceof ConflictError
+      const keepMessage = cause instanceof ValidationError || cause instanceof ExpectedError
       actionError.value = keepMessage ? cause.message : fallback
       return false
     } finally {
