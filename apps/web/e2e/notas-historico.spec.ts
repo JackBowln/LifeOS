@@ -6,6 +6,8 @@ const JANELA = 10 * 60_000
 
 async function salvar(page: Page, texto: string): Promise<void> {
   await page.locator('#nota-corpo').fill(texto)
+  // O editor registra o texto um instante depois e, no WebKit, só então solta o foco.
+  await expect(page.getByTestId('nota-estado')).toHaveText(/ainda não enviadas|Salvando/)
   await acionarBotao(page.getByRole('button', { name: 'Salvar agora' }))
   await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/)
 }

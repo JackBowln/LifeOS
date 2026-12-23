@@ -305,6 +305,8 @@ const extensions = noteExtensions(
   Image.extend({ addNodeView: () => VueNodeViewRenderer(NoteImage) }),
 )
 const note = new NoteDocument(body.value, extensions)
+/** Verdadeiro só enquanto o editor trata o aperto do botão do mouse. */
+let pressing = false
 const editor = new Editor({
   extensions: [...extensions, SlashMenu, NoteLinking, NoteFind, BodyLimit],
   content: note.content,
@@ -325,6 +327,16 @@ const editor = new Editor({
         })
       return html
     },
+    // O ponto clicado já está à vista. Rolar nessa hora tiraria o texto de baixo do ponteiro, e o
+    // clique em um link cairia na barra.
+    handleDOMEvents: {
+      mousedown: () => {
+        pressing = true
+        queueMicrotask(() => (pressing = false))
+        return false
+      },
+    },
+    handleScrollToSelection: () => pressing,
     // O cursor não pode parar atrás do cabeçalho e da barra fixa.
     scrollMargin: { top: 180, bottom: 90, left: 0, right: 0 },
     scrollThreshold: { top: 180, bottom: 90, left: 0, right: 0 },

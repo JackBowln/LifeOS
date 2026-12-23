@@ -45,7 +45,16 @@ test('Notas: [[nota]] abre a nota ligada, que mostra quem aponta para ela (LIFE-
   await expect(page.getByText('Nenhuma nota com o título "Não existe".')).toBeVisible()
   await expect(page.locator('#nota-titulo')).toHaveValue('Compras')
 
-  // Clique no texto: abre a outra nota e leva o foco para ela.
+  // Clique no texto: abre a outra nota e leva o foco para ela. O link fica logo abaixo da barra do
+  // editor, onde a página rolava ao apertar o botão e o clique se perdia.
+  await corpo(page).evaluate((editor) => {
+    const bar = document.querySelector('[role="toolbar"]')!.parentElement!
+    const gap = () =>
+      editor.querySelector('.note-link')!.getBoundingClientRect().top -
+      bar.getBoundingClientRect().bottom
+    // A barra só fica presa depois da primeira rolagem.
+    for (let step = 0; step < 3; step += 1) window.scrollBy(0, gap() - 4)
+  })
   await corpo(page).locator('.note-link', { hasText: 'Pão' }).click()
   await expect(page.locator('#nota-titulo')).toHaveValue('Pão & café')
   await expect(page.getByRole('heading', { name: 'Editar nota' })).toBeFocused()

@@ -446,6 +446,8 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await casais.getByRole('checkbox', { name: 'Bruno' }).check()
     await acionarBotao(page.getByRole('button', { name: 'Adicionar casal ou grupo' }))
     await expect(page.getByRole('button', { name: 'Editar Casal AB' })).toBeVisible()
+    // Depois de salvar, o formulário leva o foco ao nome: seguir antes disso perde a troca de aba.
+    await expect(page.getByLabel('Nome do casal ou grupo')).toBeFocused()
 
     await abrirNovaCompra(page)
     await preencherCompra(page, 'Feira')

@@ -40,7 +40,10 @@ test('Notas: colar limpa o conteúdo e exportar gera Markdown, HTML e PDF sem sc
       'text/html',
       '<h2 onclick="window.invadido=1">Massa</h2><p><b>Farinha</b> <a href="javascript:window.invadido=1">mau</a> <a href="https://exemplo.pt">bom</a><img src="data:image/gif;base64,x" onerror="window.invadido=1"></p><script>window.invadido=1</script>',
     )
-    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true }))
+    // O Firefox ignora clipboardData no construtor do evento.
+    const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(paste, 'clipboardData', { value: clipboardData })
+    editor.dispatchEvent(paste)
   })
   await expect(corpo.getByRole('heading', { name: 'Massa' })).toBeVisible()
   await expect(corpo.getByRole('link')).toHaveText(['bom'])
