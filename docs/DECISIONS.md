@@ -1086,3 +1086,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Acesso:** o id sozinho não dá acesso. A tela só mostra itens que a conta já lê no espaço.
 - **Regras:** o item aceita o campo opcional `relatedIds`, lista de até 20. Publicar antes do site; sem elas, só falha relacionar.
 - **Limites:** a ligação não tem tipo nem descrição. Quem só lê o espaço e os itens sem coleção não têm o painel, porque ele fica no formulário. A exportação não leva as ligações. A soma aparece também em campos em que não faz sentido, como ano. O painel lê todos os itens do espaço, como a busca (ADR-111).
+
+## ADR-116 — Busca, texto e anotações no leitor de PDF
+
+- **Texto:** a camada de texto do pdf.js já instalado fica transparente sobre a imagem da página, então selecionar e copiar funcionam como em qualquer texto. Links, formulários e ações do arquivo continuam sem ser montados (ADR-076).
+- **Busca:** lê o texto de todas as páginas na primeira busca e usa `findInText`, a mesma das notas (ADR-106): ignora maiúsculas e acentos. Um trecho pode atravessar a quebra de linha, mas não a de página nem uma palavra hifenizada.
+- **Anotações** ficam em `users/{uid}/pdfAnnotations`, fora do arquivo. São privadas mesmo quando o PDF é de um espaço compartilhado, e por isso quem só lê o espaço também anota. Valem para um trecho, com ou sem comentário, ou para a página inteira, a única opção numa digitalização.
+- **Posição:** começo e fim no texto da página, e não coordenadas. Vale em qualquer largura de tela e as regras conferem dois números. O trecho é guardado junto: se o texto lido mudar, a anotação continua na lista e só o destaque deixa de aparecer.
+- **Teclado:** selecionar numa página exige mouse ou toque. "Anotar este resultado" destaca o resultado da busca sem eles.
+- **Excluir** é um estado, com "Desfazer" enquanto o leitor está aberto. Não há lixeira de anotações na tela.
+- **Regras:** coleção nova. Publicar antes do site; sem elas, ler e buscar funcionam e só as anotações falham.
+- **Limites:** sem conexão não dá para anotar. "Substituir" cria outro anexo, então as anotações ficam ligadas ao arquivo antigo e não aparecem no novo. Remover o anexo não apaga as anotações da conta. Fechar o leitor descarta o texto ainda não salvo. Não há OCR, zoom nem exportação das anotações, e elas não entram na busca geral.

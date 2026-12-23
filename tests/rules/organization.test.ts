@@ -963,6 +963,53 @@ describe('músicas guardadas (ADR-092)', () => {
   })
 })
 
+describe('anotações em PDF (ADR-116)', () => {
+  const annotationDoc = (owner: string, id: string, overrides: Record<string, unknown> = {}) => ({
+    ...personalControl(owner, id),
+    attachmentId: 'anexo-1',
+    page: 2,
+    start: 0,
+    end: 6,
+    quote: 'Pagina',
+    note: '',
+    ...overrides,
+  })
+
+  it('dono cria, edita na versão seguinte e não apaga; outro usuário não lê nem grava', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    const ref = doc(alice, 'users/alice/pdfAnnotations/n1')
+    await assertSucceeds(setDoc(ref, annotationDoc('alice', 'n1')))
+    await assertFails(getDoc(doc(bob, 'users/alice/pdfAnnotations/n1')))
+    await assertFails(setDoc(doc(bob, 'users/alice/pdfAnnotations/n2'), annotationDoc('bob', 'n2')))
+    await assertFails(updateDoc(ref, { note: 'Rever', version: 5 }))
+    await assertFails(updateDoc(ref, { attachmentId: 'outro', version: 1 }))
+    await assertSucceeds(updateDoc(ref, { note: 'Rever', version: 1 }))
+    await assertFails(deleteDoc(ref))
+  })
+
+  it('recusa anotação vazia, posição invertida, texto longo e campo extra', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const invalid = [
+      { start: 0, end: 0, quote: '' },
+      { start: 7 },
+      { page: 0 },
+      { attachmentId: 'a/b' },
+      { quote: 'a'.repeat(1001) },
+      { note: 'a'.repeat(2001) },
+      { cor: 'azul' },
+    ]
+    for (const overrides of invalid) {
+      await assertFails(
+        setDoc(
+          doc(alice, 'users/alice/pdfAnnotations/n3'),
+          annotationDoc('alice', 'n3', overrides),
+        ),
+      )
+    }
+  })
+})
+
 describe('entrevistas privadas (ADR-053)', () => {
   function interviewDoc(owner: string, id: string, overrides: Record<string, unknown> = {}) {
     return {
