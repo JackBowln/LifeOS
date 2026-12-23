@@ -1097,3 +1097,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Excluir** é um estado, com "Desfazer" enquanto o leitor está aberto. Não há lixeira de anotações na tela.
 - **Regras:** coleção nova. Publicar antes do site; sem elas, ler e buscar funcionam e só as anotações falham.
 - **Limites:** sem conexão não dá para anotar. "Substituir" cria outro anexo, então as anotações ficam ligadas ao arquivo antigo e não aparecem no novo. Remover o anexo não apaga as anotações da conta. Fechar o leitor descarta o texto ainda não salvo. Não há OCR, zoom nem exportação das anotações, e elas não entram na busca geral.
+
+## ADR-117 — Reagendar e arquivar entrevistas
+
+- **Reagendar** muda o horário da mesma entrevista e acrescenta o anterior em `previousDates`, até 20. As regras recusam mudar o horário sem guardar o anterior e recusam alterar essa lista fora disso.
+- **Só entrevista agendada** pode ser reagendada. Uma cancelada continua cancelada: remarcar é agendar outra, para o cancelamento não sumir do histórico.
+- **Arquivar** é um estado, como nas candidaturas: tira das listas e mantém situação, notas e horários. "Reativar" desfaz.
+- **Tela:** entrevista com desfecho sumia da página. Agora fica em "Anteriores", com situação, horários anteriores e notas; as arquivadas ficam em lista própria.
+- **Avisos:** entrevistas não geram avisos hoje, então não há aviso antigo a cancelar ao reagendar.
+- **Regras:** publicar antes do site. Sem elas, só reagendar falha; arquivar já era aceito.
+- **Limites:** não há lixeira de entrevistas nem motivo do reagendamento. Os horários aparecem no fuso do aparelho (ADR-053).

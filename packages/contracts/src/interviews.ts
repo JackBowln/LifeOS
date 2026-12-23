@@ -20,6 +20,7 @@ export type InterviewStatus = (typeof INTERVIEW_STATUSES)[number]
 
 export const INTERVIEW_PLACE_MAX = 300
 export const INTERVIEW_NOTES_MAX = 2000
+export const INTERVIEW_RESCHEDULES_MAX = 20
 
 export const InterviewDraftSchema = z.object({
   applicationId: z.string().min(1, 'Escolha a candidatura'),
@@ -48,6 +49,8 @@ export const InterviewSchema = PersonalRecordBaseSchema.extend({
   place: z.string().max(INTERVIEW_PLACE_MAX),
   status: z.enum(INTERVIEW_STATUSES),
   notes: z.string().max(INTERVIEW_NOTES_MAX),
+  /** Horários anteriores, do primeiro ao último (ADR-117). Só existe em entrevista reagendada. */
+  previousDates: z.array(UtcInstantSchema).max(INTERVIEW_RESCHEDULES_MAX).optional(),
   searchKey: z.string(),
   deletedAt: UtcInstantSchema.nullable(),
 })

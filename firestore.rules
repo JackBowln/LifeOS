@@ -445,11 +445,11 @@ service cloud.firestore {
         && (d.quote.size() > 0 || d.note.size() > 0);
     }
 
-    // Entrevista (ADR-053): ligada a uma candidatura existente; instante UTC; situação agendada, realizada ou cancelada.
+    // Entrevista (ADR-053, ADR-117): ligada a uma candidatura existente; instante UTC; situação agendada, realizada ou cancelada.
     function validInterview(uid, interviewId) {
       let d = request.resource.data;
       return personalOk(uid, interviewId)
-        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'applicationId', 'scheduledAt', 'kind', 'format', 'place', 'status', 'notes', 'searchKey', 'deletedAt'])
+        && d.keys().hasOnly(['previousDates', 'id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'applicationId', 'scheduledAt', 'kind', 'format', 'place', 'status', 'notes', 'searchKey', 'deletedAt'])
         && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'applicationId', 'scheduledAt', 'kind', 'format', 'place', 'status', 'notes', 'searchKey', 'deletedAt'])
         && d.applicationId is string && d.applicationId.size() > 0
         && exists(/databases/$(database)/documents/users/$(uid)/applications/$(d.applicationId))
@@ -458,7 +458,18 @@ service cloud.firestore {
         && d.format in ['online', 'presencial', 'telefone']
         && d.place is string && d.place.size() <= 300
         && d.status in ['agendada', 'realizada', 'cancelada']
-        && d.notes is string && d.notes.size() <= 2000;
+        && d.notes is string && d.notes.size() <= 2000
+        && (!('previousDates' in d) || (d.previousDates is list && d.previousDates.size() <= 20));
+    }
+
+    // Reagendar guarda o horário anterior (ADR-117); nada além disso mexe no histórico.
+    function interviewHistoryOk() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let kept = before.get('previousDates', []);
+      return after.scheduledAt == before.scheduledAt
+        ? after.get('previousDates', []) == kept
+        : before.status == 'agendada' && after.get('previousDates', []) == kept.concat([before.scheduledAt]);
     }
 
     // Lançamento financeiro (ADR-054): valor inteiro em centavos; receita ou despesa; data civil.
@@ -661,6 +672,7 @@ service cloud.firestore {
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedBy == uid
+          && interviewHistoryOk()
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
       }

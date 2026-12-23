@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Interview, InterviewStatus } from '@lifeos/contracts'
 import {
+  archivedInterviews,
   instantFromLocal,
+  localFromInstant,
+  pastInterviews,
   interviewsNeedingOutcome,
   interviewsOfApplication,
   upcomingInterviews,
@@ -94,5 +97,25 @@ describe('instantFromLocal', () => {
     expect(instantFromLocal('2026-12-20 14:30')).toBeNull()
     expect(instantFromLocal('2026-02-31T10:00')).toBeNull()
     expect(instantFromLocal('2026-12-20T25:00')).toBeNull()
+  })
+})
+
+describe('localFromInstant', () => {
+  it('desfaz instantFromLocal', () => {
+    const iso = instantFromLocal('2026-03-05T09:07')
+    expect(iso && localFromInstant(iso)).toBe('2026-03-05T09:07')
+  })
+})
+
+describe('anteriores e arquivadas', () => {
+  it('separa por desfecho e estado, da mais recente', () => {
+    const list = [
+      interview('antiga', '2026-12-01T10:00:00.000Z', { status: 'realizada' }),
+      interview('nova', '2026-12-10T10:00:00.000Z', { status: 'cancelada' }),
+      interview('agendada', '2026-12-11T10:00:00.000Z'),
+      interview('guardada', '2026-12-12T10:00:00.000Z', { status: 'realizada', state: 'archived' }),
+    ]
+    expect(pastInterviews(list).map((i) => i.id)).toEqual(['nova', 'antiga'])
+    expect(archivedInterviews(list).map((i) => i.id)).toEqual(['guardada'])
   })
 })

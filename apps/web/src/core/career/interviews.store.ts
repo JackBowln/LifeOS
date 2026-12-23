@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import {
+  INTERVIEW_RESCHEDULES_MAX,
   InterviewDraftSchema,
   InterviewSchema,
   interviewSearchKey,
@@ -127,21 +128,56 @@ export const useInterviewsStore = defineStore('interviews', () => {
     }, 'Não foi possível agendar a entrevista agora.')
   }
 
-  /** Registra o desfecho (realizada ou cancelada) ou volta a marcar como agendada. */
-  function setStatus(interview: Interview, status: InterviewStatus): Promise<boolean> {
+  function write(interview: Interview, changes: () => Record<string, unknown>): Promise<boolean> {
     return run(async () => {
-      const draft = parseDraft({ ...draftOf(interview), status })
+      const by = currentUid()
       await updateOrg(
-        { uid: currentUid() },
+        { uid: by },
         'interviews',
         interview.id,
         interview.version,
-        fieldsOf(draft),
-        currentUid(),
+        changes(),
+        by,
         new Date().toISOString(),
       )
     }, 'Não foi possível atualizar a entrevista agora.')
   }
 
-  return { interviews, error, actionError, isBusy, ready, start, stop, createInterview, setStatus }
+  /** Registra o desfecho (realizada ou cancelada) ou volta a marcar como agendada. */
+  function setStatus(interview: Interview, status: InterviewStatus): Promise<boolean> {
+    return write(interview, () => fieldsOf(parseDraft({ ...draftOf(interview), status })))
+  }
+
+  /** Muda o horário e guarda o anterior (ADR-117). As regras recusam mudar sem guardar. */
+  function reschedule(interview: Interview, scheduledAt: string): Promise<boolean> {
+    return write(interview, () => {
+      const previous = interview.previousDates ?? []
+      if (Date.parse(scheduledAt) === Date.parse(interview.scheduledAt))
+        throw new ValidationError('Escolha um horário diferente do atual.')
+      if (previous.length >= INTERVIEW_RESCHEDULES_MAX)
+        throw new ValidationError(
+          `Esta entrevista já foi reagendada ${INTERVIEW_RESCHEDULES_MAX} vezes. Agende uma nova.`,
+        )
+      return { scheduledAt, previousDates: [...previous, interview.scheduledAt] }
+    })
+  }
+
+  /** Arquivar só tira das listas: situação, notas e horários continuam no registro. */
+  function setArchived(interview: Interview, archived: boolean): Promise<boolean> {
+    return write(interview, () => ({ state: archived ? 'archived' : 'active' }))
+  }
+
+  return {
+    interviews,
+    error,
+    actionError,
+    isBusy,
+    ready,
+    start,
+    stop,
+    createInterview,
+    setStatus,
+    reschedule,
+    setArchived,
+  }
 })

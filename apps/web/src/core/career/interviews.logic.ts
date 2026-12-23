@@ -59,6 +59,20 @@ export function interviewsNeedingOutcome(
     .sort((a, b) => time(b.scheduledAt) - time(a.scheduledAt))
 }
 
+/** Com desfecho registrado, da mais recente para a mais antiga. */
+export function pastInterviews(interviews: readonly Interview[]): Interview[] {
+  return live(interviews)
+    .filter((interview) => interview.status !== 'agendada')
+    .sort((a, b) => time(b.scheduledAt) - time(a.scheduledAt))
+}
+
+/** Arquivadas, da mais recente para a mais antiga. */
+export function archivedInterviews(interviews: readonly Interview[]): Interview[] {
+  return interviews
+    .filter((interview) => interview.state === 'archived')
+    .sort((a, b) => time(b.scheduledAt) - time(a.scheduledAt))
+}
+
 /** Entrevistas de uma candidatura, em ordem cronológica. */
 export function interviewsOfApplication(
   interviews: readonly Interview[],
@@ -81,4 +95,12 @@ export function instantFromLocal(local: string): string | null {
   // Date normaliza datas impossíveis (31 de fevereiro): confere que o dia e a hora foram mantidos.
   if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return null
   return date.toISOString()
+}
+
+/** Instante UTC no formato do campo datetime-local, no horário do aparelho. */
+export function localFromInstant(iso: string): string {
+  const date = new Date(iso)
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return `${day}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }

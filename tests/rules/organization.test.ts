@@ -1079,6 +1079,29 @@ describe('entrevistas privadas (ADR-053)', () => {
     )
   })
 
+  it('reagendar guarda o horário anterior e arquivar não mexe nele (ADR-117)', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await setDoc(doc(alice, 'users/alice/applications/app-1'), applicationDoc('alice', 'app-1'))
+    const ref = doc(alice, 'users/alice/interviews/r1')
+    await assertSucceeds(setDoc(ref, interviewDoc('alice', 'r1')))
+    const first = '2026-12-20T14:30:00.000Z'
+    const second = '2026-12-22T10:00:00.000Z'
+    const third = '2026-12-23T10:00:00.000Z'
+    await assertFails(updateDoc(ref, { scheduledAt: second, version: 1 }))
+    await assertFails(updateDoc(ref, { previousDates: [first], version: 1 }))
+    await assertFails(updateDoc(ref, { scheduledAt: second, previousDates: [third], version: 1 }))
+    await assertSucceeds(
+      updateDoc(ref, { scheduledAt: second, previousDates: [first], version: 1 }),
+    )
+    await assertFails(updateDoc(ref, { scheduledAt: third, previousDates: [second], version: 2 }))
+    await assertSucceeds(updateDoc(ref, { state: 'archived', version: 2 }))
+    await assertFails(updateDoc(ref, { previousDates: [], version: 3 }))
+    await assertSucceeds(updateDoc(ref, { state: 'active', status: 'cancelada', version: 3 }))
+    await assertFails(
+      updateDoc(ref, { scheduledAt: third, previousDates: [first, second], version: 4 }),
+    )
+  })
+
   it('registra o desfecho com a versão seguinte; repetir a versão é recusado', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     await assertSucceeds(
