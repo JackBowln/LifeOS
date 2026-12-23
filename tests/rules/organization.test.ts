@@ -679,6 +679,8 @@ describe('conexões externas (ADR-047)', () => {
     await assertFails(getDoc(doc(alice, 'integrationSecrets/alice_spotify')))
     await assertFails(setDoc(doc(alice, 'integrationSecrets/alice_discogs'), { token: 'k' }))
     await assertFails(getDoc(doc(alice, 'integrationPending/spotify_x')))
+    await assertFails(getDoc(doc(alice, 'integrationPauses/spotify')))
+    await assertFails(setDoc(doc(alice, 'integrationPauses/spotify'), { until: NOW }))
   })
 })
 

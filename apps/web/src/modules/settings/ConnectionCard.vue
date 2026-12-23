@@ -13,6 +13,7 @@ import {
   readIntegrationStatus,
   startIntegrationAuth,
 } from '@/core/integrations/integrations.api'
+import { useMusicStore } from '@/core/music/music.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { formatDateTime } from '@/shared/lib/format'
 import Button from '@/shared/ui/Button.vue'
@@ -40,6 +41,7 @@ const slots = defineSlots<{
 }>()
 
 const preferences = usePreferencesStore()
+const music = useMusicStore()
 const label = computed(() => CONNECTION_LABEL[props.provider])
 const status = ref<IntegrationStatus | null>(null)
 const phase = ref<'loading' | 'ready' | 'failed'>('loading')
@@ -118,6 +120,7 @@ async function disconnect(): Promise<void> {
   confirming.value = false
   await run('disconnect', async () => {
     await disconnectIntegration({ provider: props.provider })
+    music.reset()
     await load()
     feedback.value = `${label.value} desconectado.`
   })
@@ -126,6 +129,7 @@ async function disconnect(): Promise<void> {
 async function connected(): Promise<void> {
   changing.value = false
   actionError.value = null
+  music.reset()
   await load()
   feedback.value = `${label.value} conectado.`
 }

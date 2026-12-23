@@ -1,11 +1,12 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import type {
   ListenBrainzListen,
   SpotifyAction,
   SpotifyPlayback,
   SpotifyRecent,
 } from '@lifeos/contracts'
+import { useAuthStore } from '@/core/auth/auth.store'
 import {
   IntegrationApiError,
   connectListenBrainz,
@@ -27,7 +28,7 @@ function messageOf(error: unknown): string {
 
 /**
  * Histórico de música pelo ListenBrainz (ADR-052). Nada é guardado aqui: as escutas vêm do backend
- * a cada carregamento e ficam só na memória desta tela.
+ * a cada carregamento e ficam só na memória, até a pessoa sair ou trocar a conta conectada.
  */
 export const useMusicStore = defineStore('music', () => {
   /** Usuário conectado; nulo enquanto a conta não foi conectada. */
@@ -38,20 +39,26 @@ export const useMusicStore = defineStore('music', () => {
   const loaded = ref(false)
   const error = ref<string | null>(null)
 
+  /** Muda quando a conta muda: resposta pedida pela conta anterior é descartada. */
+  let session = 0
+
   /** Primeira página, do zero. Usado ao abrir a tela e em "Atualizar". */
   async function load(): Promise<void> {
     loading.value = true
     error.value = null
+    const asked = session
     try {
       const data = await listenBrainzRecent({ count: MUSIC_PAGE_SIZE })
+      if (asked !== session) return
       username.value = data.username
       listens.value = mergeListens([], data.listens)
       hasMore.value = data.username !== null && data.listens.length === MUSIC_PAGE_SIZE
       loaded.value = true
     } catch (caught) {
+      if (asked !== session) return
       error.value = messageOf(caught)
     } finally {
-      loading.value = false
+      if (asked === session) loading.value = false
     }
   }
 
@@ -61,17 +68,20 @@ export const useMusicStore = defineStore('music', () => {
     if (!oldest || loading.value || !hasMore.value) return
     loading.value = true
     error.value = null
+    const asked = session
     try {
       const data = await listenBrainzRecent({
         count: MUSIC_PAGE_SIZE,
         before: oldest.listenedAt,
       })
+      if (asked !== session) return
       listens.value = mergeListens(listens.value, data.listens)
       hasMore.value = data.listens.length === MUSIC_PAGE_SIZE
     } catch (caught) {
+      if (asked !== session) return
       error.value = messageOf(caught)
     } finally {
-      loading.value = false
+      if (asked === session) loading.value = false
     }
   }
 
@@ -79,13 +89,16 @@ export const useMusicStore = defineStore('music', () => {
   async function connect(name: string): Promise<boolean> {
     loading.value = true
     error.value = null
+    const asked = session
     try {
       await connectListenBrainz({ username: name })
     } catch (caught) {
+      if (asked !== session) return false
       error.value = messageOf(caught)
       loading.value = false
       return false
     }
+    if (asked !== session) return false
     loading.value = false
     await load()
     return error.value === null
@@ -97,10 +110,14 @@ export const useMusicStore = defineStore('music', () => {
   const spotifyBusy = ref(false)
 
   async function loadSpotify(): Promise<void> {
+    const asked = session
     try {
-      spotify.value = await spotifyPlayback()
+      const data = await spotifyPlayback()
+      if (asked !== session) return
+      spotify.value = data
       spotifyError.value = null
     } catch (caught) {
+      if (asked !== session) return
       spotifyError.value = messageOf(caught)
     }
   }
@@ -109,10 +126,14 @@ export const useMusicStore = defineStore('music', () => {
   const recent = ref<SpotifyRecent | null>(null)
 
   async function loadSpotifyRecent(): Promise<void> {
+    const asked = session
     try {
-      recent.value = await spotifyRecent()
+      const data = await spotifyRecent()
+      if (asked !== session) return
+      recent.value = data
       spotifyError.value = null
     } catch (caught) {
+      if (asked !== session) return
       spotifyError.value = messageOf(caught)
     }
   }
@@ -121,16 +142,38 @@ export const useMusicStore = defineStore('music', () => {
   async function controlSpotify(action: SpotifyAction, trackId?: string): Promise<void> {
     spotifyBusy.value = true
     spotifyError.value = null
+    const asked = session
     try {
-      spotify.value = await spotifyControl(action, trackId)
+      const data = await spotifyControl(action, trackId)
+      if (asked !== session) return
+      spotify.value = data
     } catch (caught) {
+      if (asked !== session) return
       spotifyError.value = messageOf(caught)
     } finally {
-      spotifyBusy.value = false
+      if (asked === session) spotifyBusy.value = false
     }
   }
 
+  /** Esquece tudo da conta anterior. Usado ao sair e ao trocar uma conta em Configurações. */
+  function reset(): void {
+    session += 1
+    username.value = null
+    listens.value = []
+    hasMore.value = false
+    loading.value = false
+    loaded.value = false
+    error.value = null
+    spotify.value = null
+    spotifyError.value = null
+    spotifyBusy.value = false
+    recent.value = null
+  }
+
+  watch(() => useAuthStore().user?.uid, reset, { flush: 'sync' })
+
   return {
+    reset,
     username,
     listens,
     hasMore,

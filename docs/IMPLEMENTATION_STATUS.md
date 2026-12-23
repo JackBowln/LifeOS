@@ -44,7 +44,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento), com ordem, largura e ocultação salvas na conta (ADR-036).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Publicação de 2026-12-22:** regras do Firestore, as 24 funções e o site estão na versão `c5935e9` (até a LIFE-53), após CI verde. Vale sobre as notas mais antigas deste documento que dizem "não publicado", exceto LIFE-13, LIFE-81, LIFE-63, LIFE-15, LIFE-85, LIFE-16, LIFE-17, LIFE-18, LIFE-19, LIFE-20, LIFE-21 e LIFE-23, que vieram depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build testado, modo offline ativo e funções recusando chamada anônima. Falta o dono conferir com a própria conta (LIFE-58).
+**Publicação de 2026-12-22:** regras do Firestore, as 24 funções e o site estão na versão `c5935e9` (até a LIFE-53), após CI verde. Vale sobre as notas mais antigas deste documento que dizem "não publicado", exceto LIFE-13, LIFE-81, LIFE-63, LIFE-15, LIFE-85, LIFE-16, LIFE-17, LIFE-18, LIFE-19, LIFE-20, LIFE-21, LIFE-23 e LIFE-24, que vieram depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build testado, modo offline ativo e funções recusando chamada anônima. Falta o dono conferir com a própria conta (LIFE-58).
 
 **Backup (LIFE-53, ADR-098):** `tools/backup.mjs` salva Firestore, contas e arquivos e restaura em destino vazio. O ciclo completo foi ensaiado nos emuladores, pelo app, em desktop e celular. Backup do projeto real feito em 2026-12-22; a restauração num projeto novo ainda não foi ensaiada. Procedimento em [BACKUP.md](BACKUP.md).
 
@@ -96,6 +96,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 ## Casa — o que existe agora
 
 - **Leitura de recibo na compra (ADR-085):** Nova compra aceita foto de recibo com autorização; o rascunho preenche os itens para revisão. A foto é reduzida no aparelho e vai sem localização. Não testada com recibo real.
+- **Limite do Spotify e troca de conta (LIFE-24, ADR-110):** depois de um 429, nenhuma chamada sai antes do prazo informado; leituras repetidas da mesma conta são reaproveitadas por 15 segundos; sair ou trocar de conta apaga os dados de música da memória. Muda funções e site, sem mudar regras. **Não publicado.** Testes unitários e E2E em desktop e celular.
 - **Rascunho de nota sem título na conta (LIFE-21, ADR-108):** nota com texto e sem título é salva e aparece nos outros dispositivos. Muda contrato e regras do Firestore: publicar as regras antes do site. **Não publicado.** Testes de regras e E2E em desktop e celular.
 - **Exportar notas e colar com segurança (LIFE-20, ADR-107):** Markdown, HTML e PDF sem scripts; links e imagens colados com endereço recusado são descartados. Só a tela muda. **Não publicado.** E2E em desktop e celular.
 - **Índice, busca e modo foco nas notas (LIFE-19, ADR-106):** índice pelos títulos, busca com destaque e só a nota na tela. Só a tela muda. **Não publicado.** E2E em desktop e celular.

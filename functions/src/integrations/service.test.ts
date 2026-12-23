@@ -17,10 +17,18 @@ const CONFIG = {
 function memoryStore() {
   const pending = new Map<string, PendingAuth>()
   const connections = new Map<string, { status: unknown; secret: Record<string, string> }>()
+  const pauses = new Map<string, string>()
   return {
     pending,
     connections,
+    pauses,
     store: {
+      async getPause(provider: string) {
+        return pauses.get(provider) ?? null
+      },
+      async savePause(provider: string, until: string) {
+        pauses.set(provider, until)
+      },
       async savePending(id: string, value: PendingAuth) {
         pending.set(id, value)
       },
@@ -68,7 +76,9 @@ interface Call {
 }
 
 /** Respostas por prefixo de URL. Sem rede: cada chamada fica registrada para conferência. */
-function fakeFetch(routes: Record<string, { ok?: boolean; status?: number; body: string }>) {
+function fakeFetch(
+  routes: Record<string, { ok?: boolean; status?: number; body: string; retryAfter?: string }>,
+) {
   const calls: Call[] = []
   const fetch = async (url: string, init: Call['init']) => {
     calls.push({ url, init })
@@ -76,7 +86,8 @@ function fakeFetch(routes: Record<string, { ok?: boolean; status?: number; body:
     if (!key) throw new Error(`rota inesperada: ${url}`)
     const route = routes[key]!
     const status = route.status ?? (route.ok === false ? 500 : 200)
-    return { ok: route.ok ?? true, status, text: async () => route.body }
+    const headers = { get: () => route.retryAfter ?? null }
+    return { ok: route.ok ?? true, status, headers, text: async () => route.body }
   }
   return { fetch, calls }
 }
@@ -586,6 +597,128 @@ describe('Spotify: estado da reprodução', () => {
     await expect(service.spotifyPlayback('alice')).rejects.toMatchObject({
       code: 'integration.rate_limited',
     })
+  })
+})
+
+describe('Spotify: pausa pedida em um 429 (LIFE-24)', () => {
+  const PLAYING = { body: JSON.stringify({ is_playing: true, item: TRACK }) }
+  const LIMITED = { ok: false, status: 429, body: '', retryAfter: '120' }
+
+  function clocked(routes: Parameters<typeof fakeFetch>[0], expiresAt?: string) {
+    const clock = { now: NOW }
+    const built = build({ routes, now: () => clock.now })
+    seedSpotify(built.memory, {
+      scopes: [...READ_SCOPES, 'user-modify-playback-state'],
+      ...(expiresAt ? { expiresAt } : {}),
+    })
+    built.memory.connections.set('bob:spotify', built.memory.connections.get('alice:spotify')!)
+    const at = (seconds: number) => (clock.now = new Date(NOW.getTime() + seconds * 1000))
+    return { ...built, at, clock }
+  }
+  const limited = { code: 'integration.rate_limited' }
+
+  it('nenhuma operação, de nenhuma conta, chama o Spotify antes do prazo', async () => {
+    const routes: Parameters<typeof fakeFetch>[0] = { [SPOTIFY_NOW]: LIMITED }
+    const { service, http, at } = clocked(routes)
+    await service.start('alice', { provider: 'spotify', origin: ORIGIN })
+    await expect(service.spotifyPlayback('alice')).rejects.toMatchObject({
+      ...limited,
+      message: expect.stringContaining('cerca de 2 min') as string,
+    })
+    routes[SPOTIFY_NOW] = PLAYING
+    at(119)
+    await expect(service.spotifyPlayback('alice')).rejects.toMatchObject(limited)
+    await expect(service.spotifyPlayback('bob')).rejects.toMatchObject(limited)
+    await expect(service.spotifyRecent('alice', {})).rejects.toMatchObject(limited)
+    await expect(service.spotifyControl('alice', { action: 'play' })).rejects.toMatchObject(limited)
+    await expect(
+      service.complete('alice', { provider: 'spotify', code: 'c', state: 'state-abc' }),
+    ).rejects.toMatchObject(limited)
+    expect(http.calls).toHaveLength(1)
+    at(120)
+    expect(await service.spotifyPlayback('alice')).toMatchObject({ state: 'playing' })
+    expect(http.calls).toHaveLength(2)
+  })
+
+  it('a pausa vale também em outra instância da função', async () => {
+    const { service, memory, http, clock, at } = clocked({ [SPOTIFY_NOW]: LIMITED })
+    await expect(service.spotifyPlayback('alice')).rejects.toMatchObject(limited)
+    expect(memory.pauses.get('spotify')).toBe('2026-12-17T10:02:00.000Z')
+    const other = build({ store: memory.store, fetch: http.fetch, now: () => clock.now })
+    at(60)
+    await expect(other.service.spotifyPlayback('alice')).rejects.toMatchObject(limited)
+    expect(http.calls).toHaveLength(1)
+  })
+
+  it('sem Retry-After válido, espera 30 segundos', async () => {
+    for (const retryAfter of [undefined, 'amanhã', '-5']) {
+      const { service, memory } = clocked({
+        [SPOTIFY_NOW]: { ok: false, status: 429, body: '', ...(retryAfter ? { retryAfter } : {}) },
+      })
+      await expect(service.spotifyPlayback('alice')).rejects.toMatchObject(limited)
+      expect(memory.pauses.get('spotify')).toBe('2026-12-17T10:00:30.000Z')
+    }
+  })
+
+  it('429 na renovação do token pausa, sem pedir para conectar de novo', async () => {
+    const { service, memory, http } = clocked({ [SPOTIFY_TOKEN]: LIMITED }, PAST)
+    await expect(service.spotifyPlayback('alice')).rejects.toMatchObject(limited)
+    await expect(service.spotifyPlayback('alice')).rejects.toMatchObject(limited)
+    expect(http.calls).toHaveLength(1)
+    expect(memory.connections.get('alice:spotify')?.status).toMatchObject({ issue: null })
+  })
+})
+
+describe('Spotify: memória curta por conta (LIFE-24)', () => {
+  const playing = (name: string) => ({
+    body: JSON.stringify({ is_playing: true, item: { ...TRACK, name } }),
+  })
+
+  it('serve só a mesma conta e a mesma conexão, por 15 segundos', async () => {
+    const routes: Parameters<typeof fakeFetch>[0] = { [SPOTIFY_NOW]: playing('Uma') }
+    let now = NOW
+    const { service, memory, http } = build({ routes, now: () => now })
+    seedSpotify(memory)
+    const connection = memory.connections.get('alice:spotify')!
+    memory.connections.set('bob:spotify', connection)
+    const nameFor = async (uid: string) => (await service.spotifyPlayback(uid)).track?.name
+
+    expect(await nameFor('alice')).toBe('Uma')
+    routes[SPOTIFY_NOW] = playing('Duas')
+    expect(await nameFor('alice')).toBe('Uma')
+    expect(http.calls).toHaveLength(1)
+    expect(await nameFor('bob')).toBe('Duas')
+
+    // Outra conta do Spotify na mesma pessoa.
+    memory.connections.set('alice:spotify', {
+      ...connection,
+      status: { ...(connection.status as object), connectedAt: '2026-12-17T10:00:01.000Z' },
+    })
+    expect(await nameFor('alice')).toBe('Duas')
+    routes[SPOTIFY_NOW] = playing('Três')
+    now = new Date(NOW.getTime() + 15_000)
+    expect(await nameFor('alice')).toBe('Três')
+  })
+
+  it('desconectar não deixa a última leitura para trás', async () => {
+    const { service, memory } = build({ routes: { [SPOTIFY_NOW]: playing('Uma') } })
+    seedSpotify(memory)
+    await service.spotifyPlayback('alice')
+    await service.disconnect('alice', { provider: 'spotify' })
+    expect(await service.spotifyPlayback('alice')).toMatchObject({ connected: false, track: null })
+  })
+
+  it('depois de um comando, mostra o estado novo, e não o guardado', async () => {
+    const routes: Parameters<typeof fakeFetch>[0] = {
+      [SPOTIFY_NOW]: playing('Uma'),
+      'https://api.spotify.com/v1/me/player/next': { status: 204, body: '' },
+    }
+    const { service, memory } = build({ routes })
+    seedSpotify(memory, { scopes: [...READ_SCOPES, 'user-modify-playback-state'] })
+    await service.spotifyPlayback('alice')
+    routes[SPOTIFY_NOW] = playing('Duas')
+    await service.spotifyControl('alice', { action: 'next' })
+    expect((await service.spotifyPlayback('alice')).track?.name).toBe('Duas')
   })
 })
 

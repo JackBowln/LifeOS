@@ -1027,3 +1027,11 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Grades** de hábitos do dia, projetos e galeria de itens usam um fio em cima de cada item, sem caixa.
 - **Continuam com borda:** cartões do Kanban de projetos, dias do calendário, linhas de campos de formulário e o leitor de PDF, porque são objetos que se movem, se escolhem ou se editam em grupo.
 - **Teste:** `e2e/design.spec.ts` abre cada tela vazia e com dados, nos dois temas, e exige zero violação WCAG AA, nenhuma seção em caixa e nenhuma rolagem lateral.
+
+## ADR-110 — Pausa pedida pelo Spotify e memória por conta
+
+- **Pausa:** um 429 do Spotify interrompe todas as chamadas a ele até o prazo do `Retry-After`. O limite do Spotify é do aplicativo, então a pausa vale para todas as contas do LifeOS, e inclui a renovação do token e a conclusão de uma conexão. Sem prazo válido na resposta, a espera é de 30 segundos.
+- **Onde fica:** em `integrationPauses/spotify`, que só o backend lê e grava, além da memória da função. Cada operação confere a pausa antes de chamar, então outra instância também a respeita. Uma chamada que já estava em andamento em outra instância não é interrompida. A pausa não entra no backup.
+- **Na tela:** a mensagem diz quanto falta, e a última leitura continua visível com o horário dela.
+- **Memória curta:** a mesma leitura serve por 15 segundos para as outras abas e telas da conta. "Atualizar" dentro desse intervalo mostra a leitura guardada. Um comando de reprodução ou uma falha descarta a memória. A chave leva a conta e o instante da conexão. Ela é por instância; levar ao Firestore só se os 429 continuarem.
+- **Troca de conta:** sair do LifeOS, ou trocar e desconectar uma conta em Configurações, apaga do navegador os dados do Spotify e do ListenBrainz. Resposta atrasada da conta anterior é descartada.

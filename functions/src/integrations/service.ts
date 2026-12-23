@@ -85,8 +85,8 @@ const MESSAGES: Record<IntegrationErrorCode, string> = {
 export class IntegrationError extends Error {
   readonly code: IntegrationErrorCode
 
-  constructor(code: IntegrationErrorCode) {
-    super(MESSAGES[code])
+  constructor(code: IntegrationErrorCode, message = MESSAGES[code]) {
+    super(message)
     this.name = 'IntegrationError'
     this.code = code
   }
@@ -132,6 +132,10 @@ export interface IntegrationStore {
   getConnection(uid: string, provider: string): Promise<IntegrationStatus | null>
   /** Segredos de uma conexão (tokens), ou nulo. Só o backend lê. */
   getSecret(uid: string, provider: string): Promise<Record<string, string> | null>
+  /** Instante ISO até quando o serviço pediu para não ser chamado, ou nulo. Vale para todas as contas. */
+  getPause(provider: string): Promise<string | null>
+  /** Grava a pausa. Nunca encurta uma pausa já gravada. */
+  savePause(provider: string, until: string): Promise<void>
   /** Remove status e segredos. */
   deleteConnection(uid: string, provider: string): Promise<void>
 }
@@ -140,6 +144,7 @@ export interface HttpResponseLike {
   ok: boolean
   /** Código HTTP, quando o cliente de rede informa. Usado para distinguir usuário inexistente. */
   status?: number
+  headers?: { get(name: string): string | null }
   text(): Promise<string>
 }
 
@@ -165,6 +170,11 @@ const REFRESH_MARGIN_MS = 60_000
 
 /** Intervalo mínimo entre gravações iguais do estado: a tela consulta o Spotify a cada 30 segundos. */
 const HEALTH_INTERVAL_MS = 5 * 60_000
+
+/** Por quanto tempo uma leitura do Spotify serve para as outras abas e telas da mesma conta. */
+const SPOTIFY_CACHE_MS = 15_000
+/** Pausa quando o Spotify responde 429 sem dizer o prazo: a janela de contagem dele é de 30 s. */
+const DEFAULT_PAUSE_SECONDS = 30
 
 /** Erros que dizem respeito à conexão. Os demais (Premium, aparelho) são do comando pedido. */
 const FAILURE_OF: Partial<Record<IntegrationErrorCode, IntegrationFailure>> = {
@@ -196,13 +206,61 @@ function spotifyFailure(status: number, command: boolean): IntegrationErrorCode 
   if (status === 401) return 'integration.reauth'
   if (status === 403) return command ? 'integration.premium_required' : 'integration.reauth'
   if (status === 404 && command) return 'integration.no_device'
-  if (status === 429) return 'integration.rate_limited'
   return 'integration.exchange_failed'
 }
 
+function pauseError(until: number, now: number): IntegrationError {
+  const minutes = Math.max(1, Math.ceil((until - now) / 60_000))
+  const wait = minutes < 90 ? `${minutes} min` : `${Math.ceil(minutes / 60)} h`
+  return new IntegrationError(
+    'integration.rate_limited',
+    `O Spotify pediu uma pausa nas consultas. Tente de novo em cerca de ${wait}.`,
+  )
+}
+
 export function createIntegrationService(deps: IntegrationDeps) {
-  async function send(request: HttpRequest): Promise<string> {
-    const response = await deps.fetch(request.url, {
+  // ---------- Pausa pedida pelo Spotify (ADR-110) ----------
+
+  /** O limite do Spotify é do aplicativo, não da conta: um 429 pausa as chamadas de todos. */
+  let spotifyPausedUntil = 0
+
+  function assertSpotifyOpen(): void {
+    const now = deps.now().getTime()
+    if (spotifyPausedUntil > now) throw pauseError(spotifyPausedUntil, now)
+  }
+
+  /** Antes de cada operação: inclui a pausa que outra instância da função tenha recebido. */
+  async function checkSpotifyPause(): Promise<void> {
+    assertSpotifyOpen()
+    const stored = Date.parse((await deps.store.getPause('spotify')) ?? '')
+    if (stored > spotifyPausedUntil) spotifyPausedUntil = stored
+    assertSpotifyOpen()
+  }
+
+  /** Único caminho para o Spotify. Não chama durante a pausa e registra a que vier em um 429. */
+  const spotifyFetch: FetchLike = async (url, init) => {
+    assertSpotifyOpen()
+    let response: HttpResponseLike
+    try {
+      response = await deps.fetch(url, init)
+    } catch {
+      throw new IntegrationError('integration.exchange_failed')
+    }
+    if (response.status !== 429) return response
+    const informed = Number(response.headers?.get('Retry-After'))
+    const seconds = informed > 0 && Number.isFinite(informed) ? informed : DEFAULT_PAUSE_SECONDS
+    const now = deps.now().getTime()
+    spotifyPausedUntil = Math.max(spotifyPausedUntil, now + Math.ceil(seconds) * 1000)
+    try {
+      await deps.store.savePause('spotify', new Date(spotifyPausedUntil).toISOString())
+    } catch {
+      // A pausa continua valendo nesta instância.
+    }
+    throw pauseError(spotifyPausedUntil, now)
+  }
+
+  async function send(request: HttpRequest, fetcher: FetchLike = deps.fetch): Promise<string> {
+    const response = await fetcher(request.url, {
       method: request.method,
       headers: request.headers,
       ...(request.body === undefined ? {} : { body: request.body }),
@@ -211,8 +269,11 @@ export function createIntegrationService(deps: IntegrationDeps) {
     return response.text()
   }
 
-  async function sendJson(request: HttpRequest): Promise<Record<string, unknown>> {
-    const text = await send(request)
+  async function sendJson(
+    request: HttpRequest,
+    fetcher?: FetchLike,
+  ): Promise<Record<string, unknown>> {
+    const text = await send(request, fetcher)
     try {
       const parsed: unknown = JSON.parse(text)
       if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>
@@ -405,6 +466,8 @@ export function createIntegrationService(deps: IntegrationDeps) {
     const connectedAt = now.toISOString()
 
     if (input.provider === 'spotify') {
+      // Antes de gastar a autorização, que serve uma vez só.
+      await checkSpotifyPause()
       const pending = await takeValid(`spotify_${input.state}`, uid, 'spotify', now)
       requireSet([config.spotify.clientId, config.spotify.clientSecret])
       const body = await sendJson(
@@ -414,6 +477,7 @@ export function createIntegrationService(deps: IntegrationDeps) {
           clientId: config.spotify.clientId,
           clientSecret: config.spotify.clientSecret,
         }),
+        spotifyFetch,
       )
       const accessToken = stringField(body, 'access_token')
       if (!accessToken) throw new IntegrationError('integration.exchange_failed')
@@ -496,19 +560,14 @@ export function createIntegrationService(deps: IntegrationDeps) {
     command = false,
     body?: unknown,
   ): Promise<unknown> {
-    let response: HttpResponseLike
-    try {
-      response = await deps.fetch(url, {
-        method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      })
-    } catch {
-      throw new IntegrationError('integration.exchange_failed')
-    }
+    const response = await spotifyFetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
     if (response.status === 204) return null
     if (!response.ok) throw new IntegrationError(spotifyFailure(response.status ?? 0, command))
     const text = await response.text()
@@ -537,16 +596,11 @@ export function createIntegrationService(deps: IntegrationDeps) {
       clientId: config.clientId,
       clientSecret: config.clientSecret,
     })
-    let response: HttpResponseLike
-    try {
-      response = await deps.fetch(request.url, {
-        method: 'POST',
-        headers: request.headers,
-        body: request.body,
-      })
-    } catch {
-      throw new IntegrationError('integration.exchange_failed')
-    }
+    const response = await spotifyFetch(request.url, {
+      method: 'POST',
+      headers: request.headers,
+      ...(request.body === undefined ? {} : { body: request.body }),
+    })
     if (!response.ok) {
       // Outra chamada pode ter renovado e trocado o refresh token enquanto esta esperava.
       const latest = await deps.store.getSecret(uid, 'spotify')
@@ -575,6 +629,44 @@ export function createIntegrationService(deps: IntegrationDeps) {
       },
     )
     return accessToken
+  }
+
+  /**
+   * Últimas leituras, por conta. A chave leva `connectedAt`: outra conta do LifeOS, ou outra conta
+   * do Spotify na mesma pessoa, nunca recebe a resposta da anterior.
+   * shortcut: memória por instância da função; levar ao Firestore se os 429 continuarem.
+   */
+  const readings = new Map<string, { value: unknown; until: number }>()
+
+  function readingKey(uid: string, status: IntegrationStatus, kind: string): string {
+    return `${uid}|${status.connectedAt}|${kind}`
+  }
+
+  function remember(key: string, value: unknown): void {
+    if (readings.size >= 500) readings.clear()
+    readings.set(key, { value, until: deps.now().getTime() + SPOTIFY_CACHE_MS })
+  }
+
+  function forget(uid: string): void {
+    for (const key of readings.keys()) if (key.startsWith(`${uid}|`)) readings.delete(key)
+  }
+
+  /** Leitura do Spotify com memória curta. Depois de uma falha, sempre lê de novo. */
+  async function readSpotify<T>(
+    uid: string,
+    status: IntegrationStatus,
+    kind: string,
+    work: (token: string) => Promise<T>,
+  ): Promise<T> {
+    const key = readingKey(uid, status, kind)
+    const known = readings.get(key)
+    if (known && known.until > deps.now().getTime() && !status.lastError) return known.value as T
+    const value = await tracked(uid, status, async () => {
+      await checkSpotifyPause()
+      return work(await spotifyToken(uid, status))
+    })
+    remember(key, value)
+    return value
   }
 
   function requireScopes(status: IntegrationStatus, required: readonly string[]): void {
@@ -645,10 +737,9 @@ export function createIntegrationService(deps: IntegrationDeps) {
     if (!status) return disconnectedPlayback(now)
     try {
       requireScopes(status, SPOTIFY_READ_SCOPES)
-      return await tracked(uid, status, async () => {
-        const token = await spotifyToken(uid, status)
-        return readPlayback(token, status.scopes.includes(SPOTIFY_CONTROL_SCOPE))
-      })
+      return await readSpotify(uid, status, 'playback', (token) =>
+        readPlayback(token, status.scopes.includes(SPOTIFY_CONTROL_SCOPE)),
+      )
     } catch (error) {
       const issue = issueOf(error)
       if (issue) return { ...disconnectedPlayback(now), connected: true, issue }
@@ -662,10 +753,10 @@ export function createIntegrationService(deps: IntegrationDeps) {
     if (!status) return { connected: false, items: [], issue: null }
     try {
       requireScopes(status, SPOTIFY_READ_SCOPES)
-      const body = await tracked(uid, status, async () => {
-        const token = await spotifyToken(uid, status)
-        return spotifyRequest('GET', spotifyRecentUrl(input.count ?? 10), token)
-      })
+      const count = input.count ?? 10
+      const body = await readSpotify(uid, status, `recent-${count}`, (token) =>
+        spotifyRequest('GET', spotifyRecentUrl(count), token),
+      )
       const items = parseRecentList(body).map((entry) => ({
         playedAt: entry.playedAt,
         track: entry.track,
@@ -684,17 +775,22 @@ export function createIntegrationService(deps: IntegrationDeps) {
     if (!status) throw new IntegrationError('integration.not_connected')
     requireScopes(status, [...SPOTIFY_READ_SCOPES, SPOTIFY_CONTROL_SCOPE])
     return tracked(uid, status, async () => {
+      await checkSpotifyPause()
       const token = await spotifyToken(uid, status)
       const command = SPOTIFY_COMMANDS[input.action]
       const body = input.trackId ? { uris: [`spotify:track:${input.trackId}`] } : undefined
       await spotifyRequest(command.method, command.url, token, true, body)
-      return readPlayback(token, true)
+      forget(uid)
+      const playback = await readPlayback(token, true)
+      remember(readingKey(uid, status, 'playback'), playback)
+      return playback
     })
   }
 
   /** Remove o status e os tokens. Não revoga no serviço: a API do Spotify não oferece essa chamada. */
   async function disconnect(uid: string, input: DisconnectIntegrationInput): Promise<void> {
     await deps.store.deleteConnection(uid, input.provider)
+    if (input.provider === 'spotify') forget(uid)
   }
 
   return {

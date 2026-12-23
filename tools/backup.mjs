@@ -23,8 +23,9 @@ const { getStorage } = load('firebase-admin/storage')
 
 const FORMAT = 1
 const DEMO = 'demo-lifeos'
-/** Tokens de integração e o status que depende deles: ficam de fora, e a pessoa conecta de novo. */
-const SKIPPED = /^(integrationSecrets|integrationPending)$|^users\/[^/]+\/integrations$/
+/** Tokens de integração, pausas pedidas pelos serviços e o status das conexões: ficam de fora, e a pessoa conecta de novo. */
+const SKIPPED =
+  /^(integrationSecrets|integrationPending|integrationPauses)$|^users\/[^/]+\/integrations$/
 
 function fail(message) {
   throw new Error(message)

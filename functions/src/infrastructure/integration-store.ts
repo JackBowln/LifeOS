@@ -3,10 +3,11 @@ import { IntegrationStatusSchema, type IntegrationStatus } from '@lifeos/contrac
 import type { IntegrationStore, PendingAuth } from '../integrations/service'
 
 /**
- * Armazenamento das conexões (ADR-047). Três lugares, todos fora do alcance do cliente pelas regras:
+ * Armazenamento das conexões (ADR-047). Quatro lugares, todos fora do alcance do cliente pelas regras:
  * - integrationPending/{id}: autorizações em andamento (estado ou token de requisição), com validade.
  * - users/{uid}/integrations/{provider}: só o status público, que o cliente pode ler.
  * - integrationSecrets/{uid}_{provider}: tokens. Só o backend lê ou escreve.
+ * - integrationPauses/{provider}: até quando o serviço pediu para não ser chamado (ADR-110).
  */
 /**
  * A validade é gravada como data-hora: a política de expiração (TTL) do Firestore só apaga registros
@@ -61,6 +62,21 @@ export function createFirestoreIntegrationStore(db: Firestore): IntegrationStore
         if (typeof value === 'string' && !METADATA_FIELDS.has(key)) secret[key] = value
       }
       return secret
+    },
+
+    async getPause(provider: string): Promise<string | null> {
+      const until: unknown = (await db.doc(`integrationPauses/${provider}`).get()).get('until')
+      return typeof until === 'string' ? until : null
+    },
+
+    async savePause(provider: string, until: string): Promise<void> {
+      const ref = db.doc(`integrationPauses/${provider}`)
+      await db.runTransaction(async (transaction) => {
+        const current: unknown = (await transaction.get(ref)).get('until')
+        // Texto ISO em UTC: a ordem alfabética é a ordem no tempo.
+        if (typeof current === 'string' && current >= until) return
+        transaction.set(ref, { until })
+      })
     },
 
     async deleteConnection(uid: string, provider: string): Promise<void> {

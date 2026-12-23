@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { mockFunction, signUpAndEnter, uniqueEmail } from './fixtures'
+import { fillSignUpForm, mockFunction, signUpAndEnter, uniqueEmail } from './fixtures'
 
 test.describe('Fase 5: música pelo ListenBrainz', () => {
   test.beforeEach(async ({ page }) => {
@@ -145,6 +145,53 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     await page.goto('/hoje')
     const widget = page.getByTestId('widget-musica')
     await expect(widget.getByRole('link', { name: /Atual \(abre no Spotify/ })).toBeVisible()
+  })
+
+  test('trocar de conta não mostra a música da conta anterior (LIFE-24)', async ({ page }) => {
+    let account: 'primeira' | 'segunda' = 'primeira'
+    let release = (): void => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await mockFunction(page, 'spotifyPlayback', async () => {
+      const connected = account === 'primeira'
+      if (!connected) await held
+      return {
+        connected,
+        state: connected ? 'playing' : 'none',
+        track: connected
+          ? {
+              name: 'Faixa da primeira conta',
+              artist: 'Banda Teste',
+              album: null,
+              imageUrl: null,
+              url: null,
+              durationMs: 1000,
+              progressMs: null,
+            }
+          : null,
+        playedAt: null,
+        fetchedAt: '2026-12-22T10:00:00.000Z',
+        canControl: false,
+        issue: null,
+      }
+    })
+    await page.goto('/hoje')
+    const widget = page.getByTestId('widget-musica')
+    await expect(widget.getByText('Faixa da primeira conta')).toBeVisible()
+
+    // Daqui em diante sem recarregar: o que estava na memória continuaria nela.
+    await page.evaluate(() => Object.assign(window, { semRecarregar: true }))
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox').fill('Configurações')
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Sair da conta', exact: true }).click()
+    await expect(page).toHaveURL(/\/entrar/)
+    account = 'segunda'
+    await fillSignUpForm(page, uniqueEmail('musica-outra'))
+    await expect(widget).toBeVisible()
+    await expect(page.getByText('Faixa da primeira conta')).toHaveCount(0)
+    release()
+    await expect(widget.getByText('Spotify não conectado.')).toBeVisible()
+    expect(await page.evaluate(() => 'semRecarregar' in window)).toBe(true)
   })
 
   test('cifra e letra: guardar, mudar o tom e buscar na LRCLIB (LIFE-76)', async ({ page }) => {
