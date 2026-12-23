@@ -504,7 +504,7 @@ service cloud.firestore {
     function validSong(uid, songId) {
       let d = request.resource.data;
       return personalOk(uid, songId)
-        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'artist', 'chart', 'chartSource', 'chartLicense', 'lyricsId', 'spotifyTrackId', 'searchKey', 'deletedAt'])
+        && d.keys().hasOnly(['favorite', 'lists', 'id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'artist', 'chart', 'chartSource', 'chartLicense', 'lyricsId', 'spotifyTrackId', 'searchKey', 'deletedAt'])
         && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'artist', 'chart', 'chartSource', 'chartLicense', 'lyricsId', 'spotifyTrackId', 'searchKey', 'deletedAt'])
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
         && d.artist is string && d.artist.size() <= 200
@@ -513,7 +513,10 @@ service cloud.firestore {
         && (d.chart.trim() == '' || d.chartSource.size() > 0)
         && d.chartLicense in ['desconhecida', 'propria', 'livre', 'dominio-publico', 'protegida']
         && (d.lyricsId == null || (d.lyricsId is int && d.lyricsId > 0))
-        && (d.spotifyTrackId == null || (d.spotifyTrackId is string && d.spotifyTrackId.matches('^[A-Za-z0-9]{22}$')));
+        && (d.spotifyTrackId == null || (d.spotifyTrackId is string && d.spotifyTrackId.matches('^[A-Za-z0-9]{22}$')))
+        // Favorita e listas (ADR-124): opcionais, porque músicas antigas não têm os campos.
+        && (!('favorite' in d) || d.favorite is bool)
+        && (!('lists' in d) || (d.lists is list && d.lists.size() <= 20));
     }
 
     // Anotação em PDF (ADR-116): trecho destacado, texto ou os dois. A posição é no texto da página.

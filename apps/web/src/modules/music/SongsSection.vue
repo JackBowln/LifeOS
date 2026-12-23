@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
-import { BookmarkPlus, ListMusic } from 'lucide-vue-next'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { BookmarkPlus, ListMusic, Star } from 'lucide-vue-next'
 import type { Song, SpotifyTrack } from '@lifeos/contracts'
 import { spotifyTrackIdFrom } from '@/core/music/chart.logic'
+import { isInList, listNames } from '@/core/music/songs.logic'
 import { useSongsData, useSongsStore } from '@/core/music/songs.store'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
@@ -20,6 +21,7 @@ const props = defineProps<{ track: SpotifyTrack | null }>()
 
 useSongsData()
 const store = useSongsStore()
+const route = useRoute()
 const router = useRouter()
 const title = ref('')
 const artist = ref('')
@@ -27,6 +29,28 @@ const artist = ref('')
 const byTitle = (a: Song, b: Song) => a.title.localeCompare(b.title, 'pt-BR')
 const active = computed(() => store.songs.filter((song) => song.state === 'active').sort(byTitle))
 const deleted = computed(() => store.songs.filter((song) => song.state === 'deleted').sort(byTitle))
+
+const lists = computed(() => listNames(active.value))
+
+/**
+ * O que a lista mostra: tudo (''), 'favoritas' ou 'lista:Nome'. Fica no endereço para sobreviver à
+ * ida e volta da página da música. Lista que deixou de existir volta a mostrar tudo.
+ */
+const shown = computed({
+  get() {
+    const value = String(route.query['mostrar'] ?? '')
+    const exists = lists.value.some((name) => value === `lista:${name}`)
+    return value === 'favoritas' || exists ? value : ''
+  },
+  set(value: string) {
+    void router.replace({ query: { ...route.query, mostrar: value || undefined } })
+  },
+})
+const visible = computed(() => {
+  if (!shown.value) return active.value
+  if (shown.value === 'favoritas') return active.value.filter((song) => song.favorite)
+  return active.value.filter((song) => isInList(song, shown.value.slice('lista:'.length)))
+})
 
 const trackId = computed(() => spotifyTrackIdFrom(props.track?.url ?? ''))
 const trackSaved = computed(() =>
@@ -82,20 +106,45 @@ function addTrack(): void {
     <p v-else-if="active.length === 0" :class="emptyClass">
       Nenhuma música guardada. Adicione uma para ver a letra, colar a cifra e mudar o tom.
     </p>
-    <ul v-else :class="ruledListClass" class="text-sm">
-      <li v-for="song in active" :key="song.id">
-        <RouterLink
-          :to="{ name: 'song', params: { songId: song.id } }"
-          class="flex min-h-11 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5 hover:bg-muted"
-        >
-          <span class="min-w-0 break-words">
-            <span class="font-medium underline underline-offset-4">{{ song.title }}</span>
-            <span v-if="song.artist" class="block text-muted-foreground">{{ song.artist }}</span>
-          </span>
-          <span class="text-xs text-muted-foreground">{{ contentText(song) }}</span>
-        </RouterLink>
-      </li>
-    </ul>
+    <div v-else class="space-y-3">
+      <div class="max-w-xs space-y-1">
+        <label for="musica-mostrar" class="text-sm font-medium">Mostrar</label>
+        <select id="musica-mostrar" v-model="shown" :class="fieldClass">
+          <option value="">Todas as músicas</option>
+          <option value="favoritas">Favoritas</option>
+          <optgroup v-if="lists.length" label="Listas">
+            <option v-for="name in lists" :key="name" :value="`lista:${name}`">{{ name }}</option>
+          </optgroup>
+        </select>
+      </div>
+      <p v-if="visible.length === 0" :class="emptyClass">
+        Nenhuma favorita. Marque a estrela ao lado de uma música.
+      </p>
+      <ul v-else :class="ruledListClass" class="text-sm">
+        <li v-for="song in visible" :key="song.id" class="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            :aria-label="`Favorita: ${song.title}`"
+            :aria-pressed="song.favorite"
+            :disabled="store.isBusy"
+            @click="store.update(song, { favorite: !song.favorite })"
+          >
+            <Star class="size-4" :class="{ 'fill-current': song.favorite }" aria-hidden="true" />
+          </Button>
+          <RouterLink
+            :to="{ name: 'song', params: { songId: song.id } }"
+            class="flex min-h-11 min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5 hover:bg-muted"
+          >
+            <span class="min-w-0 break-words">
+              <span class="font-medium underline underline-offset-4">{{ song.title }}</span>
+              <span v-if="song.artist" class="block text-muted-foreground">{{ song.artist }}</span>
+            </span>
+            <span class="text-xs text-muted-foreground">{{ contentText(song) }}</span>
+          </RouterLink>
+        </li>
+      </ul>
+    </div>
 
     <form
       class="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]"

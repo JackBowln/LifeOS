@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { SpotifyControlInputSchema } from './integrations'
-import { SongDraftSchema } from './songs'
+import { SONG_LISTS_MAX, SongDraftSchema, SongSchema } from './songs'
 
 describe('música guardada (ADR-092)', () => {
   it('só o título é obrigatório', () => {
@@ -12,8 +12,43 @@ describe('música guardada (ADR-092)', () => {
       chartLicense: 'desconhecida',
       lyricsId: null,
       spotifyTrackId: null,
+      favorite: false,
+      lists: [],
     })
     expect(SongDraftSchema.safeParse({ title: ' ' }).success).toBe(false)
+  })
+
+  it('música gravada antes dos favoritos e listas continua válida (LIFE-36)', () => {
+    const now = '2026-12-22T10:00:00.000Z'
+    const antiga = {
+      id: 'm1',
+      ownerId: 'alice',
+      state: 'active',
+      createdBy: 'alice',
+      updatedBy: 'alice',
+      createdAt: now,
+      updatedAt: now,
+      version: 0,
+      schemaVersion: 1,
+      title: 'Asa Branca',
+      artist: '',
+      chart: '',
+      chartSource: '',
+      chartLicense: 'desconhecida',
+      lyricsId: null,
+      spotifyTrackId: null,
+      searchKey: 'asa branca',
+      deletedAt: null,
+    }
+    expect(SongSchema.parse(antiga)).toMatchObject({ favorite: false, lists: [] })
+  })
+
+  it('recusa lista sem nome, nome longo e listas demais (LIFE-36)', () => {
+    const valid = (lists: string[]) => SongDraftSchema.safeParse({ title: 'X', lists }).success
+    expect(valid([' Churrasco '])).toBe(true)
+    expect(valid([' '])).toBe(false)
+    expect(valid(['a'.repeat(61)])).toBe(false)
+    expect(valid(Array.from({ length: SONG_LISTS_MAX + 1 }, (_, i) => `Lista ${i}`))).toBe(false)
   })
 
   it('cifra exige a origem; cifra em branco não', () => {

@@ -1100,6 +1100,10 @@ describe('músicas guardadas (ADR-092)', () => {
     }
     await assertFails(updateDoc(ref, { ...edited, version: 5 }))
     await assertSucceeds(updateDoc(ref, { ...edited, version: 1 }))
+    // Favorita e listas entram numa música gravada sem esses campos (LIFE-36).
+    const saved = { favorite: true, lists: ['Churrasco'] }
+    await assertFails(updateDoc(doc(bob, 'users/alice/songs/m1'), { ...saved, version: 2 }))
+    await assertSucceeds(updateDoc(ref, { ...saved, version: 2 }))
     await assertFails(deleteDoc(ref))
   })
 
@@ -1113,6 +1117,9 @@ describe('músicas guardadas (ADR-092)', () => {
       { lyricsId: '42' },
       { spotifyTrackId: 'a/../b' },
       { lyrics: 'texto da letra' },
+      { favorite: 'sim' },
+      { lists: 'Churrasco' },
+      { lists: Array.from({ length: 21 }, (_, i) => `Lista ${i}`) },
     ]
     for (const overrides of invalid) {
       await assertFails(

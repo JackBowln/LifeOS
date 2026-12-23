@@ -1173,3 +1173,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Só entram períodos de quem importa.** Pelo ADR-122, ninguém edita os de outra pessoa; então linhas com outro nome vêm desmarcadas, e cada um importa as próprias. O nome só é percebido antes da data ou numa coluna de nome; depois da data, o texto vira nota, visível na conferência.
 - **Repetidos** (mesmo tipo e mesmas datas) vêm desmarcados.
 - **Limites:** até 200 linhas e 2 MB por vez, só a primeira aba da planilha e datas no formato dia/mês.
+
+## ADR-124 — Favoritas e listas dentro da própria música
+
+- **Sem conta conectada:** a estrela e as listas valem para as músicas guardadas no app (ADR-092), que a pessoa digita. Spotify e ListenBrainz não participam, e nada é enviado a eles.
+- **Sem coleção de listas:** cada música guarda `favorite` e os nomes das listas em `lists`. A lista surge na primeira música e some quando a última sai, então não há lista vazia nem referência quebrada.
+- **Mesmo nome, mesma lista:** maiúsculas e acentos não criam outra lista; vale a grafia que já existe.
+- **Campos opcionais nas regras**, com valor padrão no contrato: músicas antigas continuam válidas, sem migração.
+- **O filtro fica no endereço** (`?mostrar=`), para sobreviver à ida e volta da página da música.
+- **Limites:** até 20 listas por música e 60 caracteres por nome. Não há renomear a lista inteira nem ordem própria das músicas: a lista é alfabética.
+- **Regras:** publicar antes do site; sem elas, marcar favorita, pôr em lista, editar ou adicionar música falha.

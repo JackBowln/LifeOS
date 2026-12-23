@@ -21,6 +21,14 @@ export type SongLicense = (typeof SONG_LICENSES)[number]
 export const SONG_TEXT_MAX = 200
 export const SONG_CHART_MAX = 20_000
 export const SONG_SOURCE_MAX = 300
+export const SONG_LISTS_MAX = 20
+export const SONG_LIST_NAME_MAX = 60
+
+const SongListNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Informe o nome da lista')
+  .max(SONG_LIST_NAME_MAX, `Use até ${SONG_LIST_NAME_MAX} caracteres no nome da lista`)
 
 const songFields = {
   title: z.string().min(1).max(SONG_TEXT_MAX),
@@ -32,6 +40,13 @@ const songFields = {
   /** Registro escolhido na LRCLIB. */
   lyricsId: z.number().int().positive().nullable(),
   spotifyTrackId: SpotifyTrackIdSchema.nullable(),
+  /** Favorita e listas (ADR-124). O padrão cobre músicas gravadas antes destes campos. */
+  favorite: z.boolean().default(false),
+  /** Nomes das listas em que a música está. A lista existe enquanto tiver uma música. */
+  lists: z
+    .array(SongListNameSchema)
+    .max(SONG_LISTS_MAX, `Use até ${SONG_LISTS_MAX} listas por música`)
+    .default([]),
 }
 
 export const SongDraftSchema = z

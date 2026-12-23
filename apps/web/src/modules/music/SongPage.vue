@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, MicVocal, Guitar, Pause, Pencil, Play, Trash2 } from 'lucide-vue-next'
+import { ArrowLeft, MicVocal, Guitar, Pause, Pencil, Play, Star, Trash2 } from 'lucide-vue-next'
 import { spotifyTrackIdFrom } from '@/core/music/chart.logic'
 import { useMusicStore } from '@/core/music/music.store'
 import { LICENSE_LABEL } from '@/core/music/songs.logic'
@@ -14,6 +14,7 @@ import Skeleton from '@/shared/ui/Skeleton.vue'
 import { emptyClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import SongChart from './SongChart.vue'
 import SongForm from './SongForm.vue'
+import SongLists from './SongLists.vue'
 import SongLyrics from './SongLyrics.vue'
 
 /** Página da música (ADR-092): cifra, letra e reprodução pelo Spotify já conectado. */
@@ -94,6 +95,16 @@ async function remove(): Promise<void> {
             <Play v-else class="size-4" aria-hidden="true" />
             {{ isPlaying ? 'Pausar' : 'Tocar no Spotify' }}
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            :aria-pressed="song.favorite"
+            :busy="store.isBusy"
+            @click="store.update(song, { favorite: !song.favorite })"
+          >
+            <Star class="size-4" :class="{ 'fill-current': song.favorite }" aria-hidden="true" />
+            Favorita
+          </Button>
           <Button variant="outline" size="sm" @click="editing = 'title'">
             <Pencil class="size-4" aria-hidden="true" />Editar
           </Button>
@@ -146,6 +157,8 @@ async function remove(): Promise<void> {
             {{ store.actionError }}
           </p>
         </div>
+
+        <SongLists :key="song.id" :song="song" />
 
         <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <section aria-labelledby="musica-cifra" :class="sectionClass" class="space-y-4">

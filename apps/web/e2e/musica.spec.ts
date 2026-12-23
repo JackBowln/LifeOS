@@ -342,4 +342,105 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Guardar Barco de papel' })).toHaveCount(0)
   })
+
+  test('favoritos e listas sem conta de música conectada (LIFE-36)', async ({ page }) => {
+    await page.goto('/musica')
+    // Nenhum serviço conectado: tudo abaixo funciona só com o que a pessoa escreve.
+    await expect(page.getByRole('button', { name: 'Conectar Spotify' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Conectar ListenBrainz' })).toBeVisible()
+
+    const songs = page.getByRole('region', { name: 'Minhas músicas' })
+    const heading = (name: string) => page.getByRole('heading', { name, level: 1 })
+    const back = page.getByRole('link', { name: 'Todas as músicas' })
+    const lists = page.getByRole('region', { name: 'Listas' })
+    const listName = lists.getByLabel('Nome de uma lista nova ou existente')
+    const putInList = lists.getByRole('button', { name: 'Pôr na lista' })
+    for (const title of ['Barco de papel', 'Casa amarela', 'Dia de chuva']) {
+      await songs.getByLabel('Título').fill(title)
+      await songs.getByRole('button', { name: 'Adicionar música' }).click()
+      await expect(heading(title)).toBeVisible()
+      if (title !== 'Dia de chuva') await back.click()
+    }
+
+    // Na página da música: nome vazio é recusado, lista nova é criada.
+    await putInList.click()
+    await expect(page.getByRole('alert')).toHaveText('Informe o nome da lista')
+    await listName.fill('Violão na praia')
+    await putInList.click()
+    await expect(lists.getByRole('listitem')).toHaveText(['Violão na praia'])
+    await expect(listName).toHaveValue('')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+
+    // Outra grafia cai na lista que já existe.
+    await back.click()
+    await songs.getByRole('link', { name: 'Barco de papel' }).click()
+    await expect(heading('Barco de papel')).toBeVisible()
+    await listName.fill('violao na praia')
+    await putInList.click()
+    await expect(lists.getByRole('listitem')).toHaveText(['Violão na praia'])
+    const favorite = page.getByRole('button', { name: 'Favorita', exact: true })
+    await expect(favorite).toHaveAttribute('aria-pressed', 'false')
+    await favorite.click()
+    await expect(favorite).toHaveAttribute('aria-pressed', 'true')
+
+    // Editar a música não perde a estrela nem a lista.
+    await page.getByRole('button', { name: 'Editar' }).click()
+    await page.getByLabel('Artista (opcional)').fill('Banda Teste')
+    await page.getByRole('button', { name: 'Salvar música' }).click()
+    await expect(favorite).toHaveAttribute('aria-pressed', 'true')
+    await expect(lists.getByRole('listitem')).toHaveText(['Violão na praia'])
+
+    await back.click()
+    const show = songs.getByLabel('Mostrar')
+    const titles = songs.getByRole('link')
+    await expect(titles).toHaveCount(3)
+    await show.selectOption({ label: 'Favoritas' })
+    await expect(titles).toHaveText([/Barco de papel/])
+    await show.selectOption({ label: 'Violão na praia' })
+    await expect(titles).toHaveText([/Barco de papel/, /Dia de chuva/])
+
+    // A escolha sobrevive a recarregar e à volta da página da música.
+    await page.reload()
+    await expect(titles).toHaveText([/Barco de papel/, /Dia de chuva/])
+    await titles.last().click()
+    await expect(heading('Dia de chuva')).toBeVisible()
+    await page.goBack()
+    await expect(titles).toHaveText([/Barco de papel/, /Dia de chuva/])
+
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations).toEqual([])
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      'sem rolagem lateral',
+    ).toBe(true)
+    if (process.env['CAPTURA']) {
+      await songs.screenshot({
+        path: `${process.env['CAPTURA']}/l36-lista-${test.info().project.name}.png`,
+      })
+    }
+
+    // Estrela pela lista, e favorita desmarcada some das favoritas.
+    await show.selectOption({ label: 'Favoritas' })
+    await songs.getByRole('button', { name: 'Favorita: Barco de papel' }).click()
+    await expect(songs.getByText('Nenhuma favorita.')).toBeVisible()
+
+    // Tirar a última música apaga a lista; o filtro volta a mostrar tudo.
+    await show.selectOption({ label: 'Violão na praia' })
+    for (const title of ['Barco de papel', 'Dia de chuva']) {
+      await songs.getByRole('link', { name: title }).click()
+      await expect(heading(title)).toBeVisible()
+      if (process.env['CAPTURA']) {
+        await page.screenshot({
+          path: `${process.env['CAPTURA']}/l36-musica-${test.info().project.name}.png`,
+        })
+      }
+      await lists.getByRole('button', { name: 'Tirar da lista Violão na praia' }).click()
+      await expect(lists.getByRole('listitem')).toHaveCount(0)
+      await page.goBack()
+    }
+    await expect(show).toHaveValue('')
+    await expect(titles).toHaveCount(3)
+  })
 })

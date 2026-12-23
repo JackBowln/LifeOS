@@ -96,7 +96,8 @@ export const useSongsStore = defineStore('songs', () => {
   /** `song` é a versão que a pessoa estava editando: se mudou em outra aba, vira conflito. */
   function update(song: Song, changes: Partial<SongDraft>): Promise<boolean> {
     return write(song, () => {
-      const { title, artist, chart, chartSource, chartLicense, lyricsId, spotifyTrackId } = song
+      const { title, artist, chart, chartSource, chartLicense, lyricsId } = song
+      const { spotifyTrackId, favorite, lists } = song
       return parse({
         title,
         artist,
@@ -105,6 +106,8 @@ export const useSongsStore = defineStore('songs', () => {
         chartLicense,
         lyricsId,
         spotifyTrackId,
+        favorite,
+        lists,
         ...changes,
       })
     })
