@@ -1,0 +1,23 @@
+name: Preparar ambiente
+description: Instala pnpm, Node.js, Java e as dependências com o lockfile congelado.
+runs:
+  using: composite
+  steps:
+    - name: Instalar pnpm (versão fixada em packageManager)
+      uses: pnpm/action-setup@v4
+
+    - name: Instalar Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: pnpm
+
+    - name: Instalar Java (necessário para o Firestore Emulator)
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - name: Instalar dependências (lockfile congelado)
+      shell: bash
+      run: pnpm install --frozen-lockfile

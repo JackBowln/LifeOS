@@ -16,27 +16,11 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
-      - name: Instalar pnpm (versão fixada em packageManager)
-        uses: pnpm/action-setup@v4
-
-      - name: Instalar Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Instalar Java (necessário para o Firestore Emulator)
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Instalar dependências (lockfile congelado)
-        run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/preparar
 
       - name: Lint
         run: pnpm lint
@@ -56,13 +40,8 @@ jobs:
       - name: Build de produção
         run: pnpm build
 
-      - name: Instalar navegadores do Playwright (Chromium, Firefox e WebKit)
-        run: pnpm --filter @lifeos/web exec playwright install --with-deps chromium firefox webkit
-
-      - name: Testes E2E e acessibilidade (todos os navegadores)
-        env:
-          E2E_TODOS_NAVEGADORES: '1'
-        run: pnpm test:e2e
+      - name: Instalar o Chromium do Playwright
+        run: pnpm --filter @lifeos/web exec playwright install --with-deps chromium
 
       - name: Ensaio de backup e restauração
         run: pnpm test:backup
@@ -71,6 +50,37 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-backup
+          path: apps/web/playwright-report
+          retention-days: 7
+
+  # Cada parte tem emuladores próprios. Para mudar a quantidade, ajuste a lista e o total em E2E_PARTE.
+  e2e:
+    name: e2e (${{ matrix.parte }} de 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/preparar
+
+      - name: Instalar navegadores do Playwright (Chromium, Firefox e WebKit)
+        run: pnpm --filter @lifeos/web exec playwright install --with-deps chromium firefox webkit
+
+      - name: Testes E2E e acessibilidade (todos os navegadores)
+        env:
+          E2E_TODOS_NAVEGADORES: '1'
+          E2E_PARTE: ${{ matrix.parte }}/4
+        run: pnpm test:e2e
+
+      - name: Relatório do Playwright (em falhas)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.parte }}
           path: apps/web/playwright-report
           retention-days: 7

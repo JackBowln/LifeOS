@@ -2,6 +2,8 @@ import process from 'node:process'
 import { defineConfig, devices } from '@playwright/test'
 
 const isCI = !!process.env.CI
+// O CI divide os testes em partes (E2E_PARTE=1/4). Sem a variável, roda tudo.
+const [current, total] = (process.env.E2E_PARTE ?? '1/1').split('/').map(Number)
 
 // Portas dedicadas ao LifeOS nos testes. Não reaproveitamos servidores já abertos:
 // um servidor de outro projeto na mesma porta faria os testes validarem o app errado.
@@ -18,6 +20,7 @@ export default defineConfig({
   forbidOnly: isCI,
   retries: isCI ? 2 : 0,
   workers: isCI ? 1 : undefined,
+  shard: { current: current!, total: total! },
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: `http://localhost:${isCI ? PREVIEW_PORT : DEV_PORT}`,
