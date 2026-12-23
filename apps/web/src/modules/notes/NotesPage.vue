@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { Lock, NotebookPen } from 'lucide-vue-next'
 import { useUiStore } from '@/core/ui/ui.store'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
@@ -17,6 +18,14 @@ const TABS = [
   { id: 'diario', label: 'Diário privado', icon: Lock },
 ] as const
 const tab = ref<(typeof TABS)[number]['id']>('notas')
+// Um link para uma nota precisa do painel dela, que lê o endereço e abre a nota.
+const route = useRoute()
+watch(
+  () => route.query.nota,
+  (id) => {
+    if (id) tab.value = 'notas'
+  },
+)
 </script>
 
 <template>

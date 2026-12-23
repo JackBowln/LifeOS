@@ -18,6 +18,7 @@ import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import { watch } from 'vue'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
+import { useRecordLink } from '@/core/ui/useRecordLink'
 import {
   filterItems,
   groupItems,
@@ -668,6 +669,59 @@ async function addField(): Promise<void> {
 }
 
 const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLECTION_FIELDS_MAX)
+
+// Por último no arquivo: com a lista já carregada, roda na hora e usa o estado declarado acima.
+// Vindo da busca (ADR-111): escolhe a coleção e, quando os itens chegam, abre o item.
+const linkedItemId = ref<string | null>(null)
+const linkError = ref<string | null>(null)
+const foundItemId = ref<string | null>(null)
+useRecordLink(
+  'item',
+  () => organization.loaded.collections,
+  (id) => {
+    linkError.value = null
+    showTrash.value = false
+    query.value = ''
+    const collectionId = route.query.colecao
+    const collection = organization.collections.find(
+      (entry) => entry.id === collectionId && entry.state === 'active',
+    )
+    if (collection) choose(collection)
+    else if (collectionId === undefined) chooseUnfiled()
+    else {
+      linkError.value = 'Esse item não está mais neste espaço.'
+      return
+    }
+    linkedItemId.value = id
+  },
+)
+watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
+  if (!id || !ready) return
+  linkedItemId.value = null
+  const item = organization.selectedItems.find((entry) => entry.id === id)
+  if (item?.state !== 'active') {
+    linkError.value = 'Esse item não está mais neste espaço.'
+    return
+  }
+  let targetId = 'item-titulo'
+  if (isUnfiled.value) {
+    // Essa visão não tem formulário nem busca: o item fica marcado na lista.
+    foundItemId.value = item.id
+    const position = unfiledItems.value.findIndex((entry) => entry.id === item.id)
+    await nextTick()
+    unfiledShown.value = Math.max(unfiledShown.value, position + 1)
+    targetId = `avulso-${item.id}`
+  } else if (canEdit.value) openItem(item)
+  else {
+    // Leitor não tem formulário: a lista mostra só o item procurado.
+    query.value = item.title
+    targetId = 'itens-busca'
+  }
+  await nextTick()
+  const target = document.getElementById(targetId)
+  target?.scrollIntoView({ block: 'center' })
+  target?.focus()
+})
 </script>
 
 <template>
@@ -677,6 +731,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
       description="Inventários com campos próprios: LPs, livros, equipamentos e o que mais você quiser guardar."
     />
 
+    <p v-if="linkError" role="alert" class="text-sm text-destructive">{{ linkError }}</p>
     <p v-if="!canEdit" role="status" class="rounded-lg bg-muted p-4 text-sm text-muted-foreground">
       Você lê este espaço: pode ver coleções e itens. Criar, editar, mover, importar e enviar à
       lixeira fica com quem edita.
@@ -1511,8 +1566,11 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
       <ul v-else :class="ruledListClass">
         <li
           v-for="item in pagedUnfiled"
+          :id="`avulso-${item.id}`"
           :key="item.id"
+          tabindex="-1"
           class="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
+          :class="foundItemId === item.id ? 'bg-accent text-accent-foreground' : ''"
         >
           <div class="flex min-w-0 items-center gap-3">
             <div v-for="photo in item.photos.slice(0, 1)" :key="photo.id" class="w-20 shrink-0">

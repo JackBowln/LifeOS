@@ -62,6 +62,8 @@ export const useOrganizationStore = defineStore('organization', () => {
   const notes = ref<Note[]>([])
   const collections = ref<Collection[]>([])
   const items = ref<Item[]>([])
+  /** Itens de todas as coleções do espaço, para a busca. Só carregam quando alguém busca. */
+  const spaceItems = ref<Item[]>([])
   const journal = ref<JournalEntry[]>([])
   const documents = ref<Document[]>([])
   const selectedCollectionId = ref<string | null>(null)
@@ -77,6 +79,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     notes: false,
     collections: false,
     items: false,
+    spaceItems: false,
     journal: false,
     documents: false,
   })
@@ -86,6 +89,7 @@ export const useOrganizationStore = defineStore('organization', () => {
   let workspaceSubs: Subscription[] = []
   let personalSubs: Subscription[] = []
   let itemsSub: Subscription | null = null
+  let spaceItemsSub: Subscription | null = null
 
   /** Itens da coleção escolhida. A assinatura pode trazer restos da coleção anterior: filtra aqui. */
   const selectedItems = computed(() => {
@@ -136,12 +140,15 @@ export const useOrganizationStore = defineStore('organization', () => {
     workspaceSubs = []
     itemsSub?.()
     itemsSub = null
+    spaceItemsSub?.()
+    spaceItemsSub = null
     workspaceId = null
     workspaceReady.value = false
     notes.value = []
     collections.value = []
     items.value = []
-    loaded.notes = loaded.collections = loaded.items = false
+    spaceItems.value = []
+    loaded.notes = loaded.collections = loaded.items = loaded.spaceItems = false
     selectedCollectionId.value = null
   }
 
@@ -203,6 +210,23 @@ export const useOrganizationStore = defineStore('organization', () => {
       },
       { field: 'collectionId', value: id === UNFILED_VIEW ? null : id },
     )
+  }
+
+  /** Assina os itens do espaço inteiro. Chamar de novo no mesmo espaço não faz nada. */
+  function loadSpaceItems(): void {
+    if (!workspaceId || spaceItemsSub) return
+    spaceItemsSub = subscribeOrg({ workspaceId }, 'items', ItemSchema, {
+      onData(list) {
+        spaceItems.value = list
+        loaded.spaceItems = true
+      },
+      onError(message) {
+        // A assinatura acabou: a próxima busca tenta de novo, e nada fica à vista sem conferir.
+        spaceItemsSub = null
+        spaceItems.value = []
+        reportError(message)
+      },
+    })
   }
 
   // ---------- Escrita ----------
@@ -592,6 +616,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     notes,
     collections,
     items,
+    spaceItems,
     selectedItems,
     selectedCollectionId,
     journal,
@@ -608,6 +633,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     startPersonal,
     stopPersonal,
     selectCollection,
+    loadSpaceItems,
     saveNoteDraft,
     loadNoteHistory,
     currentWorkspaceId,

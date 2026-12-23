@@ -25,6 +25,7 @@ import { env } from '@/core/config/env'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useUiStore } from '@/core/ui/ui.store'
+import { useRecordLink } from '@/core/ui/useRecordLink'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
 import {
@@ -293,6 +294,13 @@ async function followLink(note: Note): Promise<void> {
   editorHeading.value?.focus()
 }
 
+/** Vindo da busca: a nota precisa estar ativa no espaço aberto. */
+async function openById(id: string): Promise<void> {
+  const note = organization.notes.find((entry) => entry.id === id && entry.state === 'active')
+  if (note) await followLink(note)
+  else feedback.value = 'Essa nota não está mais neste espaço.'
+}
+
 async function openLinkedTitle(title: string): Promise<void> {
   const note = notesByTitle(organization.notes).get(searchKeyOf(title))
   if (note) await followLink(note)
@@ -491,6 +499,7 @@ watch(
 
 onMounted(() => {
   newNote()
+  useRecordLink('nota', () => organization.loaded.notes, openById)
   timer = setInterval(() => {
     void session?.tick()
   }, AUTOSAVE_MS)

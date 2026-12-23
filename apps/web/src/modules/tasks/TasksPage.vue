@@ -47,6 +47,7 @@ import {
 } from '@/core/work/work.logic'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { useRecordLink } from '@/core/ui/useRecordLink'
 import { columnTitle, overWipLimit, visibleColumns } from '@/core/work/board-columns'
 import { useBoardDrag, type DragMode } from './board-drag'
 import {
@@ -521,6 +522,32 @@ function setRepeat(task: Task, value: '' | Recurrence['unit']): Promise<void> {
   return run(() => work.setRecurrence(task, recurrence), 'Repetição atualizada.')
 }
 
+/** Vindo da busca (ADR-111): mostra a tarefa sem filtros, no quadro ou, com a coluna oculta, na lista. */
+const foundId = ref<string | null>(null)
+useRecordLink(
+  'tarefa',
+  () => work.ready,
+  async (id) => {
+    listError.value = null
+    const task = work.tasks.find((item) => item.id === id && item.state === 'active')
+    if (!task) {
+      listError.value = 'Essa tarefa não está mais neste espaço.'
+      return
+    }
+    query.value = ''
+    priorityFilter.value = 'all'
+    projectFilter.value = 'all'
+    view.value = boardColumns.value.some((column) => column.status === task.status)
+      ? 'board'
+      : 'list'
+    foundId.value = id
+    await nextTick()
+    const target = document.querySelector<HTMLElement>(`[data-cartao="${CSS.escape(id)}"]`)
+    target?.scrollIntoView({ block: 'center', inline: 'center' })
+    target?.focus({ preventScroll: true })
+  },
+)
+
 /** Rótulo do botão de lixeira: inclui o título entre aspas, para leitores de tela e testes. */
 function trashLabel(task: Task): string {
   return `Enviar "${task.title}" para a lixeira`
@@ -774,7 +801,9 @@ const PRIORITY_OPTIONS = PRIORITIES
               v-for="(task, position) in columns[column.status]"
               :key="task.id"
               :data-cartao="task.id"
-              class="pb-2"
+              :tabindex="foundId === task.id ? -1 : undefined"
+              class="pb-2 outline-none"
+              @blur="foundId = null"
             >
               <DropMarker :active="dropsBefore(column.status, task.id)" />
               <article
@@ -782,6 +811,7 @@ const PRIORITY_OPTIONS = PRIORITIES
                 :class="[
                   cardPrefs.density === 'compact' ? 'space-y-1 p-2' : 'space-y-2 p-2.5',
                   liftClass(task),
+                  foundId === task.id ? 'ring-2 ring-ring' : '',
                 ]"
                 :data-arrasto="dragStateOf(task)"
               >
@@ -1189,7 +1219,11 @@ const PRIORITY_OPTIONS = PRIORITIES
         <li
           v-for="task in listTasks"
           :key="task.id"
-          class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+          :data-cartao="task.id"
+          :tabindex="foundId === task.id ? -1 : undefined"
+          class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm outline-none"
+          :class="foundId === task.id ? 'bg-accent text-accent-foreground' : ''"
+          @blur="foundId = null"
         >
           <div class="min-w-0 space-y-1">
             <p

@@ -1035,3 +1035,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Na tela:** a mensagem diz quanto falta, e a última leitura continua visível com o horário dela.
 - **Memória curta:** a mesma leitura serve por 15 segundos para as outras abas e telas da conta. "Atualizar" dentro desse intervalo mostra a leitura guardada. Um comando de reprodução ou uma falha descarta a memória. A chave leva a conta e o instante da conexão. Ela é por instância; levar ao Firestore só se os 429 continuarem.
 - **Troca de conta:** sair do LifeOS, ou trocar e desconectar uma conta em Configurações, apaga do navegador os dados do Spotify e do ListenBrainz. Resposta atrasada da conta anterior é descartada.
+
+## ADR-111 — Busca em todo o conteúdo pela paleta
+
+- **O que acha:** notas, tarefas, arquivos, documentos e itens, além dos módulos e ações. Arquivo é anexo de item ou capa de tarefa, achado pelo nome dele ou do registro que o guarda. A busca usa a `searchKey` que cada registro já tem: sem índice externo, sem função nova e sem mudança nas regras.
+- **Acesso:** os registros vêm das assinaturas do Firestore, então as regras decidem cada leitura. A tela ainda confere cada um: ativo, do espaço aberto ou da própria conta. Quem perde o acesso ao espaço perde os resultados na hora.
+- **Abrir um resultado** usa o endereço da tela com o id (`/notas?nota=`, `/tarefas?tarefa=`, `/documentos?documento=`, `/colecoes?colecao=&item=`), que é limpo em seguida. A tela procura o id no que a conta já lê. O id sozinho não dá acesso, e um registro que não está mais lá vira aviso.
+- **Leituras:** nada é carregado antes de a paleta ser aberta. A primeira abertura em cada sessão e espaço assina notas, tarefas, documentos, coleções e todos os itens do espaço.
+  - shortcut: um espaço com milhares de itens lê todos nessa abertura. Trocar por um índice de busca se o custo aparecer.
+- **Ordem:** módulos e ações pelo nome, depois o conteúdo, com o termo no nome antes do termo no texto. "Tudo" mostra 5 de cada tipo; um tipo escolhido, até 50. A tela diz quantos ficaram de fora.
+- **Limites:** só o espaço ativo. Diário, Casa, finanças, hábitos, projetos e caixa de entrada ficam de fora. O conteúdo de um arquivo não é lido, e as imagens dentro de notas não entram como arquivo. Texto de nota além de 5000 caracteres não entra na chave de busca.

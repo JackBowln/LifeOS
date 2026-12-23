@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import {
   DOCUMENT_CATEGORIES,
   REMINDER_MAX_DAYS,
@@ -15,6 +15,7 @@ import {
   matchesSearch,
 } from '@/core/organization/organization.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { useRecordLink } from '@/core/ui/useRecordLink'
 import { todayIn } from '@/core/work/work.logic'
 import { env } from '@/core/config/env'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -99,6 +100,20 @@ function open(item: Document): void {
   feedback.value = null
   formError.value = null
 }
+
+useRecordLink(
+  'documento',
+  () => organization.loaded.documents,
+  (id) => {
+    const item = organization.documents.find((entry) => entry.id === id)
+    if (item?.state !== 'active') {
+      formError.value = 'Esse documento não está mais na sua conta.'
+      return
+    }
+    open(item)
+    void nextTick(() => document.getElementById('documento-titulo')?.focus())
+  },
+)
 
 function reset(): void {
   selectedId.value = null
