@@ -10,7 +10,13 @@ import {
 import { useAuthStore } from '@/core/auth/auth.store'
 import { env } from '@/core/config/env'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
-import { KIND_LABEL, peopleOn, periodsOf, type PersonDay } from '@/core/schedule/schedule.logic'
+import {
+  KIND_LABEL,
+  peopleOn,
+  periodText,
+  periodsOf,
+  type PersonDay,
+} from '@/core/schedule/schedule.logic'
 import { useScheduleStore } from '@/core/schedule/schedule.store'
 import { useScheduleData } from '@/core/schedule/useScheduleData'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
@@ -26,6 +32,7 @@ import {
   sectionClass,
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
+import ScheduleImport from './ScheduleImport.vue'
 
 /** Folgas e dias de trabalho das pessoas do espaço ativo (ADR-122). */
 useScheduleData()
@@ -50,7 +57,6 @@ const dayFormat = new Intl.DateTimeFormat('pt-BR', {
   year: 'numeric',
   timeZone: 'UTC',
 })
-const shortFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' })
 const asDate = (date: string) => new Date(`${date}T00:00:00Z`)
 
 const days = computed(() =>
@@ -69,13 +75,6 @@ const days = computed(() =>
 function personText(person: PersonDay): string {
   const name = person.uid === uid.value ? `${person.name} (você)` : person.name
   return person.note ? `${name}: ${person.note}` : name
-}
-
-function periodText(entry: ScheduleEntry): string {
-  const start = shortFormat.format(asDate(entry.startDate))
-  return entry.startDate === entry.endDate
-    ? start
-    : `${start} a ${shortFormat.format(asDate(entry.endDate))}`
 }
 
 // ---------- Meus períodos ----------
@@ -378,5 +377,13 @@ async function remove(entry: ScheduleEntry): Promise<void> {
     <p v-else-if="spaces.activeSpace" class="text-sm text-muted-foreground">
       Seu papel neste espaço é de leitor: você vê as folgas, mas não registra.
     </p>
+
+    <ScheduleImport
+      v-if="canWrite && store.loaded"
+      :key="spaces.activeSpace?.id"
+      :mine="[...periods.upcoming, ...periods.past]"
+      :person-name="personName"
+      :today="today"
+    />
   </div>
 </template>

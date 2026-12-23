@@ -1,10 +1,16 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { ScheduleDraftSchema, ScheduleEntrySchema, type ScheduleEntry } from '@lifeos/contracts'
+import {
+  ScheduleDraftSchema,
+  ScheduleEntrySchema,
+  type ScheduleDraft,
+  type ScheduleEntry,
+} from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { controlFieldsFor } from '@/core/organization/organization.logic'
 import {
   createOrg,
+  createOrgBatch,
   deleteOrg,
   subscribeOrg,
   updateOrg,
@@ -101,14 +107,18 @@ export const useScheduleStore = defineStore('schedule', () => {
     }
   }
 
+  function parseDraft(input: unknown): ScheduleDraft {
+    const result = ScheduleDraftSchema.safeParse(input)
+    if (!result.success)
+      throw new ValidationError(result.error.issues[0]?.message ?? 'Dados inválidos')
+    return result.data
+  }
+
   /** Cria quando não há período atual; senão, atualiza com a versão esperada. */
   function save(current: ScheduleEntry | null, input: unknown): Promise<boolean> {
     return run(async (owner, by) => {
-      const result = ScheduleDraftSchema.safeParse(input)
-      if (!result.success)
-        throw new ValidationError(result.error.issues[0]?.message ?? 'Dados inválidos')
       const now = new Date().toISOString()
-      const fields = { ...result.data, searchKey: '' }
+      const fields = { ...parseDraft(input), searchKey: '' }
       if (current)
         return updateOrg(owner, 'scheduleEntries', current.id, current.version, fields, by, now)
       const id = newRecordId()
@@ -119,6 +129,21 @@ export const useScheduleStore = defineStore('schedule', () => {
     }, 'Não foi possível salvar o período agora.')
   }
 
+  /** Grava todos os períodos ou nenhum. */
+  function importPeriods(inputs: unknown[]): Promise<boolean> {
+    return run(async (owner, by) => {
+      const now = new Date().toISOString()
+      const records = inputs.map(parseDraft).map((draft) => {
+        const id = newRecordId()
+        return {
+          id,
+          data: { ...controlFieldsFor(owner, id, by, now), ...draft, searchKey: '' },
+        }
+      })
+      await createOrgBatch(owner, 'scheduleEntries', records)
+    }, 'Não foi possível importar os períodos agora. Nada foi salvo.')
+  }
+
   /** Apaga de vez: é um dado pessoal num espaço de várias pessoas, sem lixeira que os outros vejam. */
   function remove(entry: ScheduleEntry): Promise<boolean> {
     return run(
@@ -127,5 +152,5 @@ export const useScheduleStore = defineStore('schedule', () => {
     )
   }
 
-  return { entries, error, actionError, isBusy, loaded, start, stop, save, remove }
+  return { entries, error, actionError, isBusy, loaded, start, stop, save, importPeriods, remove }
 })

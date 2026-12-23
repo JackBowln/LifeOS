@@ -1163,3 +1163,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Hoje:** um décimo bloco mostra quem está de folga no espaço ativo e lê só os períodos que ainda não terminaram.
 - **Limites:** não há repetição (ex.: toda segunda), e as folgas não aparecem no Calendário. Quem sai do espaço some da tela, mas os períodos continuam gravados (LIFE-93).
 - **Regras:** publicar antes do site; sem elas, a página não carrega e a disposição do Hoje, agora com 10 blocos, não é salva.
+
+## ADR-123 — Importar folgas por regras fixas, sem IA
+
+- **Leitura no aparelho:** o texto ou o arquivo (XLSX, CSV, TXT) não sai do navegador, não tem custo e não depende da escolha de provedor de IA (LIFE-59).
+- **Um período por linha.** Planilha com cabeçalho é lida por coluna; sem cabeçalho, cada linha é lida como texto. Sem tipo escrito, conta como folga. Sem ano, vale o ano que deixa o início mais perto de hoje.
+- **Na dúvida, não adivinha:** duas datas sem "a" ou "até", vários dias soltos, data inexistente ou folga e trabalho na mesma linha voltam com o motivo.
+- **Nada é gravado antes da confirmação**, e a gravação é tudo ou nada.
+- **Só entram períodos de quem importa.** Pelo ADR-122, ninguém edita os de outra pessoa; então linhas com outro nome vêm desmarcadas, e cada um importa as próprias. O nome só é percebido antes da data ou numa coluna de nome; depois da data, o texto vira nota, visível na conferência.
+- **Repetidos** (mesmo tipo e mesmas datas) vêm desmarcados.
+- **Limites:** até 200 linhas e 2 MB por vez, só a primeira aba da planilha e datas no formato dia/mês.

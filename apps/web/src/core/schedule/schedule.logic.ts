@@ -7,6 +7,15 @@ export const KIND_LABEL: Record<ScheduleKind, string> = {
   trabalho: 'Trabalho',
 }
 
+const dateFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' })
+
+export function periodText(period: Pick<ScheduleEntry, 'startDate' | 'endDate'>): string {
+  const [start, end] = [period.startDate, period.endDate].map((date) =>
+    dateFormat.format(new Date(`${date}T00:00:00Z`)),
+  )
+  return start === end ? `${start}` : `${start} a ${end}`
+}
+
 export interface PersonDay {
   uid: string
   name: string

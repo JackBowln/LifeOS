@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { acionarBotao, confirmEmail, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
@@ -139,5 +140,71 @@ test.describe('Folgas (LIFE-90)', () => {
     await leitor.getByText('Personalizar o Hoje').click()
     await leitor.getByRole('checkbox', { name: 'Quem está de folga' }).uncheck()
     await expect(bloco).toHaveCount(0)
+  })
+
+  test('importa de texto e de planilha: confere antes, cancelar não grava (LIFE-92)', async ({
+    page,
+  }, info) => {
+    await signUpAndEnter(page, uniqueEmail('folgas-importar'))
+    await page.goto('/folgas')
+    await page.getByLabel('Seu nome neste espaço').fill('Ana')
+    const importar = page.getByRole('region', { name: 'Importar de um texto ou planilha' })
+    const entendidos = importar.getByRole('list', { name: 'Períodos entendidos' })
+    const br = (data: string) => data.split('-').reverse().join('/')
+    const texto = [
+      'Minhas folgas:',
+      `Folga de ${br(todayLisbon(1))} a ${br(todayLisbon(2))} (Natal)`,
+      `Bruno: folga ${br(todayLisbon(3))}`,
+      `Trabalho ${br(todayLisbon(4))}`,
+    ].join('\n')
+    const ler = async () => {
+      await importar.getByLabel('Texto com as folgas').fill(texto)
+      await acionarBotao(importar.getByRole('button', { name: 'Ler o texto' }))
+      await expect(entendidos.getByRole('listitem')).toHaveCount(3)
+    }
+
+    await ler()
+    await expect(importar.getByRole('list', { name: 'Linhas não reconhecidas' })).toContainText(
+      'Linha 1: Minhas folgas:',
+    )
+    await expect(entendidos.getByRole('checkbox', { name: /Bruno/ })).not.toBeChecked()
+    await semViolacoes(page)
+    if (process.env.CAPTURA)
+      await page.screenshot({
+        path: `${process.env.CAPTURA}/life92-${info.project.name}.png`,
+        fullPage: true,
+      })
+    await acionarBotao(importar.getByRole('button', { name: 'Cancelar' }))
+    await expect(entendidos).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByText('Nenhum período seu de hoje em diante.')).toBeVisible()
+
+    await page.getByLabel('Seu nome neste espaço').fill('Ana')
+    await ler()
+    await acionarBotao(importar.getByRole('button', { name: 'Registrar 2 períodos' }))
+    await expect(importar.getByText('2 períodos importados.')).toBeVisible()
+    await expect(dia(page, 1)).toContainText('De folga: Ana (você): Natal')
+    await expect(dia(page, 3)).toContainText('Nada registrado')
+    await expect(dia(page, 4)).toContainText('Trabalhando: Ana (você)')
+
+    // Planilha com células de data de verdade; na segunda leitura, os dela já estão registrados.
+    const enviar = () =>
+      importar
+        .getByLabel(/Ou escolha um arquivo/)
+        .setInputFiles(join(import.meta.dirname, 'fixtures/folgas.xlsx'))
+    await enviar()
+    await expect(entendidos.getByRole('listitem').first()).toContainText(
+      'Folga, 07/01/2030 a 09/01/2030: Viagem',
+    )
+    await expect(entendidos.getByRole('checkbox', { name: /Bruno/ })).not.toBeChecked()
+    await acionarBotao(importar.getByRole('button', { name: 'Registrar 2 períodos' }))
+    await expect(
+      page.getByRole('list', { name: 'Meus períodos' }).getByRole('listitem'),
+    ).toHaveCount(4)
+    // A lista mostra os períodos antes da confirmação do servidor.
+    await expect(importar.getByText('2 períodos importados.')).toBeVisible()
+    await enviar()
+    await expect(entendidos.getByText('Já registrado ou repetido.')).toHaveCount(2)
+    await expect(importar.getByRole('button', { name: 'Registrar 0 períodos' })).toBeDisabled()
   })
 })
