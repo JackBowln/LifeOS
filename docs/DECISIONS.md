@@ -1116,3 +1116,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Link, não arquivo:** os anexos do app ficam no espaço e são visíveis a todos os membros, e o currículo é privado. O app guarda só o endereço: se o arquivo for trocado no mesmo link, ele não percebe.
 - **Regras:** publicar antes do site. Sem elas, a página de Carreira mostra erro e salvar candidaturas falha.
 - **Limites:** sem lixeira nem exclusão de versões. Dois aparelhos salvando ao mesmo tempo podem repetir o número.
+
+## ADR-119 — Estudos: cursos, faculdade e carta de condução
+
+- **Dois registros privados** em `users/{uid}`: `studyCourses` (nome, tipo, instituição, prazo final, notas) e `studyEntries` (aula, prazo, avaliação, aula de condução ou exame). Uma disciplina da faculdade é um curso do tipo "Faculdade".
+- **Progresso calculado** das etapas, nunca digitado. Uma reprovação sai da conta, porque a nova tentativa é outra etapa.
+- **Carta de condução** tem tipos próprios: aulas teóricas e práticas somadas em relação à meta, e a situação de cada exame, com reprovações. Um registro pode valer várias aulas, para lançar de uma vez as já feitas.
+- **Sem requisitos oficiais:** o app não informa quantas aulas a lei exige. A meta é de quem estuda, e a tela pede para confirmar com a escola.
+- **Exclusão** é um estado: cursos têm lixeira, etapas têm "Desfazer" logo após excluir. O tipo do curso e o curso da etapa não mudam, e as regras garantem isso.
+- **Formulário travado durante o envio:** a lista mostra o registro antes da confirmação do servidor, e limpar o formulário depois apagaria o que já se digitava.
+- **Regras:** duas coleções novas. Publicar antes do site; sem elas, a página de Estudos mostra erro.
+- **Limites:** sem sessões de estudo, pagamentos, instrutor em campo próprio, avisos na central nem no Hoje. Precisa de conexão para gravar.

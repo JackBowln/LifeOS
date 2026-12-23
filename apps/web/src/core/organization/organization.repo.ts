@@ -44,6 +44,8 @@ export type OrgName =
   | 'practiceSessions'
   | 'interviews'
   | 'resumes'
+  | 'studyCourses'
+  | 'studyEntries'
   | 'transactions'
   | 'songs'
   | 'pdfAnnotations'

@@ -35,6 +35,7 @@ describe('registro de módulos', () => {
       'projects',
       'settings',
       'spaces',
+      'studies',
       'tasks',
       'today',
     ])

@@ -153,11 +153,12 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'studies',
     label: 'Estudos',
-    description: 'Cursos, faculdade, condução e idiomas.',
+    description: 'Cursos, faculdade e carta de condução.',
     path: '/estudos',
     icon: GraduationCap,
     group: 'vida',
     phase: 5,
+    loader: () => import('@/modules/studies/StudiesPage.vue').then((m) => m.default),
   },
   {
     id: 'career',

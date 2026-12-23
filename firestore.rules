@@ -429,6 +429,38 @@ service cloud.firestore {
         && d.note is string && d.note.size() <= 500;
     }
 
+    // Estudos (ADR-119): cursos e etapas privados. As metas de aulas são só da carta de condução.
+    function validStudyCourse(uid, courseId) {
+      let d = request.resource.data;
+      return personalOk(uid, courseId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'title', 'institution', 'dueDate', 'theoryGoal', 'practiceGoal', 'notes', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'title', 'institution', 'dueDate', 'theoryGoal', 'practiceGoal', 'notes', 'searchKey', 'deletedAt'])
+        && d.kind in ['curso', 'faculdade', 'conducao']
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+        && d.institution is string && d.institution.size() <= 120
+        && (d.dueDate == null || (d.dueDate is string && d.dueDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (d.theoryGoal == null || (d.kind == 'conducao' && d.theoryGoal is int && d.theoryGoal >= 1 && d.theoryGoal <= 500))
+        && (d.practiceGoal == null || (d.kind == 'conducao' && d.practiceGoal is int && d.practiceGoal >= 1 && d.practiceGoal <= 500))
+        && d.notes is string && d.notes.size() <= 2000;
+    }
+
+    function validStudyEntry(uid, entryId) {
+      let d = request.resource.data;
+      return personalOk(uid, entryId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'courseId', 'kind', 'title', 'date', 'status', 'lessons', 'result', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'courseId', 'kind', 'title', 'date', 'status', 'lessons', 'result', 'searchKey', 'deletedAt'])
+        && d.courseId is string && d.courseId.size() > 0
+        && exists(/databases/$(database)/documents/users/$(uid)/studyCourses/$(d.courseId))
+        && d.kind in ['aula', 'prazo', 'avaliacao', 'teorica', 'pratica', 'exame-teorico', 'exame-pratico']
+        && d.title is string && d.title.size() <= 120
+        && (d.date == null || (d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (d.kind != 'prazo' || d.date != null)
+        && (d.status in ['pendente', 'concluida'] || (d.status == 'reprovada' && d.kind in ['avaliacao', 'exame-teorico', 'exame-pratico']))
+        && d.lessons is int && d.lessons >= 1 && d.lessons <= 100
+        && (d.lessons == 1 || d.kind in ['teorica', 'pratica'])
+        && d.result is string && d.result.size() <= 60;
+    }
+
     // Música guardada (ADR-092): cifra sempre com origem. Da letra, só o identificador na LRCLIB.
     function validSong(uid, songId) {
       let d = request.resource.data;
@@ -634,6 +666,43 @@ service cloud.firestore {
           && request.resource.data.deletedAt == null;
         allow update: if false;
         allow delete: if signedIn() && request.auth.uid == uid && resource.data.ownerId == uid;
+      }
+
+      // Estudos (ADR-119): privados, sem exclusão física. Tipo do curso e curso da etapa não mudam.
+      match /studyCourses/{courseId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validStudyCourse(uid, courseId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validStudyCourse(uid, courseId)
+          && resource.data.ownerId == uid
+          && request.resource.data.kind == resource.data.kind
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      match /studyEntries/{entryId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validStudyEntry(uid, entryId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validStudyEntry(uid, entryId)
+          && resource.data.ownerId == uid
+          && request.resource.data.courseId == resource.data.courseId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
       }
 
       // Músicas guardadas (ADR-092): privadas. Sem exclusão física; a lixeira é um estado.

@@ -710,6 +710,73 @@ describe('conexões externas (ADR-047)', () => {
   })
 })
 
+describe('estudos (ADR-119)', () => {
+  const course = (id: string, overrides: Record<string, unknown> = {}) => ({
+    ...personalControl('alice', id),
+    kind: 'conducao',
+    title: 'Carta B',
+    institution: '',
+    dueDate: null,
+    theoryGoal: 20,
+    practiceGoal: null,
+    notes: '',
+    ...overrides,
+  })
+  const entry = (id: string, overrides: Record<string, unknown> = {}) => ({
+    ...personalControl('alice', id),
+    courseId: 'c1',
+    kind: 'teorica',
+    title: '',
+    date: null,
+    status: 'concluida',
+    lessons: 10,
+    result: '',
+    ...overrides,
+  })
+
+  it('só o dono lê e grava; o curso valida tipo, metas e data', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    const ref = doc(alice, 'users/alice/studyCourses/c1')
+    await assertSucceeds(setDoc(ref, course('c1')))
+    await assertFails(getDoc(doc(bob, 'users/alice/studyCourses/c1')))
+    await assertFails(setDoc(doc(bob, 'users/alice/studyCourses/c2'), course('c2')))
+    for (const overrides of [
+      { kind: 'curso' },
+      { theoryGoal: 0 },
+      { title: '' },
+      { dueDate: '01/02/2027' },
+    ])
+      await assertFails(setDoc(doc(alice, 'users/alice/studyCourses/c3'), course('c3', overrides)))
+    await assertFails(updateDoc(ref, { kind: 'curso', theoryGoal: null, version: 1 }))
+    await assertSucceeds(updateDoc(ref, { theoryGoal: 25, version: 1 }))
+    await assertFails(deleteDoc(ref))
+  })
+
+  it('a etapa exige curso existente e respeita o tipo', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/studyCourses/c1'), course('c1')))
+    const ref = doc(alice, 'users/alice/studyEntries/e1')
+    await assertSucceeds(setDoc(ref, entry('e1')))
+    for (const overrides of [
+      { courseId: 'nao-existe' },
+      { status: 'reprovada' },
+      { kind: 'exame-teorico' },
+      { kind: 'prazo', lessons: 1 },
+      { lessons: 101 },
+    ])
+      await assertFails(setDoc(doc(alice, 'users/alice/studyEntries/e2'), entry('e2', overrides)))
+    await assertSucceeds(
+      setDoc(
+        doc(alice, 'users/alice/studyEntries/e3'),
+        entry('e3', { kind: 'exame-teorico', lessons: 1, status: 'reprovada', date: '2027-01-10' }),
+      ),
+    )
+    await assertSucceeds(updateDoc(ref, { state: 'deleted', deletedAt: NOW, version: 1 }))
+    await assertFails(deleteDoc(ref))
+  })
+})
+
 describe('versões de currículo (ADR-118)', () => {
   const resumeDoc = (owner: string, id: string, overrides: Record<string, unknown> = {}) => ({
     ...personalControl(owner, id),
