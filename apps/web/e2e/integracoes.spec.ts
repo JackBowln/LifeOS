@@ -81,6 +81,8 @@ test.describe('Configurações: contas conectadas (LIFE-5)', () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     email = uniqueEmail('contas')
+    // A consulta que o Hoje faz ao abrir podia achar a conexão de teste e, sem token, marcá-la como expirada.
+    await page.route('**/spotifyPlayback', (route) => route.abort())
     await signUpAndEnter(page, email)
   })
 
@@ -142,10 +144,7 @@ test.describe('Configurações: contas conectadas (LIFE-5)', () => {
     await page.goto('/integracoes/spotify/callback?error=access_denied')
     await expect(page.getByRole('alert')).toContainText('Nada foi conectado')
     await page.getByRole('link', { name: 'Voltar para Configurações' }).click()
-    // Com a suíte completa, o emulador responde mais devagar: 5 s não bastam às vezes.
-    await expect(card(page, 'spotify').getByText('Conectada', { exact: true })).toBeVisible({
-      timeout: 15_000,
-    })
+    await expect(card(page, 'spotify').getByText('Conectada', { exact: true })).toBeVisible()
   })
 
   test('ListenBrainz: tenta de novo depois de uma falha, troca a conta e desconecta', async ({

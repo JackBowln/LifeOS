@@ -5,6 +5,7 @@ import {
   WORK_MODELS,
   type Application,
   type ApplicationStage,
+  type Resume,
   type WorkModel,
 } from '@lifeos/contracts'
 import { useApplicationsStore } from '@/core/career/applications.store'
@@ -19,7 +20,9 @@ import {
   isClosedStage,
   isSentStage,
   openApplications,
+  resumeLabel,
   responseRate,
+  sortedResumes,
 } from '@/core/career/applications.logic'
 import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
@@ -35,6 +38,7 @@ import {
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
 import InterviewsPanel from './InterviewsPanel.vue'
+import ResumesPanel from './ResumesPanel.vue'
 
 /**
  * Candidaturas (ADR-048). O app registra o que aconteceu; não envia nada para empresas e não
@@ -75,6 +79,7 @@ const contact = ref('')
 const stage = ref<ApplicationStage>('salva')
 const appliedAt = ref('')
 const lastContactAt = ref('')
+const resumeId = ref('')
 const notes = ref('')
 
 const selected = computed(
@@ -118,6 +123,17 @@ function safeUrl(application: Application): string | null {
   return /^https?:\/\//i.test(application.url) ? application.url : null
 }
 
+/** Versões que dá para escolher: as ativas e a que a candidatura já usa, mesmo arquivada. */
+const resumeOptions = computed(() =>
+  sortedResumes(store.resumes).filter(
+    (resume) => resume.state === 'active' || resume.id === resumeId.value,
+  ),
+)
+
+function resumeOf(application: Application): Resume | undefined {
+  return store.resumes.find((resume) => resume.id === application.resumeId)
+}
+
 function canTrack(application: Application): boolean {
   return application.state === 'active' && isSentStage(application.stage)
 }
@@ -152,6 +168,7 @@ function open(application: Application): void {
   stage.value = application.stage
   appliedAt.value = application.appliedAt ?? ''
   lastContactAt.value = application.lastContactAt ?? ''
+  resumeId.value = application.resumeId ?? ''
   notes.value = application.notes
   feedback.value = null
   store.clearActionError()
@@ -169,6 +186,7 @@ function reset(): void {
   stage.value = 'salva'
   appliedAt.value = ''
   lastContactAt.value = ''
+  resumeId.value = ''
   notes.value = ''
   store.clearActionError()
 }
@@ -185,6 +203,7 @@ function draft() {
     stage: stage.value,
     appliedAt: appliedAt.value || null,
     lastContactAt: lastContactAt.value || null,
+    resumeId: resumeId.value || null,
     notes: notes.value,
   }
 }
@@ -421,6 +440,19 @@ async function changeState(
           </div>
 
           <div class="space-y-1">
+            <label for="carreira-curriculo" class="text-sm font-medium">Currículo usado</label>
+            <select id="carreira-curriculo" v-model="resumeId" :class="fieldClass">
+              <option value="">Não informado</option>
+              <option v-for="resume in resumeOptions" :key="resume.id" :value="resume.id">
+                {{ resumeLabel(resume) }}
+              </option>
+            </select>
+            <p v-if="resumeOptions.length === 0" class="text-xs text-muted-foreground">
+              Salve uma versão em “Currículos”, nesta página, para escolher aqui.
+            </p>
+          </div>
+
+          <div class="space-y-1">
             <label for="carreira-notas" class="text-sm font-medium">Notas</label>
             <textarea id="carreira-notas" v-model="notes" maxlength="2000" :class="areaClass" />
           </div>
@@ -438,6 +470,8 @@ async function changeState(
         </form>
       </section>
     </div>
+
+    <ResumesPanel />
 
     <InterviewsPanel :applications="store.applications" />
 
@@ -492,6 +526,9 @@ async function changeState(
               · último contato {{ dateText(application.lastContactAt) }}</template
             >
             <template v-if="application.salaryText"> · {{ application.salaryText }}</template>
+          </p>
+          <p v-if="resumeOf(application)" class="break-words text-sm text-muted-foreground">
+            Currículo: {{ resumeLabel(resumeOf(application)!) }}
           </p>
 
           <div class="flex flex-wrap items-center gap-2">

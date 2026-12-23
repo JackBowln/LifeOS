@@ -43,6 +43,7 @@ export type OrgName =
   | 'practiceItems'
   | 'practiceSessions'
   | 'interviews'
+  | 'resumes'
   | 'transactions'
   | 'songs'
   | 'pdfAnnotations'

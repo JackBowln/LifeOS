@@ -370,7 +370,7 @@ service cloud.firestore {
     function validApplication(uid, applicationId) {
       let d = request.resource.data;
       return personalOk(uid, applicationId)
-        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'company', 'role', 'url', 'location', 'workModel', 'salaryText', 'contact', 'stage', 'appliedAt', 'lastContactAt', 'notes', 'searchKey', 'deletedAt'])
+        && d.keys().hasOnly(['resumeId', 'id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'company', 'role', 'url', 'location', 'workModel', 'salaryText', 'contact', 'stage', 'appliedAt', 'lastContactAt', 'notes', 'searchKey', 'deletedAt'])
         && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'company', 'role', 'url', 'location', 'workModel', 'salaryText', 'contact', 'stage', 'appliedAt', 'lastContactAt', 'notes', 'searchKey', 'deletedAt'])
         && d.company is string && d.company.size() >= 1 && d.company.size() <= 120
         && d.role is string && d.role.size() >= 1 && d.role.size() <= 120
@@ -384,7 +384,22 @@ service cloud.firestore {
         && (d.lastContactAt == null || (d.lastContactAt is string && d.lastContactAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && (d.lastContactAt == null || d.appliedAt != null)
         && (!(d.stage in ['aplicada', 'aguardando', 'entrevista', 'tecnica', 'proposta', 'contratada', 'rejeitada']) || d.appliedAt != null)
-        && d.notes is string && d.notes.size() <= 2000;
+        && d.notes is string && d.notes.size() <= 2000
+        && (d.get('resumeId', null) == null
+          || (d.resumeId is string && d.resumeId.matches('^[A-Za-z0-9_-]{1,128}$')
+            && exists(/databases/$(database)/documents/users/$(uid)/resumes/$(d.resumeId))));
+    }
+
+    // Versão de currículo (ADR-118): o conteúdo não muda depois de criado.
+    function validResume(uid, resumeId) {
+      let d = request.resource.data;
+      return personalOk(uid, resumeId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'number', 'url', 'notes', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'number', 'url', 'notes', 'searchKey', 'deletedAt'])
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
+        && d.number is int && d.number >= 1
+        && d.url is string && d.url.size() <= 500 && (d.url == '' || d.url.matches('^[Hh][Tt][Tt][Pp][Ss]?://.*'))
+        && d.notes is string && d.notes.size() <= 500;
     }
 
     // Prática (ADR-051): item de leitura ou violão. Violão não tem total de páginas.
@@ -653,6 +668,23 @@ service cloud.firestore {
           && request.resource.data.attachmentId == resource.data.attachmentId
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      // Versões de currículo (ADR-118): privadas. Só o estado muda; sem exclusão física.
+      match /resumes/{resumeId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validResume(uid, resumeId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validResume(uid, resumeId)
+          && resource.data.ownerId == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'version', 'updatedBy', 'updatedAt'])
           && request.resource.data.updatedBy == uid
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;

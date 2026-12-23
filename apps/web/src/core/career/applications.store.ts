@@ -3,10 +3,14 @@ import { ref } from 'vue'
 import {
   ApplicationDraftSchema,
   ApplicationSchema,
+  ResumeDraftSchema,
+  ResumeSchema,
   applicationSearchKey,
+  resumeSearchKey,
   type Application,
   type ApplicationDraft,
   type ApplicationStage,
+  type Resume,
 } from '@lifeos/contracts'
 import { controlFieldsFor } from '@/core/organization/organization.logic'
 import {
@@ -17,7 +21,7 @@ import {
 } from '@/core/organization/organization.repo'
 import { ValidationError } from '@/core/work/work.store'
 import { ExpectedError, newRecordId, type Subscription } from '@/core/work/work.repo'
-import { isSentStage } from './applications.logic'
+import { isSentStage, nextResumeNumber } from './applications.logic'
 
 type ApplicationState = 'active' | 'archived' | 'deleted'
 
@@ -28,6 +32,7 @@ type ApplicationState = 'active' | 'archived' | 'deleted'
  */
 export const useApplicationsStore = defineStore('applications', () => {
   const applications = ref<Application[]>([])
+  const resumes = ref<Resume[]>([])
   const error = ref<string | null>(null)
   const actionError = ref<string | null>(null)
   const isBusy = ref(false)
@@ -54,6 +59,12 @@ export const useApplicationsStore = defineStore('applications', () => {
         },
         onError: reportError,
       }),
+      subscribeOrg(owner, 'resumes', ResumeSchema, {
+        onData(list) {
+          resumes.value = list
+        },
+        onError: reportError,
+      }),
     ]
   }
 
@@ -63,6 +74,7 @@ export const useApplicationsStore = defineStore('applications', () => {
     uid = null
     ready.value = false
     applications.value = []
+    resumes.value = []
   }
 
   async function run(action: () => Promise<void>, fallback: string): Promise<boolean> {
@@ -104,6 +116,7 @@ export const useApplicationsStore = defineStore('applications', () => {
       stage: draft.stage,
       appliedAt: draft.appliedAt,
       lastContactAt: draft.lastContactAt,
+      resumeId: draft.resumeId,
       notes: draft.notes,
       searchKey: applicationSearchKey(draft),
     }
@@ -122,6 +135,7 @@ export const useApplicationsStore = defineStore('applications', () => {
       stage: application.stage,
       appliedAt: application.appliedAt,
       lastContactAt: application.lastContactAt,
+      resumeId: application.resumeId ?? null,
       notes: application.notes,
     }
   }
@@ -214,6 +228,41 @@ export const useApplicationsStore = defineStore('applications', () => {
     }, 'Não foi possível atualizar a candidatura agora.')
   }
 
+  /**
+   * Salva uma versão nova do currículo (ADR-118). Nome repetido recebe o número seguinte.
+   * shortcut: dois aparelhos salvando ao mesmo tempo podem repetir o número; reservar em transação se ocorrer.
+   */
+  function createResume(input: unknown): Promise<boolean> {
+    return run(async () => {
+      const result = ResumeDraftSchema.safeParse(input)
+      if (!result.success)
+        throw new ValidationError(result.error.issues[0]?.message ?? 'Dados inválidos')
+      const by = currentUid()
+      const id = newRecordId()
+      await createOrg({ uid: by }, 'resumes', id, {
+        ...controlFieldsFor({ ownerId: by }, id, by, new Date().toISOString()),
+        ...result.data,
+        number: nextResumeNumber(resumes.value, result.data.title),
+        searchKey: resumeSearchKey(result.data),
+      })
+    }, 'Não foi possível salvar o currículo agora.')
+  }
+
+  /** Arquivar tira a versão das opções; as candidaturas que a usaram continuam mostrando. */
+  function setResumeArchived(resume: Resume, archived: boolean): Promise<boolean> {
+    return run(async () => {
+      await updateOrg(
+        { uid: currentUid() },
+        'resumes',
+        resume.id,
+        resume.version,
+        { state: archived ? 'archived' : 'active' },
+        currentUid(),
+        new Date().toISOString(),
+      )
+    }, 'Não foi possível atualizar o currículo agora.')
+  }
+
   function clearActionError(): void {
     actionError.value = null
   }
@@ -225,6 +274,7 @@ export const useApplicationsStore = defineStore('applications', () => {
 
   return {
     applications,
+    resumes,
     error,
     actionError,
     isBusy,
@@ -236,6 +286,8 @@ export const useApplicationsStore = defineStore('applications', () => {
     changeStage,
     markContact,
     setApplicationState,
+    createResume,
+    setResumeArchived,
     clearActionError,
     reportActionError,
   }

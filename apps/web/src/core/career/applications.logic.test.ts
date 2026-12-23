@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import type { Application } from '@lifeos/contracts'
+import type { Application, Resume } from '@lifeos/contracts'
 import {
   FOLLOW_UP_DAYS,
   followUpsDue,
   funnel,
   isFollowUpDue,
+  nextResumeNumber,
   responseRate,
+  sortedResumes,
 } from './applications.logic'
 
 const TODAY = '2026-12-17'
@@ -112,5 +114,21 @@ describe('taxa de retorno', () => {
   it('inclui hoje na janela', () => {
     const list = [app({ id: 'a', stage: 'proposta', appliedAt: TODAY })]
     expect(responseRate(list, TODAY, 1)).toEqual({ sent: 1, responded: 1, rate: 100 })
+  })
+})
+
+describe('versões de currículo', () => {
+  const resume = (id: string, title: string, number: number) =>
+    ({ id, title, number, searchKey: title.toLowerCase() }) as Resume
+  const list = [resume('a', 'Técnico', 1), resume('b', 'Dados', 1), resume('c', 'Técnico', 2)]
+
+  it('continua a sequência do mesmo nome, sem olhar acento nem maiúscula', () => {
+    expect(nextResumeNumber(list, 'TECNICO')).toBe(3)
+    expect(nextResumeNumber(list, 'Dados')).toBe(2)
+    expect(nextResumeNumber([], 'Novo')).toBe(1)
+  })
+
+  it('ordena por nome e pela versão mais nova', () => {
+    expect(sortedResumes(list).map((item) => item.id)).toEqual(['b', 'c', 'a'])
   })
 })

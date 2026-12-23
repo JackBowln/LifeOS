@@ -3,8 +3,10 @@ import {
   CLOSED_STAGES,
   RESPONSE_STAGES,
   SENT_STAGES,
+  resumeSearchKey,
   type Application,
   type ApplicationStage,
+  type Resume,
 } from '@lifeos/contracts'
 import { civilDaysBetween } from '@/core/organization/organization.logic'
 import { addDaysTo } from '@/core/work/work.logic'
@@ -135,4 +137,24 @@ export function responseRate(
     responded,
     rate: sent.length === 0 ? null : Math.round((responded / sent.length) * 100),
   }
+}
+
+/** Número da próxima versão. Maiúsculas e acentos no nome não criam outra sequência. */
+export function nextResumeNumber(resumes: readonly Resume[], title: string): number {
+  const key = resumeSearchKey({ title })
+  const numbers = resumes
+    .filter((resume) => resumeSearchKey(resume) === key)
+    .map((resume) => resume.number)
+  return Math.max(0, ...numbers) + 1
+}
+
+export function resumeLabel(resume: Pick<Resume, 'title' | 'number'>): string {
+  return `${resume.title} v${resume.number}`
+}
+
+/** Por nome e, em cada nome, da versão mais nova para a mais antiga. */
+export function sortedResumes(resumes: readonly Resume[]): Resume[] {
+  return [...resumes].sort(
+    (a, b) => a.searchKey.localeCompare(b.searchKey, 'pt-BR') || b.number - a.number,
+  )
 }

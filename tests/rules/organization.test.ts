@@ -710,6 +710,54 @@ describe('conexões externas (ADR-047)', () => {
   })
 })
 
+describe('versões de currículo (ADR-118)', () => {
+  const resumeDoc = (owner: string, id: string, overrides: Record<string, unknown> = {}) => ({
+    ...personalControl(owner, id),
+    title: 'Frontend',
+    number: 1,
+    url: 'https://exemplo.test/cv.pdf',
+    notes: '',
+    ...overrides,
+  })
+
+  it('só o dono lê e cria; link com outro esquema é recusado', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/resumes/r1'), resumeDoc('alice', 'r1')))
+    await assertFails(getDoc(doc(bob, 'users/alice/resumes/r1')))
+    await assertFails(setDoc(doc(bob, 'users/alice/resumes/r2'), resumeDoc('bob', 'r2')))
+    for (const overrides of [{ url: 'javascript:alert(1)' }, { number: 0 }, { title: '' }])
+      await assertFails(
+        setDoc(doc(alice, 'users/alice/resumes/r3'), resumeDoc('alice', 'r3', overrides)),
+      )
+  })
+
+  it('uma versão salva só pode ser arquivada ou reativada', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const ref = doc(alice, 'users/alice/resumes/r4')
+    await assertSucceeds(setDoc(ref, resumeDoc('alice', 'r4')))
+    for (const change of [{ title: 'Outro' }, { url: '' }, { number: 2 }, { notes: 'x' }])
+      await assertFails(updateDoc(ref, { ...change, version: 1 }))
+    await assertSucceeds(updateDoc(ref, { state: 'archived', version: 1 }))
+    await assertSucceeds(updateDoc(ref, { state: 'active', version: 2 }))
+    await assertFails(deleteDoc(ref))
+  })
+
+  it('a candidatura só aponta para um currículo que existe na mesma conta', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await assertSucceeds(setDoc(doc(alice, 'users/alice/resumes/r5'), resumeDoc('alice', 'r5')))
+    const save = (id: string, resumeId: unknown) =>
+      setDoc(
+        doc(alice, `users/alice/applications/${id}`),
+        applicationDoc('alice', id, { resumeId }),
+      )
+    await assertSucceeds(save('cv1', 'r5'))
+    await assertSucceeds(save('cv2', null))
+    await assertFails(save('cv3', 'nao-existe'))
+    await assertFails(save('cv4', 7))
+  })
+})
+
 describe('candidaturas privadas (ADR-048)', () => {
   it('dono cria candidatura válida; outro usuário não lê nem grava', async () => {
     const alice = env.authenticatedContext('alice').firestore()

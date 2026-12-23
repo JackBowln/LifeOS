@@ -1107,3 +1107,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Avisos:** entrevistas não geram avisos hoje, então não há aviso antigo a cancelar ao reagendar.
 - **Regras:** publicar antes do site. Sem elas, só reagendar falha; arquivar já era aceito.
 - **Limites:** não há lixeira de entrevistas nem motivo do reagendamento. Os horários aparecem no fuso do aparelho (ADR-053).
+
+## ADR-118 — Versões de currículo ligadas às candidaturas
+
+- **Cada versão é um registro** em `users/{uid}/resumes`: nome, número, link e o que mudou. Repetir o nome, sem olhar acento nem maiúscula, continua a sequência.
+- **Uma versão salva não muda.** As regras só aceitam arquivar e reativar, para a candidatura continuar mostrando o que foi enviado. Corrigir é salvar outra versão.
+- **Candidatura:** `resumeId` é opcional e aponta para uma versão que existe na mesma conta. Arquivar a versão a tira das opções, mas a candidatura segue mostrando qual foi usada.
+- **Link, não arquivo:** os anexos do app ficam no espaço e são visíveis a todos os membros, e o currículo é privado. O app guarda só o endereço: se o arquivo for trocado no mesmo link, ele não percebe.
+- **Regras:** publicar antes do site. Sem elas, a página de Carreira mostra erro e salvar candidaturas falha.
+- **Limites:** sem lixeira nem exclusão de versões. Dois aparelhos salvando ao mesmo tempo podem repetir o número.

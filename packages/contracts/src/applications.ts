@@ -57,7 +57,8 @@ export const APPLICATION_SALARY_MAX = 120
 export const APPLICATION_CONTACT_MAX = 120
 export const APPLICATION_NOTES_MAX = 2000
 
-const UrlSchema = z
+/** Endereço opcional: vazio ou http(s), para nunca virar link com outro esquema. */
+export const HttpUrlSchema = z
   .string()
   .trim()
   .max(APPLICATION_URL_MAX, `Use até ${APPLICATION_URL_MAX} caracteres`)
@@ -77,7 +78,7 @@ export const ApplicationDraftSchema = z
       .trim()
       .min(1, 'Informe a vaga')
       .max(APPLICATION_ROLE_MAX, `Use até ${APPLICATION_ROLE_MAX} caracteres`),
-    url: UrlSchema.default(''),
+    url: HttpUrlSchema.default(''),
     location: z
       .string()
       .trim()
@@ -98,6 +99,8 @@ export const ApplicationDraftSchema = z
     stage: z.enum(APPLICATION_STAGES).default('salva'),
     appliedAt: CivilDateSchema.nullable().default(null),
     lastContactAt: CivilDateSchema.nullable().default(null),
+    /** Versão do currículo enviada (ADR-118). */
+    resumeId: z.string().min(1).max(128).nullable().default(null),
     notes: z
       .string()
       .max(APPLICATION_NOTES_MAX, `Use até ${APPLICATION_NOTES_MAX} caracteres`)
@@ -137,6 +140,8 @@ export const ApplicationSchema = PersonalRecordBaseSchema.extend({
   stage: z.enum(APPLICATION_STAGES),
   appliedAt: CivilDateSchema.nullable(),
   lastContactAt: CivilDateSchema.nullable(),
+  /** Ausente nas candidaturas anteriores ao ADR-118. */
+  resumeId: z.string().min(1).max(128).nullable().optional(),
   notes: z.string().max(APPLICATION_NOTES_MAX),
   searchKey: z.string(),
   deletedAt: UtcInstantSchema.nullable(),
