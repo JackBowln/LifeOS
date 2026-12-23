@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isValidBarcode, normalizeBarcode } from './barcode'
 import { UtcInstantSchema } from './primitives'
 
 /**
@@ -207,3 +208,37 @@ export const SpotifyPlaybackSchema = z.object({
   issue: z.enum(['scope', 'reauth']).nullable(),
 })
 export type SpotifyPlayback = z.infer<typeof SpotifyPlaybackSchema>
+
+// ---------- Discogs: metadados de discos para coleções (ADR-114) ----------
+
+export const DISCOGS_RESULTS_MAX = 10
+
+export const DiscogsSearchInputSchema = z.object({
+  barcode: z
+    .string()
+    .max(40)
+    .transform(normalizeBarcode)
+    .refine(isValidBarcode, 'Use um código EAN-8, UPC-A ou EAN-13 válido'),
+})
+export type DiscogsSearchInput = z.input<typeof DiscogsSearchInputSchema>
+
+/** Um lançamento do Discogs. Um mesmo código pode ter várias prensagens. */
+export const DiscogsReleaseSchema = z.object({
+  id: z.number().int().positive(),
+  title: z.string().min(1).max(200),
+  /** Nulo quando o Discogs não separa artista e título. */
+  artist: z.string().max(300).nullable(),
+  year: z.number().int().nullable(),
+  label: z.string().max(300).nullable(),
+  catalogNumber: z.string().max(200).nullable(),
+  country: z.string().max(100).nullable(),
+  formats: z.array(z.string().max(100)).max(20),
+  genres: z.array(z.string().max(100)).max(20),
+  styles: z.array(z.string().max(100)).max(20),
+})
+export type DiscogsRelease = z.infer<typeof DiscogsReleaseSchema>
+
+export const DiscogsSearchSchema = z.object({
+  releases: z.array(DiscogsReleaseSchema).max(DISCOGS_RESULTS_MAX),
+})
+export type DiscogsSearch = z.infer<typeof DiscogsSearchSchema>

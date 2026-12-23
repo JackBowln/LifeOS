@@ -391,6 +391,19 @@ describe('coleções e itens (espaço)', () => {
     )
   })
 
+  it('item aceita o número do lançamento do Discogs e recusa outro formato', async () => {
+    const bob = env.authenticatedContext('bob').firestore()
+    const save = (id: string, discogsId: unknown) =>
+      setDoc(
+        doc(bob, `workspaces/ws1/items/${id}`),
+        itemDoc('ws1', id, 'bob', { collectionId: null, values: {}, discogsId }),
+      )
+    await assertSucceeds(save('disco', 249504))
+    await assertSucceeds(save('disco-sem-origem', null))
+    await assertFails(save('disco-texto', 'https://exemplo.com'))
+    await assertFails(save('disco-zero', 0))
+  })
+
   it('recusa coleção com mais de 20 campos', async () => {
     const bob = env.authenticatedContext('bob').firestore()
     const fields = Array.from({ length: 21 }, (_, i) => ({

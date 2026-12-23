@@ -258,6 +258,8 @@ export const ItemSchema = RecordBaseSchema.extend({
   searchKey: z.string(),
   /** Fotos do cadastro rápido. Ficam no item ao mudar de coleção (ADR-066). */
   photos: z.array(AttachmentSchema).max(ATTACHMENTS_PER_FIELD_MAX).default([]),
+  /** Lançamento do Discogs que preencheu o item: mantém a atribuição com link (ADR-114). */
+  discogsId: z.number().int().positive().nullable().optional(),
   deletedAt: UtcInstantSchema.nullable(),
 })
 export type Item = z.infer<typeof ItemSchema>

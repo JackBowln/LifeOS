@@ -2,6 +2,7 @@ import { httpsCallable } from 'firebase/functions'
 import { doc, getDoc } from 'firebase/firestore'
 import { FirebaseError } from 'firebase/app'
 import {
+  DiscogsSearchSchema,
   IntegrationStatusSchema,
   ListenBrainzRecentSchema,
   SpotifyPlaybackSchema,
@@ -10,6 +11,8 @@ import {
   type CompleteIntegrationInput,
   type ConnectListenBrainzInput,
   type DisconnectIntegrationInput,
+  type DiscogsRelease,
+  type DiscogsSearchInput,
   type IntegrationProvider,
   type IntegrationStatus,
   type ListenBrainzRecent,
@@ -145,6 +148,14 @@ export async function spotifyControl(
   const parsed = SpotifyPlaybackSchema.safeParse(data)
   if (!parsed.success) throw new IntegrationApiError(GENERIC)
   return parsed.data
+}
+
+/** Lançamentos do Discogs com este código de barras. Só o código é enviado (ADR-114). */
+export async function discogsSearch(barcode: string): Promise<DiscogsRelease[]> {
+  const data = await call<DiscogsSearchInput, unknown>('discogsSearch', { barcode })
+  const parsed = DiscogsSearchSchema.safeParse(data)
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data.releases
 }
 
 /** Apaga o status e os tokens no backend. Não revoga no serviço externo. */

@@ -1065,3 +1065,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Conflito:** se a versão da conta mudou, nada é gravado. A tela volta a mostrar o que está na conta e a faixa pede uma decisão, campo a campo: usar a minha ou ficar com a da conta. A versão substituída vai para o histórico, nos tipos que têm um. Não há mescla automática.
 - **Logout:** sair apaga a fila e a cópia, com aviso se houver algo não enviado. Trocar de conta ou perder a sessão apaga a cópia; a fila espera a mesma conta voltar, como os rascunhos de notas (ADR-059). Se a limpeza for interrompida, termina na próxima abertura.
 - **Limites:** a cópia tem o que já foi aberto naquele aparelho. A fila cabe no `localStorage`, cerca de 5 MB; se encher, a tela mostra a falha. Reordenar vários cartões sem rede envia um por vez. As regras do Firestore não mudam.
+
+## ADR-114 — Discogs como fonte opcional de metadados
+
+- **O que faz:** no formulário de item, com um código de barras válido, "Buscar no Discogs" lista até 10 lançamentos com aquele código, porque um código pode ter várias prensagens. A escolha preenche o título e os campos de nome conhecido (Artista, Gravadora, Ano, País, Formato, Gênero e outros). Nada é gravado antes de "Adicionar item". Não reproduz nada e não lê nem altera a coleção da pessoa no Discogs.
+- **Credencial:** a busca exige autenticação e usa a conta conectada em Configurações (ADR-047). Os tokens ficam em `integrationSecrets` e a assinatura é feita na função `discogsSearch`. O navegador envia só o código e recebe só os metadados. `DISCOGS_TOKEN` segue sem uso.
+- **Atribuição:** cada resultado e cada item salvo mostram "Data provided by Discogs." com link para o lançamento, e a busca mostra o aviso de que o LifeOS não é afiliado. Os dois textos ficam em inglês, como nos termos. O item guarda o número do lançamento em `discogsId`; trocar o código de barras por outro o remove.
+  - Os termos foram lidos por fontes secundárias, porque o site do Discogs recusou a leitura automática. Conferir em https://support.discogs.com/hc/en-us/articles/360009334593 antes de publicar.
+- **Fora de propósito:** capas e preços. As fontes consultadas indicam que preços são dados restritos, com prazo de validade, e o uso das imagens não foi confirmado.
+- **Falhas:** sem conexão, recusa, limite de consultas e indisponibilidade têm mensagens próprias, e o preenchimento à mão continua. O limite informado é de 60 consultas por minuto por endereço de origem.
+- **Regras:** o item aceita o campo opcional `discogsId`, inteiro positivo ou nulo. Publicar antes do site; sem elas, só falha salvar um item preenchido pelo Discogs.
+- **Limites:** a exportação da coleção não leva o `discogsId`. Os valores vêm como o Discogs os escreve, muitas vezes em inglês. Num campo de lista, só entra um valor que já seja uma das opções.

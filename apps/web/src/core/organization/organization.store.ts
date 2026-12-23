@@ -55,6 +55,8 @@ export interface ItemInput {
   title: string
   values: Record<string, unknown>
   photos?: Attachment[]
+  /** Só vai quando muda: null tira a origem do item. */
+  discogsId?: number | null
 }
 
 export const useOrganizationStore = defineStore('organization', () => {
@@ -524,6 +526,7 @@ export const useOrganizationStore = defineStore('organization', () => {
         ...controlFields(owner, id, currentUid(), new Date().toISOString()),
         collectionId: collection?.id ?? null,
         photos: input.photos ?? [],
+        ...(input.discogsId ? { discogsId: input.discogsId } : {}),
         ...payload,
       })
     }, 'Não foi possível salvar o item agora.')
@@ -545,6 +548,7 @@ export const useOrganizationStore = defineStore('organization', () => {
             ...itemPayload(collection?.fields ?? [], input),
             collectionId: collection?.id ?? null,
             ...(input.photos ? { photos: input.photos } : {}),
+            ...(input.discogsId === undefined ? {} : { discogsId: input.discogsId }),
           },
           currentUid(),
           new Date().toISOString(),

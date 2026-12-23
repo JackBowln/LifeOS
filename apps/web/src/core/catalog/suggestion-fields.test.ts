@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CollectionField } from '@lifeos/contracts'
-import { suggestionValues } from './suggestion-fields'
+import { discValues, suggestionValues } from './suggestion-fields'
 import type { CatalogSuggestion } from './openlibrary'
 
 const SUGGESTION: CatalogSuggestion = {
@@ -35,5 +35,45 @@ describe('sugestão para campos da coleção', () => {
   it('campo sem dado na sugestão fica de fora', () => {
     const fields: CollectionField[] = [{ key: 'ano', label: 'Ano', type: 'number', options: [] }]
     expect(suggestionValues(fields, { ...SUGGESTION, year: null })).toEqual({})
+  })
+})
+
+describe('disco do Discogs para campos da coleção', () => {
+  it('preenche os campos reconhecidos e não força valor fora da lista', () => {
+    const field = (key: string, label: string, options?: string[]): CollectionField => ({
+      key,
+      label,
+      type: options ? 'enum' : 'text',
+      options: options ?? [],
+    })
+    const fields = [
+      field('artista', 'Artista'),
+      field('selo', 'Gravadora'),
+      field('catalogo', 'Número de catálogo'),
+      field('pais', 'País'),
+      field('formato', 'Formato', ['LP', 'CD']),
+      field('genero', 'Gênero', ['Rock', 'Jazz']),
+      field('estado', 'Estado do disco'),
+    ]
+    expect(
+      discValues(fields, {
+        id: 1,
+        title: 'Disco',
+        artist: 'Banda',
+        year: null,
+        label: 'Selo A',
+        catalogNumber: 'AB 1',
+        country: 'Brazil',
+        formats: ['Vinyl', 'LP'],
+        genres: ['Rock'],
+        styles: [],
+      }),
+    ).toEqual({
+      artista: 'Banda',
+      selo: 'Selo A',
+      catalogo: 'AB 1',
+      pais: 'Brazil',
+      genero: 'Rock',
+    })
   })
 })

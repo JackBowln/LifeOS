@@ -308,6 +308,89 @@ describe('conclusão da conexão', () => {
   })
 })
 
+describe('Discogs: busca por código de barras (ADR-114)', () => {
+  const API = 'https://api.discogs.com/database/search'
+  const RESULT = {
+    id: 249504,
+    title: 'Nirvana (2) - Hope - Live',
+    year: '1987',
+    label: ['Selo A', 'Selo A', 'Selo B'],
+    catno: 'PB 41447',
+    country: 'UK',
+    format: ['Vinyl', 'LP'],
+    genre: ['Rock'],
+    style: ['Prog Rock'],
+    thumb: 'https://i.discogs.com/capa.jpg',
+  }
+
+  async function connected(route: { status?: number; ok?: boolean; body: string }) {
+    const built = build({ routes: { [API]: route } })
+    await built.memory.store.saveConnection(
+      'alice',
+      { provider: 'discogs', connected: true, connectedAt: NOW.toISOString(), scopes: [] },
+      { accessToken: 'acc-tok', accessSecret: 'acc-sec' },
+    )
+    return built
+  }
+
+  it('assina com o token guardado e devolve só os metadados, sem o token', async () => {
+    const { service, http } = await connected({
+      body: JSON.stringify({ results: [RESULT, { id: 'x', title: 'inválido' }, null] }),
+    })
+    const found = await service.discogsSearch('alice', '9780306406157')
+    expect(found).toEqual({
+      releases: [
+        {
+          id: 249504,
+          title: 'Hope - Live',
+          artist: 'Nirvana',
+          year: 1987,
+          label: 'Selo A',
+          catalogNumber: 'PB 41447',
+          country: 'UK',
+          formats: ['Vinyl', 'LP'],
+          genres: ['Rock'],
+          styles: ['Prog Rock'],
+        },
+      ],
+    })
+    const call = http.calls[0]!
+    expect(new URL(call.url).searchParams.get('barcode')).toBe('9780306406157')
+    expect(call.url).not.toContain('acc-')
+    expect(call.init.headers['Authorization']).toContain('oauth_token="acc-tok"')
+    expect(call.init.headers['Authorization']).toContain(
+      `oauth_signature="${encodeURIComponent('dc-secret&acc-sec')}"`,
+    )
+    expect(call.init.headers['User-Agent']).toMatch(/^LifeOS/)
+  })
+
+  it('sem conexão, não chama o Discogs; a conexão de outra conta não serve', async () => {
+    const { service, http } = await connected({ body: '{"results":[]}' })
+    await expect(service.discogsSearch('bob', '9780306406157')).rejects.toMatchObject({
+      code: 'integration.not_connected',
+      message: expect.stringContaining('Discogs'),
+    })
+    expect(http.calls).toHaveLength(0)
+  })
+
+  it.each([
+    [{ status: 401, ok: false, body: '' }, 'integration.reauth', 'reauth'],
+    [{ status: 429, ok: false, body: '' }, 'integration.rate_limited', 'rate_limited'],
+    [{ status: 500, ok: false, body: '' }, 'integration.exchange_failed', 'unavailable'],
+    [{ body: '<html>' }, 'integration.exchange_failed', 'unavailable'],
+    [{ body: '{}' }, 'integration.exchange_failed', 'unavailable'],
+  ])('falha %o vira erro explicado e fica no status', async (route, code, failure) => {
+    const { service, memory } = await connected(route)
+    await expect(service.discogsSearch('alice', '9780306406157')).rejects.toMatchObject({
+      code,
+      message: expect.stringContaining('Discogs'),
+    })
+    expect(memory.connections.get('alice:discogs')?.status).toMatchObject({
+      lastError: { code: failure },
+    })
+  })
+})
+
 describe('ListenBrainz (ADR-050)', () => {
   const API = 'https://api.listenbrainz.org/1/user/ana/listens'
   const LISTENS_BODY = JSON.stringify({

@@ -28,6 +28,7 @@ export {
 export {
   completeIntegrationAuth,
   connectListenBrainz,
+  discogsSearch,
   disconnectIntegration,
   listenBrainzRecent,
   spotifyControl,

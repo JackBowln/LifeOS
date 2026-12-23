@@ -75,7 +75,7 @@ function hasControl(status: IntegrationStatus): boolean {
 
     <ConnectionCard
       provider="discogs"
-      description="A conta já pode ser conectada, mas o LifeOS ainda não lê nada dela: o catálogo de discos não foi implementado."
+      description="Busca dados de discos pelo código de barras, em Coleções. Nada é lido da sua coleção no Discogs nem gravado lá."
     />
   </section>
 

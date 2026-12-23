@@ -133,6 +133,30 @@ export function discogsAccessTokenRequest(input: {
   }
 }
 
+/** Busca lançamentos pelo código de barras, em nome da conta conectada. */
+export function discogsSearchRequest(input: {
+  consumerKey: string
+  consumerSecret: string
+  token: string
+  tokenSecret: string
+  barcode: string
+  limit: number
+  nonce: OAuthNonce
+}): HttpRequest {
+  const url = new URL('https://api.discogs.com/database/search')
+  url.searchParams.set('type', 'release')
+  url.searchParams.set('barcode', input.barcode)
+  url.searchParams.set('per_page', String(input.limit))
+  return {
+    url: url.toString(),
+    method: 'GET',
+    headers: {
+      Authorization: discogsAuthorizationHeader(input),
+      'User-Agent': DISCOGS_USER_AGENT,
+    },
+  }
+}
+
 /** Lê respostas no formato chave=valor&chave=valor (usado pelo Discogs). */
 export function parseFormBody(text: string): Record<string, string> {
   return Object.fromEntries(new URLSearchParams(text))

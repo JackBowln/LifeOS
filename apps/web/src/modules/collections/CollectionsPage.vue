@@ -6,9 +6,11 @@ import {
   COLLECTION_FIELDS_MAX,
   FIELD_TYPES,
   isValidBarcode,
+  normalizeBarcode,
   searchKeyOf,
   type Collection,
   type CollectionField,
+  type DiscogsRelease,
   type Attachment,
   type FieldType,
   type Item,
@@ -58,10 +60,12 @@ import AttachmentField from './AttachmentField.vue'
 import { useAttachmentsStore } from '@/core/attachments/attachments.store'
 import BarcodeScanner from './BarcodeScanner.vue'
 import DuplicateWarning from './DuplicateWarning.vue'
+import DiscogsCredit from './DiscogsCredit.vue'
+import DiscogsLookup from './DiscogsLookup.vue'
 import { readBarcode } from '@/core/catalog/barcode-detector'
 import { findDuplicates, suggestDestination } from '@/core/organization/capture.logic'
 import { lookupBook, type CatalogSuggestion } from '@/core/catalog/openlibrary'
-import { suggestionValues } from '@/core/catalog/suggestion-fields'
+import { discValues, suggestionValues } from '@/core/catalog/suggestion-fields'
 
 /**
  * Coleções com schema (ADR-041): cada coleção define os campos dos seus itens. Campos só são
@@ -571,6 +575,7 @@ function resetItemForm(): void {
   editCollectionId.value = ''
   itemTitle.value = ''
   itemValues.value = {}
+  itemSource.value = null
   itemError.value = null
   clearAttachments()
 }
@@ -604,6 +609,9 @@ function openItem(item: Item): void {
       .map((field) => [field.key, attachmentList(item.values[field.key])]),
   )
   storedAttachments.value = Object.values(itemAttachments.value).flat()
+  itemSource.value = item.discogsId
+    ? { id: item.discogsId, code: normalizeBarcode(barcodeValue.value) }
+    : null
   itemFeedback.value = null
   itemError.value = null
 }
@@ -628,9 +636,12 @@ async function saveItem(): Promise<void> {
   const ok = current
     ? await organization.updateItem(current, target, {
         ...input,
+        ...(itemDiscogsId.value === (current.discogsId ?? null)
+          ? {}
+          : { discogsId: itemDiscogsId.value }),
         photos: [...current.photos, ...(moving ? moveReport.value.photos : [])],
       })
-    : await organization.createItem(target, input)
+    : await organization.createItem(target, { ...input, discogsId: itemDiscogsId.value })
   if (ok) {
     itemFeedback.value = moving
       ? `Item movido para ${target?.name ?? 'Sem coleção'}.`
@@ -674,6 +685,15 @@ const barcodeValue = computed(() =>
   barcodeField.value ? (itemValues.value[barcodeField.value.key] ?? '') : '',
 )
 
+/** Origem dos dados no Discogs. Trocar o código por outro indica outro disco e tira o aviso. */
+const itemSource = ref<{ id: number; code: string } | null>(null)
+const itemDiscogsId = computed(() => {
+  const code = normalizeBarcode(barcodeValue.value)
+  return itemSource.value && (code === '' || code === itemSource.value.code)
+    ? itemSource.value.id
+    : null
+})
+
 // Mudou o código: a sugestão anterior não vale mais.
 watch(barcodeValue, (code) => {
   lookup.value = { ...IDLE }
@@ -702,7 +722,9 @@ function onScanned(code: string): void {
 
 async function searchCatalog(): Promise<void> {
   lookup.value = { status: 'loading', suggestion: null, message: null }
-  const result = await lookupBook(barcodeValue.value)
+  const code = barcodeValue.value
+  const result = await lookupBook(code)
+  if (code !== barcodeValue.value) return
   if (result.ok) {
     lookup.value = { status: 'found', suggestion: result.suggestion, message: null }
     return
@@ -718,10 +740,24 @@ function useSuggestion(): void {
   if (!suggestion || !selected.value) return
   itemTitle.value = suggestion.title
   Object.assign(itemValues.value, suggestionValues(selected.value.fields, suggestion))
+  itemSource.value = null
   lookup.value = {
     status: 'idle',
     suggestion: null,
     message: 'Sugestão aplicada. Confira os campos e clique em Adicionar item.',
+  }
+}
+
+/** Disco escolhido no Discogs: preenche o formulário e guarda a origem, sem gravar. */
+function useDisc(release: DiscogsRelease): void {
+  if (!selected.value) return
+  itemTitle.value = release.title
+  Object.assign(itemValues.value, discValues(selected.value.fields, release))
+  itemSource.value = { id: release.id, code: normalizeBarcode(barcodeValue.value) }
+  lookup.value = {
+    status: 'idle',
+    suggestion: null,
+    message: `Dados aplicados. Confira os campos e clique em ${editingItemId.value ? 'Salvar item' : 'Adicionar item'}.`,
   }
 }
 
@@ -1250,7 +1286,7 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
           tabindex="0"
           role="region"
           aria-label="Tabela de itens"
-          class="overflow-x-auto border-y border-border"
+          class="relative overflow-x-auto border-y border-border"
         >
           <table class="w-full min-w-[32rem] text-left text-sm">
             <caption class="sr-only">
@@ -1289,7 +1325,8 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
                 class="border-t border-border align-top"
               >
                 <th scope="row" class="max-w-xs break-words px-3 py-2 font-medium">
-                  {{ item.title }}
+                  <p>{{ item.title }}</p>
+                  <DiscogsCredit v-if="item.discogsId" :id="item.discogsId" />
                 </th>
                 <td v-for="field in selected.fields" :key="field.key" class="break-words px-3 py-2">
                   {{ textOf(field, item.values[field.key]) || '—' }}
@@ -1332,6 +1369,7 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
                   <p v-if="summaryOf(item)" class="break-words text-sm text-muted-foreground">
                     {{ summaryOf(item) }}
                   </p>
+                  <DiscogsCredit v-if="item.discogsId" :id="item.discogsId" />
                 </div>
                 <CollectionItemActions
                   v-if="canEdit"
@@ -1381,6 +1419,7 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
                   <p v-if="summaryOf(item)" class="break-words text-sm text-muted-foreground">
                     {{ summaryOf(item) }}
                   </p>
+                  <DiscogsCredit v-if="item.discogsId" :id="item.discogsId" />
                 </div>
                 <CollectionItemActions
                   v-if="canEdit"
@@ -1574,10 +1613,16 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
               >
                 {{ lookup.message }}
               </p>
+              <DiscogsCredit v-if="itemDiscogsId" :id="itemDiscogsId" />
               <p class="text-xs text-muted-foreground">
                 Dados do Open Library (openlibrary.org). Só o código é enviado. Confira antes de
                 salvar.
               </p>
+              <DiscogsLookup
+                :barcode="barcodeValue"
+                :disabled="organization.isBusy"
+                @use="useDisc"
+              />
             </section>
             <p v-if="itemError" role="alert" class="text-sm text-destructive">{{ itemError }}</p>
             <p v-if="itemFeedback" role="status" class="text-sm text-success">{{ itemFeedback }}</p>

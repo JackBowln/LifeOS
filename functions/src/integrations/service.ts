@@ -1,4 +1,5 @@
 import {
+  DISCOGS_RESULTS_MAX,
   integrationCallbackPath,
   SPOTIFY_CONTROL_SCOPE,
   SPOTIFY_READ_SCOPES,
@@ -7,6 +8,7 @@ import {
   type CompleteIntegrationInput,
   type ConnectListenBrainzInput,
   type DisconnectIntegrationInput,
+  type DiscogsSearch,
   type IntegrationFailure,
   type IntegrationProvider,
   type IntegrationStatus,
@@ -20,12 +22,14 @@ import {
   discogsAccessTokenRequest,
   discogsAuthorizeUrl,
   discogsRequestTokenRequest,
+  discogsSearchRequest,
   parseFormBody,
   spotifyAuthorizeUrl,
   spotifyTokenRequest,
   type HttpRequest,
   type OAuthNonce,
 } from './providers'
+import { parseDiscogsSearch } from './discogs'
 import { hasListensPayload, listensHeaders, listensUrl, parseListens } from './listenbrainz'
 import {
   disconnectedPlayback,
@@ -787,6 +791,66 @@ export function createIntegrationService(deps: IntegrationDeps) {
     })
   }
 
+  // ---------- Discogs: metadados de discos (ADR-114) ----------
+
+  /** Lançamentos com este código de barras. Só o código sai do app; a assinatura usa a conta conectada. */
+  async function discogsSearch(uid: string, barcode: string): Promise<DiscogsSearch> {
+    const status = await deps.store.getConnection(uid, 'discogs')
+    if (!status) {
+      throw new IntegrationError(
+        'integration.not_connected',
+        'Conecte o Discogs em Configurações para buscar discos.',
+      )
+    }
+    const { consumerKey, consumerSecret } = deps.config().discogs
+    requireSet([consumerKey, consumerSecret])
+    const refused = () =>
+      new IntegrationError(
+        'integration.reauth',
+        'A conexão com o Discogs foi recusada. Conecte de novo em Configurações.',
+      )
+    return tracked(uid, status, async () => {
+      const secret = await deps.store.getSecret(uid, 'discogs')
+      if (!secret?.['accessToken'] || !secret['accessSecret']) throw refused()
+      const unavailable = () =>
+        new IntegrationError(
+          'integration.exchange_failed',
+          'O Discogs não respondeu. Tente de novo ou preencha à mão.',
+        )
+      const request = discogsSearchRequest({
+        consumerKey,
+        consumerSecret,
+        token: secret['accessToken'],
+        tokenSecret: secret['accessSecret'],
+        barcode,
+        limit: DISCOGS_RESULTS_MAX,
+        nonce: deps.nonce(),
+      })
+      let response: HttpResponseLike
+      try {
+        response = await deps.fetch(request.url, {
+          method: request.method,
+          headers: request.headers,
+        })
+      } catch {
+        throw unavailable()
+      }
+      if (response.status === 401) throw refused()
+      // shortcut: sem pausa gravada, porque cada busca é um clique; usar a do ADR-110 se houver lote.
+      if (response.status === 429) {
+        throw new IntegrationError(
+          'integration.rate_limited',
+          'O Discogs limitou as consultas. Tente de novo em um minuto.',
+        )
+      }
+      if (!response.ok) throw unavailable()
+      const body = await parseJsonObject(response).catch(() => null)
+      const releases = body && parseDiscogsSearch(body)
+      if (!releases) throw unavailable()
+      return { releases }
+    })
+  }
+
   /** Remove o status e os tokens. Não revoga no serviço: a API do Spotify não oferece essa chamada. */
   async function disconnect(uid: string, input: DisconnectIntegrationInput): Promise<void> {
     await deps.store.deleteConnection(uid, input.provider)
@@ -801,6 +865,7 @@ export function createIntegrationService(deps: IntegrationDeps) {
     spotifyPlayback,
     spotifyRecent,
     spotifyControl,
+    discogsSearch,
     disconnect,
   }
 }

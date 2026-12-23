@@ -41,9 +41,8 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     id: 'discogs',
     label: 'Catálogo de discos (Discogs)',
     phase: 4,
-    state: 'aguardando-configuracao',
-    requirement:
-      'Token pessoal do Discogs, guardado no backend, e atribuição. Ainda não implementado.',
+    state: 'disponivel',
+    requirement: '',
   },
   {
     id: 'spotify',

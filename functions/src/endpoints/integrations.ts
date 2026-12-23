@@ -7,6 +7,7 @@ import {
   CompleteIntegrationInputSchema,
   ConnectListenBrainzInputSchema,
   DisconnectIntegrationInputSchema,
+  DiscogsSearchInputSchema,
   ListenBrainzRecentInputSchema,
   SpotifyControlInputSchema,
   SpotifyRecentInputSchema,
@@ -173,6 +174,13 @@ export const spotifyControl = onCall(options, (request) => {
   const uid = requireUid(request)
   const input = parseInput(SpotifyControlInputSchema, request.data)
   return run('spotifyControl', () => service().spotifyControl(uid, input))
+})
+
+/** Discos por código de barras no Discogs (ADR-114). O token da conta fica no backend. */
+export const discogsSearch = onCall(options, (request) => {
+  const uid = requireUid(request)
+  const input = parseInput(DiscogsSearchInputSchema, request.data)
+  return run('discogsSearch', () => service().discogsSearch(uid, input.barcode))
 })
 
 /** Desconectar não usa segredo: só apaga o status e os tokens guardados. */
