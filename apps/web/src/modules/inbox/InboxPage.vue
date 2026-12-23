@@ -8,6 +8,12 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass, areaClass } from '@/shared/ui/field.variants'
 import { buttonVariants } from '@/shared/ui/button.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 useWorkspaceData()
 const work = useWorkStore()
@@ -78,17 +84,14 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Caixa de entrada"
       description="Capture rápido e decida depois: vire tarefa, arquive ou descarte."
     />
 
-    <section
-      aria-labelledby="capturar"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="capturar" class="text-base font-semibold">Capturar</h2>
+    <section aria-labelledby="capturar" :class="sectionClass" class="space-y-3">
+      <h2 id="capturar" :class="sectionTitleClass">Capturar</h2>
       <form class="grid gap-3" novalidate @submit.prevent="capture">
         <div class="space-y-1">
           <label for="captura-texto" class="text-sm font-medium">O que você quer guardar?</label>
@@ -129,24 +132,17 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
       </form>
     </section>
 
-    <section aria-labelledby="pendentes" class="space-y-3">
-      <h2 id="pendentes" class="text-base font-semibold">Pendentes ({{ pending.length }})</h2>
+    <section aria-labelledby="pendentes" :class="sectionClass" class="space-y-3">
+      <h2 id="pendentes" :class="sectionTitleClass">Pendentes ({{ pending.length }})</h2>
       <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">Carregando…</p>
       <p v-else-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
       <p v-else-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
-      <p
-        v-else-if="pending.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
+      <p v-else-if="pending.length === 0" :class="emptyClass">
         Nada pendente. Quando você capturar algo, aparece aqui.
       </p>
 
-      <ul v-else class="space-y-3">
-        <li
-          v-for="item in pending"
-          :key="item.id"
-          class="space-y-3 rounded-lg border border-border bg-card p-4"
-        >
+      <ul v-else :class="ruledListClass">
+        <li v-for="item in pending" :key="item.id" class="space-y-3 px-3 py-4">
           <div class="min-w-0 space-y-1">
             <p class="whitespace-pre-line break-words text-sm">{{ item.text }}</p>
             <p class="text-xs text-muted-foreground">

@@ -13,6 +13,12 @@ import { formatDateTime } from '@/shared/lib/format'
 import { downloadFile } from '@/shared/lib/download'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 useWorkspaceData()
 const work = useWorkStore()
@@ -111,11 +117,8 @@ function whenLabel(item: IcsImportedEvent): string {
 </script>
 
 <template>
-  <section
-    aria-labelledby="planejamento"
-    class="space-y-5 rounded-lg border border-border bg-card p-5"
-  >
-    <h2 id="planejamento" class="text-base font-semibold">Planejar o dia e arquivos ICS</h2>
+  <section aria-labelledby="planejamento" :class="sectionClass" class="space-y-5">
+    <h2 id="planejamento" :class="sectionTitleClass">Planejar o dia e arquivos ICS</h2>
     <p class="text-sm text-muted-foreground">
       Os blocos abaixo são sugestões: nada é gravado no calendário. Para levá-los a outro
       calendário, baixe o arquivo ICS. O arquivo importado só é mostrado aqui e desconta os horários
@@ -148,9 +151,7 @@ function whenLabel(item: IcsImportedEvent): string {
           <span class="min-w-0 truncate">{{ block.title }}</span>
         </li>
       </ol>
-      <p v-else class="text-sm text-muted-foreground">
-        Nenhuma tarefa aberta com estimativa cabe neste dia.
-      </p>
+      <p v-else :class="emptyClass">Nenhuma tarefa aberta com estimativa cabe neste dia.</p>
       <p v-if="plan.unscheduled.length > 0" class="text-xs text-muted-foreground">
         Não encaixadas: {{ plan.unscheduled.map((task) => task.title).join(', ') }}
       </p>
@@ -194,7 +195,7 @@ function whenLabel(item: IcsImportedEvent): string {
           <span v-if="importSkipped > 0">, {{ importSkipped }} ignorado(s)</span>. Pré-visualização:
           nada foi gravado.
         </p>
-        <ul class="divide-y divide-border rounded-md border border-border text-sm">
+        <ul :class="ruledListClass" class="text-sm">
           <li
             v-for="(item, index) in imported"
             :key="`${item.uid}-${index}`"

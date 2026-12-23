@@ -21,6 +21,7 @@ import { centsToAmountText, parseAmountToCents } from '@/core/finance/finance.lo
 import { formatMoney } from '@/shared/lib/format'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import { emptyClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import CasaBars from './CasaBars.vue'
 
 const props = defineProps<{
@@ -148,12 +149,9 @@ async function remove({ category: kind, currency: code, cents }: CasaBudget): Pr
 </script>
 
 <template>
-  <div class="space-y-6">
-    <section
-      aria-labelledby="casa-relatorio"
-      class="space-y-6 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="casa-relatorio" class="text-base font-semibold">Relatório de gastos</h2>
+  <div class="space-y-10">
+    <section aria-labelledby="casa-relatorio" :class="sectionClass" class="space-y-6">
+      <h2 id="casa-relatorio" :class="sectionTitleClass">Relatório de gastos</h2>
       <div class="flex flex-wrap gap-3">
         <div class="space-y-1">
           <label for="casa-relatorio-periodo" class="text-sm font-medium">Período</label>
@@ -171,7 +169,7 @@ async function remove({ category: kind, currency: code, cents }: CasaBudget): Pr
         </div>
       </div>
 
-      <p v-if="!report.count" class="text-sm text-muted-foreground">
+      <p v-if="!report.count" :class="emptyClass">
         Nenhuma compra em {{ currency }} neste período.
       </p>
       <template v-else>
@@ -247,11 +245,8 @@ async function remove({ category: kind, currency: code, cents }: CasaBudget): Pr
       </template>
     </section>
 
-    <section
-      aria-labelledby="casa-orcamentos"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="casa-orcamentos" class="text-base font-semibold">
+    <section aria-labelledby="casa-orcamentos" :class="sectionClass" class="space-y-4">
+      <h2 id="casa-orcamentos" :class="sectionTitleClass">
         Orçamentos de {{ periodLabel(budgetMonth, locale) }}
       </h2>
       <p v-if="!casa.budgets" class="text-sm text-muted-foreground">
@@ -330,7 +325,7 @@ async function remove({ category: kind, currency: code, cents }: CasaBudget): Pr
             </div>
           </li>
         </ul>
-        <p v-else class="text-sm text-muted-foreground">Nenhum orçamento em {{ currency }}.</p>
+        <p v-else :class="emptyClass">Nenhum orçamento em {{ currency }}.</p>
       </template>
     </section>
   </div>

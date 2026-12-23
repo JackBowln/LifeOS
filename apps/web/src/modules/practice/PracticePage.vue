@@ -23,6 +23,12 @@ import { todayIn } from '@/core/work/work.logic'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 /**
  * Prática de leitura e violão (ADR-051). O progresso vem das sessões. Em leitura, as páginas
@@ -183,7 +189,7 @@ async function changeState(
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Prática"
       description="Leitura e violão com sessões e progresso. Tudo fica privado na sua conta."
@@ -195,30 +201,34 @@ async function changeState(
     </p>
     <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
 
-    <section aria-labelledby="pratica-resumo" class="space-y-3">
-      <h2 id="pratica-resumo" class="text-base font-semibold">Resumo</h2>
-      <ul class="grid gap-3 sm:grid-cols-2">
-        <li class="rounded-lg border border-border bg-card p-4">
+    <section aria-labelledby="pratica-resumo" :class="sectionClass" class="space-y-3">
+      <h2 id="pratica-resumo" :class="sectionTitleClass">Resumo</h2>
+      <ul class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+        <li>
           <p class="text-xs text-muted-foreground">Minutos nos últimos {{ WINDOW_DAYS }} dias</p>
-          <p class="text-2xl font-semibold">{{ weekMinutes }}</p>
+          <p
+            class="font-display text-3xl font-bold tracking-tight"
+            :class="weekMinutes === 0 ? 'text-muted-foreground' : ''"
+          >
+            {{ weekMinutes }}
+          </p>
         </li>
-        <li class="rounded-lg border border-border bg-card p-4">
+        <li>
           <p class="text-xs text-muted-foreground">Itens em andamento</p>
-          <p class="text-2xl font-semibold">{{ activeItems.length }}</p>
+          <p
+            class="font-display text-3xl font-bold tracking-tight"
+            :class="activeItems.length === 0 ? 'text-muted-foreground' : ''"
+          >
+            {{ activeItems.length }}
+          </p>
         </li>
       </ul>
     </section>
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <section
-        aria-labelledby="pratica-registrar"
-        class="space-y-4 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="pratica-registrar" class="text-base font-semibold">Registrar sessão</h2>
-        <p
-          v-if="activeItems.length === 0"
-          class="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground"
-        >
+    <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <section aria-labelledby="pratica-registrar" :class="sectionClass" class="space-y-4">
+        <h2 id="pratica-registrar" :class="sectionTitleClass">Registrar sessão</h2>
+        <p v-if="activeItems.length === 0" :class="emptyClass">
           Cadastre um livro ou um estudo de violão no formulário ao lado para registrar sessões.
         </p>
         <form v-else class="grid gap-3" novalidate @submit.prevent="registerSession">
@@ -279,11 +289,8 @@ async function changeState(
         </form>
       </section>
 
-      <section
-        aria-labelledby="pratica-editor"
-        class="space-y-4 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="pratica-editor" class="text-base font-semibold">
+      <section aria-labelledby="pratica-editor" :class="sectionClass" class="space-y-4">
+        <h2 id="pratica-editor" :class="sectionTitleClass">
           {{ selected ? 'Editar item' : 'Novo item' }}
         </h2>
         <form class="grid gap-3" novalidate @submit.prevent="saveItem">
@@ -342,9 +349,9 @@ async function changeState(
       </section>
     </div>
 
-    <section aria-labelledby="pratica-itens" class="space-y-3">
+    <section aria-labelledby="pratica-itens" :class="sectionClass" class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="pratica-itens" class="text-base font-semibold">
+        <h2 id="pratica-itens" :class="sectionTitleClass">
           {{ VIEW_LABEL[view] }} ({{ visible.length }})
         </h2>
         <div class="flex gap-2" role="group" aria-label="Mostrar">
@@ -361,18 +368,13 @@ async function changeState(
         </div>
       </div>
 
-      <p
-        v-if="visible.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
-        Nada por aqui.
-      </p>
-      <ul v-else class="space-y-2">
+      <p v-if="visible.length === 0" :class="emptyClass">Nada por aqui.</p>
+      <ul v-else :class="ruledListClass">
         <li
           v-for="item in visible"
           :key="item.id"
-          class="space-y-2 rounded-lg border border-border bg-card p-4"
-          :class="selectedId === item.id ? 'ring-2 ring-ring' : ''"
+          class="space-y-2 px-3 py-4"
+          :class="selectedId === item.id ? 'bg-accent text-accent-foreground' : ''"
         >
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <p class="min-w-0 truncate font-medium">{{ item.title }}</p>
@@ -434,19 +436,14 @@ async function changeState(
       </ul>
     </section>
 
-    <section aria-labelledby="pratica-sessoes" class="space-y-3">
-      <h2 id="pratica-sessoes" class="text-base font-semibold">Sessões recentes</h2>
-      <p
-        v-if="recent.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
-        Nenhuma sessão registrada ainda.
-      </p>
-      <ul v-else class="divide-y divide-border rounded-lg border border-border bg-card">
+    <section aria-labelledby="pratica-sessoes" :class="sectionClass" class="space-y-3">
+      <h2 id="pratica-sessoes" :class="sectionTitleClass">Sessões recentes</h2>
+      <p v-if="recent.length === 0" :class="emptyClass">Nenhuma sessão registrada ainda.</p>
+      <ul v-else :class="ruledListClass">
         <li
           v-for="session in recent"
           :key="session.id"
-          class="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
+          class="flex flex-wrap items-center justify-between gap-3 px-3 py-3 text-sm"
         >
           <div class="min-w-0">
             <p class="font-medium">{{ titleOf(session) }}</p>

@@ -27,7 +27,13 @@ import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
-import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import { compactFieldClass, areaClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 import InterviewsPanel from './InterviewsPanel.vue'
 
 /**
@@ -216,7 +222,7 @@ async function changeState(
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Carreira"
       description="Candidaturas, follow-ups e taxa de retorno. Você registra o que aconteceu: nada é enviado para empresas."
@@ -228,40 +234,45 @@ async function changeState(
     </p>
     <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
 
-    <section aria-labelledby="carreira-resumo" class="space-y-3">
-      <h2 id="carreira-resumo" class="text-base font-semibold">Resumo</h2>
-      <ul class="grid gap-3 sm:grid-cols-3">
-        <li class="rounded-lg border border-border bg-card p-4">
+    <section aria-labelledby="carreira-resumo" :class="sectionClass" class="space-y-3">
+      <h2 id="carreira-resumo" :class="sectionTitleClass">Resumo</h2>
+      <ul class="grid gap-x-8 gap-y-4 sm:grid-cols-3">
+        <li>
           <p class="text-xs text-muted-foreground">Em aberto</p>
-          <p class="text-2xl font-semibold">{{ openCount }}</p>
+          <p
+            class="font-display text-3xl font-bold tracking-tight"
+            :class="openCount === 0 ? 'text-muted-foreground' : ''"
+          >
+            {{ openCount }}
+          </p>
         </li>
-        <li class="rounded-lg border border-border bg-card p-4">
+        <li>
           <p class="text-xs text-muted-foreground">Follow-ups devidos</p>
-          <p class="text-2xl font-semibold">{{ due.length }}</p>
+          <p
+            class="font-display text-3xl font-bold tracking-tight"
+            :class="due.length === 0 ? 'text-muted-foreground' : ''"
+          >
+            {{ due.length }}
+          </p>
         </li>
-        <li class="rounded-lg border border-border bg-card p-4">
+        <li>
           <p class="text-xs text-muted-foreground">Taxa de retorno ({{ RATE_DAYS }} dias)</p>
-          <p class="text-base font-semibold">{{ rateText() }}</p>
+          <p class="font-display text-lg font-semibold">{{ rateText() }}</p>
         </li>
       </ul>
     </section>
 
-    <section aria-labelledby="carreira-followup" class="space-y-3">
-      <h2 id="carreira-followup" class="text-base font-semibold">
-        Follow-up devido ({{ due.length }})
-      </h2>
-      <p
-        v-if="due.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
+    <section aria-labelledby="carreira-followup" :class="sectionClass" class="space-y-3">
+      <h2 id="carreira-followup" :class="sectionTitleClass">Follow-up devido ({{ due.length }})</h2>
+      <p v-if="due.length === 0" :class="emptyClass">
         Nenhum follow-up devido. Candidaturas enviadas há {{ FOLLOW_UP_DAYS }} dias ou mais sem
         retorno aparecem aqui.
       </p>
-      <ul v-else class="divide-y divide-border rounded-lg border border-border bg-card">
+      <ul v-else :class="ruledListClass">
         <li
           v-for="application in due"
           :key="application.id"
-          class="flex flex-wrap items-center justify-between gap-3 p-4"
+          class="flex flex-wrap items-center justify-between gap-3 px-3 py-3"
         >
           <div class="min-w-0">
             <p class="truncate font-medium">{{ application.company }}: {{ application.role }}</p>
@@ -282,28 +293,20 @@ async function changeState(
       </ul>
     </section>
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <section aria-labelledby="carreira-funil" class="space-y-3">
-        <h2 id="carreira-funil" class="text-base font-semibold">Funil em aberto</h2>
-        <p
-          v-if="funnelRows.length === 0"
-          class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-        >
-          Nenhuma candidatura em aberto.
-        </p>
-        <ul v-else class="space-y-2 rounded-lg border border-border bg-card p-4 text-sm">
-          <li v-for="row in funnelRows" :key="row.stage" class="flex justify-between gap-3">
+    <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <section aria-labelledby="carreira-funil" :class="sectionClass" class="space-y-3">
+        <h2 id="carreira-funil" :class="sectionTitleClass">Funil em aberto</h2>
+        <p v-if="funnelRows.length === 0" :class="emptyClass">Nenhuma candidatura em aberto.</p>
+        <ul v-else :class="ruledListClass" class="text-sm">
+          <li v-for="row in funnelRows" :key="row.stage" class="flex justify-between gap-3 py-2">
             <span>{{ STAGE_LABEL[row.stage] }}</span>
             <span class="font-medium">{{ row.count }}</span>
           </li>
         </ul>
       </section>
 
-      <section
-        aria-labelledby="carreira-editor"
-        class="space-y-4 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="carreira-editor" class="text-base font-semibold">
+      <section aria-labelledby="carreira-editor" :class="sectionClass" class="space-y-4">
+        <h2 id="carreira-editor" :class="sectionTitleClass">
           {{ selected ? 'Editar candidatura' : 'Nova candidatura' }}
         </h2>
         <form class="grid gap-3" novalidate @submit.prevent="save">
@@ -438,9 +441,9 @@ async function changeState(
 
     <InterviewsPanel :applications="store.applications" />
 
-    <section aria-labelledby="carreira-lista" class="space-y-3">
+    <section aria-labelledby="carreira-lista" :class="sectionClass" class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="carreira-lista" class="text-base font-semibold">
+        <h2 id="carreira-lista" :class="sectionTitleClass">
           {{ VIEW_LABEL[view] }} ({{ visible.length }})
         </h2>
         <div class="flex gap-2" role="group" aria-label="Mostrar">
@@ -457,22 +460,19 @@ async function changeState(
         </div>
       </div>
 
-      <p
-        v-if="visible.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
+      <p v-if="visible.length === 0" :class="emptyClass">
         {{
           view === 'open'
             ? 'Nenhuma candidatura em aberto. Cadastre a primeira no formulário.'
             : 'Nada por aqui.'
         }}
       </p>
-      <ul v-else class="space-y-2">
+      <ul v-else :class="ruledListClass">
         <li
           v-for="application in visible"
           :key="application.id"
-          class="space-y-3 rounded-lg border border-border bg-card p-4"
-          :class="selectedId === application.id ? 'ring-2 ring-ring' : ''"
+          class="space-y-3 px-3 py-4"
+          :class="selectedId === application.id ? 'bg-accent text-accent-foreground' : ''"
         >
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <p class="min-w-0 truncate font-medium">
@@ -502,8 +502,7 @@ async function changeState(
               <select
                 :id="`etapa-${application.id}`"
                 :value="application.stage"
-                :class="fieldClass"
-                class="h-8 w-auto text-xs"
+                :class="compactFieldClass"
                 :aria-label="`Etapa de ${application.company}`"
                 :disabled="store.isBusy || !store.ready"
                 @change="onStageChange(application, $event)"

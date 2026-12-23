@@ -13,7 +13,9 @@ import { loadUnlinkedPeople } from '@/core/casa/casa.repo'
 import { useSpacesStore, type SpaceSummary } from '@/core/spaces/spaces.store'
 import { SpaceApiError, spacesApi, type CreatedInvite } from '@/core/spaces/spaces.api'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import { compactFieldClass, fieldClass } from '@/shared/ui/field.variants'
 import Button from '@/shared/ui/Button.vue'
+import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
 const auth = useAuthStore()
 const spaces = useSpacesStore()
@@ -205,13 +207,10 @@ function expiryLabel(iso: string): string {
     timeZone: 'Europe/Lisbon',
   }).format(new Date(iso))
 }
-
-const inputClass =
-  'h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground'
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Espaços"
       description="Espaços separam o que é seu do que você compartilha. Espaços pessoais nunca são compartilhados."
@@ -221,15 +220,12 @@ const inputClass =
     <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
     <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
 
-    <section
-      aria-labelledby="meus-espacos"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="meus-espacos" class="text-base font-semibold">Seus espaços</h2>
+    <section aria-labelledby="meus-espacos" :class="sectionClass" class="space-y-3">
+      <h2 id="meus-espacos" :class="sectionTitleClass">Seus espaços</h2>
       <p v-if="!auth.user" class="text-sm text-muted-foreground">
         Entre na sua conta para ver seus espaços.
       </p>
-      <ul v-else-if="spaces.spaces.length" class="divide-y divide-border">
+      <ul v-else-if="spaces.spaces.length" :class="ruledListClass">
         <li
           v-for="space in spaces.spaces"
           :key="space.id"
@@ -276,32 +272,25 @@ const inputClass =
       </p>
     </section>
 
-    <section
-      aria-labelledby="novo-espaco"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="novo-espaco" class="text-base font-semibold">Novo espaço compartilhado</h2>
+    <section aria-labelledby="novo-espaco" :class="sectionClass" class="space-y-3">
+      <h2 id="novo-espaco" :class="sectionTitleClass">Novo espaço compartilhado</h2>
       <form class="flex flex-col gap-3 sm:flex-row" @submit.prevent="createSpace">
         <label for="nome-espaco" class="sr-only">Nome do espaço</label>
         <input
           id="nome-espaco"
           v-model="newName"
           type="text"
-          placeholder="Ex.: Família Vinicius & Rodrigo"
+          placeholder="Ex.: Nossa casa"
           maxlength="60"
-          :class="inputClass"
+          :class="fieldClass"
         />
         <Button type="submit" :busy="busy" :disabled="!auth.user">Criar espaço</Button>
       </form>
     </section>
 
-    <section
-      v-if="active"
-      aria-labelledby="membros"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
-    >
+    <section v-if="active" aria-labelledby="membros" :class="sectionClass" class="space-y-4">
       <div class="space-y-1">
-        <h2 id="membros" class="text-base font-semibold">Pessoas em "{{ active.name }}"</h2>
+        <h2 id="membros" :class="sectionTitleClass">Pessoas em "{{ active.name }}"</h2>
         <p v-if="!isSharedActive" class="text-sm text-muted-foreground">
           Espaços pessoais são só seus. Crie um espaço compartilhado para convidar alguém.
         </p>
@@ -309,7 +298,7 @@ const inputClass =
 
       <template v-if="isSharedActive">
         <p v-if="membersError" role="alert" class="text-sm text-destructive">{{ membersError }}</p>
-        <ul v-else class="divide-y divide-border">
+        <ul v-else :class="ruledListClass">
           <li
             v-for="member in members"
             :key="member.uid"
@@ -324,7 +313,7 @@ const inputClass =
               <select
                 :id="`papel-${member.uid}`"
                 :value="member.role"
-                class="h-8 rounded-md border border-input bg-card px-2 text-sm"
+                :class="compactFieldClass"
                 :disabled="busy"
                 @change="
                   changeRole(member, ($event.target as HTMLSelectElement).value as InvitableRole)
@@ -355,12 +344,12 @@ const inputClass =
                 v-model="inviteEmail"
                 type="email"
                 autocomplete="off"
-                :class="inputClass"
+                :class="fieldClass"
               />
             </div>
             <div class="space-y-1">
               <label for="convite-papel" class="text-sm font-medium">Papel</label>
-              <select id="convite-papel" v-model="inviteRole" :class="inputClass">
+              <select id="convite-papel" v-model="inviteRole" :class="fieldClass">
                 <option
                   v-for="option in INVITE_ROLE_OPTIONS"
                   :key="option.value"
@@ -373,7 +362,7 @@ const inputClass =
 
             <div v-if="casaPeople.length" class="space-y-1 sm:order-last sm:col-span-3">
               <label for="convite-pessoa" class="text-sm font-medium">Quem é na Casa</label>
-              <select id="convite-pessoa" v-model="invitePersonId" :class="inputClass">
+              <select id="convite-pessoa" v-model="invitePersonId" :class="fieldClass">
                 <option value="">Ninguém: só acesso ao espaço</option>
                 <option v-for="person in casaPeople" :key="person.id" :value="person.id">
                   {{ person.name }}
@@ -404,7 +393,7 @@ const inputClass =
                 id="link-convite"
                 :value="invite.link"
                 readonly
-                :class="inputClass"
+                :class="fieldClass"
                 @focus="($event.target as HTMLInputElement).select()"
               />
               <div class="flex gap-2">

@@ -23,6 +23,12 @@ import { todayIn } from '@/core/work/work.logic'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 /**
  * Foco e pausas (ADR-046). O cronômetro sai dos instantes gravados, então recarregar a página ou
@@ -218,7 +224,7 @@ function disabled(): boolean {
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Foco"
       description="Blocos de foco e pausas. O cronômetro continua certo mesmo se você recarregar a página ou suspender o aparelho."
@@ -233,30 +239,32 @@ function disabled(): boolean {
     <section
       v-if="notifications === 'default'"
       aria-labelledby="foco-aviso"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted p-4"
     >
       <h2 id="foco-aviso" class="text-sm font-medium">Quer um aviso ao terminar o bloco?</h2>
       <Button variant="outline" size="sm" @click="askNotifications">Permitir avisos</Button>
     </section>
 
-    <section
-      aria-labelledby="foco-agora"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="foco-agora" class="text-base font-semibold">Agora</h2>
+    <section aria-labelledby="foco-agora" :class="sectionClass" class="space-y-4">
+      <h2 id="foco-agora" :class="sectionTitleClass">Agora</h2>
 
       <div v-if="focus.active" class="space-y-4">
         <div class="space-y-1">
           <p class="text-sm text-muted-foreground">
             {{ title(focus.active) }} · {{ STATUS_LABEL[focus.active.status] }}
           </p>
-          <p class="text-5xl font-semibold tabular-nums" aria-label="Tempo restante">{{ clock }}</p>
+          <p
+            class="font-display text-5xl font-bold tracking-tight tabular-nums"
+            aria-label="Tempo restante"
+          >
+            {{ clock }}
+          </p>
           <p class="text-sm text-muted-foreground">
             restante de {{ focus.active.plannedMinutes }} min
           </p>
         </div>
         <progress
-          class="h-2 w-full overflow-hidden rounded-full"
+          class="h-2 w-full appearance-none overflow-hidden rounded-full border-0 bg-muted [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary"
           :value="elapsedForBar"
           :max="plannedSeconds(focus.active)"
           aria-label="Progresso do bloco"
@@ -334,8 +342,8 @@ function disabled(): boolean {
       </div>
     </section>
 
-    <section aria-labelledby="foco-resumo" class="space-y-3">
-      <h2 id="foco-resumo" class="text-base font-semibold">Resumo</h2>
+    <section aria-labelledby="foco-resumo" :class="sectionClass" class="space-y-3">
+      <h2 id="foco-resumo" :class="sectionTitleClass">Resumo</h2>
       <p class="text-sm">
         Hoje: <strong>{{ formatMinutes(summary.todaySeconds) }}</strong> ({{
           summary.todaySessions
@@ -362,20 +370,11 @@ function disabled(): boolean {
       </ol>
     </section>
 
-    <section aria-labelledby="foco-historico" class="space-y-3">
-      <h2 id="foco-historico" class="text-base font-semibold">Histórico</h2>
-      <p
-        v-if="shownHistory.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
-        Nenhuma sessão encerrada ainda.
-      </p>
-      <ul v-else class="space-y-2">
-        <li
-          v-for="session in shownHistory"
-          :key="session.id"
-          class="space-y-3 rounded-lg border border-border bg-card p-4"
-        >
+    <section aria-labelledby="foco-historico" :class="sectionClass" class="space-y-3">
+      <h2 id="foco-historico" :class="sectionTitleClass">Histórico</h2>
+      <p v-if="shownHistory.length === 0" :class="emptyClass">Nenhuma sessão encerrada ainda.</p>
+      <ul v-else :class="ruledListClass">
+        <li v-for="session in shownHistory" :key="session.id" class="space-y-3 px-3 py-4">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <p class="min-w-0 truncate text-sm font-medium">{{ title(session) }}</p>
             <p class="text-sm tabular-nums">{{ timeText(session) }}</p>

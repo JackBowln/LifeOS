@@ -5,6 +5,7 @@ import { useAttachmentsStore } from '@/core/attachments/attachments.store'
 import { openAttachment } from '@/core/attachments/attachments.repo'
 import type { AttachmentKind } from '@/core/attachments/attachment-files'
 import Button from '@/shared/ui/Button.vue'
+import { ruledListClass } from '@/shared/ui/section.variants'
 import PdfViewer from './PdfViewer.vue'
 
 /**
@@ -117,10 +118,7 @@ async function open(attachment: Attachment, mode: 'view' | 'download'): Promise<
   <div class="space-y-2" role="group" :aria-label="label">
     <p class="text-sm font-medium">{{ label }}</p>
 
-    <ul
-      v-if="modelValue.length"
-      class="divide-y divide-border rounded-md border border-border text-sm"
-    >
+    <ul v-if="modelValue.length" :class="ruledListClass" class="text-sm">
       <li
         v-for="attachment in modelValue"
         :key="attachment.id"

@@ -1018,3 +1018,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Links:** nota sem título não entra nas sugestões de `[[`, porque o link é feito pelo título.
 - **Esvaziar uma nota já salva** não grava: a versão da conta continua como estava. Para tirar a nota, use a lixeira.
 - **Publicar:** as regras antes do site. Com as regras antigas, a gravação sem título é recusada e a cópia continua no dispositivo. Uma aba aberta com a versão antiga do site não reconhece nota sem título até ser recarregada.
+
+## ADR-109 — Folha pautada em todos os módulos
+
+- A composição da ADR-091 vale agora para todas as telas: seção aberta por linha forte, listas com fios, estado vazio com fundo `muted`, abas com a variante `tab` e campos comuns. Nenhum campo, id, ação ou rota mudou.
+- **Item selecionado** numa lista usa o fundo de destaque, como em Notas, e não mais um anel em volta.
+- **Números de resumo** (Carreira, Prática, Finanças) têm 30 px na fonte de títulos. Os 48 px ficam para um número único por tela, como o cronômetro do Foco. Valores em dinheiro não usam algarismos de largura fixa nesse tamanho, porque a vírgula fica solta.
+- **Grades** de hábitos do dia, projetos e galeria de itens usam um fio em cima de cada item, sem caixa.
+- **Continuam com borda:** cartões do Kanban de projetos, dias do calendário, linhas de campos de formulário e o leitor de PDF, porque são objetos que se movem, se escolhem ou se editam em grupo.
+- **Teste:** `e2e/design.spec.ts` abre cada tela vazia e com dados, nos dois temas, e exige zero violação WCAG AA, nenhuma seção em caixa e nenhuma rolagem lateral.

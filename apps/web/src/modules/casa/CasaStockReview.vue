@@ -14,6 +14,7 @@ import {
 } from '@/core/casa/casa.stock'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
 const props = defineProps<{
   title: string
@@ -65,15 +66,13 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
-  <section
-    :aria-labelledby="`${id}-titulo`"
-    class="space-y-3 rounded-lg border border-border bg-card p-5"
-  >
+  <section :aria-labelledby="`${id}-titulo`" :class="sectionClass" class="space-y-3">
     <h2
       :id="`${id}-titulo`"
       ref="heading"
       tabindex="-1"
-      class="scroll-mt-20 text-base font-semibold outline-none"
+      :class="sectionTitleClass"
+      class="scroll-mt-20 outline-none"
     >
       {{ title }}
     </h2>
@@ -85,7 +84,7 @@ async function confirm(): Promise<void> {
       <option v-for="product in casa.products ?? []" :key="product.id" :value="product.name" />
     </datalist>
     <form class="space-y-3" @submit.prevent="confirm">
-      <ul class="divide-y divide-border">
+      <ul :class="ruledListClass">
         <li v-for="(row, index) in rows" :key="index" class="space-y-2 py-3">
           <label class="flex min-h-9 items-center gap-2 text-sm pointer-coarse:min-h-11">
             <input v-model="row.include" type="checkbox" />

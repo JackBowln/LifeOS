@@ -17,6 +17,12 @@ import { addDaysTo, todayIn } from '@/core/work/work.logic'
 import { formatDateTime } from '@/shared/lib/format'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 const props = defineProps<{ uid: string; timeZone: string; canEdit: boolean }>()
 
@@ -182,15 +188,13 @@ const dishCount = (menu: CasaMenu): string => {
     O cardápio não está disponível agora.
   </p>
   <template v-else>
-    <section
-      aria-labelledby="casa-cardapio-semana"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
-    >
+    <section aria-labelledby="casa-cardapio-semana" :class="sectionClass" class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2
           id="casa-cardapio-semana"
           tabindex="-1"
-          class="scroll-mt-20 text-base font-semibold outline-none"
+          :class="sectionTitleClass"
+          class="scroll-mt-20 outline-none"
         >
           Semana de {{ weekLabel(week) }}
         </h2>
@@ -322,7 +326,7 @@ const dishCount = (menu: CasaMenu): string => {
           <p class="wrap-anywhere whitespace-pre-line">{{ saved.prep }}</p>
         </div>
       </template>
-      <p v-else class="text-sm text-muted-foreground">Nenhum cardápio salvo para esta semana.</p>
+      <p v-else :class="emptyClass">Nenhum cardápio salvo para esta semana.</p>
       <p v-if="lastSent" class="text-xs text-muted-foreground">
         Último envio por e-mail: {{ formatDateTime(lastSent, timeZone) }}
       </p>
@@ -331,18 +335,20 @@ const dishCount = (menu: CasaMenu): string => {
     <section
       v-if="review && !dirty && canEdit"
       aria-labelledby="casa-cardapio-revisao"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
+      :class="sectionClass"
+      class="space-y-3"
     >
       <h2
         id="casa-cardapio-revisao"
         tabindex="-1"
-        class="scroll-mt-20 text-base font-semibold outline-none"
+        :class="sectionTitleClass"
+        class="scroll-mt-20 outline-none"
       >
         Itens para a lista de compras
       </h2>
       <p class="text-sm text-muted-foreground">Nada entra na lista até você confirmar.</p>
       <form class="space-y-3" @submit.prevent="addToList">
-        <ul class="divide-y divide-border">
+        <ul :class="ruledListClass">
           <li v-for="row in rows" :key="row.name">
             <label class="flex min-h-11 flex-wrap items-center gap-x-2 py-2 text-sm">
               <input v-model="chosen" type="checkbox" :value="row.name" :disabled="row.onList" />
@@ -362,12 +368,9 @@ const dishCount = (menu: CasaMenu): string => {
       </form>
     </section>
 
-    <section
-      aria-labelledby="casa-cardapio-historico"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="casa-cardapio-historico" class="text-base font-semibold">Cardápios salvos</h2>
-      <ul v-if="history.length" class="divide-y divide-border text-sm">
+    <section aria-labelledby="casa-cardapio-historico" :class="sectionClass" class="space-y-3">
+      <h2 id="casa-cardapio-historico" :class="sectionTitleClass">Cardápios salvos</h2>
+      <ul v-if="history.length" :class="ruledListClass" class="text-sm">
         <li
           v-for="menu in history"
           :key="menu.id"
@@ -390,7 +393,7 @@ const dishCount = (menu: CasaMenu): string => {
           </Button>
         </li>
       </ul>
-      <p v-else class="text-sm text-muted-foreground">Nenhum cardápio salvo ainda.</p>
+      <p v-else :class="emptyClass">Nenhum cardápio salvo ainda.</p>
     </section>
   </template>
 </template>

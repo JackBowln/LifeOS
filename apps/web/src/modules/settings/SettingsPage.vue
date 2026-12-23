@@ -3,6 +3,8 @@ import { computed } from 'vue'
 import type { ThemePreference, WeekStart } from '@lifeos/contracts'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import { fieldClass } from '@/shared/ui/field.variants'
+import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import AccountSection from './AccountSection.vue'
 import IntegrationsSection from './IntegrationsSection.vue'
 
@@ -35,13 +37,10 @@ const timeZoneChoices = computed(() =>
     ? timeZoneOptions
     : [preferences.prefs.timeZone, ...timeZoneOptions],
 )
-
-const selectClass =
-  'h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground'
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Configurações"
       description="Preferências deste dispositivo. Salvas automaticamente."
@@ -50,11 +49,8 @@ const selectClass =
     <form class="space-y-8" @submit.prevent>
       <AccountSection />
 
-      <section
-        aria-labelledby="aparencia"
-        class="space-y-4 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="aparencia" class="text-base font-semibold">Aparência</h2>
+      <section aria-labelledby="aparencia" :class="sectionClass" class="space-y-4">
+        <h2 id="aparencia" :class="sectionTitleClass">Aparência</h2>
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">Tema</legend>
           <div class="grid gap-2 sm:grid-cols-3">
@@ -77,11 +73,8 @@ const selectClass =
         </fieldset>
       </section>
 
-      <section
-        aria-labelledby="regiao"
-        class="space-y-4 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="regiao" class="text-base font-semibold">Região e formatos</h2>
+      <section aria-labelledby="regiao" :class="sectionClass" class="space-y-4">
+        <h2 id="regiao" :class="sectionTitleClass">Região e formatos</h2>
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="space-y-1.5">
             <label for="idioma" class="text-sm font-medium">Idioma</label>
@@ -101,7 +94,7 @@ const selectClass =
             <label for="fuso" class="text-sm font-medium">Fuso horário</label>
             <select
               id="fuso"
-              :class="selectClass"
+              :class="fieldClass"
               :value="preferences.prefs.timeZone"
               @change="preferences.update({ timeZone: ($event.target as HTMLSelectElement).value })"
             >
@@ -113,7 +106,7 @@ const selectClass =
             <label for="moeda" class="text-sm font-medium">Moeda padrão</label>
             <select
               id="moeda"
-              :class="selectClass"
+              :class="fieldClass"
               :value="preferences.prefs.currency"
               @change="preferences.update({ currency: ($event.target as HTMLSelectElement).value })"
             >
@@ -125,7 +118,7 @@ const selectClass =
             <label for="semana" class="text-sm font-medium">Primeiro dia da semana</label>
             <select
               id="semana"
-              :class="selectClass"
+              :class="fieldClass"
               :value="preferences.prefs.firstDayOfWeek"
               @change="
                 preferences.update({
@@ -141,11 +134,8 @@ const selectClass =
         </div>
       </section>
 
-      <section
-        aria-labelledby="atalhos"
-        class="space-y-4 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="atalhos" class="text-base font-semibold">Atalhos de teclado</h2>
+      <section aria-labelledby="atalhos" :class="sectionClass" class="space-y-4">
+        <h2 id="atalhos" :class="sectionTitleClass">Atalhos de teclado</h2>
         <label class="flex cursor-pointer items-start justify-between gap-4">
           <span class="space-y-1">
             <span class="block text-sm font-medium">Ativar atalhos (Ctrl/⌘ + K para buscar)</span>

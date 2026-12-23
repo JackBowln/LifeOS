@@ -22,6 +22,12 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 /**
  * Hábitos pessoais (ADR-045). Dia fora da programação é folga; pausa planejada não quebra a
@@ -219,7 +225,7 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Hábitos"
       description="Hábitos diários, numéricos ou por duração. Dias fora da programação e pausas planejadas não quebram a sequência."
@@ -231,20 +237,17 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
     </p>
     <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
 
-    <section aria-labelledby="habitos-hoje" class="space-y-3">
-      <h2 id="habitos-hoje" class="text-base font-semibold">Hoje ({{ todayList.length }})</h2>
+    <section aria-labelledby="habitos-hoje" :class="sectionClass" class="space-y-3">
+      <h2 id="habitos-hoje" :class="sectionTitleClass">Hoje ({{ todayList.length }})</h2>
       <Skeleton v-if="!habits.loaded && !habits.error" label="Carregando hábitos…" />
-      <p
-        v-else-if="todayList.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
+      <p v-else-if="todayList.length === 0" :class="emptyClass">
         Nenhum hábito programado para hoje.
       </p>
-      <ul v-else class="grid gap-3 md:grid-cols-2">
+      <ul v-else class="grid gap-x-8 border-b border-border md:grid-cols-2">
         <li
           v-for="habit in todayList"
           :key="habit.id"
-          class="space-y-3 rounded-lg border border-border bg-card p-4"
+          class="space-y-3 border-t border-border py-4"
         >
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <p class="min-w-0 truncate font-medium">{{ habit.name }}</p>
@@ -325,10 +328,10 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
       </ul>
     </section>
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <section aria-labelledby="habitos-lista" class="space-y-3">
+    <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <section aria-labelledby="habitos-lista" :class="sectionClass" class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="habitos-lista" class="text-base font-semibold">
+          <h2 id="habitos-lista" :class="sectionTitleClass">
             {{ VIEW_LABEL[view] }} ({{ visible.length }})
           </h2>
           <div class="flex gap-2" role="group" aria-label="Mostrar">
@@ -346,22 +349,19 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
         </div>
 
         <Skeleton v-if="!habits.loaded && !habits.error" label="Carregando a lista de hábitos…" />
-        <p
-          v-else-if="visible.length === 0"
-          class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-        >
+        <p v-else-if="visible.length === 0" :class="emptyClass">
           {{
             view === 'active'
               ? 'Nenhum hábito ativo. Cadastre o primeiro ao lado.'
               : 'Nada por aqui.'
           }}
         </p>
-        <ul v-else class="space-y-2">
+        <ul v-else :class="ruledListClass">
           <li
             v-for="habit in visible"
             :key="habit.id"
-            class="space-y-3 rounded-lg border border-border bg-card p-4"
-            :class="selectedId === habit.id ? 'ring-2 ring-ring' : ''"
+            class="space-y-3 px-3 py-4"
+            :class="selectedId === habit.id ? 'bg-accent text-accent-foreground' : ''"
           >
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <p class="min-w-0 truncate font-medium">{{ habit.name }}</p>
@@ -445,11 +445,8 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
         </ul>
       </section>
 
-      <section
-        aria-labelledby="habitos-editor"
-        class="space-y-4 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="habitos-editor" class="text-base font-semibold">
+      <section aria-labelledby="habitos-editor" :class="sectionClass" class="space-y-4">
+        <h2 id="habitos-editor" :class="sectionTitleClass">
           {{ selected ? 'Editar hábito' : 'Novo hábito' }}
         </h2>
         <form class="grid gap-3" novalidate @submit.prevent="save">

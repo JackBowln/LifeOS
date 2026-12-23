@@ -20,6 +20,7 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
 /**
  * Finanças pessoais (ADR-054): lançamentos em centavos, resumo do mês e despesas por categoria. Sem
@@ -127,7 +128,7 @@ async function toggle(transaction: Transaction): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-10">
     <PageHeader
       title="Finanças"
       description="Lançamentos em centavos, só na sua conta. Divisão de despesas entre pessoas ainda não está disponível."
@@ -142,24 +143,27 @@ async function toggle(transaction: Transaction): Promise<void> {
 
     <p v-if="store.error" role="alert" class="text-sm text-destructive">{{ store.error }}</p>
 
-    <section
-      aria-labelledby="financas-resumo-titulo"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="financas-resumo-titulo" class="text-base font-semibold">Resumo do mês</h2>
+    <section aria-labelledby="financas-resumo-titulo" :class="sectionClass" class="space-y-3">
+      <h2 id="financas-resumo-titulo" :class="sectionTitleClass">Resumo do mês</h2>
       <Skeleton v-if="!store.loaded && !store.error" label="Carregando resumo…" :count="1" />
-      <dl v-else class="grid gap-3 sm:grid-cols-3">
+      <dl v-else class="grid gap-x-8 gap-y-4 sm:grid-cols-3">
         <div>
           <dt class="text-xs text-muted-foreground">Receitas</dt>
-          <dd class="text-lg font-semibold">{{ money(summary.incomeCents) }}</dd>
+          <dd class="font-display text-3xl font-bold tracking-tight">
+            {{ money(summary.incomeCents) }}
+          </dd>
         </div>
         <div>
           <dt class="text-xs text-muted-foreground">Despesas</dt>
-          <dd class="text-lg font-semibold">{{ money(summary.expenseCents) }}</dd>
+          <dd class="font-display text-3xl font-bold tracking-tight">
+            {{ money(summary.expenseCents) }}
+          </dd>
         </div>
         <div>
           <dt class="text-xs text-muted-foreground">Saldo</dt>
-          <dd class="text-lg font-semibold">{{ money(summary.balanceCents) }}</dd>
+          <dd class="font-display text-3xl font-bold tracking-tight">
+            {{ money(summary.balanceCents) }}
+          </dd>
         </div>
       </dl>
       <div v-if="categories.length" class="space-y-1 border-t border-border pt-3">
@@ -173,11 +177,8 @@ async function toggle(transaction: Transaction): Promise<void> {
       </div>
     </section>
 
-    <section
-      aria-labelledby="financas-novo-titulo"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="financas-novo-titulo" class="text-base font-semibold">
+    <section aria-labelledby="financas-novo-titulo" :class="sectionClass" class="space-y-3">
+      <h2 id="financas-novo-titulo" :class="sectionTitleClass">
         {{ editing ? 'Editar lançamento' : 'Novo lançamento' }}
       </h2>
       <form class="grid gap-3 sm:grid-cols-2" novalidate @submit.prevent="submit">
@@ -248,12 +249,9 @@ async function toggle(transaction: Transaction): Promise<void> {
       <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
     </section>
 
-    <section
-      aria-labelledby="financas-lista-titulo"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
-    >
+    <section aria-labelledby="financas-lista-titulo" :class="sectionClass" class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="financas-lista-titulo" class="text-base font-semibold">Lançamentos do mês</h2>
+        <h2 id="financas-lista-titulo" :class="sectionTitleClass">Lançamentos do mês</h2>
         <div class="space-y-1">
           <label for="financas-visao" class="sr-only">Visão</label>
           <select id="financas-visao" v-model="view" :class="fieldClass">
@@ -263,7 +261,7 @@ async function toggle(transaction: Transaction): Promise<void> {
         </div>
       </div>
       <Skeleton v-if="!store.loaded && !store.error" label="Carregando lançamentos…" />
-      <ul v-else-if="list.length" class="divide-y divide-border text-sm">
+      <ul v-else-if="list.length" :class="ruledListClass" class="text-sm">
         <li
           v-for="transaction in list"
           :key="transaction.id"

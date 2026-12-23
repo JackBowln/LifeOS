@@ -20,6 +20,12 @@ import {
 } from '@/core/career/interviews.logic'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 /** Entrevistas de candidaturas (ADR-053). Ligadas a uma candidatura ativa; desfecho é registrado depois. */
 const props = defineProps<{ applications: Application[] }>()
@@ -107,11 +113,8 @@ const FORMAT_OPTIONS = INTERVIEW_FORMATS
 </script>
 
 <template>
-  <section
-    aria-labelledby="entrevistas-titulo"
-    class="space-y-4 rounded-lg border border-border bg-card p-5"
-  >
-    <h2 id="entrevistas-titulo" class="text-base font-semibold">Entrevistas</h2>
+  <section aria-labelledby="entrevistas-titulo" :class="sectionClass" class="space-y-4">
+    <h2 id="entrevistas-titulo" :class="sectionTitleClass">Entrevistas</h2>
     <p class="text-sm text-muted-foreground">
       Agende entrevistas de candidaturas ativas. O horário fica no fuso do aparelho.
     </p>
@@ -202,7 +205,7 @@ const FORMAT_OPTIONS = INTERVIEW_FORMATS
 
     <div v-if="pending.length" class="space-y-2 border-t border-border pt-4">
       <h3 class="text-sm font-medium">Aguardando o registro do desfecho</h3>
-      <ul class="divide-y divide-border text-sm">
+      <ul :class="ruledListClass" class="text-sm">
         <li
           v-for="interview in pending"
           :key="interview.id"
@@ -233,7 +236,7 @@ const FORMAT_OPTIONS = INTERVIEW_FORMATS
 
     <div class="space-y-2 border-t border-border pt-4">
       <h3 class="text-sm font-medium">Próximas</h3>
-      <ul v-if="upcoming.length" class="divide-y divide-border text-sm">
+      <ul v-if="upcoming.length" :class="ruledListClass" class="text-sm">
         <li v-for="interview in upcoming" :key="interview.id" class="py-2">
           <span class="font-medium">{{ companyOf(interview) }}</span>
           <span class="block text-xs text-muted-foreground">
@@ -243,7 +246,7 @@ const FORMAT_OPTIONS = INTERVIEW_FORMATS
           </span>
         </li>
       </ul>
-      <p v-else class="text-sm text-muted-foreground">Nenhuma entrevista agendada.</p>
+      <p v-else :class="emptyClass">Nenhuma entrevista agendada.</p>
     </div>
   </section>
 </template>

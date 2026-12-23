@@ -10,6 +10,12 @@ import {
 import { useCasaStore } from '@/core/casa/casa.store'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 const props = defineProps<{ uid: string; canEdit: boolean }>()
 
@@ -118,11 +124,8 @@ async function toggle(group: CasaGroup): Promise<void> {
 </script>
 
 <template>
-  <section
-    aria-labelledby="casa-grupos"
-    class="space-y-3 rounded-lg border border-border bg-card p-5"
-  >
-    <h2 id="casa-grupos" class="text-base font-semibold">Casais e grupos</h2>
+  <section aria-labelledby="casa-grupos" :class="sectionClass" class="space-y-3">
+    <h2 id="casa-grupos" :class="sectionTitleClass">Casais e grupos</h2>
     <p v-if="canEdit" class="text-sm text-muted-foreground">
       Escolha um deles em Nova compra para dividir só entre os membros. Mudar um grupo não altera
       compras já registradas.
@@ -178,7 +181,7 @@ async function toggle(group: CasaGroup): Promise<void> {
         </div>
       </form>
       <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
-      <ul v-if="sorted.length" class="divide-y divide-border text-sm">
+      <ul v-if="sorted.length" :class="ruledListClass" class="text-sm">
         <li
           v-for="group in sorted"
           :key="group.id"
@@ -209,7 +212,7 @@ async function toggle(group: CasaGroup): Promise<void> {
           </span>
         </li>
       </ul>
-      <p v-else class="text-sm text-muted-foreground">Nenhum casal ou grupo cadastrado ainda.</p>
+      <p v-else :class="emptyClass">Nenhum casal ou grupo cadastrado ainda.</p>
     </template>
   </section>
 </template>

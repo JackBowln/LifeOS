@@ -6,6 +6,8 @@ import { SpaceApiError, spacesApi } from '@/core/spaces/spaces.api'
 import { browserStorage, countUnsavedDrafts } from '@/core/notes/note-recovery'
 import { linkableProviders, MIN_PASSWORD_LENGTH } from '@/core/auth/provider-links'
 import Button from '@/shared/ui/Button.vue'
+import { fieldClass } from '@/shared/ui/field.variants'
+import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -87,8 +89,8 @@ async function revokeEverywhere(): Promise<void> {
 </script>
 
 <template>
-  <section aria-labelledby="conta" class="space-y-4 rounded-lg border border-border bg-card p-5">
-    <h2 id="conta" class="text-base font-semibold">Conta</h2>
+  <section aria-labelledby="conta" :class="sectionClass" class="space-y-4">
+    <h2 id="conta" :class="sectionTitleClass">Conta</h2>
 
     <p v-if="isUnavailable" role="status" class="text-sm text-muted-foreground">
       Contas não estão disponíveis neste modo. Configure o Firebase para usar login.
@@ -146,7 +148,7 @@ async function revokeEverywhere(): Promise<void> {
               type="password"
               autocomplete="new-password"
               :minlength="MIN_PASSWORD_LENGTH"
-              class="h-10 w-full rounded-md border border-input bg-card px-3 text-sm text-foreground"
+              :class="fieldClass"
             />
           </div>
           <Button type="submit" size="sm" :busy="auth.isBusy">Definir senha</Button>

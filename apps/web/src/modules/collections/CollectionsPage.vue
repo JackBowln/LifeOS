@@ -46,6 +46,12 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 import CollectionIoPanel from './CollectionIoPanel.vue'
 import AttachmentField from './AttachmentField.vue'
 import { useAttachmentsStore } from '@/core/attachments/attachments.store'
@@ -665,29 +671,21 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Coleções"
       description="Inventários com campos próprios: LPs, livros, equipamentos e o que mais você quiser guardar."
     />
 
-    <p
-      v-if="!canEdit"
-      role="status"
-      class="rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground"
-    >
+    <p v-if="!canEdit" role="status" class="rounded-lg bg-muted p-4 text-sm text-muted-foreground">
       Você lê este espaço: pode ver coleções e itens. Criar, editar, mover, importar e enviar à
       lixeira fica com quem edita.
     </p>
 
     <StoragePanel v-if="workspaceId" :workspace-id="workspaceId" :can-edit="canEdit" />
 
-    <section
-      v-if="canEdit"
-      aria-labelledby="cadastro-foto"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="cadastro-foto" class="text-base font-semibold">Cadastrar por foto</h2>
+    <section v-if="canEdit" aria-labelledby="cadastro-foto" :class="sectionClass" class="space-y-4">
+      <h2 id="cadastro-foto" :class="sectionTitleClass">Cadastrar por foto</h2>
       <p class="text-sm text-muted-foreground">
         Escolha ou tire uma foto, gire ou recorte se precisar e escolha o destino. Sem coleção
         guarda o item avulso.
@@ -808,12 +806,8 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
       <p v-if="captureFeedback" role="status" class="text-sm text-success">{{ captureFeedback }}</p>
     </section>
 
-    <section
-      v-if="canEdit"
-      aria-labelledby="nova-colecao"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="nova-colecao" class="text-base font-semibold">Nova coleção</h2>
+    <section v-if="canEdit" aria-labelledby="nova-colecao" :class="sectionClass" class="space-y-4">
+      <h2 id="nova-colecao" :class="sectionTitleClass">Nova coleção</h2>
       <form class="grid gap-3" novalidate @submit.prevent="createCollection">
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="space-y-1">
@@ -909,18 +903,15 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
       </form>
     </section>
 
-    <section aria-labelledby="suas-colecoes" class="space-y-3">
-      <h2 id="suas-colecoes" class="text-base font-semibold">
+    <section aria-labelledby="suas-colecoes" :class="sectionClass" class="space-y-3">
+      <h2 id="suas-colecoes" :class="sectionTitleClass">
         Suas coleções ({{ orderedCollections.length }})
       </h2>
       <p v-if="organization.error" role="alert" class="text-sm text-destructive">
         {{ organization.error }}
       </p>
       <Skeleton v-else-if="!organization.loaded.collections" label="Carregando coleções…" />
-      <p
-        v-else-if="orderedCollections.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
+      <p v-else-if="orderedCollections.length === 0" :class="emptyClass">
         Nenhuma coleção ainda. Crie a primeira acima.
       </p>
       <div v-else class="flex flex-wrap gap-2">
@@ -947,9 +938,9 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
     </section>
 
     <template v-if="selected">
-      <section aria-labelledby="itens-colecao" class="space-y-4">
+      <section aria-labelledby="itens-colecao" :class="sectionClass" class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="itens-colecao" class="text-base font-semibold">
+          <h2 id="itens-colecao" :class="sectionTitleClass">
             {{ selected.name }}: {{ showTrash ? 'lixeira' : 'itens' }} ({{ visibleItems.length }})
           </h2>
           <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
@@ -1064,10 +1055,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
           v-if="!organization.loaded.items && !organization.error"
           label="Carregando itens…"
         />
-        <p
-          v-else-if="visibleItems.length === 0"
-          class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-        >
+        <p v-else-if="visibleItems.length === 0" :class="emptyClass">
           {{
             showTrash
               ? 'A lixeira desta coleção está vazia.'
@@ -1079,7 +1067,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
           tabindex="0"
           role="region"
           aria-label="Tabela de itens"
-          class="overflow-x-auto rounded-lg border border-border"
+          class="overflow-x-auto border-y border-border"
         >
           <table class="w-full min-w-[32rem] text-left text-sm">
             <caption class="sr-only">
@@ -1150,7 +1138,7 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
             <h3 v-if="groupKey" class="text-sm font-semibold">
               {{ group.label }} ({{ group.total }})
             </h3>
-            <ul class="divide-y divide-border rounded-lg border border-border">
+            <ul :class="ruledListClass">
               <li
                 v-for="item in group.items"
                 :key="item.id"
@@ -1187,11 +1175,11 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
             <h3 v-if="groupKey" class="text-sm font-semibold">
               {{ group.label }} ({{ group.total }})
             </h3>
-            <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul class="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
               <li
                 v-for="item in group.items"
                 :key="item.id"
-                class="flex flex-col gap-2 rounded-lg border border-border bg-card p-3"
+                class="flex min-w-0 flex-col gap-2 border-t border-border pt-3"
               >
                 <template v-if="hasImageField || item.photos.length > 0">
                   <AttachmentThumb
@@ -1229,9 +1217,10 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
         <section
           v-if="canEdit"
           aria-labelledby="item-formulario"
-          class="space-y-4 rounded-lg border border-border bg-card p-5"
+          :class="sectionClass"
+          class="mt-10 space-y-4"
         >
-          <h3 id="item-formulario" class="text-sm font-semibold">
+          <h3 id="item-formulario" class="text-base font-semibold">
             {{ editingItemId ? 'Editar item' : 'Adicionar item' }}
           </h3>
           <form class="grid gap-3" novalidate @submit.prevent="saveItem">
@@ -1432,9 +1421,10 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
       <section
         v-if="canEdit"
         aria-labelledby="campos-colecao"
-        class="space-y-4 rounded-lg border border-border bg-card p-5"
+        :class="sectionClass"
+        class="space-y-4"
       >
-        <h2 id="campos-colecao" class="text-base font-semibold">Acrescentar campo</h2>
+        <h2 id="campos-colecao" :class="sectionTitleClass">Acrescentar campo</h2>
         <p class="text-xs text-muted-foreground">
           Campos só são acrescentados. Para não perder valores já guardados, não é possível remover
           um campo.
@@ -1495,9 +1485,14 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
       </section>
     </template>
 
-    <section v-else-if="isUnfiled" aria-labelledby="sem-colecao-titulo" class="space-y-4">
+    <section
+      v-else-if="isUnfiled"
+      aria-labelledby="sem-colecao-titulo"
+      :class="sectionClass"
+      class="space-y-4"
+    >
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="sem-colecao-titulo" class="text-base font-semibold">
+        <h2 id="sem-colecao-titulo" :class="sectionTitleClass">
           Sem coleção: {{ showTrash ? 'lixeira' : 'itens' }} ({{ unfiledItems.length }})
         </h2>
         <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
@@ -1508,15 +1503,12 @@ const canAddField = computed(() => (selected.value?.fields.length ?? 0) < COLLEC
         v-if="!organization.loaded.items && !organization.error"
         label="Carregando itens…"
       />
-      <p
-        v-else-if="unfiledItems.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
+      <p v-else-if="unfiledItems.length === 0" :class="emptyClass">
         {{
           showTrash ? 'A lixeira está vazia.' : 'Nenhum item sem coleção. Cadastre por foto acima.'
         }}
       </p>
-      <ul v-else class="divide-y divide-border rounded-lg border border-border">
+      <ul v-else :class="ruledListClass">
         <li
           v-for="item in pagedUnfiled"
           :key="item.id"

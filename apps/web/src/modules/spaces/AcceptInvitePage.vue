@@ -7,6 +7,7 @@ import { SpaceApiError, spacesApi } from '@/core/spaces/spaces.api'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
+import { sectionClass } from '@/shared/ui/section.variants'
 
 const route = useRoute()
 const auth = useAuthStore()
@@ -53,10 +54,10 @@ onMounted(accept)
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-10">
     <PageHeader title="Convite" description="Aceitar acesso a um espaço compartilhado." />
 
-    <section class="space-y-4 rounded-lg border border-border bg-card p-6" aria-live="polite">
+    <section :class="sectionClass" class="space-y-4" aria-live="polite">
       <p v-if="status === 'loading'" class="text-sm text-muted-foreground">
         Verificando o convite…
       </p>

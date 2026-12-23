@@ -61,6 +61,13 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
 import { fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+  tabListClass,
+} from '@/shared/ui/section.variants'
 
 const casa = useCasaStore()
 const spaces = useSpacesStore()
@@ -134,12 +141,6 @@ function selectTab(id: string): void {
   stockPurchase.value = null
   tab.value = id
   sub.value = TABS.find((t) => t.id === id)?.subs?.[0]?.id ?? ''
-}
-
-function tabClass(active: boolean): string {
-  return active
-    ? 'border-primary text-foreground font-medium'
-    : 'border-transparent text-muted-foreground hover:text-foreground'
 }
 
 // Ligação ao espaço ativo: trocar de espaço reabre as assinaturas; sair encerra tudo.
@@ -750,7 +751,7 @@ const historySettlements = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Casa"
       description="Pessoas, lista de compras, divisão de despesas e acertos do espaço."
@@ -781,21 +782,18 @@ const historySettlements = computed(() =>
     </ul>
 
     <nav aria-label="Seções da Casa" class="space-y-2">
-      <div role="tablist" aria-label="Seções" class="flex flex-wrap gap-1 border-b border-border">
-        <button
+      <div role="tablist" aria-label="Seções" :class="tabListClass">
+        <Button
           v-for="item in TABS"
           :key="item.id"
-          type="button"
           role="tab"
           :aria-selected="tab === item.id"
-          :class="[
-            '-mb-px border-b-2 px-3 py-2 text-sm transition-colors',
-            tabClass(tab === item.id),
-          ]"
+          variant="tab"
+          size="sm"
           @click="selectTab(item.id)"
         >
           {{ item.label }}
-        </button>
+        </Button>
       </div>
       <div
         v-if="currentSubs.length > 1"
@@ -803,31 +801,28 @@ const historySettlements = computed(() =>
         aria-label="Subseções"
         class="flex flex-wrap gap-1 pl-1"
       >
-        <button
+        <Button
           v-for="item in currentSubs"
           :key="item.id"
-          type="button"
           role="tab"
           :aria-selected="sub === item.id"
-          :class="[
-            'rounded-md px-3 py-1 text-sm transition-colors',
-            sub === item.id
-              ? 'bg-muted text-foreground font-medium'
-              : 'text-muted-foreground hover:text-foreground',
-          ]"
+          variant="ghost"
+          size="sm"
+          class="text-muted-foreground aria-selected:bg-muted aria-selected:text-foreground"
           @click="sub = item.id"
         >
           {{ item.label }}
-        </button>
+        </Button>
       </div>
     </nav>
 
     <section
       v-if="tab === 'pessoas'"
       aria-labelledby="casa-pessoas"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
+      :class="sectionClass"
+      class="space-y-3"
     >
-      <h2 id="casa-pessoas" class="text-base font-semibold">Pessoas</h2>
+      <h2 id="casa-pessoas" :class="sectionTitleClass">Pessoas</h2>
       <form v-if="canEdit" class="flex flex-wrap items-end gap-3" @submit.prevent="addPerson">
         <div class="space-y-1">
           <label for="casa-nova-pessoa" class="text-sm font-medium">Nome</label>
@@ -843,7 +838,7 @@ const historySettlements = computed(() =>
           >Adicionar pessoa</Button
         >
       </form>
-      <ul v-if="casa.people.length" class="divide-y divide-border text-sm">
+      <ul v-if="casa.people.length" :class="ruledListClass" class="text-sm">
         <li
           v-for="person in casa.people"
           :key="person.id"
@@ -897,7 +892,7 @@ const historySettlements = computed(() =>
           </span>
         </li>
       </ul>
-      <p v-else class="text-sm text-muted-foreground">Nenhuma pessoa cadastrada ainda.</p>
+      <p v-else :class="emptyClass">Nenhuma pessoa cadastrada ainda.</p>
     </section>
 
     <CasaStockReview
@@ -949,9 +944,10 @@ const historySettlements = computed(() =>
     <section
       v-if="tab === 'compras' && sub === 'lista'"
       aria-labelledby="casa-lista"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
+      :class="sectionClass"
+      class="space-y-3"
     >
-      <h2 id="casa-lista" class="text-base font-semibold">Lista de compras</h2>
+      <h2 id="casa-lista" :class="sectionTitleClass">Lista de compras</h2>
       <form v-if="canEdit" class="flex flex-wrap items-end gap-3" @submit.prevent="addItem">
         <div class="space-y-1">
           <label for="casa-item-nome" class="text-sm font-medium">Item</label>
@@ -977,7 +973,7 @@ const historySettlements = computed(() =>
           >Adicionar à lista</Button
         >
       </form>
-      <ul v-if="casa.openShopping.length" class="divide-y divide-border text-sm">
+      <ul v-if="casa.openShopping.length" :class="ruledListClass" class="text-sm">
         <li
           v-for="item in casa.openShopping"
           :key="item.id"
@@ -1016,9 +1012,10 @@ const historySettlements = computed(() =>
     <section
       v-if="tab === 'compras' && sub === 'nova' && canEdit"
       aria-labelledby="casa-compra"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
+      :class="sectionClass"
+      class="space-y-4"
     >
-      <h2 id="casa-compra" class="text-base font-semibold">
+      <h2 id="casa-compra" :class="sectionTitleClass">
         {{ editing ? `Editar compra: ${editing.description}` : 'Nova compra' }}
       </h2>
       <p v-if="editing && stockedIds.has(editing.id)" class="text-sm text-muted-foreground">
@@ -1376,15 +1373,16 @@ const historySettlements = computed(() =>
     <section
       v-if="tab === 'acertos' && sub === 'saldos'"
       aria-labelledby="casa-saldos"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
+      :class="sectionClass"
+      class="space-y-4"
     >
-      <h2 id="casa-saldos" class="text-base font-semibold">Saldos e acertos</h2>
-      <p v-if="balanceCurrencies.length === 0" class="text-sm text-muted-foreground">
+      <h2 id="casa-saldos" :class="sectionTitleClass">Saldos e acertos</h2>
+      <p v-if="balanceCurrencies.length === 0" :class="emptyClass">
         Nenhuma compra registrada ainda.
       </p>
       <div v-for="currency in balanceCurrencies" :key="currency" class="space-y-2">
         <h3 class="text-sm font-medium">{{ currency }}</h3>
-        <ul class="divide-y divide-border text-sm">
+        <ul :class="ruledListClass" class="text-sm">
           <li
             v-for="(cents, personId) in casa.balances[currency]"
             :key="personId"
@@ -1444,10 +1442,11 @@ const historySettlements = computed(() =>
     <section
       v-if="tab === 'acertos' && sub === 'historico'"
       aria-labelledby="casa-historico"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
+      :class="sectionClass"
+      class="space-y-3"
     >
-      <h2 id="casa-historico" class="text-base font-semibold">Histórico</h2>
-      <ul v-if="historyPurchases.length" class="divide-y divide-border text-sm">
+      <h2 id="casa-historico" :class="sectionTitleClass">Histórico</h2>
+      <ul v-if="historyPurchases.length" :class="ruledListClass" class="text-sm">
         <li
           v-for="entry in historyPurchases"
           :key="entry.id"
@@ -1513,7 +1512,7 @@ const historySettlements = computed(() =>
           </details>
         </li>
       </ul>
-      <ul v-if="historySettlements.length" class="divide-y divide-border text-sm">
+      <ul v-if="historySettlements.length" :class="ruledListClass" class="text-sm">
         <li
           v-for="entry in historySettlements"
           :key="entry.id"

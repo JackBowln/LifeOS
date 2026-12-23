@@ -19,6 +19,7 @@ import { exportXlsx } from '@/core/organization/xlsx-export'
 import { downloadFile } from '@/shared/lib/download'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
 /**
  * Importação e exportação (ADR-042). Exportar leva os itens ativos. Importar mostra o plano
@@ -112,11 +113,8 @@ async function confirmImport(): Promise<void> {
 </script>
 
 <template>
-  <section
-    aria-labelledby="colecao-io"
-    class="space-y-4 rounded-lg border border-border bg-card p-5"
-  >
-    <h2 id="colecao-io" class="text-base font-semibold">Importar e exportar</h2>
+  <section aria-labelledby="colecao-io" :class="sectionClass" class="space-y-4">
+    <h2 id="colecao-io" :class="sectionTitleClass">Importar e exportar</h2>
 
     <div class="space-y-2">
       <p class="text-sm font-medium">Exportar itens ativos</p>

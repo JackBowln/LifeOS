@@ -9,6 +9,12 @@ import { useCasaStore } from '@/core/casa/casa.store'
 import { todayIn } from '@/core/work/work.logic'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 const props = defineProps<{ uid: string; timeZone: string; canEdit: boolean }>()
 
@@ -150,11 +156,8 @@ async function toggle(agreement: CasaAgreement): Promise<void> {
 </script>
 
 <template>
-  <section
-    aria-labelledby="casa-acordos"
-    class="space-y-4 rounded-lg border border-border bg-card p-5"
-  >
-    <h2 id="casa-acordos" class="text-base font-semibold">Acordos da casa</h2>
+  <section aria-labelledby="casa-acordos" :class="sectionClass" class="space-y-4">
+    <h2 id="casa-acordos" :class="sectionTitleClass">Acordos da casa</h2>
     <p class="text-sm text-muted-foreground">
       Só os participantes veem cada acordo.
       <template v-if="canEdit">Dono e editores que participam podem alterá-lo.</template>
@@ -214,7 +217,7 @@ async function toggle(agreement: CasaAgreement): Promise<void> {
 
       <div v-for="group in groups" :key="group.title" class="space-y-1">
         <h3 class="text-sm font-semibold">{{ group.title }}</h3>
-        <ul class="divide-y divide-border text-sm">
+        <ul :class="ruledListClass" class="text-sm">
           <li v-for="agreement in group.items" :key="agreement.id" class="space-y-1 py-3">
             <p class="whitespace-pre-line break-words">{{ agreement.text }}</p>
             <p class="text-muted-foreground">
@@ -256,7 +259,7 @@ async function toggle(agreement: CasaAgreement): Promise<void> {
           </li>
         </ul>
       </div>
-      <p v-if="!groups.length" class="text-sm text-muted-foreground">Nenhum acordo ainda.</p>
+      <p v-if="!groups.length" :class="emptyClass">Nenhum acordo ainda.</p>
     </template>
   </section>
 </template>

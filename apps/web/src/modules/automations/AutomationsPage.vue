@@ -12,6 +12,12 @@ import { todayIn } from '@/core/work/work.logic'
 import { evaluateRules, type AlertContext } from '@/core/automations/alert-rules'
 import { env } from '@/core/config/env'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 useWorkspaceData()
 useOrganizationData()
@@ -46,7 +52,7 @@ function setEnabled(ruleId: string, enabled: boolean): void {
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Automações e avisos"
       description="Avisos calculados a partir das suas tarefas, projetos e caixa de entrada. Nada sai do app."
@@ -57,24 +63,19 @@ function setEnabled(ruleId: string, enabled: boolean): void {
       Carregando seus dados…
     </p>
 
-    <section v-else aria-labelledby="central-avisos" class="space-y-4">
-      <h2 id="central-avisos" class="text-base font-semibold">Central de avisos</h2>
-      <p
-        v-if="centre.length === 0"
-        class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-      >
-        Nenhum aviso agora.
-      </p>
+    <section v-else aria-labelledby="central-avisos" :class="sectionClass" class="space-y-4">
+      <h2 id="central-avisos" :class="sectionTitleClass">Central de avisos</h2>
+      <p v-if="centre.length === 0" :class="emptyClass">Nenhum aviso agora.</p>
       <section
         v-for="group in centre"
         :key="group.id"
         :aria-labelledby="`aviso-${group.id}`"
-        class="space-y-2 rounded-lg border border-border bg-card p-4"
+        class="space-y-2"
       >
         <h3 :id="`aviso-${group.id}`" class="text-sm font-semibold">
           {{ group.title }} ({{ group.items.length }})
         </h3>
-        <ul class="divide-y divide-border text-sm">
+        <ul :class="ruledListClass" class="text-sm">
           <li
             v-for="item in group.items"
             :key="item.key"
@@ -94,16 +95,16 @@ function setEnabled(ruleId: string, enabled: boolean): void {
       </section>
     </section>
 
-    <section aria-labelledby="regras-avisos" class="space-y-3">
-      <h2 id="regras-avisos" class="text-base font-semibold">Regras</h2>
+    <section aria-labelledby="regras-avisos" :class="sectionClass" class="space-y-3">
+      <h2 id="regras-avisos" :class="sectionTitleClass">Regras</h2>
       <p class="text-sm text-muted-foreground">
         Desative as regras que não quiser ver. A escolha fica salva na sua conta.
       </p>
-      <ul class="divide-y divide-border rounded-lg border border-border bg-card">
+      <ul :class="ruledListClass">
         <li
           v-for="report in reports"
           :key="report.id"
-          class="flex flex-wrap items-center justify-between gap-3 p-4"
+          class="flex flex-wrap items-center justify-between gap-3 px-3 py-3"
         >
           <div class="min-w-0">
             <p class="font-medium">{{ report.title }}</p>

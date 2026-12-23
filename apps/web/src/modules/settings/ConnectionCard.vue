@@ -134,10 +134,7 @@ onMounted(load)
 </script>
 
 <template>
-  <section
-    :aria-labelledby="`${provider}-titulo`"
-    class="space-y-3 rounded-md border border-border p-4"
-  >
+  <section :aria-labelledby="`${provider}-titulo`" class="space-y-3 border-t border-border pt-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h3 :id="`${provider}-titulo`" class="text-sm font-medium">{{ label }}</h3>
       <span v-if="phase === 'ready'" class="rounded-sm px-2 text-xs" :class="badge.tone">{{

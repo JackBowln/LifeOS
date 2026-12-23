@@ -27,7 +27,14 @@ import {
 import { PROJECT_TEMPLATES, findProjectTemplate } from '@/core/work/project-templates'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
-import { fieldClass, areaClass } from '@/shared/ui/field.variants'
+import { areaClass, compactFieldClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+  tabListClass,
+} from '@/shared/ui/section.variants'
 
 useWorkspaceData()
 const work = useWorkStore()
@@ -213,7 +220,7 @@ const projectsByStatus = computed(
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-10">
     <PageHeader
       title="Projetos"
       description="Objetivos com prazo. O progresso é o de tarefas concluídas do projeto."
@@ -226,11 +233,8 @@ const projectsByStatus = computed(
     <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
     <p v-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
 
-    <section
-      aria-labelledby="novo-projeto"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="novo-projeto" class="text-base font-semibold">Novo projeto</h2>
+    <section aria-labelledby="novo-projeto" :class="sectionClass" class="space-y-3">
+      <h2 id="novo-projeto" :class="sectionTitleClass">Novo projeto</h2>
       <form
         class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
         novalidate
@@ -303,11 +307,8 @@ const projectsByStatus = computed(
       <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
     </section>
 
-    <section
-      aria-labelledby="meus-modelos"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="meus-modelos" class="text-base font-semibold">Meus modelos</h2>
+    <section aria-labelledby="meus-modelos" :class="sectionClass" class="space-y-3">
+      <h2 id="meus-modelos" :class="sectionTitleClass">Meus modelos</h2>
       <p class="text-sm text-muted-foreground">
         Um modelo cria um projeto com as tarefas listadas, todas em "A fazer". Escreva uma tarefa
         por linha.
@@ -340,7 +341,7 @@ const projectsByStatus = computed(
         </div>
       </form>
       <p v-if="templateError" role="alert" class="text-sm text-destructive">{{ templateError }}</p>
-      <ul v-if="userTemplates.length" class="divide-y divide-border text-sm">
+      <ul v-if="userTemplates.length" :class="ruledListClass" class="text-sm">
         <li
           v-for="template in userTemplates"
           :key="template.id"
@@ -371,16 +372,16 @@ const projectsByStatus = computed(
           </div>
         </li>
       </ul>
-      <p v-else class="text-sm text-muted-foreground">Você ainda não criou modelos.</p>
+      <p v-else :class="emptyClass">Você ainda não criou modelos.</p>
     </section>
 
-    <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Visões de projetos">
+    <div :class="tabListClass" role="tablist" aria-label="Visões de projetos">
       <Button
         v-for="option in PROJECT_VIEWS"
         :key="option.id"
         role="tab"
         :aria-selected="projectView === option.id"
-        :variant="projectView === option.id ? 'default' : 'outline'"
+        variant="tab"
         size="sm"
         @click="projectView = option.id"
       >
@@ -391,21 +392,19 @@ const projectsByStatus = computed(
     <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
       Carregando projetos…
     </p>
-    <p
-      v-else-if="active.length === 0"
-      class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-    >
+    <p v-else-if="active.length === 0" :class="emptyClass">
       Nenhum projeto ainda. Crie um acima e vincule tarefas a ele.
     </p>
 
-    <ul v-else-if="projectView === 'cards'" class="grid gap-3 md:grid-cols-2">
-      <li
-        v-for="project in active"
-        :key="project.id"
-        class="space-y-3 rounded-lg border border-border bg-card p-5"
-      >
+    <ul
+      v-else-if="projectView === 'cards'"
+      class="grid gap-x-8 border-b border-border md:grid-cols-2"
+    >
+      <li v-for="project in active" :key="project.id" class="space-y-3 border-t border-border py-5">
         <div class="flex items-start justify-between gap-3">
-          <h2 class="min-w-0 break-words text-base font-semibold">{{ project.title }}</h2>
+          <h2 class="min-w-0 font-display text-lg font-semibold tracking-tight break-words">
+            {{ project.title }}
+          </h2>
           <span class="shrink-0 text-xs text-muted-foreground">{{
             PRIORITY_LABEL[project.priority]
           }}</span>
@@ -454,8 +453,7 @@ const projectsByStatus = computed(
           <select
             :id="`status-${project.id}`"
             :value="project.status"
-            :class="fieldClass"
-            class="h-8 w-auto text-xs"
+            :class="compactFieldClass"
             :disabled="work.isBusy || !work.ready"
             @change="
               changeStatus(project, ($event.target as HTMLSelectElement).value as ProjectStatus)
@@ -496,7 +494,7 @@ const projectsByStatus = computed(
         v-for="option in PROJECT_STATUSES"
         :key="option"
         :aria-labelledby="`projeto-coluna-${option}`"
-        class="flex min-w-56 flex-col gap-2 rounded-lg border border-border bg-muted/40 p-3"
+        class="flex min-w-56 flex-col gap-2 rounded-lg bg-muted p-3"
       >
         <h2
           :id="`projeto-coluna-${option}`"
@@ -529,8 +527,7 @@ const projectsByStatus = computed(
           <select
             :id="`kanban-status-${project.id}`"
             :value="project.status"
-            :class="fieldClass"
-            class="h-8 w-auto text-xs"
+            :class="compactFieldClass"
             :disabled="work.isBusy || !work.ready"
             @change="
               changeStatus(project, ($event.target as HTMLSelectElement).value as ProjectStatus)
@@ -544,10 +541,7 @@ const projectsByStatus = computed(
       </section>
     </div>
 
-    <div
-      v-else-if="projectView === 'timeline'"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
-    >
+    <div v-else-if="projectView === 'timeline'" class="space-y-4">
       <p class="text-xs text-muted-foreground">
         De {{ timelineRange.start }} até {{ timelineRange.end }}. A linha vermelha marca hoje.
       </p>
@@ -574,7 +568,7 @@ const projectsByStatus = computed(
           </div>
         </li>
       </ol>
-      <p v-else class="text-sm text-muted-foreground">
+      <p v-else :class="emptyClass">
         Nenhum projeto com datas. Informe início ou prazo para ver a linha do tempo.
       </p>
       <p v-if="undatedProjects.length > 0" class="text-xs text-muted-foreground">
@@ -582,7 +576,7 @@ const projectsByStatus = computed(
       </p>
     </div>
 
-    <div v-else class="overflow-x-auto rounded-lg border border-border bg-card">
+    <div v-else class="overflow-x-auto border-y border-border">
       <table class="w-full text-left text-sm">
         <caption class="sr-only">
           Projetos ativos
@@ -610,8 +604,7 @@ const projectsByStatus = computed(
               <select
                 :id="`lista-status-${project.id}`"
                 :value="project.status"
-                :class="fieldClass"
-                class="h-8 w-auto text-xs"
+                :class="compactFieldClass"
                 :disabled="work.isBusy || !work.ready"
                 @change="
                   changeStatus(project, ($event.target as HTMLSelectElement).value as ProjectStatus)

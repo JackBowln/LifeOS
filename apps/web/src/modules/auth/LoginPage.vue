@@ -100,11 +100,7 @@ function switchMode(next: 'signin' | 'signup'): void {
         </p>
       </header>
 
-      <section
-        v-if="unavailable"
-        role="status"
-        class="space-y-3 rounded-lg border border-border bg-card p-5 text-sm"
-      >
+      <section v-if="unavailable" role="status" class="space-y-3 rounded-lg bg-muted p-5 text-sm">
         <p class="font-medium">Contas indisponíveis neste modo</p>
         <p class="text-muted-foreground">
           Este ambiente não tem o Firebase configurado. O app funciona localmente, sem contas. Para

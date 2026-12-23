@@ -21,6 +21,12 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 /**
  * Documentos com vencimento (ADR-043). Privados por padrão: só a conta que cadastrou lê.
@@ -144,16 +150,16 @@ async function changeState(item: Document, state: 'active' | 'deleted'): Promise
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-10">
     <PageHeader
       title="Documentos"
       description="Cadastre documentos com vencimento. Você recebe um aviso antes de vencer, na central de avisos."
     />
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <section aria-labelledby="documentos-lista" class="space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="documentos-lista" class="text-base font-semibold">
+    <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <section aria-labelledby="documentos-lista" :class="sectionClass" class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="documentos-lista" :class="sectionTitleClass">
             {{ showTrash ? 'Lixeira de documentos' : 'Seus documentos' }} ({{ visible.length }})
           </h2>
           <div class="flex gap-2">
@@ -178,22 +184,19 @@ async function changeState(item: Document, state: 'active' | 'deleted'): Promise
           {{ organization.error }}
         </p>
         <Skeleton v-else-if="!organization.loaded.documents" label="Carregando documentos…" />
-        <p
-          v-else-if="visible.length === 0"
-          class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground"
-        >
+        <p v-else-if="visible.length === 0" :class="emptyClass">
           {{
             showTrash
               ? 'A lixeira de documentos está vazia.'
               : 'Nenhum documento ainda. Cadastre o primeiro ao lado.'
           }}
         </p>
-        <ul v-else class="space-y-2">
+        <ul v-else :class="ruledListClass">
           <li
             v-for="item in visible"
             :key="item.id"
-            class="space-y-2 rounded-lg border border-border bg-card p-3"
-            :class="selectedId === item.id ? 'ring-2 ring-ring' : ''"
+            class="space-y-2 px-3 py-4"
+            :class="selectedId === item.id ? 'bg-accent text-accent-foreground' : ''"
           >
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <p class="min-w-0 truncate text-sm font-medium">{{ item.title }}</p>
@@ -243,11 +246,8 @@ async function changeState(item: Document, state: 'active' | 'deleted'): Promise
         </ul>
       </section>
 
-      <section
-        aria-labelledby="documentos-editor"
-        class="space-y-4 rounded-lg border border-border bg-card p-5"
-      >
-        <h2 id="documentos-editor" class="text-base font-semibold">
+      <section aria-labelledby="documentos-editor" :class="sectionClass" class="space-y-4">
+        <h2 id="documentos-editor" :class="sectionTitleClass">
           {{ selected ? 'Editar documento' : 'Novo documento' }}
         </h2>
         <form class="grid gap-3" novalidate @submit.prevent="save">

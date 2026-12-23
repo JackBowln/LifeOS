@@ -8,6 +8,7 @@ import {
 import { INTEGRATIONS, type IntegrationEntry } from '@/core/integrations/status'
 import { listenBrainzRecent, spotifyPlayback } from '@/core/integrations/integrations.api'
 import Button from '@/shared/ui/Button.vue'
+import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import ConnectionCard from './ConnectionCard.vue'
 import ListenBrainzForm from './ListenBrainzForm.vue'
 
@@ -26,11 +27,8 @@ function hasControl(status: IntegrationStatus): boolean {
 </script>
 
 <template>
-  <section
-    aria-labelledby="contas-conectadas"
-    class="mt-8 space-y-4 rounded-lg border border-border bg-card p-5"
-  >
-    <h2 id="contas-conectadas" class="text-base font-semibold">Contas conectadas</h2>
+  <section aria-labelledby="contas-conectadas" :class="sectionClass" class="space-y-4">
+    <h2 id="contas-conectadas" :class="sectionTitleClass">Contas conectadas</h2>
     <p class="text-sm text-muted-foreground">
       Suas contas em outros serviços. Nada é conectado sem a sua confirmação, e os tokens ficam só
       no servidor. O que elas trazem aparece em
@@ -81,16 +79,13 @@ function hasControl(status: IntegrationStatus): boolean {
     />
   </section>
 
-  <section
-    aria-labelledby="integracoes"
-    class="mt-8 space-y-4 rounded-lg border border-border bg-card p-5"
-  >
-    <h2 id="integracoes" class="text-base font-semibold">Serviços disponíveis</h2>
+  <section aria-labelledby="integracoes" :class="sectionClass" class="space-y-4">
+    <h2 id="integracoes" :class="sectionTitleClass">Serviços disponíveis</h2>
     <p class="text-sm text-muted-foreground">
       O que esta versão do LifeOS oferece. Disponível não quer dizer conectado: suas contas ficam em
       “Contas conectadas”.
     </p>
-    <ul class="divide-y divide-border text-sm">
+    <ul :class="ruledListClass" class="text-sm">
       <li v-for="entry in INTEGRATIONS" :key="entry.id" class="space-y-1 py-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="font-medium">{{ entry.label }}</span>

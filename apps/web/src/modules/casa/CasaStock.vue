@@ -24,6 +24,12 @@ import {
 import { dictationSupported, startDictation, type Dictation } from '@/core/speech/dictation'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 import CasaStockReview from './CasaStockReview.vue'
 
 const props = defineProps<{ uid: string; locale: string; canEdit: boolean }>()
@@ -212,12 +218,9 @@ function reviewed(count: number): void {
   <p v-if="!casa.products" class="text-sm text-muted-foreground">
     O estoque não está disponível agora.
   </p>
-  <div v-else class="space-y-6">
-    <section
-      aria-labelledby="casa-estoque"
-      class="space-y-4 rounded-lg border border-border bg-card p-5"
-    >
-      <h2 id="casa-estoque" class="text-base font-semibold">Produtos e estoque</h2>
+  <div v-else class="space-y-10">
+    <section aria-labelledby="casa-estoque" :class="sectionClass" class="space-y-4">
+      <h2 id="casa-estoque" :class="sectionTitleClass">Produtos e estoque</h2>
       <form v-if="canEdit" class="space-y-3" @submit.prevent="save">
         <fieldset :disabled="busy" class="flex flex-wrap items-end gap-3">
           <legend class="sr-only">Dados do produto</legend>
@@ -270,12 +273,10 @@ function reviewed(count: number): void {
       </form>
       <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
 
-      <p v-if="!byLocation.length" class="text-sm text-muted-foreground">
-        Nenhum produto no estoque ainda.
-      </p>
+      <p v-if="!byLocation.length" :class="emptyClass">Nenhum produto no estoque ainda.</p>
       <div v-for="group in byLocation" :key="group.location">
         <h3 class="text-sm font-medium">{{ LOCATION_LABEL[group.location] }}</h3>
-        <ul class="divide-y divide-border text-sm">
+        <ul :class="ruledListClass" class="text-sm">
           <li
             v-for="product in group.products"
             :key="product.id"
@@ -336,7 +337,7 @@ function reviewed(count: number): void {
       </div>
       <details v-if="archived.length" class="text-sm">
         <summary class="cursor-pointer py-2">Arquivados ({{ archived.length }})</summary>
-        <ul class="divide-y divide-border">
+        <ul :class="ruledListClass">
           <li
             v-for="product in archived"
             :key="product.id"
@@ -370,9 +371,10 @@ function reviewed(count: number): void {
     <section
       v-else-if="canEdit"
       aria-labelledby="casa-contagem"
-      class="space-y-3 rounded-lg border border-border bg-card p-5"
+      :class="sectionClass"
+      class="space-y-3"
     >
-      <h2 id="casa-contagem" class="text-base font-semibold">Contar o que há em casa</h2>
+      <h2 id="casa-contagem" :class="sectionTitleClass">Contar o que há em casa</h2>
       <p class="text-sm text-muted-foreground">
         Diga ou escreva o total de cada produto, como "2 quilos de batata, 1 litro de leite". Você
         revisa antes de salvar.

@@ -20,6 +20,12 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import PlanningPanel from './PlanningPanel.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 
 useWorkspaceData()
 const work = useWorkStore()
@@ -74,7 +80,7 @@ async function addOnDay(): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-10">
     <PageHeader
       title="Calendário"
       description="Tarefas pelo prazo. Escolha um dia para ver e criar tarefas nele."
@@ -85,14 +91,11 @@ async function addOnDay(): Promise<void> {
       Preparando seu espaço…
     </p>
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <section
-        aria-labelledby="mes-titulo"
-        class="space-y-3 rounded-lg border border-border bg-card p-4"
-      >
+    <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <section aria-labelledby="mes-titulo" :class="sectionClass" class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="mes-titulo" class="text-base font-semibold capitalize">
-            {{ monthTitle(month) }}
+          <h2 id="mes-titulo" :class="sectionTitleClass">
+            <span class="inline-block first-letter:uppercase">{{ monthTitle(month) }}</span>
           </h2>
           <div class="flex gap-2">
             <Button variant="outline" size="sm" aria-label="Mês anterior" @click="goTo(-1)"
@@ -149,11 +152,11 @@ async function addOnDay(): Promise<void> {
         </table>
       </section>
 
-      <aside aria-labelledby="dia-titulo-secao" class="space-y-4">
-        <section class="space-y-3 rounded-lg border border-border bg-card p-4">
-          <h2 id="dia-titulo-secao" class="text-base font-semibold">{{ longDate(selected) }}</h2>
+      <aside aria-label="Tarefas do dia e sem prazo" class="space-y-10">
+        <section aria-labelledby="dia-titulo-secao" :class="sectionClass" class="space-y-3">
+          <h2 id="dia-titulo-secao" :class="sectionTitleClass">{{ longDate(selected) }}</h2>
 
-          <ul v-if="selectedTasks.length" class="divide-y divide-border text-sm">
+          <ul v-if="selectedTasks.length" :class="ruledListClass" class="text-sm">
             <li v-for="task in selectedTasks" :key="task.id" class="space-y-1 py-2">
               <p
                 class="break-words font-medium"
@@ -169,7 +172,7 @@ async function addOnDay(): Promise<void> {
               </p>
             </li>
           </ul>
-          <p v-else class="text-sm text-muted-foreground">Nenhuma tarefa neste dia.</p>
+          <p v-else :class="emptyClass">Nenhuma tarefa neste dia.</p>
 
           <form class="space-y-2 border-t border-border pt-3" novalidate @submit.prevent="addOnDay">
             <label for="dia-titulo" class="text-sm font-medium">Nova tarefa neste dia</label>
@@ -187,17 +190,14 @@ async function addOnDay(): Promise<void> {
           </form>
         </section>
 
-        <section
-          aria-labelledby="sem-prazo"
-          class="space-y-2 rounded-lg border border-border bg-card p-4"
-        >
-          <h2 id="sem-prazo" class="text-base font-semibold">Sem prazo ({{ undated.length }})</h2>
+        <section aria-labelledby="sem-prazo" :class="sectionClass" class="space-y-2">
+          <h2 id="sem-prazo" :class="sectionTitleClass">Sem prazo ({{ undated.length }})</h2>
           <ul v-if="undated.length" class="space-y-1 text-sm">
             <li v-for="task in undated.slice(0, 8)" :key="task.id" class="truncate">
               {{ task.title }}
             </li>
           </ul>
-          <p v-else class="text-sm text-muted-foreground">Todas as tarefas ativas têm prazo.</p>
+          <p v-else :class="emptyClass">Todas as tarefas ativas têm prazo.</p>
         </section>
       </aside>
     </div>
