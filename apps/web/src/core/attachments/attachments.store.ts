@@ -12,6 +12,7 @@ import {
 import { newRecordId } from '@/core/work/work.repo'
 import { attachmentName, checkAttachmentFile, type AttachmentKind } from './attachment-files'
 import { makeThumbnail, stripImageMetadata } from './attachment-image'
+import { imageHash } from './image-hash'
 import { removeAttachment, startUpload } from './attachments.repo'
 import { fetchAttachmentUsage } from './attachments.api'
 
@@ -38,6 +39,7 @@ export interface UploadEntry {
   contentType: string
   // Miniatura de imagens. Sem ela, a galeria mostra a imagem inteira.
   thumb: { path: string; blob: Blob } | null
+  imageHash: string | undefined
   onDone: (attachment: Attachment) => void
   task: UploadTask | null
 }
@@ -88,6 +90,7 @@ export const useAttachmentsStore = defineStore('attachments', () => {
           size: entry.blob.size,
           path: entry.path,
           ...(thumbPath ? { thumbPath } : {}),
+          ...(entry.imageHash ? { imageHash: entry.imageHash } : {}),
           uploadedAt: new Date().toISOString(),
         }
         // Se o formulário foi descartado durante o envio, o arquivo não tem para onde ir.
@@ -116,6 +119,8 @@ export const useAttachmentsStore = defineStore('attachments', () => {
     kind: AttachmentKind
     file: File
     count: number
+    /** Guarda a impressão da imagem. As regras da capa de tarefa não aceitam esse campo. */
+    withHash?: boolean
     onDone: (attachment: Attachment) => void
   }): Promise<string | null> {
     if (input.count >= ATTACHMENTS_PER_FIELD_MAX) {
@@ -166,6 +171,11 @@ export const useAttachmentsStore = defineStore('attachments', () => {
       blob,
       contentType: blob.type || check.contentType,
       thumb,
+      // Sem impressão, só o aviso de foto repetida deixa de funcionar.
+      imageHash:
+        input.withHash && check.contentType.startsWith('image/')
+          ? await imageHash(blob).catch(() => undefined)
+          : undefined,
       onDone: input.onDone,
       task: null,
     }

@@ -1045,3 +1045,12 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
   - shortcut: um espaço com milhares de itens lê todos nessa abertura. Trocar por um índice de busca se o custo aparecer.
 - **Ordem:** módulos e ações pelo nome, depois o conteúdo, com o termo no nome antes do termo no texto. "Tudo" mostra 5 de cada tipo; um tipo escolhido, até 50. A tela diz quantos ficaram de fora.
 - **Limites:** só o espaço ativo. Diário, Casa, finanças, hábitos, projetos e caixa de entrada ficam de fora. O conteúdo de um arquivo não é lido, e as imagens dentro de notas não entram como arquivo. Texto de nota além de 5000 caracteres não entra na chave de busca.
+
+## ADR-112 — Cadastro por foto: destino sugerido e aviso de duplicata
+
+- **Sem IA e sem serviço novo:** tudo é calculado no navegador, com os itens do espaço que a busca já carrega (ADR-111). As regras do Firestore não mudam.
+- **Destino:** o primeiro sinal claro escolhe a coleção, nesta ordem: um item parecido já está nela; o nome dela está no título; ela é a única com campo de código de barras, quando há código; é a que tem mais itens com palavras do título. Empate não vira sugestão. A tela diz o motivo. Escolher outro destino à mão vence a sugestão até o fim daquele cadastro. Sem sugestão, vale o destino do cadastro anterior.
+- **Código:** o cadastro ganhou um campo opcional, que o leitor do navegador preenche quando a foto mostra um código válido. Onde não há leitor, a pessoa digita. Ele é gravado no campo de código da coleção de destino; se ela não tiver um, a tela avisa que ele serve só para conferir.
+- **Duplicata por imagem:** cada foto de item guarda uma impressão de 64 bits (`imageHash`), feita da diferença de brilho numa grade de 9 x 8. Até 8 bits de diferença conta como foto parecida, o que cobre a mesma foto reduzida ou regravada. Imagem lisa não tem impressão, porque pareceria com qualquer outra lisa.
+- **Só avisa:** o aviso aparece no cadastro por foto e no formulário de item, com link para o item em outra aba. Salvar continua liberado e nada é mesclado. Itens na lixeira não contam.
+- **Limites:** fotos enviadas antes desta versão não têm impressão e só são comparadas pelo código. Duas fotos diferentes do mesmo objeto, ou a foto girada ou muito recortada, podem não ser reconhecidas. A capa das tarefas não guarda a impressão, porque as regras dela recusam campo novo.

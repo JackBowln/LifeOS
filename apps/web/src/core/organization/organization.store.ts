@@ -224,6 +224,7 @@ export const useOrganizationStore = defineStore('organization', () => {
         // A assinatura acabou: a próxima busca tenta de novo, e nada fica à vista sem conferir.
         spaceItemsSub = null
         spaceItems.value = []
+        loaded.spaceItems = false
         reportError(message)
       },
     })

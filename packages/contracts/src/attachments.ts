@@ -36,6 +36,11 @@ export const AttachmentSchema = z
     path: z.string().max(400),
     /** Só imagens têm miniatura. Anexos antigos não têm. */
     thumbPath: z.string().max(400).optional(),
+    /** Impressão da imagem, para avisar de foto repetida (ADR-112). Só em itens de coleção. */
+    imageHash: z
+      .string()
+      .regex(/^[0-9a-f]{16}$/)
+      .optional(),
     uploadedAt: UtcInstantSchema,
   })
   .refine(

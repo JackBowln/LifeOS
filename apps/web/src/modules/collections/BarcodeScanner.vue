@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref } from 'vue'
+import { createBarcodeDetector, hasBarcodeDetector } from '@/core/catalog/barcode-detector'
 import Button from '@/shared/ui/Button.vue'
 
 /**
@@ -9,19 +10,8 @@ import Button from '@/shared/ui/Button.vue'
  */
 const emit = defineEmits<{ detected: [code: string] }>()
 
-interface DetectedBarcode {
-  rawValue: string
-}
-interface Detector {
-  detect(source: HTMLVideoElement): Promise<DetectedBarcode[]>
-}
-type DetectorConstructor = new (options: { formats: string[] }) => Detector
-
 const supported =
-  typeof window !== 'undefined' &&
-  'BarcodeDetector' in window &&
-  typeof navigator !== 'undefined' &&
-  !!navigator.mediaDevices?.getUserMedia
+  hasBarcodeDetector && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 
 const active = ref(false)
 const message = ref<string | null>(null)
@@ -40,7 +30,6 @@ function stop(): void {
 
 async function start(): Promise<void> {
   message.value = null
-  const Detector = (window as unknown as { BarcodeDetector: DetectorConstructor }).BarcodeDetector
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
   } catch {
@@ -55,7 +44,7 @@ async function start(): Promise<void> {
   }
   video.value.srcObject = stream
   await video.value.play()
-  const detector = new Detector({ formats: ['ean_13', 'ean_8', 'upc_a'] })
+  const detector = createBarcodeDetector()
   timer = setInterval(async () => {
     if (!video.value) return
     try {

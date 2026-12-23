@@ -23,6 +23,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 - **Caixa de entrada** (`/caixa-de-entrada`): captura de texto e link, processar em tarefa, arquivar, lixeira.
 - **Tarefas** (`/tarefas`): Kanban com colunas configuráveis (nome, cor, ordem, ocultação e limite em andamento, ADR-060), arrastar entre colunas com mouse ou teclado e desfazer (ADR-061), mover por seletor, concluir/reabrir, busca sem acento, filtros de prioridade e projeto, prazo e estimativa, lixeira com restauração.
+- **Cadastro por foto com sugestão** (LIFE-26, ADR-112): sugere a coleção de destino, com o motivo, e avisa quando o código de barras ou a foto já está em outro item. Nada é mesclado. Só o site muda. Fotos antigas só são comparadas pelo código. **Ainda não publicado.**
 - **Busca em tudo** (LIFE-25, ADR-111): Ctrl/Cmd+K acha notas, tarefas, arquivos, documentos e itens do espaço ativo, com filtro por tipo, e abre o registro na tela dele. Só o site muda: não exige regras nem funções. **Ainda não publicado.**
 - **Clique no editor de notas** (LIFE-87): apertar o botão do mouse logo abaixo da barra não rola mais a página, então o link `[[nota]]` abre no primeiro clique. **Ainda não publicado.**
 - **Hábitos no Hoje** (LIFE-3, ADR-086): bloco "Hábitos de hoje" com check-in, valor e desfazer; pode ser ocultado, movido e alargado. Pausar continua em Hábitos. As regras passam a aceitar 9 blocos em `todayLayout`. **Publicar `firestore.rules` antes do hosting:** com as regras antigas, o site novo não consegue salvar nenhuma preferência na conta.

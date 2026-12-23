@@ -57,6 +57,9 @@ import CollectionIoPanel from './CollectionIoPanel.vue'
 import AttachmentField from './AttachmentField.vue'
 import { useAttachmentsStore } from '@/core/attachments/attachments.store'
 import BarcodeScanner from './BarcodeScanner.vue'
+import DuplicateWarning from './DuplicateWarning.vue'
+import { readBarcode } from '@/core/catalog/barcode-detector'
+import { findDuplicates, suggestDestination } from '@/core/organization/capture.logic'
 import { lookupBook, type CatalogSuggestion } from '@/core/catalog/openlibrary'
 import { suggestionValues } from '@/core/catalog/suggestion-fields'
 
@@ -252,7 +255,54 @@ const captureEdited = computed(
 )
 const capturePhoto = ref<Attachment | null>(null)
 const captureTitle = ref('')
-const captureDestination = ref('')
+const captureCode = ref('')
+/** Destino escolhido à mão neste cadastro. Nulo enquanto a pessoa não mexe no campo. */
+const captureChoice = ref<string | null>(null)
+/** Destino do último cadastro: vale quando não há sugestão, para cadastrar vários em seguida. */
+const lastDestination = ref('')
+const captureDuplicates = computed(() =>
+  captureFile.value
+    ? findDuplicates(
+        {
+          code: captureCode.value,
+          hashes: capturePhoto.value?.imageHash ? [capturePhoto.value.imageHash] : [],
+        },
+        organization.spaceItems,
+        organization.collections,
+      )
+    : [],
+)
+const captureSuggestion = computed(() =>
+  captureFile.value
+    ? suggestDestination(
+        {
+          title: captureTitle.value,
+          code: captureCode.value,
+          duplicates: captureDuplicates.value,
+        },
+        organization.spaceItems,
+        organization.collections,
+      )
+    : null,
+)
+const captureDestination = computed({
+  get: () => captureChoice.value ?? captureSuggestion.value?.collection.id ?? lastDestination.value,
+  set: (id: string) => (captureChoice.value = id),
+})
+const captureCollection = computed(
+  () => orderedCollections.value.find((entry) => entry.id === captureDestination.value) ?? null,
+)
+const captureCodeField = computed(
+  () => captureCollection.value?.fields.find((field) => field.type === 'barcode') ?? null,
+)
+const captureCodeNote = computed(() => {
+  if (!captureCode.value.trim()) return ''
+  if (!isValidBarcode(captureCode.value))
+    return 'Este código não é um EAN-8, UPC-A ou EAN-13 válido.'
+  return captureCodeField.value
+    ? ''
+    : 'O destino não tem campo de código de barras: o código serve só para conferir duplicatas.'
+})
 const captureError = ref<string | null>(null)
 const captureFeedback = ref<string | null>(null)
 let captureSeq = 0
@@ -273,6 +323,8 @@ function releaseCapture(): void {
   captureTurns.value = 0
   captureCrop.value = { ...NO_CROP }
   captureTitle.value = ''
+  captureCode.value = ''
+  captureChoice.value = null
   captureError.value = null
   captureSeq += 1
   attachments.discardPending(CAPTURE_KEY)
@@ -307,6 +359,7 @@ async function sendCapture(): Promise<void> {
       kind: 'image',
       file,
       count: 0,
+      withHash: true,
       onDone: (photo) => {
         if (seq === captureSeq) capturePhoto.value = photo
         else void attachments.discardFile(photo)
@@ -324,8 +377,14 @@ async function onCapturePicked(event: Event): Promise<void> {
   input.value = ''
   if (!file) return
   cancelCapture()
+  captureFeedback.value = null
   captureFile.value = file
   capturePreview.value = URL.createObjectURL(file)
+  organization.loadSpaceItems()
+  void readBarcode(file).then((code) => {
+    // Outra foto foi escolhida, ou a pessoa já digitou: a leitura não vale mais.
+    if (code && captureFile.value === file && !captureCode.value) captureCode.value = code
+  })
   await sendCapture()
 }
 
@@ -339,13 +398,15 @@ async function saveCapture(): Promise<void> {
   if (!photo) return
   captureError.value = null
   captureFeedback.value = null
-  const collection =
-    captureDestination.value === ''
-      ? null
-      : (organization.collections.find((entry) => entry.id === captureDestination.value) ?? null)
+  const collection = captureCollection.value
+  const code = captureCode.value.trim()
+  if (code && !isValidBarcode(code)) {
+    captureError.value = 'Corrija ou apague o código de barras antes de salvar.'
+    return
+  }
   const ok = await organization.createItem(collection, {
     title: captureTitle.value,
-    values: {},
+    values: code && captureCodeField.value ? { [captureCodeField.value.key]: code } : {},
     photos: [photo],
   })
   if (!ok) {
@@ -354,6 +415,7 @@ async function saveCapture(): Promise<void> {
   }
   // Gravado: a foto agora pertence ao item, então não é apagada ao limpar o formulário.
   capturePhoto.value = null
+  lastDestination.value = collection?.id ?? ''
   captureFeedback.value = collection
     ? `Cadastro salvo em ${collection.name}.`
     : 'Cadastro salvo sem coleção.'
@@ -421,6 +483,12 @@ const droppedAttachments = ref<Attachment[]>([])
 const workspaceId = computed(() =>
   organization.workspaceReady ? (organization.currentWorkspaceId() ?? '') : '',
 )
+
+function onAttachments(key: string, value: Attachment[]): void {
+  itemAttachments.value[key] = value
+  // Para conferir se a foto já está em outro item.
+  if (value.some((file) => file.imageHash)) organization.loadSpaceItems()
+}
 
 function isAttachmentField(field: CollectionField): boolean {
   return field.type === 'image' || field.type === 'file'
@@ -607,8 +675,25 @@ const barcodeValue = computed(() =>
 )
 
 // Mudou o código: a sugestão anterior não vale mais.
-watch(barcodeValue, () => {
+watch(barcodeValue, (code) => {
   lookup.value = { ...IDLE }
+  if (isValidBarcode(code)) organization.loadSpaceItems()
+})
+
+/** O próprio item em edição não conta como duplicata dele mesmo. */
+const itemDuplicates = computed(() => {
+  const added = Object.values(itemAttachments.value)
+    .flat()
+    .filter((file) => !storedAttachments.value.some((stored) => stored.id === file.id))
+  return findDuplicates(
+    {
+      code: barcodeValue.value,
+      hashes: added.flatMap((file) => file.imageHash ?? []),
+      exceptId: editingItemId.value,
+    },
+    organization.spaceItems,
+    organization.collections,
+  )
 })
 
 function onScanned(code: string): void {
@@ -829,7 +914,12 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
           </div>
           <div class="space-y-1">
             <label for="foto-destino" class="text-sm font-medium">Destino</label>
-            <select id="foto-destino" v-model="captureDestination" :class="fieldClass">
+            <select
+              id="foto-destino"
+              v-model="captureDestination"
+              aria-describedby="foto-destino-motivo"
+              :class="fieldClass"
+            >
               <option value="">Sem coleção</option>
               <option
                 v-for="collection in orderedCollections"
@@ -839,7 +929,45 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
                 {{ collection.name }}
               </option>
             </select>
+            <p id="foto-destino-motivo" role="status" class="text-xs text-muted-foreground">
+              <template v-if="captureSuggestion">
+                Sugestão: {{ captureSuggestion.collection.name }}, porque
+                {{ captureSuggestion.reason }}. Você pode trocar.
+              </template>
+            </p>
           </div>
+          <div class="space-y-1">
+            <label for="foto-codigo" class="text-sm font-medium">Código de barras (opcional)</label>
+            <input
+              id="foto-codigo"
+              v-model="captureCode"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="Somente números"
+              aria-describedby="foto-codigo-nota"
+              :class="fieldClass"
+            />
+            <p id="foto-codigo-nota" class="text-xs text-muted-foreground">
+              {{ captureCodeNote || 'Se a foto mostrar o código, o navegador pode preenchê-lo.' }}
+            </p>
+          </div>
+          <p
+            v-if="!organization.loaded.spaceItems"
+            role="status"
+            class="text-sm text-muted-foreground sm:col-span-2"
+          >
+            {{
+              organization.error
+                ? 'Não foi possível conferir duplicatas agora.'
+                : 'Conferindo duplicatas…'
+            }}
+          </p>
+          <DuplicateWarning
+            v-if="!organization.isBusy"
+            :duplicates="captureDuplicates"
+            class="sm:col-span-2"
+          />
           <p v-if="captureError" role="alert" class="text-sm text-destructive sm:col-span-2">
             {{ captureError }}
           </p>
@@ -1318,7 +1446,7 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
                   :kind="field.type === 'image' ? 'image' : 'file'"
                   :workspace-id="workspaceId"
                   :model-value="itemAttachments[field.key] ?? []"
-                  @update:model-value="(value) => (itemAttachments[field.key] = value)"
+                  @update:model-value="(value) => onAttachments(field.key, value)"
                   @removed="onRemoved"
                 />
                 <template v-else>
@@ -1390,6 +1518,7 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
                 </template>
               </div>
             </div>
+            <DuplicateWarning v-if="!organization.isBusy" :duplicates="itemDuplicates" />
             <section
               v-if="barcodeField"
               aria-labelledby="catalogo-titulo"

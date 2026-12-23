@@ -76,6 +76,7 @@ async function onPick(event: Event): Promise<void> {
       kind: props.kind,
       file,
       count: props.modelValue.length + inFlight.value,
+      withHash: true,
       onDone: (attachment) => finish(attachment, replacing),
     })
     if (message) {
