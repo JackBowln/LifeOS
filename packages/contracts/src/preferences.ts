@@ -28,6 +28,7 @@ export const TODAY_WIDGET_IDS = [
   'urgentes',
   'habitos',
   'despesas',
+  'folgas',
   'preferencias',
 ] as const
 export type TodayWidgetId = (typeof TODAY_WIDGET_IDS)[number]
@@ -52,6 +53,7 @@ export const DEFAULT_TODAY_WIDTH: Record<TodayWidgetId, TodayWidth> = {
   urgentes: 2,
   habitos: 2,
   despesas: 2,
+  folgas: 2,
   preferencias: 2,
 }
 

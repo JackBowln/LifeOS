@@ -255,7 +255,7 @@ describe('perfil e preferências do usuário', () => {
     )
   })
 
-  it('disposição do Hoje é uma lista de até 9 blocos', async () => {
+  it('disposição do Hoje é uma lista de até 10 blocos', async () => {
     const db = env.authenticatedContext('alice').firestore()
     const layout = [
       'atrasadas',
@@ -266,6 +266,7 @@ describe('perfil e preferências do usuário', () => {
       'urgentes',
       'habitos',
       'despesas',
+      'folgas',
       'preferencias',
     ].map((id) => ({ id, visible: true, width: 1 }))
     await assertSucceeds(

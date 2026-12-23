@@ -33,6 +33,7 @@ describe('registro de módulos', () => {
       'notes',
       'practice',
       'projects',
+      'schedule',
       'settings',
       'spaces',
       'studies',

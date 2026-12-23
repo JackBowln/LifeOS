@@ -34,7 +34,7 @@ import {
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
 import CourseDetail from './CourseDetail.vue'
-import { useFormLock } from './useFormLock'
+import { useFormLock } from '@/shared/lib/useFormLock'
 
 /** Estudos (ADR-119): cursos, faculdade e carta de condução. O progresso vem das etapas. */
 useStudiesData()

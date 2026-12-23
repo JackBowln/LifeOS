@@ -7,7 +7,16 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { deleteDoc, doc, getDoc, setDoc, updateDoc, writeBatch } from 'firebase/firestore'
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore'
 
 const rules = readFileSync(join(import.meta.dirname, '../../firestore.rules'), 'utf8')
 const NOW = '2026-12-17T10:00:00.000Z'
@@ -1347,5 +1356,80 @@ describe('finanças privadas (ADR-054)', () => {
       ),
     )
     await assertFails(deleteDoc(doc(alice, 'users/alice/transactions/t7')))
+  })
+})
+
+describe('folgas e dias de trabalho do espaço (LIFE-90)', () => {
+  const path = (id: string) => `workspaces/ws1/scheduleEntries/${id}`
+  const entry = (id: string, by: string, overrides: Record<string, unknown> = {}) => ({
+    ...control('ws1', id, by),
+    kind: 'folga',
+    startDate: '2026-12-24',
+    endDate: '2026-12-26',
+    personName: 'Pessoa',
+    note: '',
+    ...overrides,
+  })
+  const as = (uid: string) => env.authenticatedContext(uid).firestore()
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), path('b1')), entry('b1', 'bob'))
+      await setDoc(doc(ctx.firestore(), path('c1')), entry('c1', 'carol'))
+    })
+  })
+
+  it('todos os membros leem; quem está fora do espaço não', async () => {
+    for (const uid of ['alice', 'bob', 'carol'])
+      await assertSucceeds(getDocs(collection(as(uid), 'workspaces/ws1/scheduleEntries')))
+    await assertFails(getDocs(collection(as('mallory'), 'workspaces/ws1/scheduleEntries')))
+    await assertFails(
+      getDocs(
+        collection(env.unauthenticatedContext().firestore(), 'workspaces/ws1/scheduleEntries'),
+      ),
+    )
+  })
+
+  it('cada pessoa cria, edita e apaga só as próprias, nem a dona do espaço mexe nas outras', async () => {
+    const bob = as('bob')
+    await assertSucceeds(setDoc(doc(bob, path('b2')), entry('b2', 'bob')))
+    await assertSucceeds(
+      setDoc(doc(bob, path('b1')), entry('b1', 'bob', { version: 1, kind: 'trabalho' })),
+    )
+    const alice = as('alice')
+    await assertFails(
+      updateDoc(doc(alice, path('b1')), { note: 'x', version: 2, updatedBy: 'alice' }),
+    )
+    await assertFails(setDoc(doc(alice, path('b1')), entry('b1', 'alice', { version: 2 })))
+    await assertFails(deleteDoc(doc(alice, path('b1'))))
+    await assertFails(setDoc(doc(alice, path('b3')), entry('b3', 'bob')))
+    await assertSucceeds(deleteDoc(doc(bob, path('b1'))))
+  })
+
+  it('leitor só vê, mesmo um período que já foi dele; de fora ninguém grava', async () => {
+    const carol = as('carol')
+    await assertFails(setDoc(doc(carol, path('c2')), entry('c2', 'carol')))
+    await assertFails(setDoc(doc(carol, path('c1')), entry('c1', 'carol', { version: 1 })))
+    await assertFails(deleteDoc(doc(carol, path('c1'))))
+    await assertFails(setDoc(doc(as('mallory'), path('m1')), entry('m1', 'mallory')))
+  })
+
+  it('recusa formato inválido e versão fora de ordem', async () => {
+    const bob = as('bob')
+    for (const change of [
+      { endDate: '2026-12-23' },
+      { startDate: '24/12/2026' },
+      { kind: 'ferias' },
+      { personName: '' },
+      { note: 'x'.repeat(201) },
+      { extra: true },
+      { state: 'archived' },
+      { version: 1 },
+    ])
+      await assertFails(setDoc(doc(bob, path('b4')), entry('b4', 'bob', change)))
+    await assertFails(setDoc(doc(bob, path('b1')), entry('b1', 'bob', { version: 5 })))
+    await assertFails(
+      setDoc(doc(bob, path('b1')), entry('b1', 'bob', { version: 1, createdAt: LATER })),
+    )
   })
 })

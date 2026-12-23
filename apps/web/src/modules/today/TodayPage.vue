@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import {
   ArrowDown,
   ArrowUp,
+  CalendarOff,
   Camera,
   CircleAlert,
   FolderKanban,
@@ -31,6 +32,7 @@ import {
 import { monthOf } from '@/core/finance/finance.logic'
 import { useFinanceData } from '@/core/finance/useFinanceData'
 import { useHabitsData } from '@/core/habits/useHabitsData'
+import { useScheduleData } from '@/core/schedule/useScheduleData'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { dueStateOf, todaySummary, todayIn, type TodaySummary } from '@/core/work/work.logic'
@@ -56,6 +58,7 @@ import { buttonVariants } from '@/shared/ui/button.variants'
 import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import ExpensesWidget from './ExpensesWidget.vue'
 import HabitsWidget from './HabitsWidget.vue'
+import ScheduleWidget from './ScheduleWidget.vue'
 
 const spaces = useSpacesStore()
 const preferences = usePreferencesStore()
@@ -118,6 +121,11 @@ useFinanceData(() =>
   layout.value.some((item) => item.id === 'despesas' && item.visible) ? month.value : null,
 )
 
+/** Só os períodos que ainda não terminaram, e só com o bloco visível. */
+useScheduleData(() =>
+  layout.value.some((item) => item.id === 'folgas' && item.visible) ? today.value : null,
+)
+
 function commitLayout(next: TodayLayout): void {
   preferences.update({ todayLayout: next })
 }
@@ -147,6 +155,7 @@ const BLOCK_ICON: Record<TodayWidgetId, typeof Sun> = {
   urgentes: CircleAlert,
   habitos: Repeat,
   despesas: Wallet,
+  folgas: CalendarOff,
   preferencias: Settings2,
 }
 
@@ -422,6 +431,25 @@ const preferenceRows = computed(() => [
             </RouterLink>
           </div>
           <ExpensesWidget :month="month" />
+        </section>
+
+        <section
+          v-else-if="block.id === 'folgas'"
+          aria-labelledby="hoje-folgas"
+          :class="[sectionClass, block.width === 2 ? 'col-span-2' : 'col-span-1']"
+          class="space-y-3"
+          data-testid="widget-folgas"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <h2 id="hoje-folgas" :class="sectionTitleClass">
+              <component :is="BLOCK_ICON.folgas" aria-hidden="true" />
+              {{ TODAY_WIDGET_LABEL.folgas }}
+            </h2>
+            <RouterLink to="/folgas" :class="buttonVariants({ variant: 'ghost', size: 'sm' })">
+              Abrir Folgas
+            </RouterLink>
+          </div>
+          <ScheduleWidget :today="today" />
         </section>
 
         <section

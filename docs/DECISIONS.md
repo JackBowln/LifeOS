@@ -1150,3 +1150,16 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Privacidade:** a sessão continua privada, mesmo ligada a uma tarefa de espaço compartilhado. Os outros membros não veem o tempo.
 - **Limites:** o tempo aparece só na página de Foco, e dois aparelhos que iniciem no mesmo instante ainda podem criar duas sessões.
 - **Regras:** publicar antes do site; sem elas, iniciar um bloco falha.
+
+## ADR-122 — Folgas e dias de trabalho das pessoas do espaço
+
+- **Módulo próprio, no espaço ativo:** os períodos ficam em `workspaces/{id}/scheduleEntries`, com tipo (folga ou trabalho), primeiro e último dia, nome e nota. Todos os membros leem.
+- **Cada pessoa só grava os próprios períodos.** O dono é `createdBy`, e as regras conferem isso ao criar, editar e apagar. Nem quem é dono do espaço mexe nos de outra pessoa. Leitor só vê, mesmo um período que registrou quando era editor.
+- **Só entra quem tem conta no espaço.** Ninguém registra a folga de outra pessoa no lugar dela, para o dado ficar só onde ela aceitou entrar.
+- **Nome escolhido por quem registra:** o app não mostra a outros membros os dados da conta. Vale o nome do período alterado por último, e a tela marca "(você)" nos seus.
+- **Dois períodos no mesmo dia:** vale o mais curto, e no empate o alterado por último. Assim, uma folga no meio da semana de trabalho não exige dividir a semana.
+- **Sem registro não é folga nem trabalho:** a tela diz "Nada registrado" e não supõe.
+- **Apagar é definitivo**, com confirmação: é um dado pessoal num espaço de várias pessoas.
+- **Hoje:** um décimo bloco mostra quem está de folga no espaço ativo e lê só os períodos que ainda não terminaram.
+- **Limites:** não há repetição (ex.: toda segunda), e as folgas não aparecem no Calendário. Quem sai do espaço some da tela, mas os períodos continuam gravados (LIFE-93).
+- **Regras:** publicar antes do site; sem elas, a página não carrega e a disposição do Hoje, agora com 10 blocos, não é salva.

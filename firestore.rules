@@ -249,6 +249,22 @@ service cloud.firestore {
         && d.tags is list && d.tags.size() <= 10;
     }
 
+    // Folgas e dias de trabalho (ADR-122). Quem grava é o dono do período.
+    function validSchedule(ws, entryId) {
+      let d = request.resource.data;
+      return commonOk(ws, entryId)
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'startDate', 'endDate', 'personName', 'note', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'startDate', 'endDate', 'personName', 'note', 'searchKey', 'deletedAt'])
+        && d.state == 'active'
+        && d.createdBy == request.auth.uid && d.updatedBy == request.auth.uid
+        && d.kind in ['folga', 'trabalho']
+        && d.startDate is string && d.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.endDate is string && d.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.endDate >= d.startDate
+        && d.personName is string && d.personName.size() >= 1 && d.personName.size() <= 60
+        && d.note is string && d.note.size() <= 200;
+    }
+
     function validCollection(ws, collectionId) {
       let d = request.resource.data;
       return commonOk(ws, collectionId)
@@ -573,7 +589,7 @@ service cloud.firestore {
             'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed', 'todayLayout', 'savedTaskFilters', 'disabledAlertRules', 'boardColumns'
           ])
           && (!('todayLayout' in request.resource.data)
-            || (request.resource.data.todayLayout is list && request.resource.data.todayLayout.size() <= 9))
+            || (request.resource.data.todayLayout is list && request.resource.data.todayLayout.size() <= 10))
           && (!('savedTaskFilters' in request.resource.data)
             || (request.resource.data.savedTaskFilters is list && request.resource.data.savedTaskFilters.size() <= 20))
           && (!('disabledAlertRules' in request.resource.data)
@@ -1128,6 +1144,18 @@ service cloud.firestore {
       }
 
       // Notas em Markdown (Fase 4, ADR-041). Mesmo padrão de tarefas.
+      // Folgas (ADR-122): todos os membros leem; cada pessoa só cria, edita e apaga as próprias.
+      match /scheduleEntries/{entryId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validSchedule(workspaceId, entryId)
+          && request.resource.data.version == 0;
+        allow update: if canWrite(workspaceId) && validSchedule(workspaceId, entryId)
+          && resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if canWrite(workspaceId) && resource.data.createdBy == request.auth.uid;
+      }
+
       match /notes/{noteId} {
         allow read: if isMember(workspaceId);
         allow create: if canWrite(workspaceId) && validNote(workspaceId, noteId)

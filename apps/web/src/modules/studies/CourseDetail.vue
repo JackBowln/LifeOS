@@ -25,7 +25,7 @@ import {
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { emptyClass, ruledListClass } from '@/shared/ui/section.variants'
-import { useFormLock } from './useFormLock'
+import { useFormLock } from '@/shared/lib/useFormLock'
 
 /** Etapas de um curso. Na carta de condução, também as aulas em relação à meta e os exames. */
 const props = defineProps<{ course: StudyCourse; progressClass: string }>()

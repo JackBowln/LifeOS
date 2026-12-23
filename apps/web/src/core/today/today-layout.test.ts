@@ -15,6 +15,7 @@ describe('disposição do Hoje', () => {
       'urgentes',
       'habitos',
       'despesas',
+      'folgas',
       'preferencias',
     ])
     expect(DEFAULT_TODAY_LAYOUT.every((item) => item.visible)).toBe(true)
