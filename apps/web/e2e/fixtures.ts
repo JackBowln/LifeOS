@@ -41,6 +41,8 @@ export function todayLisbon(offsetDays = 0): string {
  * clique caía no elemento errado. ADR-082.
  */
 export async function acionarBotao(alvo: Locator): Promise<void> {
+  // Botão desabilitado engole o Enter sem avisar: acontece enquanto o espaço carrega.
+  await expect(alvo).toBeEnabled()
   await alvo.focus()
   await alvo.press('Enter')
 }

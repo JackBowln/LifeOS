@@ -1,4 +1,4 @@
-import { searchKeyOf, type Document } from '@lifeos/contracts'
+import { searchKeyOf, type Document, type Item } from '@lifeos/contracts'
 
 /** Dias de calendário de `from` até `to` (negativo se `to` veio antes). Datas civis AAAA-MM-DD. */
 export function civilDaysBetween(from: string, to: string): number {
@@ -39,6 +39,14 @@ export const DOCUMENT_STATUS_LABEL: Record<DocumentStatus['kind'], string> = {
 /** Verdadeiro quando a chave de busca contém todas as palavras da consulta (sem acento, sem caixa). */
 /** Visão dos itens sem coleção. Não é id de coleção: é um filtro (ADR-066). */
 export const UNFILED_VIEW = '__sem-colecao__'
+
+/** Endereço que abre o item em Coleções (ADR-111). */
+export function itemLink(item: Pick<Item, 'id' | 'collectionId'>) {
+  return {
+    path: '/colecoes',
+    query: { ...(item.collectionId ? { colecao: item.collectionId } : {}), item: item.id },
+  }
+}
 
 export function matchesSearch(searchKey: string, query: string): boolean {
   const words = searchKeyOf(query).split(' ').filter(Boolean)

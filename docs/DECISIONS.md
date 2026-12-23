@@ -1076,3 +1076,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Falhas:** sem conexão, recusa, limite de consultas e indisponibilidade têm mensagens próprias, e o preenchimento à mão continua. O limite informado é de 60 consultas por minuto por endereço de origem.
 - **Regras:** o item aceita o campo opcional `discogsId`, inteiro positivo ou nulo. Publicar antes do site; sem elas, só falha salvar um item preenchido pelo Discogs.
 - **Limites:** a exportação da coleção não leva o `discogsId`. Os valores vêm como o Discogs os escreve, muitas vezes em inglês. Num campo de lista, só entra um valor que já seja uma das opções.
+
+## ADR-115 — Estatísticas e relacionamentos de coleções
+
+- **Estatísticas** são uma quarta visão da coleção, junto de Tabela, Lista e Galeria. São calculadas no navegador sobre os itens à vista, então busca, filtros e lixeira valem nelas. Número mostra soma, média, menor e maior; data, a mais antiga e a mais recente; lista e sim/não, a contagem por valor. Item sem valor fica fora das contas e é contado à parte. Texto, link, código e anexos não entram.
+- **Relacionamento** liga dois itens do mesmo espaço, de qualquer coleção. O item guarda `relatedIds`, com até 20 ids. A ligação fica gravada em um dos dois e a tela a mostra nos dois, então relacionar é uma gravação só. Desfazer funciona de qualquer lado.
+- **Por que não um tipo de campo:** campo de coleção não pode ser removido e teria de existir nas duas coleções. A ligação direta vale para qualquer par de itens.
+- **Edição:** o painel aparece ao editar um item e grava na hora, sem mexer no que está no formulário. Item na lixeira some da lista e volta com a ligação ao ser restaurado.
+- **Acesso:** o id sozinho não dá acesso. A tela só mostra itens que a conta já lê no espaço.
+- **Regras:** o item aceita o campo opcional `relatedIds`, lista de até 20. Publicar antes do site; sem elas, só falha relacionar.
+- **Limites:** a ligação não tem tipo nem descrição. Quem só lê o espaço e os itens sem coleção não têm o painel, porque ele fica no formulário. A exportação não leva as ligações. A soma aparece também em campos em que não faz sentido, como ano. O painel lê todos os itens do espaço, como a busca (ADR-111).

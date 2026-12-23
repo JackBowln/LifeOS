@@ -34,6 +34,8 @@ import {
   type ItemSort,
 } from '@/core/organization/collection-view'
 import CollectionItemActions from './CollectionItemActions.vue'
+import CollectionStats from './CollectionStats.vue'
+import ItemRelations from './ItemRelations.vue'
 import { UNFILED_VIEW } from '@/core/organization/organization.logic'
 import {
   cropClipPath,
@@ -186,6 +188,7 @@ const VIEWS = [
   { value: 'tabela', label: 'Tabela' },
   { value: 'lista', label: 'Lista' },
   { value: 'galeria', label: 'Galeria' },
+  { value: 'estatisticas', label: 'Estatísticas' },
 ] as const
 type CollectionView = (typeof VIEWS)[number]['value']
 const view = ref<CollectionView>('tabela')
@@ -466,6 +469,9 @@ const visibleItems = computed(() =>
     ),
     sort.value,
   ),
+)
+const editingItem = computed(
+  () => organization.selectedItems.find((item) => item.id === editingItemId.value) ?? null,
 )
 const activeItems = computed(() =>
   organization.selectedItems.filter((item) => item.state === 'active'),
@@ -1264,7 +1270,7 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
         </div>
 
         <div
-          v-if="visibleItems.length > shown"
+          v-if="view !== 'estatisticas' && visibleItems.length > shown"
           class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
         >
           <p>Mostrando {{ shown }} de {{ visibleItems.length }} itens.</p>
@@ -1281,6 +1287,11 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
               : 'Nenhum item ainda. Adicione o primeiro abaixo.'
           }}
         </p>
+        <CollectionStats
+          v-else-if="view === 'estatisticas'"
+          :items="visibleItems"
+          :fields="selected.fields"
+        />
         <div
           v-else-if="view === 'tabela'"
           tabindex="0"
@@ -1642,6 +1653,7 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
               >
             </div>
           </form>
+          <ItemRelations v-if="editingItem" :key="editingItem.id" :item="editingItem" />
         </section>
       </section>
 

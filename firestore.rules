@@ -264,11 +264,12 @@ service cloud.firestore {
     function validItem(ws, itemId) {
       let d = request.resource.data;
       return commonOk(ws, itemId)
-        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'photos', 'discogsId', 'deletedAt'])
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'photos', 'discogsId', 'relatedIds', 'deletedAt'])
         && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'deletedAt'])
         && (d.collectionId == null || (d.collectionId is string && exists(/databases/$(database)/documents/workspaces/$(ws)/collections/$(d.collectionId))))
         && (!d.keys().hasAny(['photos']) || (d.photos is list && d.photos.size() <= 10))
         && (!d.keys().hasAny(['discogsId']) || d.discogsId == null || (d.discogsId is int && d.discogsId > 0))
+        && (!d.keys().hasAny(['relatedIds']) || (d.relatedIds is list && d.relatedIds.size() <= 20))
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
         && d.values is map && d.values.size() <= 20;
     }

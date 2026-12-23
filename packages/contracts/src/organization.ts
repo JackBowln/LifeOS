@@ -183,6 +183,7 @@ export const COLLECTION_FIELDS_MAX = 20
 export const ENUM_OPTIONS_MAX = 30
 export const ITEMS_MAX_IMPORT = 500
 export const ITEM_TEXT_MAX = 2000
+export const ITEM_RELATIONS_MAX = 20
 
 export const FIELD_KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/
 
@@ -260,6 +261,8 @@ export const ItemSchema = RecordBaseSchema.extend({
   photos: z.array(AttachmentSchema).max(ATTACHMENTS_PER_FIELD_MAX).default([]),
   /** Lançamento do Discogs que preencheu o item: mantém a atribuição com link (ADR-114). */
   discogsId: z.number().int().positive().nullable().optional(),
+  /** Itens ligados a este. A ligação fica gravada em um dos dois e aparece em ambos (ADR-115). */
+  relatedIds: z.array(z.string().min(1).max(128)).max(ITEM_RELATIONS_MAX).optional(),
   deletedAt: UtcInstantSchema.nullable(),
 })
 export type Item = z.infer<typeof ItemSchema>

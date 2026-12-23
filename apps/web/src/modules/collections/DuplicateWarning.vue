@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Duplicate } from '@/core/organization/capture.logic'
+import { itemLink } from '@/core/organization/organization.logic'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 
 /** Aviso de possível duplicata (ADR-112). Não bloqueia nem mescla: a pessoa decide se salva. */
@@ -17,13 +18,6 @@ function placeOf({ item }: Duplicate): string {
     organization.collections.find((entry) => entry.id === item.collectionId)?.name ?? 'Sem coleção'
   )
 }
-
-function linkTo({ item }: Duplicate) {
-  return {
-    path: '/colecoes',
-    query: { ...(item.collectionId ? { colecao: item.collectionId } : {}), item: item.id },
-  }
-}
 </script>
 
 <template>
@@ -34,7 +28,7 @@ function linkTo({ item }: Duplicate) {
         <li v-for="entry in shown" :key="entry.item.id" class="break-words">
           {{ entry.item.title }} ({{ placeOf(entry) }}): {{ REASON[entry.reason] }}.
           <RouterLink
-            :to="linkTo(entry)"
+            :to="itemLink(entry.item)"
             target="_blank"
             class="underline underline-offset-2"
             :aria-label="`Ver ${entry.item.title} em outra aba`"

@@ -404,6 +404,19 @@ describe('coleções e itens (espaço)', () => {
     await assertFails(save('disco-zero', 0))
   })
 
+  it('item aceita até 20 relacionados; leitor não relaciona', async () => {
+    const bob = env.authenticatedContext('bob').firestore()
+    const save = (id: string, relatedIds: unknown) =>
+      setDoc(
+        doc(bob, `workspaces/ws1/items/${id}`),
+        itemDoc('ws1', id, 'bob', { collectionId: null, values: {}, relatedIds }),
+      )
+    const ids = Array.from({ length: 21 }, (_, i) => `i${i}`)
+    await assertSucceeds(save('ligado', ids.slice(0, 20)))
+    await assertFails(save('ligado-demais', ids))
+    await assertFails(save('ligado-texto', 'i1'))
+  })
+
   it('recusa coleção com mais de 20 campos', async () => {
     const bob = env.authenticatedContext('bob').firestore()
     const fields = Array.from({ length: 21 }, (_, i) => ({

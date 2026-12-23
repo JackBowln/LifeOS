@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, reactive, ref } from 'vue'
 import type { z } from 'zod'
 import {
+  ITEM_RELATIONS_MAX,
   COLLECTION_FIELDS_MAX,
   CollectionDraftSchema,
   CollectionFieldSchema,
@@ -43,6 +44,7 @@ import {
 import type { NoteFields, NoteSaveOutcome } from '@/core/notes/note-draft'
 import { rowsToWrite, type DuplicatePolicy, type ImportRow } from './collection-io'
 import { byUpdatedDesc, controlFieldsFor, UNFILED_VIEW } from './organization.logic'
+import { isRelated } from './relations'
 
 type RecordState = 'active' | 'deleted'
 
@@ -557,6 +559,44 @@ export const useOrganizationStore = defineStore('organization', () => {
     )
   }
 
+  /** Liga dois itens do espaço. A ligação é gravada só no primeiro (ADR-115). */
+  function relateItems(item: Item, other: Item): Promise<boolean> {
+    return run(async () => {
+      if (item.id === other.id || isRelated(item, other)) return
+      const relatedIds = [...(item.relatedIds ?? []), other.id]
+      if (relatedIds.length > ITEM_RELATIONS_MAX)
+        throw new ValidationError(`Um item aceita até ${ITEM_RELATIONS_MAX} relacionados`)
+      await patchItem(item, { relatedIds })
+    }, 'Não foi possível relacionar os itens agora.')
+  }
+
+  /** Desfaz a ligação no item em que ela está gravada (ou nos dois, se foi feita dos dois lados). */
+  function unrelateItems(item: Item, other: Item): Promise<boolean> {
+    return run(async () => {
+      for (const [holder, target] of [
+        [item, other],
+        [other, item],
+      ] as const) {
+        if (!holder.relatedIds?.includes(target.id)) continue
+        await patchItem(holder, {
+          relatedIds: holder.relatedIds.filter((id) => id !== target.id),
+        })
+      }
+    }, 'Não foi possível desfazer a relação agora.')
+  }
+
+  function patchItem(item: Item, changes: Pick<Item, 'relatedIds'>) {
+    return updateOrg(
+      workspaceOwner(),
+      'items',
+      item.id,
+      item.version,
+      changes,
+      currentUid(),
+      new Date().toISOString(),
+    )
+  }
+
   function setItemState(item: Item, state: RecordState): Promise<boolean> {
     return run(
       () => setState(workspaceOwner(), 'items', item, state),
@@ -646,6 +686,8 @@ export const useOrganizationStore = defineStore('organization', () => {
     addField,
     createItem,
     updateItem,
+    relateItems,
+    unrelateItems,
     setItemState,
     importItems,
     countToWrite,
