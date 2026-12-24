@@ -74,7 +74,13 @@ async function conferir(page: Page, tela: string): Promise<void> {
     await page.waitForFunction(
       (dark) =>
         document.documentElement.classList.contains('dark') === dark &&
-        document.getAnimations().every((animation) => animation.playState !== 'running'),
+        // No Firefox, transição dentro de um <details> fechado nunca termina: só conta o que se vê.
+        document
+          .getAnimations()
+          .every(
+            ({ playState, effect }) =>
+              playState !== 'running' || !(effect as KeyframeEffect).target?.checkVisibility(),
+          ),
       colorScheme === 'dark',
     )
     const { violations } = await new AxeBuilder({ page })
