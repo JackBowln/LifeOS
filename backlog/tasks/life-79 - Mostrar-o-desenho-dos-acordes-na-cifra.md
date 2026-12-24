@@ -1,38 +1,58 @@
 ---
 id: LIFE-79
 title: Mostrar o desenho dos acordes na cifra
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22T19:56:52Z'
+updated_date: '2026-12-24T12:25:19Z'
+field_updated_at:
+  status: '2026-12-24T12:15:49.673Z'
+  assignee: '2026-12-24T12:15:49.673Z'
+  content: '2026-12-24T12:25:19.807Z'
 labels:
   - musica
-milestone: m-2
+milestone: m-1
 dependencies:
   - LIFE-76
-priority: low
+priority: medium
 type: feature
 ordinal: 79000
 workflow_history:
   - at: '2026-12-22T19:56:52Z'
     status: To Do
+  - at: '2026-12-24T12:15:49Z'
+    from: To Do
+    status: In Progress
+  - at: '2026-12-24T12:25:19Z'
+    checked: {ac: [1, 2, 3, 4, 6], dod: [1, 2, 3]}
 ---
 
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Ficou fora da LIFE-76. Mostrar como montar cada acorde da cifra no violão, com os dados do chords-db (MIT).
+A cifra diz qual acorde tocar, mas não como montá-lo. Mostrar o desenho de cada acorde no violão, com os dados do chords-db (MIT), e sugerir o capotraste que deixa as formas mais fáceis sem mudar o som. Ficou fora da LIFE-76 e foi ampliada pelo dono em 2026-12-24. Especificação técnica completa na planilha.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Cada acorde conhecido mostra o desenho para violão, com alternativa em texto
-- [ ] #2 O desenho acompanha a troca de tom
-- [ ] #3 Acorde sem desenho na base aparece sem desenho, nunca com um inventado
+- [x] #1 Cada acorde conhecido mostra o desenho para violão, com alternativa em texto
+- [x] #2 O desenho acompanha a troca de tom
+- [x] #3 Acorde sem desenho na base aparece sem desenho, nunca com um inventado
+- [x] #4 Quando ajuda, a tela sugere a casa do capotraste e mostra as formas mais fáceis, sem mudar o som, e dá para voltar
+- [ ] #5 Os desenhos aparecem na cifra colada e nos acordes vindos da base
+- [x] #6 Os dados dos desenhos só são baixados ao abrir uma cifra, e uma falha neles não esconde a cifra
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 pnpm check passa
-- [ ] #2 Fluxo com tela coberto por E2E em desktop e celular
-- [ ] #3 docs/IMPLEMENTATION_STATUS.md atualizado
+- [x] #1 pnpm check passa
+- [x] #2 Fluxo com tela coberto por E2E em desktop e celular
+- [x] #3 docs/IMPLEMENTATION_STATUS.md atualizado
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Critério 5: pronto na cifra colada. Falta usar ChordShapesStrip.vue nos acordes vindos da base, na página de tocar (LIFE-94).
+<!-- SECTION:NOTES:END -->

@@ -296,6 +296,83 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     await expect(songs.getByRole('link', { name: /Barco de papel/ })).toContainText('Cifra e Letra')
   })
 
+  test('desenho dos acordes, troca de tom e capotraste (LIFE-79)', async ({ page }) => {
+    const pedidos: string[] = []
+    let falhar = true
+    // Só o arquivo de dados: com parâmetros na URL, é o módulo do Vite que informa o endereço dele.
+    const dados = (url: URL) => /chord-shapes.*\.json$/.test(url.pathname) && !url.search
+    await page.route(dados, (route) => {
+      pedidos.push(route.request().url())
+      return falhar ? route.abort() : route.continue()
+    })
+    await page.goto('/musica')
+    const songs = page.getByRole('region', { name: 'Minhas músicas' })
+    await songs.getByLabel('Título').fill('Vento leste')
+    await songs.getByRole('button', { name: 'Adicionar música' }).click()
+    await expect(page.getByRole('heading', { name: 'Vento leste', level: 1 })).toBeVisible()
+    await page.getByRole('button', { name: 'Adicionar cifra' }).click()
+    await page.getByLabel('Cifra ou letra').fill('F     Bb    C   F7/C\nVento que vem de lá')
+    await page.getByLabel('Origem da cifra').fill('Tirei de ouvido')
+    await page.getByLabel('Licença da cifra').selectOption({ label: 'Feita por mim' })
+    expect(pedidos, 'só baixa ao abrir uma cifra').toEqual([])
+    await page.getByRole('button', { name: 'Salvar música' }).click()
+
+    // A falha nos desenhos não esconde a cifra.
+    const cifra = page.getByTestId('cifra')
+    await expect(page.getByRole('alert')).toContainText('Não foi possível carregar os desenhos')
+    await expect(cifra.getByText('Bb', { exact: true })).toBeVisible()
+    falhar = false
+    await page.getByRole('button', { name: 'Tentar de novo' }).click()
+
+    const desenhos = page.getByRole('region', { name: 'Desenhos dos acordes' })
+    await expect(
+      desenhos.getByRole('img', {
+        name: 'C: 6ª muda, 5ª casa 3, 4ª casa 2, 3ª solta, 2ª casa 1, 1ª solta',
+      }),
+    ).toBeVisible()
+    await expect(desenhos.getByRole('img', { name: /^F: .*pestana na casa 1$/ })).toBeVisible()
+    await expect(desenhos.getByRole('listitem').filter({ hasText: 'F7/C' })).toContainText(
+      'sem desenho',
+    )
+
+    await page.getByRole('button', { name: 'Usar formas mais fáceis' }).click()
+    await expect(page.getByText(/Capotraste na casa \d\. O som continua/)).toBeVisible()
+    await expect(cifra.getByText('Bb', { exact: true })).toHaveCount(0)
+    await expect(desenhos.getByRole('img', { name: /^F:/ })).toHaveCount(0)
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+      await page.reload()
+      await page.getByRole('button', { name: 'Usar formas mais fáceis' }).click()
+      await expect(desenhos.getByRole('img').first()).toBeVisible()
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze()
+      expect(results.violations).toEqual([])
+      if (process.env.CAPTURA)
+        await page.screenshot({
+          path: `${process.env.CAPTURA}/l79-${colorScheme}-${test.info().project.name}.png`,
+          fullPage: true,
+        })
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      'sem rolagem lateral',
+    ).toBe(true)
+    await page.getByRole('button', { name: 'Tirar o capotraste' }).click()
+    await expect(cifra.getByText('Bb', { exact: true })).toBeVisible()
+
+    if (process.env.CAPTURA)
+      await desenhos.screenshot({
+        path: `${process.env.CAPTURA}/l79-pestana-${test.info().project.name}.png`,
+      })
+
+    // Mudar o tom muda os desenhos.
+    await page.getByRole('button', { name: 'Subir meio tom' }).click()
+    await page.getByRole('button', { name: 'Subir meio tom' }).click()
+    await expect(desenhos.getByRole('img', { name: /^D: / })).toBeVisible()
+    await expect(desenhos.getByRole('img', { name: /^Bb: / })).toHaveCount(0)
+  })
+
   test('guarda a faixa do Spotify e toca essa mesma faixa (LIFE-76)', async ({ page }) => {
     const ID = '4uLU6hMCjMI75M1A2tKUQC'
     const playback = (state: string) => ({

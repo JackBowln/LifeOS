@@ -1227,3 +1227,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Desfazer e refazer** valem até 100 passos, só enquanto o mapa está aberto.
 - **Limites:** 200 ideias e 400 ligações por mapa; editar precisa de internet; sem cores, exportação nem vínculo com outros registros (LIFE-41).
 - **Regras:** publicar antes do site; sem elas, a página de Mapas mostra erro e não grava. As regras conferem acesso, versão e tamanho; a coerência das ligações é conferida pelo contrato no app.
+
+## ADR-129 — Desenho dos acordes e capotraste
+
+- **As formas vêm do chords-db 0.5.1 (MIT)**, sem virar dependência: `tools/chord-shapes.mjs` gera `chord-shapes.json`, com 514 acordes, uma posição por acorde e o aviso de licença dentro do arquivo.
+- **O gerador confere as notas de cada forma com o nome do acorde.** Cinco formas da base estavam erradas: C#aug, C#9(#11) e Am/G# usam a próxima posição correta; C#11 e Em com nona (`madd9`) ficaram sem desenho. Tipos sem definição fechada (`alt`, `7sg`) não entram.
+- **Sem forma exata, sem desenho.** D7/A não usa a forma de D7, e C(9) não vira C9. Só escritas diferentes do mesmo acorde são equivalentes: Db e C#, 7M e maj7, m7(b5) e m7b5, º e dim.
+- **O arquivo é buscado ao abrir a primeira cifra**, e não importado como módulo: fica fora do que o app guarda ao instalar, e uma falha pode ser tentada de novo. A cifra não espera por ele.
+- **Capotraste, e não acorde simplificado:** a sugestão é a menor casa, de 1 a 7, que deixa menos acordes fora de uma lista de 14 fáceis. A cifra passa a mostrar as formas a fazer, com o aviso de que o som não muda. A harmonia continua a mesma.
+- **Desenho em SVG próprio**, com o texto equivalente da 6ª à 1ª corda.
+- **Limites:** violão em afinação padrão, para destros; sem outras posições nem som. `º` mostra a tríade diminuta, e C9 é lido como dominante com nona, embora algumas cifras brasileiras usem os dois com outro sentido. Sem internet, a cifra aparece sem os desenhos.
+- **Publicação:** só o site; regras e funções não mudam.

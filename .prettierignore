@@ -10,5 +10,6 @@ LifeOS_Prompt_Mestre.md
 .vscode
 functions/lib
 backlog
+apps/web/src/core/music/chord-shapes.json
 CLAUDE.md
 AGENTS.md

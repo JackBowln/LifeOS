@@ -133,7 +133,14 @@ export function parseChart(source: string): ChartLine[] {
 }
 
 const NATURAL: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
-const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B']
+/** Nome de cada nota no app, de dó a si. */
+export const NOTE_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B']
+
+/** Posição da nota na escala, de 0 (dó) a 11 (si). */
+export function noteIndex(name: string): number {
+  const shift = name[1] === '#' ? 1 : name[1] === 'b' ? -1 : 0
+  return (NATURAL[name[0]!]! + shift + 12) % 12
+}
 
 /**
  * Muda o tom de um acorde. Marcas que não são acordes ficam iguais.
@@ -143,12 +150,9 @@ const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B']
 export function transposeChord(chord: string, semitones: number): string {
   if (semitones % 12 === 0 || !isChord(chord)) return chord
   return chord.replace(
-    /(^\(?|\/)([A-G])([#b]?)/g,
-    (_, before: string, note: string, accidental: string) => {
-      const shift = accidental === '#' ? 1 : accidental === 'b' ? -1 : 0
-      const index = (((NATURAL[note]! + shift + semitones) % 12) + 12) % 12
-      return before + NAMES[index]!
-    },
+    /(^\(?|\/)([A-G][#b]?)/g,
+    (_, before: string, note: string) =>
+      before + NOTE_NAMES[(((noteIndex(note) + semitones) % 12) + 12) % 12]!,
   )
 }
 

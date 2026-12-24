@@ -1,19 +1,28 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Minus, Plus } from 'lucide-vue-next'
 import { parseChart, transposeChord } from '@/core/music/chart.logic'
+import { chordsIn, suggestCapo } from '@/core/music/chord-shapes'
 import Button from '@/shared/ui/Button.vue'
+import ChordShapesStrip from './ChordShapesStrip.vue'
 
-/** Cifra com troca de tom. O tom escolhido vale só nesta tela: o texto guardado não muda. */
+/** Cifra com troca de tom e capotraste. Os dois valem só nesta tela: o texto guardado não muda. */
 const props = defineProps<{ chart: string }>()
 const semitones = ref(0)
+/** Casa do capotraste em uso; 0 é sem. A cifra passa a mostrar as formas, não o som. */
+const capo = ref(0)
+watch(semitones, () => (capo.value = 0))
 
 const lines = computed(() => parseChart(props.chart))
-const hasChords = computed(() =>
-  lines.value.some(
-    (line) => line.kind === 'line' && line.words.some((word) => word.some(({ chord }) => chord)),
-  ),
+const chords = computed(() => chordsIn(lines.value))
+const hasChords = computed(() => chords.value.length > 0)
+const suggestedCapo = computed(() =>
+  suggestCapo(chords.value.map((chord) => transposeChord(chord, semitones.value))),
 )
+/** O acorde como aparece agora, no tom e com o capotraste escolhidos. */
+const shown = (chord: string) => transposeChord(chord, semitones.value - capo.value)
+// Escritas diferentes do mesmo acorde (Db e C#) podem ficar iguais depois da troca de tom.
+const shownChords = computed(() => [...new Set(chords.value.map(shown))])
 const toneText = computed(() => {
   const steps = Math.abs(semitones.value)
   if (steps === 0) return 'Tom original'
@@ -50,6 +59,20 @@ const toneText = computed(() => {
       </Button>
     </div>
 
+    <div v-if="suggestedCapo" class="flex flex-wrap items-center gap-2 text-sm">
+      <p role="status">
+        <template v-if="capo">
+          Capotraste na casa {{ capo }}. O som continua no tom escolhido.
+        </template>
+        <template v-else>Mais fácil com capotraste na casa {{ suggestedCapo }}.</template>
+      </p>
+      <Button variant="outline" size="sm" @click="capo = capo ? 0 : suggestedCapo">
+        {{ capo ? 'Tirar o capotraste' : 'Usar formas mais fáceis' }}
+      </Button>
+    </div>
+
+    <ChordShapesStrip v-if="hasChords" :chords="shownChords" />
+
     <div class="text-base" data-testid="cifra">
       <template v-for="(line, index) in lines" :key="index">
         <h3
@@ -73,7 +96,7 @@ const toneText = computed(() => {
               <span
                 v-if="part.chord"
                 class="pr-2 text-sm leading-5 font-semibold whitespace-nowrap text-primary"
-                >{{ transposeChord(part.chord, semitones) }}</span
+                >{{ shown(part.chord) }}</span
               >
               <span v-if="part.text" class="leading-6 whitespace-pre-wrap">{{ part.text }}</span>
             </span>
