@@ -4,7 +4,14 @@ Aplicação web pessoal e familiar: Vue 3, TypeScript estrito, Vite, Tailwind v4
 
 ## Pedidos e prioridades
 
-O quadro em `backlog/` é a única fonte do que falta fazer. `docs/ROADMAP.md` e `docs/ROADMAP_PENDENTE.md` são histórico: não tire prioridades de lá.
+Duas fontes, com papéis fixos:
+
+- `backlog/`: status, critérios de aceite, dependências e prioridade técnica. Só a CLI `backlog` altera.
+- Planilha Google Sheets, aba "Funcionalidades": funcionalidade, marco, prioridade, área, tipo e responsável, para planejamento. A aba "Resumo" só tem fórmulas: confira as linhas antes de confiar nela. O link não fica no repositório, que é público; se não o tiver, peça ao usuário.
+
+Se as duas divergirem em um mesmo ID (marco, prioridade, status ou descrição), não escolha: liste o ID e o valor em cada fonte, pergunte qual vale e só altere depois da resposta. Nunca sobrescreva a planilha inteira, só as linhas indicadas. Toda resposta sobre backlog devolve o link da planilha.
+
+`docs/ROADMAP.md` e `docs/ROADMAP_PENDENTE.md` são histórico: não tire prioridades de lá.
 
 - **Todo pedido novo vira tarefa antes do código**, com o que foi pedido e critérios de aceite verificáveis. Se a mensagem traz vários pedidos, crie uma tarefa para cada um e liste os IDs na resposta. Antes de criar, procure duplicata com `backlog search`.
 - **Escolha do trabalho:** o que o usuário pedir na mensagem vem primeiro. Sem pedido específico, pegue a primeira tarefa pronta de prioridade mais alta (`backlog task list --ready --unassigned --sort priority --plain`). Não mude prioridade nem ordem sem o usuário pedir.

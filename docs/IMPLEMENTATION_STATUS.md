@@ -64,7 +64,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 - **Hoje**: widgets reais (atrasadas, para hoje, caixa de entrada, projetos em andamento), com ordem, largura e ocultação salvas na conta (ADR-036).
 - Todas as escritas passam pelo contrato e pelas regras, com versão otimista (ADR-026).
 
-**Publicação de 2026-12-24:** regras do Firestore e site estão na versão `5bcf5dc` (até a LIFE-40), após CI verde e backup. As 27 funções seguem na `f455d1d`, sem mudança de código desde então. Vale sobre todas as notas deste documento que dizem "não publicado", exceto a LIFE-79, que veio depois. As regras do Storage não foram republicadas. Conferido sem login: site igual ao build, `mindMaps` recusa leitura. O modo offline foi conferido por último na versão `b704425`. Falta o dono conferir com a própria conta (LIFE-58), inclusive a busca real no Discogs e as telas novas.
+**Publicação de 2026-12-24:** o site está na versão `6cdc46b` (até a LIFE-79) e as regras do Firestore, na `5bcf5dc` (até a LIFE-40), sem mudança desde então, após CI verde e backup. As 27 funções seguem na `f455d1d`, sem mudança de código desde então. Vale sobre todas as notas deste documento que dizem "não publicado". As regras do Storage não foram republicadas. Conferido sem login: site igual ao build, `mindMaps` recusa leitura. O modo offline foi conferido por último na versão `b704425`. Falta o dono conferir com a própria conta (LIFE-58), inclusive a busca real no Discogs e as telas novas.
 
 **CI (LIFE-91):** os E2E rodam em quatro partes paralelas (`E2E_PARTE=n/4`), e a verificação geral com o ensaio de backup roda em outro job. A primeira execução terminou em 11 minutos.
 
