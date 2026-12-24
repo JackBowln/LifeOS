@@ -1216,3 +1216,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Nada é consultado fora do app:** horários, preços e reservas são só o que a pessoa digita.
 - **Limites:** sem anexos, lista de bagagem, exportação nem aparição no Calendário e no Hoje.
 - **Regras:** publicar antes do site; sem elas, a página de Viagens mostra erro e não grava. O resto do app não muda.
+
+## ADR-128 — Mapas mentais no espaço ativo, com Vue Flow e lista
+
+- **Um mapa é um documento só** (`workspaces/{id}/mindMaps`), com as ideias e as ligações dentro. Cada gravação é um mapa inteiro, sem ligação para ideia que não existe, e desfazer é voltar ao conteúdo anterior. Em troca, duas pessoas não editam o mesmo mapa ao mesmo tempo: a segunda recebe um aviso de conflito e escolhe quando carregar a versão salva. Nada é sobrescrito em silêncio.
+- **Vue Flow (`@vue-flow/core`, MIT)** desenha, move, liga e dá zoom. É carregado só na página de Mapas. A dependência indireta `vue-demi` fica sem rodar o script de instalação, desnecessário no Vue 3.
+- **O teclado não depende do desenho.** Cada ideia é um botão, e o painel dela renomeia, acrescenta, liga, desliga e exclui sem arrastar. A lista tem o mesmo painel e mostra as ligações em texto. As mensagens de teclado da biblioteca, em inglês, ficam desligadas.
+- **As ligações não têm direção** e podem formar círculos. Não há ideia principal obrigatória.
+- **Salvamento automático** logo depois de cada mudança, uma gravação por vez. Ao sair, o que falta é gravado; se não der, o app pergunta antes de descartar.
+- **Desfazer e refazer** valem até 100 passos, só enquanto o mapa está aberto.
+- **Limites:** 200 ideias e 400 ligações por mapa; editar precisa de internet; sem cores, exportação nem vínculo com outros registros (LIFE-41).
+- **Regras:** publicar antes do site; sem elas, a página de Mapas mostra erro e não grava. As regras conferem acesso, versão e tamanho; a coerência das ligações é conferida pelo contrato no app.

@@ -299,6 +299,17 @@ service cloud.firestore {
         && validCost(d.costCents);
     }
 
+    // Mapa mental (ADR-128). A regra limita o tamanho; a coerência das ligações é conferida pelo contrato.
+    function validMindMap(ws, mapId) {
+      let d = request.resource.data;
+      let fields = ['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'nodes', 'edges', 'searchKey', 'deletedAt'];
+      return commonOk(ws, mapId)
+        && d.keys().hasOnly(fields) && d.keys().hasAll(fields)
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+        && d.nodes is list && d.nodes.size() <= 200
+        && d.edges is list && d.edges.size() <= 400;
+    }
+
     function validCollection(ws, collectionId) {
       let d = request.resource.data;
       return commonOk(ws, collectionId)
@@ -1263,6 +1274,22 @@ service cloud.firestore {
           && request.resource.data.deletedAt == null;
         allow update: if canWrite(workspaceId) && validTripItem(workspaceId, itemId)
           && request.resource.data.tripId == resource.data.tripId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      match /mindMaps/{mapId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validMindMap(workspaceId, mapId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validMindMap(workspaceId, mapId)
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedBy == request.auth.uid

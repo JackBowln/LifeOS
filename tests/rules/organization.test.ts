@@ -1576,3 +1576,44 @@ describe('viagens do espaço (LIFE-39)', () => {
     )
   })
 })
+
+describe('mapas mentais do espaço (LIFE-40)', () => {
+  const at = (uid: string, id: string) =>
+    doc(env.authenticatedContext(uid).firestore(), `workspaces/ws1/mindMaps/${id}`)
+  const map = (id: string, by: string, overrides: Record<string, unknown> = {}) => ({
+    ...control('ws1', id, by),
+    title: 'Mapa',
+    nodes: [{ id: 'a', text: 'Ideia', x: 0, y: 0 }],
+    edges: [],
+    ...overrides,
+  })
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'workspaces/ws1/mindMaps/m1'), map('m1', 'alice'))
+    })
+  })
+
+  it('membros leem, quem edita grava e leitor ou quem é de fora não grava', async () => {
+    await assertSucceeds(getDoc(at('carol', 'm1')))
+    await assertFails(getDoc(at('mallory', 'm1')))
+    await assertSucceeds(
+      setDoc(at('bob', 'm1'), map('m1', 'alice', { version: 1, updatedBy: 'bob', nodes: [] })),
+    )
+    for (const uid of ['carol', 'mallory']) await assertFails(setDoc(at(uid, 'n1'), map('n1', uid)))
+    await assertFails(deleteDoc(at('alice', 'm1')))
+  })
+
+  it('recusa formato inválido, mapa grande demais e versão repetida', async () => {
+    for (const change of [
+      { title: '' },
+      { nodes: 'x' },
+      { nodes: Array.from({ length: 201 }, (_, i) => i) },
+      { edges: Array.from({ length: 401 }, (_, i) => i) },
+      { extra: true },
+    ])
+      await assertFails(setDoc(at('alice', 'n1'), map('n1', 'alice', change)))
+    await assertSucceeds(setDoc(at('alice', 'n1'), map('n1', 'alice')))
+    await assertFails(setDoc(at('alice', 'm1'), map('m1', 'alice', { title: 'Outro' })))
+  })
+})

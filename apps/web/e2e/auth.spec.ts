@@ -6,11 +6,11 @@ const PROJECT_ID = 'demo-lifeos'
 
 test.describe('Autenticação e espaços', () => {
   test('visitante é enviado para /entrar e volta ao destino após entrar', async ({ page }) => {
-    await page.goto('/mapas-mentais')
-    await expect(page).toHaveURL(/\/entrar\?redirect=(%2F|\/)mapas-mentais$/)
+    await page.goto('/assistente')
+    await expect(page).toHaveURL(/\/entrar\?redirect=(%2F|\/)assistente$/)
 
     await fillSignUpForm(page, uniqueEmail('retorno'))
-    await expect(page).toHaveURL(/\/mapas-mentais$/)
+    await expect(page).toHaveURL(/\/assistente$/)
     await expect(
       page.getByRole('heading', { level: 2, name: 'Ainda não disponível' }),
     ).toBeVisible()

@@ -73,21 +73,21 @@ test.describe('Shell e navegação', () => {
 
     const dialog = page.getByRole('dialog', { name: 'Buscar ou executar ação' })
     await expect(dialog).toBeVisible()
-    await dialog.getByRole('combobox').fill('Mapas mentais')
+    await dialog.getByRole('combobox').fill('Assistente de IA')
     await page.keyboard.press('Enter')
 
-    await expect(page).toHaveURL(/\/mapas-mentais$/)
+    await expect(page).toHaveURL(/\/assistente$/)
     await expect(
       page.getByRole('heading', { level: 2, name: 'Ainda não disponível' }),
     ).toBeVisible()
   })
 
   test('módulos em construção mostram a fase, sem dados de exemplo', async ({ page }) => {
-    await page.goto('/mapas-mentais')
+    await page.goto('/assistente')
     await expect(
       page.getByRole('heading', { level: 2, name: 'Ainda não disponível' }),
     ).toBeVisible()
-    await expect(page.getByText('Fase 6')).toBeVisible()
+    await expect(page.getByText('Fase 7')).toBeVisible()
   })
 
   test('página inexistente mostra erro amigável com retorno', async ({ page }) => {

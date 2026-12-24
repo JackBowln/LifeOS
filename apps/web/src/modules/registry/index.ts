@@ -270,6 +270,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     icon: Network,
     group: 'vida',
     phase: 6,
+    loader: () => import('@/modules/mindmaps/MindMapsPage.vue').then((m) => m.default),
   },
   {
     id: 'music',

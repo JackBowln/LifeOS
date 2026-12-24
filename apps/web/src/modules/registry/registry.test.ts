@@ -29,6 +29,7 @@ describe('registro de módulos', () => {
       'focus',
       'habits',
       'inbox',
+      'mindmaps',
       'music',
       'notes',
       'practice',
