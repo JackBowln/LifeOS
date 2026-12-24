@@ -1,6 +1,7 @@
 import type { Habit, HabitCheckin, HabitKind, HabitRoutine } from '@lifeos/contracts'
 import { minutesOfDayIn } from '@/core/calendar/zone'
 import { byUpdatedDesc } from '@/core/organization/organization.logic'
+import { lastWeeks } from '@/core/work/calendar.logic'
 import { addDaysTo } from '@/core/work/work.logic'
 
 /**
@@ -153,13 +154,10 @@ export function weeklyRates(
   period: { today: string; startDate: string; weekStart: 'monday' | 'sunday' },
   count: number,
 ): WeekRate[] {
-  const weekday = weekdayOf(period.today)
-  const sinceStart = period.weekStart === 'monday' ? (weekday + 6) % 7 : weekday
-  return Array.from({ length: count }, (_, index) => {
-    const from = addDaysTo(period.today, -sinceStart - 7 * (count - 1 - index))
-    const to = addDaysTo(from, 6)
-    return { from, to, ...rateBetween(habit, checkins, { ...period, from, to }) }
-  })
+  return lastWeeks(period.today, period.weekStart, count).map((week) => ({
+    ...week,
+    ...rateBetween(habit, checkins, { ...period, ...week }),
+  }))
 }
 
 export interface RoutineGroup {

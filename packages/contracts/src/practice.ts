@@ -17,6 +17,24 @@ export const PRACTICE_NOTES_MAX = 2000
 export const PRACTICE_NOTE_MAX = 500
 export const PRACTICE_PAGES_MAX = 100_000
 export const PRACTICE_MINUTES_MAX = 600
+/** Uma semana inteira, em minutos. */
+export const PRACTICE_GOAL_MAX = 10_080
+
+export const PracticeGoalSchema = z
+  .number('Informe a meta em minutos')
+  .int('Use minutos inteiros')
+  .min(1, 'Use pelo menos 1 minuto')
+  .max(PRACTICE_GOAL_MAX, `Use até ${PRACTICE_GOAL_MAX} minutos por semana`)
+
+/** Meta semanal em minutos por tipo de prática (ADR-125). Nulo: sem meta. */
+export type PracticeGoals = Record<PracticeKind, number | null>
+
+/** Metas vindas de uma fonte não confiável: valor inválido vira "sem meta". Nunca lança erro. */
+export function normalizePracticeGoals(raw: unknown): PracticeGoals {
+  const source = (raw ?? {}) as Record<string, unknown>
+  const goal = (kind: PracticeKind) => PracticeGoalSchema.safeParse(source[kind]).data ?? null
+  return { leitura: goal('leitura'), violao: goal('violao') }
+}
 
 export const PracticeItemDraftSchema = z
   .object({
@@ -34,6 +52,8 @@ export const PracticeItemDraftSchema = z
       .max(PRACTICE_PAGES_MAX, `Use até ${PRACTICE_PAGES_MAX} páginas`)
       .nullable()
       .default(null),
+    /** Música guardada que se está praticando (ADR-125). Só em violão. */
+    songId: z.string().min(1).nullable().default(null),
     notes: z
       .string()
       .max(PRACTICE_NOTES_MAX, `Use até ${PRACTICE_NOTES_MAX} caracteres`)
@@ -46,6 +66,12 @@ export const PracticeItemDraftSchema = z
         path: ['totalPages'],
         message: 'Total de páginas só vale para leitura',
       })
+    if (draft.kind === 'leitura' && draft.songId !== null)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['songId'],
+        message: 'Música só vale para violão',
+      })
   })
 export type PracticeItemDraft = z.output<typeof PracticeItemDraftSchema>
 
@@ -53,6 +79,8 @@ export const PracticeItemSchema = PersonalRecordBaseSchema.extend({
   kind: z.enum(PRACTICE_KINDS),
   title: z.string().min(1).max(PRACTICE_TITLE_MAX),
   totalPages: z.number().int().min(1).max(PRACTICE_PAGES_MAX).nullable(),
+  /** O padrão cobre itens gravados antes deste campo. */
+  songId: z.string().min(1).nullable().default(null),
   notes: z.string().max(PRACTICE_NOTES_MAX),
   searchKey: z.string(),
   deletedAt: UtcInstantSchema.nullable(),

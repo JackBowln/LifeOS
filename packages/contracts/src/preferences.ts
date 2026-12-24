@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { normalizePracticeGoals } from './practice'
 import { CurrencyCodeSchema, SCHEMA_VERSION, TimeZoneSchema } from './primitives'
 import {
   SAVED_FILTERS_MAX,
@@ -200,6 +201,10 @@ export const UserPreferencesSchema = z.object({
     .unknown()
     .optional()
     .transform((raw) => normalizeBoardColumns(raw)),
+  practiceGoals: z
+    .unknown()
+    .optional()
+    .transform((raw) => normalizePracticeGoals(raw)),
 })
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>
 

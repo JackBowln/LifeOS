@@ -172,3 +172,18 @@ describe('colunas do Kanban', () => {
     expect(columns[0]?.name).toBeUndefined()
   })
 })
+
+describe('metas de prática (LIFE-37)', () => {
+  const goalsOf = (practiceGoals?: unknown) =>
+    UserPreferencesSchema.parse({ schemaVersion: SCHEMA_VERSION, practiceGoals }).practiceGoals
+
+  it('sem preferência salva, não há meta', () => {
+    expect(goalsOf()).toEqual({ leitura: null, violao: null })
+  })
+
+  it('meta inválida vira "sem meta", sem perder a outra', () => {
+    expect(goalsOf({ leitura: 120, violao: 0 })).toEqual({ leitura: 120, violao: null })
+    expect(goalsOf({ leitura: 10.5, violao: 90, piano: 3 })).toEqual({ leitura: null, violao: 90 })
+    expect(goalsOf('quebrado')).toEqual({ leitura: null, violao: null })
+  })
+})

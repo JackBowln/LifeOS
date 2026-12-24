@@ -441,16 +441,25 @@ service cloud.firestore {
         && d.notes is string && d.notes.size() <= 500;
     }
 
+    // Meta semanal de prática em minutos (ADR-125): nula ou até uma semana inteira.
+    function validPracticeGoal(goal) {
+      return goal == null || (goal is int && goal >= 1 && goal <= 10080);
+    }
+
     // Prática (ADR-051): item de leitura ou violão. Violão não tem total de páginas.
     function validPracticeItem(uid, itemId) {
       let d = request.resource.data;
       return personalOk(uid, itemId)
-        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'title', 'totalPages', 'notes', 'searchKey', 'deletedAt'])
+        && d.keys().hasOnly(['songId', 'id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'title', 'totalPages', 'notes', 'searchKey', 'deletedAt'])
         && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'kind', 'title', 'totalPages', 'notes', 'searchKey', 'deletedAt'])
         && d.kind in ['leitura', 'violao']
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
         && (d.totalPages == null || (d.totalPages is int && d.totalPages >= 1 && d.totalPages <= 100000))
         && (d.kind != 'violao' || d.totalPages == null)
+        // Música do repertório (ADR-125): opcional, só em violão, e precisa existir.
+        && (!('songId' in d) || d.songId == null || (d.kind == 'violao'
+          && d.songId is string && d.songId.matches('^[A-Za-z0-9_-]{1,64}$')
+          && exists(/databases/$(database)/documents/users/$(uid)/songs/$(d.songId))))
         && d.notes is string && d.notes.size() <= 2000;
     }
 
@@ -589,7 +598,7 @@ service cloud.firestore {
           && request.resource.data.schemaVersion == 1
           && request.resource.data.keys().hasOnly([
             'schemaVersion', 'locale', 'timeZone', 'currency', 'theme',
-            'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed', 'todayLayout', 'savedTaskFilters', 'disabledAlertRules', 'boardColumns'
+            'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed', 'todayLayout', 'savedTaskFilters', 'disabledAlertRules', 'boardColumns', 'practiceGoals'
           ])
           && (!('todayLayout' in request.resource.data)
             || (request.resource.data.todayLayout is list && request.resource.data.todayLayout.size() <= 10))
@@ -598,7 +607,11 @@ service cloud.firestore {
           && (!('disabledAlertRules' in request.resource.data)
             || (request.resource.data.disabledAlertRules is list && request.resource.data.disabledAlertRules.size() <= 20))
           && (!('boardColumns' in request.resource.data)
-            || (request.resource.data.boardColumns is list && request.resource.data.boardColumns.size() <= 5));
+            || (request.resource.data.boardColumns is list && request.resource.data.boardColumns.size() <= 5))
+          && (!('practiceGoals' in request.resource.data)
+            || (request.resource.data.practiceGoals.keys().hasOnly(['leitura', 'violao'])
+              && validPracticeGoal(request.resource.data.practiceGoals.get('leitura', null))
+              && validPracticeGoal(request.resource.data.practiceGoals.get('violao', null))));
         allow delete: if false;
       }
 

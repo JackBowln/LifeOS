@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { PracticeSession } from '@lifeos/contracts'
-import { minutesInWindow, progressOf, progressText, sessionsOf } from './practice.logic'
+import {
+  goalText,
+  minutesInWindow,
+  progressOf,
+  progressText,
+  sessionsOf,
+  weeklyMinutes,
+} from './practice.logic'
 
 function session(
   overrides: Partial<PracticeSession> & { id: string; itemId: string },
@@ -104,5 +111,39 @@ describe('progressText e sessionsOf', () => {
   it('filtra as sessões de um item', () => {
     const list = [session({ id: 'a', itemId: 'x' }), session({ id: 'b', itemId: 'y' })]
     expect(sessionsOf(list, 'x').map((item) => item.id)).toEqual(['a'])
+  })
+})
+
+describe('metas semanais (LIFE-37)', () => {
+  const items = [
+    { id: 'livro', kind: 'leitura' as const },
+    { id: 'escala', kind: 'violao' as const },
+  ]
+  // 2026-12-23 é quarta-feira.
+  const list = [
+    session({ id: 'a', itemId: 'livro', date: '2026-12-21', minutes: 40 }),
+    session({ id: 'b', itemId: 'livro', date: '2026-12-20', minutes: 15 }),
+    session({ id: 'c', itemId: 'escala', date: '2026-12-22', minutes: 25 }),
+    session({ id: 'd', itemId: 'livro', date: '2026-11-01', minutes: 99 }),
+  ]
+
+  it('soma por semana e por tipo, no primeiro dia escolhido', () => {
+    const period = { today: '2026-12-23', weekStart: 'monday' as const, count: 2 }
+    expect(weeklyMinutes('leitura', items, list, period)).toEqual([
+      { from: '2026-12-14', to: '2026-12-20', minutes: 15 },
+      { from: '2026-12-21', to: '2026-12-27', minutes: 40 },
+    ])
+    expect(
+      weeklyMinutes('leitura', items, list, { ...period, weekStart: 'sunday' }).map(
+        (week) => week.minutes,
+      ),
+    ).toEqual([0, 55])
+    expect(weeklyMinutes('violao', items, list, period).at(-1)?.minutes).toBe(25)
+  })
+
+  it('diz quanto falta, quando cumpriu e quando não há meta', () => {
+    expect(goalText(40, 120)).toBe('40 de 120 min nesta semana: faltam 80 min.')
+    expect(goalText(120, 120)).toBe('120 de 120 min nesta semana: meta cumprida.')
+    expect(goalText(0, null)).toBe('0 min nesta semana, sem meta definida.')
   })
 })

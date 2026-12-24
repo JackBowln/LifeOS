@@ -1183,3 +1183,13 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **O filtro fica no endereço** (`?mostrar=`), para sobreviver à ida e volta da página da música.
 - **Limites:** até 20 listas por música e 60 caracteres por nome. Não há renomear a lista inteira nem ordem própria das músicas: a lista é alfabética.
 - **Regras:** publicar antes do site; sem elas, marcar favorita, pôr em lista, editar ou adicionar música falha.
+
+## ADR-125 — Metas e evolução na Prática
+
+- **Meta semanal em minutos, por tipo** (leitura ou violão), não por livro ou estudo: o item termina, o ritmo continua. Fica em `practiceGoals`, nas preferências da conta; vazio é sem meta.
+- **Gráfico:** minutos por semana nas últimas 8 semanas, com o primeiro dia que a pessoa escolheu. O valor vem escrito ao lado de cada barra, então a cor não é a única informação.
+- **A linha mostra a meta atual também nas semanas passadas.** Não há histórico de metas, e a tela avisa isso.
+- **Violão aponta para uma música guardada** (`songId`, opcional). As regras exigem que ela exista na mesma conta. Na lixeira, o vínculo e o tempo praticado continuam, e a tela avisa.
+- **Sem migração:** itens antigos valem sem música, e contas antigas, sem meta.
+- **Limites:** a meta é só em minutos, não em páginas, e não gera aviso. A música não mostra o tempo praticado.
+- **Regras:** publicar antes do site; sem elas, criar ou editar um item de prática falha, e nenhuma preferência é gravada na conta.

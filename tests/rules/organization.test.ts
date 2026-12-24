@@ -1022,6 +1022,23 @@ describe('prática privada (ADR-051)', () => {
     )
   })
 
+  it('só violão aponta para uma música, e ela precisa existir na mesma conta (LIFE-37)', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'users/alice/songs/cancao'), { title: 'Asa Branca' })
+      await setDoc(doc(context.firestore(), 'users/bob/songs/alheia'), { title: 'De Bob' })
+    })
+    const save = (overrides: Record<string, unknown>) =>
+      setDoc(
+        doc(alice, 'users/alice/practiceItems/p8'),
+        practiceItemDoc('alice', 'p8', { kind: 'violao', totalPages: null, ...overrides }),
+      )
+    await assertFails(save({ songId: 'alheia' }))
+    await assertFails(save({ songId: '../songs/cancao' }))
+    await assertFails(save({ songId: 'cancao', kind: 'leitura' }))
+    await assertSucceeds(save({ songId: 'cancao' }))
+  })
+
   it('sessão só se grava com item existente e minutos válidos', async () => {
     const alice = env.authenticatedContext('alice').firestore()
     await assertSucceeds(

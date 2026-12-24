@@ -1,4 +1,5 @@
-import type { PracticeItem, PracticeKind, PracticeSession } from '@lifeos/contracts'
+import type { PracticeItem, PracticeKind, PracticeSession, WeekStart } from '@lifeos/contracts'
+import { lastWeeks } from '@/core/work/calendar.logic'
 import { addDaysTo } from '@/core/work/work.logic'
 
 /**
@@ -73,4 +74,35 @@ export function progressText(
   }
   const sessionsText = `${progress.sessions} ${progress.sessions === 1 ? 'sessão' : 'sessões'}`
   return `${progress.minutes} min em ${sessionsText}`
+}
+
+export interface WeekMinutes {
+  from: string
+  to: string
+  minutes: number
+}
+
+/** Minutos de um tipo em cada uma das últimas `count` semanas, da mais antiga para a atual. */
+export function weeklyMinutes(
+  kind: PracticeKind,
+  items: readonly Pick<PracticeItem, 'id' | 'kind'>[],
+  sessions: readonly PracticeSession[],
+  period: { today: string; weekStart: WeekStart; count: number },
+): WeekMinutes[] {
+  const ids = new Set(items.filter((item) => item.kind === kind).map((item) => item.id))
+  const ofKind = sessions.filter((session) => ids.has(session.itemId))
+  return lastWeeks(period.today, period.weekStart, period.count).map(({ from, to }) => ({
+    from,
+    to,
+    minutes: ofKind
+      .filter((session) => session.date >= from && session.date <= to)
+      .reduce((sum, session) => sum + session.minutes, 0),
+  }))
+}
+
+/** Situação da semana em relação à meta, pronta para a tela. */
+export function goalText(minutes: number, goal: number | null): string {
+  if (goal === null) return `${minutes} min nesta semana, sem meta definida.`
+  const base = `${minutes} de ${goal} min nesta semana`
+  return minutes >= goal ? `${base}: meta cumprida.` : `${base}: faltam ${goal - minutes} min.`
 }

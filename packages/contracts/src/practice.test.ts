@@ -48,3 +48,13 @@ describe('PracticeSessionDraftSchema', () => {
     ).toBe(false)
   })
 })
+
+describe('música ligada à prática (LIFE-37)', () => {
+  it('só violão aponta para uma música', () => {
+    const parse = (kind: string) =>
+      PracticeItemDraftSchema.safeParse({ kind, title: 'Asa Branca', songId: 'm1' })
+    expect(parse('violao').success).toBe(true)
+    expect(parse('leitura').error?.issues[0]?.message).toBe('Música só vale para violão')
+    expect(PracticeItemDraftSchema.parse({ kind: 'violao', title: 'Escalas' }).songId).toBeNull()
+  })
+})

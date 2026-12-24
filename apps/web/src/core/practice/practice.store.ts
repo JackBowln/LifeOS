@@ -106,6 +106,7 @@ export const usePracticeStore = defineStore('practice', () => {
       kind: draft.kind,
       title: draft.title,
       totalPages: draft.totalPages,
+      songId: draft.songId,
       notes: draft.notes,
       searchKey: practiceItemSearchKey(draft),
     }

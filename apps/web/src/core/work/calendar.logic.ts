@@ -1,5 +1,5 @@
 import type { Task } from '@lifeos/contracts'
-import { compareTasks } from './work.logic'
+import { addDaysTo, compareTasks } from './work.logic'
 
 export type WeekStart = 'monday' | 'sunday'
 
@@ -103,4 +103,18 @@ export function tasksByDate(tasks: Task[]): Map<string, Task[]> {
 /** Tarefas ativas sem prazo: ficam fora da grade, mas continuam visíveis. */
 export function undatedTasks(tasks: Task[]): Task[] {
   return tasks.filter((task) => task.state === 'active' && task.dueDate === null).sort(compareTasks)
+}
+
+/** As últimas `count` semanas, da mais antiga para a atual, no primeiro dia escolhido pela pessoa. */
+export function lastWeeks(
+  today: string,
+  weekStart: WeekStart,
+  count: number,
+): { from: string; to: string }[] {
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay()
+  const sinceStart = weekStart === 'monday' ? (weekday + 6) % 7 : weekday
+  return Array.from({ length: count }, (_, index) => {
+    const from = addDaysTo(today, -sinceStart - 7 * (count - 1 - index))
+    return { from, to: addDaysTo(from, 6) }
+  })
 }

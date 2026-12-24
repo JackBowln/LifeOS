@@ -338,6 +338,22 @@ describe('perfil e preferências do usuário', () => {
     )
   })
 
+  it('metas de prática são minutos por semana, só de leitura e violão (LIFE-37)', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    const save = (practiceGoals: unknown) =>
+      setDoc(doc(db, 'users/alice/preferences/current'), { schemaVersion: 1, practiceGoals })
+    await assertSucceeds(save({ leitura: 120, violao: null }))
+    for (const invalid of [
+      { leitura: 0 },
+      { leitura: 10081 },
+      { violao: '90' },
+      { piano: 30 },
+      [120],
+      'x',
+    ])
+      await assertFails(save(invalid))
+  })
+
   it('colunas do Kanban são uma lista de até 5 itens', async () => {
     const db = env.authenticatedContext('alice').firestore()
     const column = { status: 'doing', color: 'info', hidden: false, wipLimit: 2 }
