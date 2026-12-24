@@ -6,6 +6,7 @@ import { listNames, withList } from '@/core/music/songs.logic'
 import { useSongsStore } from '@/core/music/songs.store'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
 /** Listas em que a música está (ADR-124). Escrever um nome novo cria a lista. */
 const props = defineProps<{ song: Song }>()
@@ -28,8 +29,8 @@ function remove(list: string): void {
 </script>
 
 <template>
-  <section aria-labelledby="musica-listas" class="space-y-2">
-    <h2 id="musica-listas" class="text-sm font-medium">Listas</h2>
+  <section aria-labelledby="musica-listas" :class="sectionClass" class="space-y-3">
+    <h2 id="musica-listas" :class="sectionTitleClass">Listas</h2>
     <ul v-if="song.lists.length" class="flex flex-wrap gap-2 text-sm">
       <li
         v-for="list in song.lists"

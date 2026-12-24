@@ -29,7 +29,7 @@ watch(
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-6">
     <PageHeader
       v-show="!ui.focusMode"
       title="Notas e diário"

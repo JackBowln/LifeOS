@@ -66,7 +66,7 @@ async function remove(): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-6">
     <RouterLink
       :to="{ name: 'music' }"
       class="inline-flex min-h-6 items-center gap-2 text-sm underline underline-offset-4 pointer-coarse:min-h-11"
@@ -160,7 +160,7 @@ async function remove(): Promise<void> {
 
         <SongLists :key="song.id" :song="song" />
 
-        <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <section aria-labelledby="musica-cifra" :class="sectionClass" class="space-y-4">
             <h2 id="musica-cifra" :class="sectionTitleClass"><Guitar aria-hidden="true" />Cifra</h2>
             <template v-if="song.chart.trim()">

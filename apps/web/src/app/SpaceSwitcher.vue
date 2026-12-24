@@ -14,7 +14,7 @@ const activeId = computed(() => spaces.activeSpace?.id ?? '')
     <select
       id="espaco-ativo"
       :value="activeId"
-      class="h-9 w-full rounded-md border border-input bg-card px-2 text-sm text-foreground"
+      class="h-9 w-full rounded-md border border-input bg-card dark:bg-muted px-2 text-sm text-foreground"
       @change="spaces.setActive(($event.target as HTMLSelectElement).value)"
     >
       <option v-for="space in spaces.spaces" :key="space.id" :value="space.id">

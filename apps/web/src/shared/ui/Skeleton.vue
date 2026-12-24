@@ -14,7 +14,7 @@ withDefaults(defineProps<{ label?: string; count?: number; blockClass?: string }
       v-for="n in count"
       :key="n"
       aria-hidden="true"
-      class="animate-pulse rounded-lg bg-border motion-reduce:animate-none"
+      class="animate-pulse rounded-2xl bg-border motion-reduce:animate-none"
       :class="blockClass"
     />
   </div>

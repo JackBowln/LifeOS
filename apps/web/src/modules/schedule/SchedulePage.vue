@@ -161,12 +161,12 @@ async function remove(entry: ScheduleEntry): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Folgas"
       description="Folgas e dias de trabalho das pessoas do espaço, para ver quem está livre em cada dia."
     />
-    <p v-if="spaces.activeSpace?.type === 'personal'" :class="emptyClass">
+    <p v-if="spaces.activeSpace?.type === 'personal'" :class="[sectionClass, emptyClass]">
       Você está no espaço pessoal, que só você vê. Para juntar as folgas de outras pessoas, escolha
       ou crie um espaço compartilhado em Espaços.
     </p>
@@ -263,7 +263,7 @@ async function remove(entry: ScheduleEntry): Promise<void> {
                   {{ entry.note }}
                 </span>
               </div>
-              <div v-if="canWrite" class="flex gap-2">
+              <div v-if="canWrite" class="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
                   size="sm"

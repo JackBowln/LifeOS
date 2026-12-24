@@ -74,6 +74,14 @@ describe.each([
     expect(contrast(text as string, bg as string)).toBeGreaterThanOrEqual(4.5)
   })
 
+  it.each([
+    ['card', 'background', { claro: 1.1, escuro: 1.2 }],
+    ['muted', 'card', { claro: 1.1, escuro: 1.2 }],
+  ] as const)('camada %s se distingue de %s', (above, below, minimum) => {
+    const measured = contrast(tokens[above] as string, tokens[below] as string)
+    expect(measured).toBeGreaterThanOrEqual(minimum[_name as 'claro' | 'escuro'])
+  })
+
   it('tem todos os tokens de estado e de módulos', () => {
     for (const name of ['destructive', 'success', 'warning', 'info', 'hue-teal', 'hue-violet']) {
       expect(tokens[name], `--${name}`).toBeDefined()

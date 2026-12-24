@@ -163,7 +163,12 @@ async function revokeEverywhere(): Promise<void> {
 
       <div class="flex flex-wrap gap-2 border-t border-border pt-4">
         <Button variant="outline" :disabled="auth.isBusy" @click="signOut">Sair da conta</Button>
-        <Button variant="ghost" :disabled="auth.isBusy" @click="revokeEverywhere">
+        <Button
+          variant="ghost"
+          class="h-auto! min-h-10 py-2 whitespace-normal!"
+          :disabled="auth.isBusy"
+          @click="revokeEverywhere"
+        >
           Encerrar sessões em todos os dispositivos
         </Button>
       </div>

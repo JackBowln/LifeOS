@@ -74,7 +74,7 @@ function connect(): void {
       </form>
       <form class="min-w-0 space-y-1" @submit.prevent="add">
         <label :for="`${uid}-nova`" class="text-sm font-medium">Nova ideia ligada a esta</label>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <input
             :id="`${uid}-nova`"
             v-model="child"
@@ -88,7 +88,7 @@ function connect(): void {
       </form>
       <form v-if="others.length" class="min-w-0 space-y-1" @submit.prevent="connect">
         <label :for="`${uid}-ligar`" class="text-sm font-medium">Ligar a outra ideia</label>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <select :id="`${uid}-ligar`" v-model="target" :class="fieldClass" class="min-w-0">
             <option value="" disabled>Escolha a ideia</option>
             <option v-for="option in others" :key="option.id" :value="option.id">

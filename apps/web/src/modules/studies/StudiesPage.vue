@@ -143,7 +143,7 @@ async function setState(course: StudyCourse, state: View): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Estudos"
       description="Cursos, faculdade e carta de condução, com prazos e progresso. Tudo fica privado na sua conta."

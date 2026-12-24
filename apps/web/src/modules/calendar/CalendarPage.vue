@@ -80,7 +80,7 @@ async function addOnDay(): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Calendário"
       description="Tarefas pelo prazo. Escolha um dia para ver e criar tarefas nele."
@@ -91,13 +91,13 @@ async function addOnDay(): Promise<void> {
       Preparando seu espaço…
     </p>
 
-    <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section aria-labelledby="mes-titulo" :class="sectionClass" class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 id="mes-titulo" :class="sectionTitleClass">
             <span class="inline-block first-letter:uppercase">{{ monthTitle(month) }}</span>
           </h2>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" aria-label="Mês anterior" @click="goTo(-1)"
               >‹</Button
             >
@@ -152,7 +152,7 @@ async function addOnDay(): Promise<void> {
         </table>
       </section>
 
-      <aside aria-label="Tarefas do dia e sem prazo" class="space-y-10">
+      <aside aria-label="Tarefas do dia e sem prazo" class="space-y-6">
         <section aria-labelledby="dia-titulo-secao" :class="sectionClass" class="space-y-3">
           <h2 id="dia-titulo-secao" :class="sectionTitleClass">{{ longDate(selected) }}</h2>
 

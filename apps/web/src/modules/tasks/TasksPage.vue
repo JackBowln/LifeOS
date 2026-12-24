@@ -758,20 +758,24 @@ const PRIORITY_OPTIONS = PRIORITIES
         role="region"
         aria-label="Colunas do Kanban"
         tabindex="0"
-        class="grid gap-3 overflow-x-auto md:grid-cols-5"
+        class="relative grid gap-3 overflow-x-auto md:grid-cols-5"
       >
         <section
           v-for="column in boardColumns"
           :key="column.status"
           :aria-labelledby="`coluna-${column.status}`"
           :data-status="column.status"
-          class="flex min-w-44 flex-col gap-2 overflow-clip rounded-lg bg-muted px-2 pb-3"
+          class="flex min-w-44 flex-col gap-2 rounded-2xl px-1 pb-3"
           :class="isOver(column.status) ? 'ring-2 ring-ring' : ''"
         >
-          <span aria-hidden="true" class="-mx-2 h-1 shrink-0" :class="COLOR_BAR[column.color]" />
+          <span
+            aria-hidden="true"
+            class="h-1 shrink-0 rounded-full"
+            :class="COLOR_BAR[column.color]"
+          />
           <h2
             :id="`coluna-${column.status}`"
-            class="flex min-w-0 items-center justify-between gap-2 px-1 font-display text-sm font-semibold"
+            class="flex min-w-0 items-center justify-between gap-2 px-1 text-sm font-semibold"
           >
             <span class="min-w-0 break-words">{{ columnTitle(column) }}</span>
             <span class="text-sm font-normal text-muted-foreground tabular-nums"
@@ -807,7 +811,7 @@ const PRIORITY_OPTIONS = PRIORITIES
             >
               <DropMarker :active="dropsBefore(column.status, task.id)" />
               <article
-                class="rounded-md border border-border bg-card text-sm transition-[opacity,transform] duration-150 motion-reduce:transition-none"
+                class="rounded-xl border border-transparent bg-card text-sm dark:border-border transition-[opacity,transform] duration-150 motion-reduce:transition-none"
                 :class="[
                   cardPrefs.density === 'compact' ? 'space-y-1 p-2' : 'space-y-2 p-2.5',
                   liftClass(task),
@@ -1095,13 +1099,14 @@ const PRIORITY_OPTIONS = PRIORITIES
 
       <div
         v-else-if="view === 'table' && listTasks.length > 0"
-        class="overflow-x-auto border-b border-border"
+        class="relative overflow-x-auto"
+        :class="sectionClass"
       >
         <table class="w-full text-left text-sm">
           <caption class="sr-only">
             Tarefas ativas, editáveis na própria tabela
           </caption>
-          <thead class="border-b-2 border-foreground text-sm">
+          <thead class="border-b border-border text-sm">
             <tr>
               <th scope="col" class="py-2 pr-3 font-medium">Tarefa</th>
               <th scope="col" class="py-2 pr-3 font-medium">Coluna</th>
@@ -1214,7 +1219,7 @@ const PRIORITY_OPTIONS = PRIORITIES
       <ul
         v-else-if="view !== 'table' && listTasks.length > 0"
         aria-label="Tarefas nesta visão"
-        :class="ruledListClass"
+        :class="[sectionClass, ruledListClass]"
       >
         <li
           v-for="task in listTasks"
@@ -1295,7 +1300,7 @@ const PRIORITY_OPTIONS = PRIORITIES
           </div>
         </li>
       </ul>
-      <div v-else :class="emptyClass">
+      <div v-else :class="[sectionClass, emptyClass]">
         <p>Nenhuma tarefa nesta visão.</p>
         <Button variant="outline" size="sm" @click="goToNewTask">
           <Plus class="size-4" aria-hidden="true" />

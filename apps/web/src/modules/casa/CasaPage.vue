@@ -751,7 +751,7 @@ const historySettlements = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Casa"
       description="Pessoas, lista de compras, divisão de despesas e acertos do espaço."
@@ -986,7 +986,7 @@ const historySettlements = computed(() =>
           <span v-if="!canEdit && item.state === 'bought'" class="text-muted-foreground">
             Comprado
           </span>
-          <span v-if="canEdit" class="flex gap-1">
+          <span v-if="canEdit" class="flex flex-wrap gap-1">
             <Button
               variant="ghost"
               size="sm"

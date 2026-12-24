@@ -212,7 +212,7 @@ async function changeState(
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Prática"
       description="Leitura e violão com sessões e progresso. Tudo fica privado na sua conta."
@@ -230,7 +230,7 @@ async function changeState(
         <li>
           <p class="text-xs text-muted-foreground">Minutos nos últimos {{ WINDOW_DAYS }} dias</p>
           <p
-            class="font-display text-3xl font-bold tracking-tight"
+            class="text-3xl font-bold tracking-tight"
             :class="weekMinutes === 0 ? 'text-muted-foreground' : ''"
           >
             {{ weekMinutes }}
@@ -239,7 +239,7 @@ async function changeState(
         <li>
           <p class="text-xs text-muted-foreground">Itens em andamento</p>
           <p
-            class="font-display text-3xl font-bold tracking-tight"
+            class="text-3xl font-bold tracking-tight"
             :class="activeItems.length === 0 ? 'text-muted-foreground' : ''"
           >
             {{ activeItems.length }}
@@ -248,7 +248,7 @@ async function changeState(
       </ul>
     </section>
 
-    <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-labelledby="pratica-registrar" :class="sectionClass" class="space-y-4">
         <h2 id="pratica-registrar" :class="sectionTitleClass">Registrar sessão</h2>
         <p v-if="activeItems.length === 0" :class="emptyClass">
@@ -422,7 +422,7 @@ async function changeState(
         <h2 id="pratica-itens" :class="sectionTitleClass">
           {{ VIEW_LABEL[view] }} ({{ visible.length }})
         </h2>
-        <div class="flex gap-2" role="group" aria-label="Mostrar">
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Mostrar">
           <Button
             v-for="option in Object.keys(VIEW_LABEL) as View[]"
             :key="option"

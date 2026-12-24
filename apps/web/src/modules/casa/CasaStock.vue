@@ -218,7 +218,7 @@ function reviewed(count: number): void {
   <p v-if="!casa.products" class="text-sm text-muted-foreground">
     O estoque não está disponível agora.
   </p>
-  <div v-else class="space-y-10">
+  <div v-else class="space-y-6">
     <section aria-labelledby="casa-estoque" :class="sectionClass" class="space-y-4">
       <h2 id="casa-estoque" :class="sectionTitleClass">Produtos e estoque</h2>
       <form v-if="canEdit" class="space-y-3" @submit.prevent="save">

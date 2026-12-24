@@ -1,27 +1,28 @@
 /*
  * Tokens semânticos do LifeOS (claro e escuro).
+ * O relevo vem de camadas (ADR-130): fundo, cartão, controle dentro do cartão e sobreposição.
  * Valores em hexadecimal para que o teste de contraste (tokens.test.ts) possa validá-los.
  * Componentes usam sempre o nome semântico (bg-primary), nunca a cor crua.
  */
 :root {
   color-scheme: light;
 
-  --background: #f7f8fa;
+  --background: #f2f2f7;
   --foreground: #161a23;
   --card: #ffffff;
   --card-foreground: #161a23;
   --popover: #ffffff;
   --popover-foreground: #161a23;
-  --muted: #eceff4;
+  --muted: #e8eaef;
   --muted-foreground: #4f5868;
   --primary: #0f6b64;
   --primary-foreground: #ffffff;
-  --secondary: #e4ebef;
+  --secondary: #dfe4ea;
   --secondary-foreground: #1e2a32;
   --accent: #dff3ef;
   --accent-foreground: #0b4a45;
-  --border: #d9dee6;
-  --input: #7f8a9b;
+  --border: #d8dce4;
+  --input: #778294;
   --ring: #0f6b64;
 
   /* Estados de feedback: texto/ícone e cor de preenchimento têm contraste próprio. */
@@ -42,31 +43,29 @@
   --hue-sky: #0369a1;
   --hue-violet: #6d28d9;
 
-  --radius: 0.5rem;
-
-  --font-title: 'Schibsted Grotesk Variable';
+  --radius: 0.75rem;
 }
 
 .dark {
   color-scheme: dark;
 
-  --background: #0e1116;
+  --background: #0a0b0f;
   --foreground: #e6e9ef;
-  --card: #161b22;
+  --card: #1e2127;
   --card-foreground: #e6e9ef;
-  --popover: #1a2029;
+  --popover: #262a31;
   --popover-foreground: #e6e9ef;
-  --muted: #1f2630;
-  --muted-foreground: #aab3c1;
-  --primary: #5eead4;
+  --muted: #2e323b;
+  --muted-foreground: #b3bac6;
+  --primary: #74cfc2;
   --primary-foreground: #0b1f1d;
-  --secondary: #242d39;
+  --secondary: #3b404b;
   --secondary-foreground: #dde4ee;
-  --accent: #13332f;
-  --accent-foreground: #99f6e4;
-  --border: #2b3441;
-  --input: #6b788b;
-  --ring: #5eead4;
+  --accent: #1c4540;
+  --accent-foreground: #aeeae0;
+  --border: #3a3f4a;
+  --input: #8a93a3;
+  --ring: #74cfc2;
 
   --destructive: #f87171;
   --destructive-foreground: #1a0a0a;

@@ -165,19 +165,19 @@ async function changeState(item: Document, state: 'active' | 'deleted'): Promise
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Documentos"
       description="Cadastre documentos com vencimento. Você recebe um aviso antes de vencer, na central de avisos."
     />
 
-    <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-labelledby="documentos-lista" :class="sectionClass" class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 id="documentos-lista" :class="sectionTitleClass">
             {{ showTrash ? 'Lixeira de documentos' : 'Seus documentos' }} ({{ visible.length }})
           </h2>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
               {{ showTrash ? 'Ver documentos' : 'Ver lixeira' }}
             </Button>
@@ -228,7 +228,7 @@ async function changeState(item: Document, state: 'active' | 'deleted'): Promise
               {{ statusText(item)
               }}<template v-if="item.expiryDate"> · vencimento {{ item.expiryDate }}</template>
             </p>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
               <template v-if="!showTrash">
                 <Button
                   variant="outline"

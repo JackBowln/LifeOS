@@ -10,12 +10,12 @@ export const buttonVariants = cva(
         secondary:
           'bg-secondary text-secondary-foreground hover:bg-secondary/80 active:bg-secondary/70',
         outline:
-          'border border-border bg-card hover:bg-accent hover:text-accent-foreground active:border-input',
+          'border border-border bg-card dark:bg-muted hover:bg-accent hover:text-accent-foreground active:border-input',
         ghost: 'hover:bg-muted hover:text-foreground active:bg-border',
         destructive:
           'bg-destructive text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/80',
         /** Aba (role="tab"): o estado vem de aria-selected. Contorno de foco para dentro, pois a barra rola. */
-        tab: 'rounded-none border-b-2 border-transparent text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 active:bg-muted aria-selected:border-primary aria-selected:text-foreground',
+        tab: 'rounded-lg text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 active:bg-border aria-selected:bg-card aria-selected:text-foreground aria-selected:shadow-sm dark:aria-selected:bg-secondary',
       },
       size: {
         sm: 'h-8 px-3 pointer-coarse:h-11',

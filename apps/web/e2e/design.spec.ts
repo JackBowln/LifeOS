@@ -2,7 +2,69 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { acionarBotao, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
 
-/** Folha pautada (ADR-091) nos demais módulos: nos dois temas, sem violação, sem seção em caixa e sem rolagem lateral. */
+/** Com `CAPTURA=<pasta>`, guarda a tela inteira em cada tema, para revisão a olho. */
+async function capturar(page: Page, tela: string, tema: string): Promise<void> {
+  if (!process.env.CAPTURA) return
+  const nome = tela.replace(/[^\p{L}\d]+/gu, '-').replace(/^-|-$/g, '')
+  const { name } = test.info().project
+  await page.screenshot({
+    path: `${process.env.CAPTURA}/${name}-${nome}-${tema}.png`,
+    fullPage: true,
+  })
+}
+
+/**
+ * Seções fora de um cartão e cartões dentro de cartão. Cartão é o que se vê: fundo próprio, canto
+ * arredondado e tamanho de bloco. Campo, botão e aba não contam.
+ */
+function cartoes(page: Page): Promise<{ soltas: string[]; aninhados: string[] }> {
+  return page.evaluate(() => {
+    const principal = document.querySelector('main') as HTMLElement
+    const nome = (el: Element) =>
+      `${el.tagName.toLowerCase()} ${el.getAttribute('aria-labelledby') ?? ''} ${el.className}`.slice(
+        0,
+        120,
+      )
+    const ehCartao = (el: Element) =>
+      el.classList.contains('bg-card') && parseFloat(getComputedStyle(el).borderTopLeftRadius) >= 12
+    const cartao = (el: Element | null): Element | null => {
+      for (let atual = el; atual && atual !== principal; atual = atual.parentElement)
+        if (ehCartao(atual)) return atual
+      return null
+    }
+    return {
+      soltas: [...principal.querySelectorAll('section:has(> h2:not(.sr-only))')]
+        .filter((el) => !cartao(el) && !el.querySelector('article') && !/coluna-/.test(nome(el)))
+        .map(nome),
+      aninhados: [...principal.querySelectorAll('.bg-card')]
+        .filter((el) => ehCartao(el) && cartao(el.parentElement))
+        .map(nome),
+    }
+  })
+}
+
+/**
+ * O que passa da largura da tela. A página corta o excesso (`overflow-x: clip`), então
+ * `scrollWidth` nunca acusa: mede a posição de cada elemento. Área com rolagem própria não conta.
+ */
+function foraDaTela(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const largura = document.documentElement.clientWidth
+    const temRolagem = (el: Element | null): boolean => {
+      for (let atual = el; atual && atual.tagName !== 'BODY'; atual = atual.parentElement)
+        if (getComputedStyle(atual).overflowX !== 'visible') return true
+      return false
+    }
+    return [...document.querySelectorAll('body *')]
+      .filter((el) => {
+        const { right, width } = el.getBoundingClientRect()
+        return width > 1 && right > largura + 1 && !temRolagem(el.parentElement)
+      })
+      .map((el) => `${el.tagName} ${el.id} ${(el.textContent ?? '').trim().slice(0, 40)}`)
+  })
+}
+
+/** Cartões sobre fundo suave (ADR-130) em todas as telas: nos dois temas e em três larguras. */
 async function conferir(page: Page, tela: string): Promise<void> {
   // Do topo: rolada, a página deixa botões meio cobertos pelo cabeçalho fixo e o axe os acusa.
   await page.evaluate(() => window.scrollTo(0, 0))
@@ -19,12 +81,31 @@ async function conferir(page: Page, tela: string): Promise<void> {
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze()
     expect(violations, `violações em ${tela}, tema ${colorScheme}`).toEqual([])
+    await capturar(page, tela, colorScheme)
   }
-  await expect(page.locator('main section.bg-card')).toHaveCount(0)
-  const sobra = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  const { soltas, aninhados } = await cartoes(page)
+  expect(soltas, `seção sem cartão em ${tela}`).toEqual([])
+  expect(aninhados, `cartão dentro de cartão em ${tela}`).toEqual([])
+
+  // Em milissegundos: com movimento reduzido, nada pode durar o bastante para ser visto.
+  const duracao = await page.evaluate(() =>
+    Math.max(
+      ...[...document.querySelectorAll('*')].flatMap((el) => {
+        const { animationDuration, transitionDuration } = getComputedStyle(el)
+        return `${animationDuration},${transitionDuration}`
+          .split(',')
+          .map((d) => parseFloat(d) * 1000)
+      }),
+    ),
   )
-  expect(sobra, `rolagem lateral em ${tela}`).toBeLessThanOrEqual(0)
+  expect(duracao, `animação com movimento reduzido em ${tela}`).toBeLessThan(1)
+
+  const original = page.viewportSize()
+  for (const width of [360, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect(await foraDaTela(page), `fora da tela em ${tela}, ${width} px`).toEqual([])
+  }
+  if (original) await page.setViewportSize(original)
 }
 
 /** O espaço demora um instante a ficar pronto; até lá os botões de gravar ficam desabilitados. */
@@ -39,6 +120,7 @@ async function abrir(page: Page, path: string): Promise<void> {
   await expect(
     page.locator('main p').filter({ hasText: /^\s*(Carregando|Preparando)/ }),
   ).toHaveCount(0)
+  await expect(page.getByTestId('skeleton')).toHaveCount(0, { timeout: 15_000 })
 }
 
 test.describe('Design comum a todos os módulos (LIFE-23)', () => {
@@ -48,8 +130,16 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
   })
 
   test('telas ainda vazias', async ({ page }) => {
-    test.setTimeout(120_000)
+    test.setTimeout(240_000)
     for (const path of [
+      '/hoje',
+      '/tarefas',
+      '/notas',
+      '/musica',
+      '/viagens',
+      '/mapas-mentais',
+      '/folgas',
+      '/locais',
       '/caixa-de-entrada',
       '/projetos',
       '/calendario',
@@ -180,5 +270,65 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
       await acionar(secoes.filter({ hasText: nome.trim() }))
       await conferir(page, `casa (${nome.trim()})`)
     }
+  })
+
+  test('tarefas, notas, música, viagens, mapas e Hoje com dados', async ({ page }) => {
+    test.setTimeout(180_000)
+    await abrir(page, '/tarefas')
+    await page.locator('#tarefa-titulo').fill('Comprar tinta para a sala')
+    await page.locator('#tarefa-prazo').fill(todayLisbon())
+    await acionar(page.getByRole('button', { name: 'Adicionar tarefa', exact: true }))
+    await expect(page.getByRole('status')).toHaveText(/Tarefa criada/)
+    const visoes = page.getByRole('tablist', { name: 'Visões de tarefas' }).getByRole('tab')
+    for (const nome of ['Kanban', 'Lista', 'Tabela', 'Lixeira']) {
+      await acionar(visoes.filter({ hasText: nome }))
+      await conferir(page, `tarefas (${nome})`)
+    }
+
+    await abrir(page, '/notas')
+    await page.getByRole('button', { name: 'Markdown', exact: true }).click()
+    await page.locator('#nota-titulo').fill('Obra')
+    await page.locator('#nota-corpo').fill('# Sala\n\n- [ ] medir a parede\n\n> pintar de branco')
+    await acionar(page.getByRole('button', { name: 'Salvar agora' }))
+    await page.getByRole('button', { name: 'Visual', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Sala' })).toBeVisible()
+    await conferir(page, 'notas com dados')
+    await acionar(page.getByRole('tab', { name: 'Diário privado' }))
+    await conferir(page, 'diário')
+
+    await abrir(page, '/viagens')
+    const editor = page.getByRole('region', { name: /^(Nova|Editar) viagem$/ })
+    await editor.getByLabel('Nome da viagem').fill('Fim de ano no Porto')
+    await editor.getByLabel('Ida').fill(todayLisbon(5))
+    await editor.getByLabel(/^Volta/).fill(todayLisbon(7))
+    await acionar(editor.getByRole('button', { name: 'Criar viagem' }))
+    await acionar(page.getByRole('button', { name: 'Roteiro de Fim de ano no Porto' }))
+    await expect(page.getByLabel('O que está planejado')).toBeVisible()
+    await conferir(page, 'viagem com roteiro')
+
+    await abrir(page, '/mapas-mentais')
+    await page.getByLabel('Nome do novo mapa').fill('Reforma')
+    await acionar(page.getByRole('button', { name: 'Criar mapa' }))
+    await page.getByLabel('Nova ideia', { exact: true }).fill('Cozinha')
+    await page.getByLabel('Nova ideia', { exact: true }).press('Enter')
+    await expect(page.getByRole('button', { name: 'Cozinha', exact: true })).toBeVisible()
+    await conferir(page, 'mapa aberto')
+
+    await abrir(page, '/musica')
+    await page.locator('#musica-titulo').fill('Canção de teste')
+    await acionar(page.getByRole('button', { name: 'Adicionar música' }))
+    await expect(page.getByRole('heading', { name: 'Canção de teste', level: 1 })).toBeVisible()
+    await page.getByRole('button', { name: 'Adicionar cifra' }).click()
+    await page.getByLabel('Cifra ou letra').fill('C     G7\nVerso inventado')
+    await page.getByLabel('Origem da cifra').fill('Teste')
+    await page.getByLabel('Licença da cifra').selectOption({ label: 'Feita por mim' })
+    await conferir(page, 'edição da música')
+    await acionar(page.getByRole('button', { name: 'Salvar música' }))
+    await expect(page.getByTestId('cifra')).toBeVisible()
+    await conferir(page, 'página da música')
+
+    await abrir(page, '/hoje')
+    await expect(page.getByText('Comprar tinta para a sala')).toBeVisible()
+    await conferir(page, 'hoje com dados')
   })
 })

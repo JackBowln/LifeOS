@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { getModule } from '@/modules/registry'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import ModuleIcon from '@/shared/ui/ModuleIcon.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
 import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
@@ -12,17 +13,12 @@ const module = computed(() => getModule(props.moduleId))
 </script>
 
 <template>
-  <div v-if="module" class="space-y-10">
+  <div v-if="module" class="space-y-6">
     <PageHeader :title="module.label" :description="module.description" />
 
-    <section aria-labelledby="planned-title" :class="sectionClass" class="text-card-foreground">
+    <section aria-labelledby="planned-title" :class="sectionClass">
       <div class="flex items-start gap-4">
-        <span
-          class="grid size-11 shrink-0 place-items-center rounded-md bg-accent text-accent-foreground"
-          aria-hidden="true"
-        >
-          <component :is="module.icon" class="size-5" />
-        </span>
+        <ModuleIcon :icon="module.icon" :hue="module.hue" size="lg" />
         <div class="space-y-2">
           <h2 id="planned-title" :class="sectionTitleClass">Ainda não disponível</h2>
           <p class="text-sm text-muted-foreground">

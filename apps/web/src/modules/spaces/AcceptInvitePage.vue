@@ -54,7 +54,7 @@ onMounted(accept)
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader title="Convite" description="Aceitar acesso a um espaço compartilhado." />
 
     <section :class="sectionClass" class="space-y-4" aria-live="polite">

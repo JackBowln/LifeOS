@@ -277,7 +277,7 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Hábitos"
       description="Hábitos diários, numéricos ou por duração. Dias fora da programação e pausas planejadas não quebram a sequência."
@@ -307,7 +307,7 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
             >{{ group.done }} de {{ group.habits.length }} feitos</span
           >
         </h3>
-        <ul class="grid gap-x-8 border-b border-border md:grid-cols-2">
+        <ul class="grid gap-x-8 md:grid-cols-2">
           <li
             v-for="habit in group.habits"
             :key="habit.id"
@@ -393,13 +393,13 @@ async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted
       </section>
     </section>
 
-    <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-labelledby="habitos-lista" :class="sectionClass" class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 id="habitos-lista" :class="sectionTitleClass">
             {{ VIEW_LABEL[view] }} ({{ visible.length }})
           </h2>
-          <div class="flex gap-2" role="group" aria-label="Mostrar">
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Mostrar">
             <Button
               v-for="option in Object.keys(VIEW_LABEL) as View[]"
               :key="option"

@@ -62,7 +62,7 @@ function setEnabled(ruleId: string, enabled: boolean): void {
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Automações e avisos"
       description="Avisos calculados a partir das seus registros, como tarefas, projetos e orçamentos. Nada sai do app."

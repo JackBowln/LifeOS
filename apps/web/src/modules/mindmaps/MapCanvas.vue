@@ -60,7 +60,7 @@ const onConnect = ({ source, target }: Connection) => emit('connect', source, ta
     <div
       role="group"
       aria-label="Desenho do mapa"
-      class="h-[60vh] min-h-80 overflow-hidden rounded-md border border-border bg-card"
+      class="h-[60vh] min-h-80 overflow-hidden rounded-md border border-border bg-background"
     >
       <VueFlow
         ref="flow"
@@ -86,7 +86,7 @@ const onConnect = ({ source, target }: Connection) => emit('connect', source, ta
           <Handle type="target" :position="Position.Left" />
           <button
             type="button"
-            class="block max-w-52 cursor-pointer rounded-md border bg-background px-3 py-2 text-left text-sm wrap-anywhere text-foreground"
+            class="block max-w-52 cursor-pointer rounded-md border bg-card px-3 py-2 text-left text-sm wrap-anywhere text-foreground"
             :class="id === selectedId ? 'border-primary ring-2 ring-primary' : 'border-input'"
             :aria-pressed="id === selectedId"
             @click="emit('select', id)"
@@ -110,7 +110,7 @@ const onConnect = ({ source, target }: Connection) => emit('connect', source, ta
 :deep(.vue-flow__handle) {
   width: 12px;
   height: 12px;
-  border: 2px solid var(--color-card);
+  border: 2px solid var(--color-background);
   border-radius: 50%;
   background: var(--color-primary);
 }

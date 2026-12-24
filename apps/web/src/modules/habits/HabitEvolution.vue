@@ -91,7 +91,7 @@ const rates = computed(() =>
           <h3 id="evolucao-mes" aria-live="polite" class="text-sm font-semibold">
             <span class="inline-block first-letter:uppercase">{{ monthTitle(month) }}</span>
           </h3>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"

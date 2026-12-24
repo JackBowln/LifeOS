@@ -84,7 +84,7 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Caixa de entrada"
       description="Capture rápido e decida depois: vire tarefa, arquive ou descarte."

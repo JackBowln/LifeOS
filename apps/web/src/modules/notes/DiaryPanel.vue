@@ -89,7 +89,7 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
 </script>
 
 <template>
-  <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+  <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
     <section aria-labelledby="diario-lista" :class="sectionClass" class="space-y-4">
       <div class="flex items-center justify-between gap-2">
         <h2 id="diario-lista" :class="sectionTitleClass">
@@ -128,9 +128,9 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
           class="space-y-2 px-3 py-3"
           :class="selectedId === entry.id ? 'bg-accent text-accent-foreground' : ''"
         >
-          <p class="font-display text-sm font-semibold tabular-nums">{{ entry.date }}</p>
+          <p class="text-sm font-semibold tabular-nums">{{ entry.date }}</p>
           <p class="line-clamp-3 whitespace-pre-line break-words text-sm">{{ entry.body }}</p>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <template v-if="!showTrash">
               <Button
                 variant="outline"

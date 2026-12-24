@@ -5,6 +5,7 @@ import { PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next'
 import { MODULE_GROUPS, MODULES, isAvailable } from '@/modules/registry'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { cn } from '@/shared/lib/cn'
+import ModuleIcon from '@/shared/ui/ModuleIcon.vue'
 import SpaceSwitcher from './SpaceSwitcher.vue'
 
 const preferences = usePreferencesStore()
@@ -64,9 +65,9 @@ function toggle(): void {
               :to="module.path"
               :title="collapsed ? module.label : undefined"
               :aria-label="collapsed ? module.label : undefined"
-              class="flex items-center gap-3 rounded-md px-2 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+              class="flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm text-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
             >
-              <component :is="module.icon" class="size-4 shrink-0" aria-hidden="true" />
+              <ModuleIcon :icon="module.icon" :hue="module.hue" />
               <span
                 v-if="!collapsed"
                 class="flex min-w-0 flex-1 items-center justify-between gap-2"

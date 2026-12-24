@@ -220,7 +220,7 @@ const projectsByStatus = computed(
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Projetos"
       description="Objetivos com prazo. O progresso é o de tarefas concluídas do projeto."
@@ -350,7 +350,7 @@ const projectsByStatus = computed(
           <span class="min-w-0 truncate"
             >{{ template.name }} · {{ template.tasks.length }} tarefas</span
           >
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -392,17 +392,14 @@ const projectsByStatus = computed(
     <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">
       Carregando projetos…
     </p>
-    <p v-else-if="active.length === 0" :class="emptyClass">
+    <p v-else-if="active.length === 0" :class="[sectionClass, emptyClass]">
       Nenhum projeto ainda. Crie um acima e vincule tarefas a ele.
     </p>
 
-    <ul
-      v-else-if="projectView === 'cards'"
-      class="grid gap-x-8 border-b border-border md:grid-cols-2"
-    >
-      <li v-for="project in active" :key="project.id" class="space-y-3 border-t border-border py-5">
+    <ul v-else-if="projectView === 'cards'" class="grid gap-4 md:grid-cols-2">
+      <li v-for="project in active" :key="project.id" :class="sectionClass" class="space-y-3">
         <div class="flex items-start justify-between gap-3">
-          <h2 class="min-w-0 font-display text-lg font-semibold tracking-tight break-words">
+          <h2 class="min-w-0 text-lg font-semibold tracking-tight break-words">
             {{ project.title }}
           </h2>
           <span class="shrink-0 text-xs text-muted-foreground">{{
@@ -488,13 +485,13 @@ const projectsByStatus = computed(
       role="region"
       aria-label="Colunas de projetos"
       tabindex="0"
-      class="grid gap-3 overflow-x-auto md:grid-cols-4"
+      class="relative grid gap-3 overflow-x-auto md:grid-cols-4"
     >
       <section
         v-for="option in PROJECT_STATUSES"
         :key="option"
         :aria-labelledby="`projeto-coluna-${option}`"
-        class="flex min-w-56 flex-col gap-2 rounded-lg bg-muted p-3"
+        class="flex min-w-56 flex-col gap-2"
       >
         <h2
           :id="`projeto-coluna-${option}`"
@@ -514,7 +511,7 @@ const projectsByStatus = computed(
         <article
           v-for="project in projectsByStatus[option]"
           :key="project.id"
-          class="space-y-2 rounded-md border border-border bg-card p-3 text-sm"
+          class="space-y-2 rounded-xl border border-transparent bg-card p-3 text-sm dark:border-border"
         >
           <h3 class="break-words font-medium">{{ project.title }}</h3>
           <p class="text-xs text-muted-foreground">{{ progressText(project) }}</p>
@@ -541,7 +538,7 @@ const projectsByStatus = computed(
       </section>
     </div>
 
-    <div v-else-if="projectView === 'timeline'" class="space-y-4">
+    <div v-else-if="projectView === 'timeline'" :class="sectionClass" class="space-y-4">
       <p class="text-xs text-muted-foreground">
         De {{ timelineRange.start }} até {{ timelineRange.end }}. A linha vermelha marca hoje.
       </p>
@@ -576,7 +573,7 @@ const projectsByStatus = computed(
       </p>
     </div>
 
-    <div v-else class="overflow-x-auto border-y border-border">
+    <div v-else :class="sectionClass" class="relative overflow-x-auto">
       <table class="w-full text-left text-sm">
         <caption class="sr-only">
           Projetos ativos

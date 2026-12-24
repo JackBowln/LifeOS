@@ -12,7 +12,6 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/schibsted-grotesk": "5.3.1",
     "@lifeos/contracts": "workspace:*",
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-image": "3.35.3",

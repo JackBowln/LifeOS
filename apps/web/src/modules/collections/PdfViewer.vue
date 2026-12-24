@@ -24,6 +24,7 @@ import { usePdfAnnotations } from '@/core/attachments/usePdfAnnotations'
 import { findInText, type TextRange } from '@/core/notes/note-find'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
+import { subsectionClass } from '@/shared/ui/section.variants'
 import PdfAnnotations from './PdfAnnotations.vue'
 
 /**
@@ -320,10 +321,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section
-    :aria-label="`Leitor de ${attachment.name}`"
-    class="space-y-3 rounded-md border border-border p-3"
-  >
+  <section :aria-label="`Leitor de ${attachment.name}`" :class="subsectionClass" class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="break-all text-sm font-medium">{{ attachment.name }}</p>
       <Button variant="ghost" size="sm" @click="emit('close')">Fechar leitor</Button>

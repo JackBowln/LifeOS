@@ -210,7 +210,7 @@ function expiryLabel(iso: string): string {
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Espaços"
       description="Espaços separam o que é seu do que você compartilha. Espaços pessoais nunca são compartilhados."
@@ -246,7 +246,7 @@ function expiryLabel(iso: string): string {
               {{ roleLabel(space.role) }}
             </p>
           </div>
-          <div class="flex gap-2">
+          <div class="flex flex-wrap gap-2">
             <Button
               v-if="space.id !== active?.id"
               variant="outline"
@@ -396,7 +396,7 @@ function expiryLabel(iso: string): string {
                 :class="fieldClass"
                 @focus="($event.target as HTMLInputElement).select()"
               />
-              <div class="flex gap-2">
+              <div class="flex flex-wrap gap-2">
                 <Button variant="outline" @click="copyInviteLink">Copiar</Button>
                 <Button variant="ghost" :disabled="busy" @click="revokeInvite">Revogar</Button>
               </div>

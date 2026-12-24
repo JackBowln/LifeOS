@@ -77,7 +77,7 @@ const toneText = computed(() => {
       <template v-for="(line, index) in lines" :key="index">
         <h3
           v-if="line.kind === 'section'"
-          class="pt-3 pb-1 font-display text-sm font-semibold text-muted-foreground"
+          class="pt-3 pb-1 text-sm font-semibold text-muted-foreground"
         >
           {{ line.text }}
         </h3>

@@ -776,7 +776,7 @@ onBeforeUnmount(() => {
     <div ref="frame" class="relative">
       <EditorContent
         :editor="editor"
-        class="rounded-md border border-input bg-card focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
+        class="rounded-md border border-input bg-card dark:bg-muted focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
       />
       <p
         v-if="editor.isEmpty"
@@ -830,7 +830,6 @@ onBeforeUnmount(() => {
   margin-top: 0.75rem;
 }
 .note-doc :is(h1, h2, h3, h4, h5, h6) {
-  font-family: var(--font-title), var(--font-sans);
   font-weight: 650;
   line-height: 1.25;
   /* O índice não pode levar o título para trás do cabeçalho e da barra fixa. */

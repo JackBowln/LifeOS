@@ -145,7 +145,7 @@ function isTileId(id: TodayWidgetId): id is TileId {
   return id in TILE_ITEMS
 }
 
-/** Um ícone por bloco, sempre ao lado do nome (ADR-091). */
+/** Um ícone por bloco, sempre ao lado do nome (ADR-130). */
 const BLOCK_ICON: Record<TodayWidgetId, typeof Sun> = {
   atrasadas: TriangleAlert,
   hoje: Sun,
@@ -214,7 +214,7 @@ const preferenceRows = computed(() => [
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-6">
     <PageHeader :title="`${greeting}!`" :description="dateLabel">
       <template #actions>
         <RouterLink
@@ -240,7 +240,7 @@ const preferenceRows = computed(() => [
     <p v-if="!work.ready" role="status" class="sr-only">Carregando seus dados…</p>
     <p v-else-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
 
-    <div class="grid grid-cols-2 gap-x-6 gap-y-8 md:grid-cols-4">
+    <div class="grid grid-cols-2 gap-3 md:gap-4 md:grid-cols-4">
       <template v-for="block in blocks" :key="block.id">
         <Skeleton
           v-if="!work.ready && (block.tile || block.id === 'urgentes')"
@@ -266,7 +266,7 @@ const preferenceRows = computed(() => [
             {{ TODAY_WIDGET_LABEL[block.id] }}
           </h2>
           <p
-            class="mt-2 font-display text-5xl font-bold tracking-tight tabular-nums"
+            class="mt-2 text-5xl font-bold tracking-tight tabular-nums"
             :class="figureTone(block.id, block.tile.value)"
             :data-testid="`widget-${block.id}`"
           >
@@ -519,7 +519,7 @@ const preferenceRows = computed(() => [
                 <span>Largura dupla</span>
               </label>
             </div>
-            <div class="flex gap-1">
+            <div class="flex flex-wrap gap-1">
               <Button
                 variant="ghost"
                 size="sm"

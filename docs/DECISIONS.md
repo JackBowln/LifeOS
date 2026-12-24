@@ -829,6 +829,8 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 
 ## ADR-091 — Folha pautada: o design de Hoje, Notas, Música e Kanban
 
+> Substituída pela ADR-130.
+
 - O skill Hallmark (v2.0.0) foi executado em 2026-12-22, no modo `redesign`, profundidade completa, escopo de aplicativo: leitura do projeto, `sloplint` e capturas de antes, redesenho, `sloplint` e capturas de depois. Conservados: links, campos, ids, ações, rotas, a marca verde-petróleo e a barra lateral.
 - **Hierarquia:** título da página em 30/36 px, título de seção em 18 px e número de destaque em 48 px usam Schibsted Grotesk (licença OFL, servida pelo próprio site e guardada para uso offline). O resto usa a fonte do sistema: 14 px no texto e 12 px nos metadados. Campos têm 16 px no celular, para o iOS não ampliar a tela.
 - **Superfícies:** uma linha forte de 2 px abre cada seção, sem caixa (`sectionClass`). Fios separam itens de lista (`ruledListClass`). Fundo `muted` marca coluna, painel e estado vazio. Cartão com borda fica só para o que se move, como no Kanban. Nunca cartão dentro de cartão.
@@ -1020,6 +1022,8 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Publicar:** as regras antes do site. Com as regras antigas, a gravação sem título é recusada e a cópia continua no dispositivo. Uma aba aberta com a versão antiga do site não reconhece nota sem título até ser recarregada.
 
 ## ADR-109 — Folha pautada em todos os módulos
+
+> Substituída pela ADR-130.
 
 - A composição da ADR-091 vale agora para todas as telas: seção aberta por linha forte, listas com fios, estado vazio com fundo `muted`, abas com a variante `tab` e campos comuns. Nenhum campo, id, ação ou rota mudou.
 - **Item selecionado** numa lista usa o fundo de destaque, como em Notas, e não mais um anel em volta.
@@ -1237,4 +1241,18 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Capotraste, e não acorde simplificado:** a sugestão é a menor casa, de 1 a 7, que deixa menos acordes fora de uma lista de 14 fáceis. A cifra passa a mostrar as formas a fazer, com o aviso de que o som não muda. A harmonia continua a mesma.
 - **Desenho em SVG próprio**, com o texto equivalente da 6ª à 1ª corda.
 - **Limites:** violão em afinação padrão, para destros; sem outras posições nem som. `º` mostra a tríade diminuta, e C9 é lido como dominante com nona, embora algumas cifras brasileiras usem os dois com outro sentido. Sem internet, a cifra aparece sem os desenhos.
+- **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-130 — Cartões sobre fundo suave e tema escuro em camadas
+
+Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúdo das telas continua valendo.
+
+- **Cada assunto fica em um cartão** (`sectionClass`): canto de 16 px, 16 px de preenchimento no celular e 20 px a partir de 768 px, com 24 px entre cartões. Não há mais linha grossa no topo das seções. Os nomes das classes comuns foram mantidos.
+- **Cartão não entra em cartão.** Uma parte dentro dele usa `subsectionClass`, separada por um fio. As colunas do Kanban perderam o fundo, porque os cartões já são as tarefas.
+- **O relevo vem de camadas de cor**, e não de sombra: fundo, cartão, controle dentro do cartão e sobreposição. No escuro, cada degrau tem pelo menos 1,2:1, conferido em `tokens.test.ts`, e o cartão ganha uma borda sutil. No claro, o cartão branco fica sobre cinza-claro (pelo menos 1,1:1), sem borda.
+- **O verde-petróleo marca só ação, seleção e link.** No escuro ele perdeu saturação, para não cansar em áreas grandes.
+- **A fonte é a do aparelho em tudo**; a Schibsted Grotesk saiu das dependências. No celular, o texto `text-sm` passa de 14 para 15 px.
+- **Cada módulo tem uma cor de ícone** no menu (`hue`, no registro de módulos), só para reconhecimento: o nome está sempre junto.
+- **O teste mede a posição dos elementos**, e não `scrollWidth`: a página corta o que passa da largura, então a medida antiga nunca acusava erro.
+- **Limites:** navegação, diálogos e a ordem do conteúdo não mudam aqui (LIFE-97 a 103).
 - **Publicação:** só o site; regras e funções não mudam.

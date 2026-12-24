@@ -7,6 +7,7 @@ import { LICENSE_LABEL } from '@/core/music/songs.logic'
 import { useSongsStore } from '@/core/music/songs.store'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import { sectionClass } from '@/shared/ui/section.variants'
 
 /** Edição da música. Guarda a versão aberta: mudança feita em outra aba vira aviso, não sobrescrita. */
 const props = defineProps<{ song: Song; focusChart: boolean }>()
@@ -57,7 +58,13 @@ onMounted(() => (props.focusChart ? chartField : titleField).value?.focus())
 </script>
 
 <template>
-  <form class="max-w-3xl space-y-4" novalidate aria-label="Editar música" @submit.prevent="save">
+  <form
+    :class="sectionClass"
+    class="max-w-3xl space-y-4"
+    novalidate
+    aria-label="Editar música"
+    @submit.prevent="save"
+  >
     <div class="grid gap-4 sm:grid-cols-2">
       <div class="space-y-1">
         <label for="editar-titulo" class="text-sm font-medium">Título</label>

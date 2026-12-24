@@ -19,6 +19,7 @@ import {
 } from '@/core/work/board-columns'
 import { STATUS_LABEL } from '@/core/work/work.logic'
 import Button from '@/shared/ui/Button.vue'
+import { sectionClass } from '@/shared/ui/section.variants'
 import { fieldClass } from '@/shared/ui/field.variants'
 
 // Cada alteração é gravada na hora, pela conta. Todos os controles são usáveis só com teclado.
@@ -51,10 +52,8 @@ function restoreDefault(): void {
 </script>
 
 <template>
-  <section aria-labelledby="colunas-titulo" class="space-y-3 rounded-lg bg-muted p-4">
-    <h2 id="colunas-titulo" class="font-display text-lg font-semibold tracking-tight">
-      Colunas do quadro
-    </h2>
+  <section aria-labelledby="colunas-titulo" :class="sectionClass" class="space-y-3">
+    <h2 id="colunas-titulo" class="text-lg font-semibold tracking-tight">Colunas do quadro</h2>
     <p class="text-sm text-muted-foreground">
       Nome, cor, ordem, visibilidade e limite de trabalho em andamento. Listas, prazos e a escolha
       de estado de cada tarefa continuam com os nomes padrão.

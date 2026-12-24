@@ -80,7 +80,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Música"
       description="Suas músicas com cifra e letra, o que toca no Spotify e o histórico do ListenBrainz."
@@ -150,7 +150,7 @@ onMounted(() => {
                 {{ SPOTIFY_STATE_LABEL[music.spotify.state] }}
               </p>
               <template v-if="music.spotify.track">
-                <p class="font-display text-3xl font-bold tracking-tight text-balance break-words">
+                <p class="text-3xl font-bold tracking-tight text-balance break-words">
                   {{ music.spotify.track.name }}
                 </p>
                 <div class="flex items-center gap-3 py-1 text-sm">
@@ -264,7 +264,7 @@ onMounted(() => {
           </a>
 
           <div v-if="music.recent?.connected && !music.recent.issue" class="space-y-2 pt-4">
-            <h3 class="font-display text-base font-semibold">Recentes</h3>
+            <h3 class="text-base font-semibold">Recentes</h3>
             <ol
               v-if="music.recent.items.length"
               class="divide-y divide-border border-y border-border text-sm"
@@ -360,13 +360,13 @@ onMounted(() => {
           </div>
           <div>
             <dt class="text-muted-foreground">Escutas carregadas</dt>
-            <dd class="font-display text-3xl font-bold tracking-tight tabular-nums">
+            <dd class="text-3xl font-bold tracking-tight tabular-nums">
               {{ music.listens.length }}
             </dd>
           </div>
           <div>
             <dt class="text-muted-foreground">Artistas diferentes</dt>
-            <dd class="font-display text-3xl font-bold tracking-tight tabular-nums">
+            <dd class="text-3xl font-bold tracking-tight tabular-nums">
               {{ artistCount }}
             </dd>
           </div>
@@ -377,7 +377,7 @@ onMounted(() => {
         </p>
       </section>
 
-      <div class="grid gap-x-6 gap-y-10 md:grid-cols-2">
+      <div class="grid items-start gap-6 md:grid-cols-2">
         <section aria-labelledby="musica-artistas" :class="sectionClass" class="space-y-2">
           <h2 id="musica-artistas" :class="sectionTitleClass">
             <ListMusic aria-hidden="true" />Artistas mais tocados

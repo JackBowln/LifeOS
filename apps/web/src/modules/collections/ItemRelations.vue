@@ -7,7 +7,7 @@ import { isRelated, relatedItems } from '@/core/organization/relations'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
-import { ruledListClass } from '@/shared/ui/section.variants'
+import { ruledListClass, subsectionClass } from '@/shared/ui/section.variants'
 
 /** Itens relacionados, de qualquer coleção do espaço (ADR-115). Grava na hora, fora do formulário. */
 const props = defineProps<{ item: Item }>()
@@ -52,10 +52,7 @@ async function relate(other: Item): Promise<void> {
 </script>
 
 <template>
-  <section
-    aria-labelledby="relacionados-titulo"
-    class="space-y-3 rounded-md border border-border p-3"
-  >
+  <section aria-labelledby="relacionados-titulo" :class="subsectionClass" class="space-y-3">
     <h4 id="relacionados-titulo" class="text-sm font-medium">Itens relacionados</h4>
     <Skeleton
       v-if="!organization.loaded.spaceItems"

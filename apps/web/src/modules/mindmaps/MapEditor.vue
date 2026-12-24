@@ -123,7 +123,7 @@ onBeforeUnmount(() => {
       </div>
       <form class="min-w-0 space-y-1" @submit.prevent="addLoose">
         <label for="mapa-ideia" class="text-sm font-medium">Nova ideia</label>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <input
             id="mapa-ideia"
             v-model="newIdea"

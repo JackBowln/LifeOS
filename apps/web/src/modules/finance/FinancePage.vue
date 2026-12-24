@@ -163,7 +163,7 @@ async function toggle(transaction: Transaction): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Finanças"
       description="Lançamentos em centavos, só na sua conta. Divisão de despesas entre pessoas ainda não está disponível."
@@ -190,19 +190,19 @@ async function toggle(transaction: Transaction): Promise<void> {
       <dl v-else class="grid gap-x-8 gap-y-4 sm:grid-cols-3">
         <div>
           <dt class="text-xs text-muted-foreground">Receitas</dt>
-          <dd class="font-display text-3xl font-bold tracking-tight">
+          <dd class="text-3xl font-bold tracking-tight">
             {{ money(summary.incomeCents) }}
           </dd>
         </div>
         <div>
           <dt class="text-xs text-muted-foreground">Despesas</dt>
-          <dd class="font-display text-3xl font-bold tracking-tight">
+          <dd class="text-3xl font-bold tracking-tight">
             {{ money(summary.expenseCents) }}
           </dd>
         </div>
         <div>
           <dt class="text-xs text-muted-foreground">Saldo</dt>
-          <dd class="font-display text-3xl font-bold tracking-tight">
+          <dd class="text-3xl font-bold tracking-tight">
             {{ money(summary.balanceCents) }}
           </dd>
         </div>

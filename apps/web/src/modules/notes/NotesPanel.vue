@@ -57,6 +57,7 @@ import {
   ruledListClass,
   sectionClass,
   sectionTitleClass,
+  subsectionClass,
 } from '@/shared/ui/section.variants'
 import NoteEditor from './NoteEditor.vue'
 import NoteExport from './NoteExport.vue'
@@ -521,7 +522,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="grid grid-cols-1 gap-x-8 gap-y-10"
+    class="grid grid-cols-1 items-start gap-6"
     :class="ui.focusMode ? 'mx-auto max-w-3xl' : 'lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]'"
   >
     <section
@@ -535,7 +536,7 @@ onBeforeUnmount(() => {
           {{ showTrash ? 'Lixeira de notas' : 'Notas' }} ({{ visible.length }})
         </h2>
         <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
             <Trash2 v-if="!showTrash" class="size-4" aria-hidden="true" />
             {{ showTrash ? 'Ver notas' : 'Ver lixeira' }}
@@ -641,7 +642,8 @@ onBeforeUnmount(() => {
       <section
         v-if="visibleDrafts.length && !ui.focusMode"
         aria-labelledby="notas-rascunhos"
-        class="space-y-2 rounded-lg bg-muted p-4"
+        :class="subsectionClass"
+        class="space-y-2"
       >
         <h3 id="notas-rascunhos" class="text-sm font-semibold">Rascunhos neste dispositivo</h3>
         <ul class="space-y-2 text-sm">
@@ -656,7 +658,7 @@ onBeforeUnmount(() => {
                 ({{ draft.isNew ? 'não salvo na conta' : 'mais recente que a versão salva' }})
               </span>
             </span>
-            <span class="flex gap-2">
+            <span class="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" @click="restoreDraft(draft)">Restaurar</Button>
               <Button variant="ghost" size="sm" @click="discardDraft(draft)">Descartar</Button>
             </span>
@@ -672,7 +674,7 @@ onBeforeUnmount(() => {
             v-model="form.title"
             type="text"
             :class="fieldClass"
-            class="font-display font-semibold"
+            class="font-semibold"
             maxlength="200"
           />
         </div>
@@ -692,7 +694,7 @@ onBeforeUnmount(() => {
               >Texto (Markdown)</label
             >
             <span v-else id="nota-corpo-rotulo" class="text-sm font-medium">Texto</span>
-            <div role="group" aria-label="Modo do editor" class="flex gap-1">
+            <div role="group" aria-label="Modo do editor" class="flex flex-wrap gap-1">
               <Button
                 v-for="option in [
                   { value: 'visual', label: 'Visual' },
@@ -788,13 +790,13 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div v-if="view.status === 'failed'" class="flex gap-2">
+        <div v-if="view.status === 'failed'" class="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" @click="saveNow">
             Tentar novamente
           </Button>
         </div>
 
-        <div v-if="view.status === 'trashed'" class="flex gap-2">
+        <div v-if="view.status === 'trashed'" class="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" @click="saveMineAsCopy">
             Salvar como nota nova
           </Button>

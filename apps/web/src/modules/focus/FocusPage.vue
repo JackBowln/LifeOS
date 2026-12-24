@@ -278,7 +278,7 @@ function disabled(): boolean {
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Foco"
       description="Blocos de foco e pausas. O cronômetro continua certo mesmo se você recarregar a página ou suspender o aparelho."
@@ -293,7 +293,8 @@ function disabled(): boolean {
     <section
       v-if="notifications === 'default'"
       aria-labelledby="foco-aviso"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-muted p-4"
+      :class="sectionClass"
+      class="flex flex-wrap items-center justify-between gap-3"
     >
       <h2 id="foco-aviso" class="text-sm font-medium">Quer um aviso ao terminar o bloco?</h2>
       <Button variant="outline" size="sm" @click="askNotifications">Permitir avisos</Button>
@@ -310,10 +311,7 @@ function disabled(): boolean {
           <p v-if="linkText(focus.active)" class="text-sm wrap-anywhere text-muted-foreground">
             {{ linkText(focus.active) }}
           </p>
-          <p
-            class="font-display text-5xl font-bold tracking-tight tabular-nums"
-            aria-label="Tempo restante"
-          >
+          <p class="text-5xl font-bold tracking-tight tabular-nums" aria-label="Tempo restante">
             {{ clock }}
           </p>
           <p class="text-sm text-muted-foreground">

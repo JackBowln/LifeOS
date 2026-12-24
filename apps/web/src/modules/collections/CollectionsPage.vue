@@ -56,6 +56,7 @@ import {
   ruledListClass,
   sectionClass,
   sectionTitleClass,
+  subsectionClass,
 } from '@/shared/ui/section.variants'
 import CollectionIoPanel from './CollectionIoPanel.vue'
 import AttachmentField from './AttachmentField.vue'
@@ -852,7 +853,7 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Coleções"
       description="Inventários com campos próprios: LPs, livros, equipamentos e o que mais você quiser guardar."
@@ -1202,7 +1203,10 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
                 {{ option }}
               </option>
             </select>
-            <div v-else-if="field.type === 'number' || field.type === 'date'" class="flex gap-2">
+            <div
+              v-else-if="field.type === 'number' || field.type === 'date'"
+              class="flex flex-wrap gap-2"
+            >
               <input
                 :id="`filtro-${field.key}`"
                 v-model="filters[field.key]"
@@ -1246,7 +1250,7 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
           </div>
           <div class="space-y-1">
             <span id="colecao-visao" class="text-sm font-medium">Visão</span>
-            <div role="group" aria-labelledby="colecao-visao" class="flex gap-1">
+            <div role="group" aria-labelledby="colecao-visao" class="flex flex-wrap gap-1">
               <Button
                 v-for="option in VIEWS"
                 :key="option.value"
@@ -1297,7 +1301,7 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
           tabindex="0"
           role="region"
           aria-label="Tabela de itens"
-          class="relative overflow-x-auto border-y border-border"
+          class="relative overflow-x-auto"
         >
           <table class="w-full min-w-[32rem] text-left text-sm">
             <caption class="sr-only">
@@ -1407,12 +1411,8 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
             <h3 v-if="groupKey" class="text-sm font-semibold">
               {{ group.label }} ({{ group.total }})
             </h3>
-            <ul class="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-              <li
-                v-for="item in group.items"
-                :key="item.id"
-                class="flex min-w-0 flex-col gap-2 border-t border-border pt-3"
-              >
+            <ul class="grid gap-x-5 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+              <li v-for="item in group.items" :key="item.id" class="flex min-w-0 flex-col gap-2">
                 <template v-if="hasImageField || item.photos.length > 0">
                   <AttachmentThumb
                     v-for="thumb in thumbsOf(item)"
@@ -1450,8 +1450,8 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
         <section
           v-if="canEdit"
           aria-labelledby="item-formulario"
-          :class="sectionClass"
-          class="mt-10 space-y-4"
+          :class="subsectionClass"
+          class="space-y-4"
         >
           <h3 id="item-formulario" class="text-base font-semibold">
             {{ editingItemId ? 'Editar item' : 'Adicionar item' }}
@@ -1572,7 +1572,8 @@ watch([linkedItemId, () => organization.loaded.items], async ([id, ready]) => {
             <section
               v-if="barcodeField"
               aria-labelledby="catalogo-titulo"
-              class="space-y-3 rounded-md border border-border p-3"
+              :class="subsectionClass"
+              class="space-y-3"
             >
               <h4 id="catalogo-titulo" class="text-sm font-medium">Buscar no catálogo</h4>
               <BarcodeScanner @detected="onScanned" />

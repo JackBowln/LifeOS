@@ -17,6 +17,7 @@ import { useMusicStore } from '@/core/music/music.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { formatDateTime } from '@/shared/lib/format'
 import Button from '@/shared/ui/Button.vue'
+import { subsectionClass } from '@/shared/ui/section.variants'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 
 /**
@@ -138,7 +139,7 @@ onMounted(load)
 </script>
 
 <template>
-  <section :aria-labelledby="`${provider}-titulo`" class="space-y-3 border-t border-border pt-4">
+  <section :aria-labelledby="`${provider}-titulo`" :class="subsectionClass" class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h3 :id="`${provider}-titulo`" class="text-sm font-medium">{{ label }}</h3>
       <span v-if="phase === 'ready'" class="rounded-sm px-2 text-xs" :class="badge.tone">{{

@@ -41,13 +41,13 @@ const timeZoneChoices = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Configurações"
       description="Preferências deste dispositivo. Salvas automaticamente."
     />
 
-    <form class="space-y-8" @submit.prevent>
+    <form class="space-y-6" @submit.prevent>
       <AccountSection />
 
       <OfflineSection />

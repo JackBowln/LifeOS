@@ -241,7 +241,7 @@ async function changeState(
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Carreira"
       description="Candidaturas, follow-ups e taxa de retorno. Você registra o que aconteceu: nada é enviado para empresas."
@@ -259,7 +259,7 @@ async function changeState(
         <li>
           <p class="text-xs text-muted-foreground">Em aberto</p>
           <p
-            class="font-display text-3xl font-bold tracking-tight"
+            class="text-3xl font-bold tracking-tight"
             :class="openCount === 0 ? 'text-muted-foreground' : ''"
           >
             {{ openCount }}
@@ -268,7 +268,7 @@ async function changeState(
         <li>
           <p class="text-xs text-muted-foreground">Follow-ups devidos</p>
           <p
-            class="font-display text-3xl font-bold tracking-tight"
+            class="text-3xl font-bold tracking-tight"
             :class="due.length === 0 ? 'text-muted-foreground' : ''"
           >
             {{ due.length }}
@@ -276,7 +276,7 @@ async function changeState(
         </li>
         <li>
           <p class="text-xs text-muted-foreground">Taxa de retorno ({{ RATE_DAYS }} dias)</p>
-          <p class="font-display text-lg font-semibold">{{ rateText() }}</p>
+          <p class="text-lg font-semibold">{{ rateText() }}</p>
         </li>
       </ul>
     </section>
@@ -312,7 +312,7 @@ async function changeState(
       </ul>
     </section>
 
-    <div class="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-labelledby="carreira-funil" :class="sectionClass" class="space-y-3">
         <h2 id="carreira-funil" :class="sectionTitleClass">Funil em aberto</h2>
         <p v-if="funnelRows.length === 0" :class="emptyClass">Nenhuma candidatura em aberto.</p>
@@ -480,7 +480,7 @@ async function changeState(
         <h2 id="carreira-lista" :class="sectionTitleClass">
           {{ VIEW_LABEL[view] }} ({{ visible.length }})
         </h2>
-        <div class="flex gap-2" role="group" aria-label="Mostrar">
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Mostrar">
           <Button
             v-for="option in Object.keys(VIEW_LABEL) as View[]"
             :key="option"

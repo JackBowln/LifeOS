@@ -81,7 +81,7 @@ const countText = (map: MindMap) =>
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Mapas mentais"
       description="Ideias ligadas entre si, em desenho ou em lista. Quem participa do espaço ativo vê os mapas dele."

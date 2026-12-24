@@ -156,7 +156,7 @@ async function remove(id: string): Promise<void> {
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <section aria-labelledby="casa-relatorio" :class="sectionClass" class="space-y-6">
       <h2 id="casa-relatorio" :class="sectionTitleClass">Relatório de gastos</h2>
       <div class="flex flex-wrap gap-3">

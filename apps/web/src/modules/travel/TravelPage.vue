@@ -127,7 +127,7 @@ async function setState(trip: Trip, state: 'active' | 'deleted'): Promise<void> 
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
     <PageHeader
       title="Viagens"
       description="Datas, locais, roteiro por dia e orçamento. Quem participa do espaço ativo vê as viagens dele."

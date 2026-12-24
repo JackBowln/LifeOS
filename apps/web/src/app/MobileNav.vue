@@ -13,6 +13,7 @@ import {
   DialogTrigger,
 } from 'reka-ui'
 import { MODULE_GROUPS, MODULES, MOBILE_PRIMARY_MODULES, isAvailable } from '@/modules/registry'
+import ModuleIcon from '@/shared/ui/ModuleIcon.vue'
 import { cn } from '@/shared/lib/cn'
 
 const moreOpen = ref(false)
@@ -50,7 +51,7 @@ const moreItems = computed(() => MODULES.filter((m) => !m.mobilePrimary))
           <DialogPortal>
             <DialogOverlay class="fixed inset-0 z-50 bg-black/40" />
             <DialogContent
-              class="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-xl border-t border-border bg-popover p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-popover-foreground shadow-xl"
+              class="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-border bg-popover p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-popover-foreground shadow-xl"
             >
               <div class="mx-auto mb-4 h-1 w-10 rounded-full bg-border" aria-hidden="true" />
               <DialogTitle class="text-base font-semibold">Todos os módulos</DialogTitle>
@@ -70,9 +71,9 @@ const moreItems = computed(() => MODULES.filter((m) => !m.mobilePrimary))
                       <DialogClose as-child>
                         <RouterLink
                           :to="module.path"
-                          class="flex min-h-11 items-center gap-2 rounded-md border border-border px-3 text-sm hover:bg-muted"
+                          class="flex min-h-11 items-center gap-2 rounded-xl bg-muted px-2 text-sm hover:bg-secondary"
                         >
-                          <component :is="module.icon" class="size-4 shrink-0" aria-hidden="true" />
+                          <ModuleIcon :icon="module.icon" :hue="module.hue" />
                           <span class="truncate">{{ module.label }}</span>
                           <span v-if="!isAvailable(module)" class="sr-only">(em breve)</span>
                         </RouterLink>

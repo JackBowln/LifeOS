@@ -41,7 +41,7 @@ function money(cents: number): string {
   <Skeleton v-else-if="!finance.loaded" label="Carregando despesas…" block-class="h-8" />
   <template v-else>
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <p class="font-display text-3xl font-bold tracking-tight" data-testid="despesas-total">
+      <p class="text-3xl font-bold tracking-tight" data-testid="despesas-total">
         <template v-if="showValues">{{ money(summary.expenseCents) }}</template>
         <template v-else>
           <span aria-hidden="true">••••</span>
