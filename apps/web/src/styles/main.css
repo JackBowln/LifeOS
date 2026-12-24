@@ -1,6 +1,7 @@
 /* Cartões sobre fundo suave, com a fonte do aparelho (ADR-130). */
 @import 'tailwindcss';
 @import './tokens.css';
+@import './motion.css';
 
 /* Variante "dark" controlada pela classe .dark no <html> (tema claro/escuro/automático). */
 @custom-variant dark (&:where(.dark, .dark *));

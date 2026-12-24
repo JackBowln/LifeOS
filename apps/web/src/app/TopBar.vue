@@ -78,8 +78,8 @@ onUnmounted(() => mediaQuery?.removeEventListener('change', onMediaChange))
       :title="isDark ? 'Tema claro' : 'Tema escuro'"
       @click="toggleTheme"
     >
-      <Sun v-if="isDark" class="size-5" aria-hidden="true" />
-      <Moon v-else class="size-5" aria-hidden="true" />
+      <Sun v-if="isDark" class="motion-swap size-5" aria-hidden="true" />
+      <Moon v-else class="motion-swap size-5" aria-hidden="true" />
     </Button>
   </header>
 </template>

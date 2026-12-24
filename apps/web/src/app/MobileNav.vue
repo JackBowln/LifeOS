@@ -31,27 +31,33 @@ const moreItems = computed(() => MODULES.filter((m) => !m.mobilePrimary))
           :to="module.path"
           :class="
             cn(
-              'flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium text-muted-foreground',
+              'group isolate flex min-h-16 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium text-muted-foreground transition-[color,scale] duration-150 motion-safe:active:scale-95',
               'aria-[current=page]:text-primary',
             )
           "
         >
-          <component :is="module.icon" class="size-5" aria-hidden="true" />
+          <span
+            class="relative grid h-7 w-12 place-items-center before:absolute before:inset-0 before:-z-10 before:scale-x-50 before:rounded-full before:bg-accent before:opacity-0 before:transition-[scale,opacity] before:duration-200 group-aria-[current=page]:before:scale-x-100 group-aria-[current=page]:before:opacity-100"
+          >
+            <component :is="module.icon" class="size-5" aria-hidden="true" />
+          </span>
           <span class="max-w-full truncate">{{ module.label }}</span>
         </RouterLink>
       </li>
       <li>
         <DialogRoot v-model:open="moreOpen">
           <DialogTrigger
-            class="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium text-muted-foreground"
+            class="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium text-muted-foreground transition-[color,scale] duration-150 motion-safe:active:scale-95 data-[state=open]:text-primary"
           >
-            <Ellipsis class="size-5" aria-hidden="true" />
+            <span class="grid h-7 place-items-center">
+              <Ellipsis class="size-5" aria-hidden="true" />
+            </span>
             <span>Mais</span>
           </DialogTrigger>
           <DialogPortal>
-            <DialogOverlay class="fixed inset-0 z-50 bg-black/40" />
+            <DialogOverlay class="motion-overlay fixed inset-0 z-50 bg-black/40" />
             <DialogContent
-              class="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-border bg-popover p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-popover-foreground shadow-xl"
+              class="motion-sheet fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t border-border bg-popover p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-popover-foreground shadow-xl"
             >
               <div class="mx-auto mb-4 h-1 w-10 rounded-full bg-border" aria-hidden="true" />
               <DialogTitle class="text-base font-semibold">Todos os módulos</DialogTitle>
@@ -61,7 +67,12 @@ const moreItems = computed(() => MODULES.filter((m) => !m.mobilePrimary))
               </DialogDescription>
 
               <div class="mt-4 space-y-5">
-                <section v-for="group in MODULE_GROUPS" :key="group.id" class="space-y-2">
+                <section
+                  v-for="(group, index) in MODULE_GROUPS"
+                  :key="group.id"
+                  class="motion-cascade space-y-2"
+                  :style="{ '--i': index }"
+                >
                   <h2 class="text-xs font-medium text-muted-foreground">{{ group.label }}</h2>
                   <ul class="grid grid-cols-2 gap-2">
                     <li
@@ -71,7 +82,7 @@ const moreItems = computed(() => MODULES.filter((m) => !m.mobilePrimary))
                       <DialogClose as-child>
                         <RouterLink
                           :to="module.path"
-                          class="flex min-h-11 items-center gap-2 rounded-xl bg-muted px-2 text-sm hover:bg-secondary"
+                          class="flex min-h-11 items-center gap-2 rounded-xl bg-muted px-2 text-sm transition-[background-color,scale] duration-150 hover:bg-secondary motion-safe:active:scale-[0.97]"
                         >
                           <ModuleIcon :icon="module.icon" :hue="module.hue" />
                           <span class="truncate">{{ module.label }}</span>

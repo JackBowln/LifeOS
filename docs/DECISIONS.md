@@ -1256,3 +1256,13 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **O teste mede a posição dos elementos**, e não `scrollWidth`: a página corta o que passa da largura, então a medida antiga nunca acusava erro.
 - **Limites:** navegação, diálogos e a ordem do conteúdo não mudam aqui (LIFE-97 a 103).
 - **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-131 — Movimento curto na casca do app
+
+- **O movimento mostra de onde a coisa vem ou confirma um toque.** O menu Mais sobe de baixo e desce ao fechar, a busca surge no centro, a tela nova sobe 8 px, a barra inferior marca a tela atual com uma pílula e os botões encolhem 3% ao toque. Nada passa de meio segundo, e nada impede a pessoa de agir antes do fim.
+- **Só CSS e a API de animação do navegador**, sem dependência nova. As classes ficam em `motion.css` (`motion-overlay`, `motion-sheet`, `motion-dialog`) e respondem ao `data-state` do Reka, para diálogos e folhas novos terem o mesmo movimento.
+- **Saída com `@keyframes` de nome próprio.** O Reka espera o fim da animação para remover o diálogo, mas só se o nome dela for diferente do da entrada.
+- **A troca de tela anima o contêiner, sem `<Transition>`**, que exigiria um único elemento raiz por página. Só mudar de rota declarada anima; filtros e abas no endereço, não.
+- **Com "reduzir movimento", as animações novas não existem**, em vez de só ficarem mais curtas: um atraso de cascata deixaria itens invisíveis.
+- **Limites:** arrastar a folha para fechar é da LIFE-97. O conteúdo de cada módulo não ganhou animação própria.
+- **Publicação:** só o site; regras e funções não mudam.

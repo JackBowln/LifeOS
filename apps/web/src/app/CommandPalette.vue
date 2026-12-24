@@ -15,9 +15,9 @@ const open = defineModel<boolean>('open', { required: true })
 <template>
   <DialogRoot v-model:open="open">
     <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-50 bg-black/40" />
+      <DialogOverlay class="motion-overlay fixed inset-0 z-50 bg-black/40" />
       <DialogContent
-        class="fixed top-[12dvh] left-1/2 z-50 flex max-h-[70dvh] w-[min(92vw,38rem)] -translate-x-1/2 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl"
+        class="motion-dialog fixed top-[12dvh] left-1/2 z-50 flex max-h-[70dvh] w-[min(92vw,38rem)] -translate-x-1/2 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-xl"
       >
         <DialogTitle class="sr-only">Buscar ou executar ação</DialogTitle>
         <DialogDescription class="sr-only">

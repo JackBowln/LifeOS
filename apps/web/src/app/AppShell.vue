@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { RouterView } from 'vue-router'
+import { computed, useTemplateRef, watch } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
 import Sidebar from './Sidebar.vue'
 import TopBar from './TopBar.vue'
 import MobileNav from './MobileNav.vue'
@@ -14,6 +14,25 @@ const paletteOpen = computed({
   get: () => ui.paletteOpen,
   set: (value: boolean) => ui.setPaletteOpen(value),
 })
+
+// Anima só a chegada da tela nova. Observar a rota declarada, e não o endereço, deixa filtros e
+// abas parados; animar o contêiner, sem <Transition>, não remonta a página.
+const route = useRoute()
+const page = useTemplateRef('page')
+watch(
+  () => route.matched.at(-1)?.path,
+  () => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    page.value?.animate(
+      [
+        { opacity: 0, transform: 'translateY(8px)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    )
+  },
+  { flush: 'post' },
+)
 </script>
 
 <template>
@@ -27,7 +46,7 @@ const paletteOpen = computed({
       <HabitReminderBar v-if="!ui.focusMode" />
 
       <main id="conteudo" tabindex="-1" class="flex-1 pb-28 outline-none md:pb-10">
-        <div class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
+        <div ref="page" class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
           <RouterView />
         </div>
       </main>

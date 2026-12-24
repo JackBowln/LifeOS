@@ -1,0 +1,92 @@
+/*
+ * Movimento da casca do app (ADR-131). Tudo fica dentro de no-preference: com "reduzir movimento",
+ * nada se move e os diálogos do Reka fecham na hora.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .motion-overlay[data-state='open'] {
+    animation: motion-fade 200ms ease-out;
+  }
+
+  .motion-overlay[data-state='closed'] {
+    /* Nome próprio: com o mesmo da entrada, o Reka entende que não há saída e remove na hora. */
+    animation: motion-fade-out 200ms ease-in forwards;
+  }
+
+  .motion-sheet[data-state='open'] {
+    animation: motion-sheet-in 380ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .motion-sheet[data-state='closed'] {
+    animation: motion-sheet-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  }
+
+  .motion-dialog[data-state='open'] {
+    animation: motion-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .motion-dialog[data-state='closed'] {
+    animation: motion-dialog-out 120ms ease-in forwards;
+  }
+
+  /* Itens em cascata: a ordem vem de --i. */
+  .motion-cascade {
+    animation: motion-rise 300ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation-delay: calc(60ms + var(--i, 0) * 35ms);
+  }
+
+  .motion-swap {
+    animation: motion-swap 250ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@keyframes motion-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes motion-sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes motion-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+}
+
+@keyframes motion-dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes motion-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes motion-swap {
+  from {
+    opacity: 0;
+    transform: rotate(-60deg) scale(0.6);
+  }
+}
