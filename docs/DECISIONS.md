@@ -1204,3 +1204,15 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Remover é mudar de estado**, sem exclusão física; salvar a mesma categoria de novo reativa o orçamento.
 - **Limites:** o limite atual vale também para os meses passados, e o valor segue a moeda da conta, sem conversão. O aviso só aparece dentro do app.
 - **Regras:** publicar antes do site; sem elas, os orçamentos ficam indisponíveis, e o resto de Finanças continua funcionando.
+
+## ADR-127 — Viagens no espaço ativo, com roteiro e custos previstos
+
+- **As viagens são do espaço ativo** (`workspaces/{id}/trips`): no espaço pessoal, só a própria pessoa vê; num compartilhado, todos veem, e quem pode editar planeja junto. Leitor só consulta.
+- **Cada item do roteiro é um registro** (`tripItems`), e não uma lista dentro da viagem: duas pessoas editam itens diferentes sem conflito, e as regras conferem cada um.
+- **Dia e hora são opcionais.** A hora é a local do destino, sem conversão de fuso, e só vale com dia. O local é texto livre; mapa e deslocamento ficam na LIFE-44.
+- **Uma moeda por viagem**, escolhida ao criar e fixa depois, porque os custos do roteiro estão nela. Não há câmbio.
+- **O orçamento compara o limite com a soma dos custos previstos**, com o mesmo aviso de 80% dos outros orçamentos. Esses custos não viram lançamentos em Finanças, para nada ser contado duas vezes.
+- **Mudar as datas não apaga itens:** os que ficam de fora aparecem com esse aviso.
+- **Nada é consultado fora do app:** horários, preços e reservas são só o que a pessoa digita.
+- **Limites:** sem anexos, lista de bagagem, exportação nem aparição no Calendário e no Hoje.
+- **Regras:** publicar antes do site; sem elas, a página de Viagens mostra erro e não grava. O resto do app não muda.

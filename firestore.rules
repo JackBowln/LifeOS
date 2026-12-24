@@ -265,6 +265,40 @@ service cloud.firestore {
         && d.note is string && d.note.size() <= 200;
     }
 
+    // Viagem e item do roteiro (ADR-127).
+    function validCost(value) {
+      return value == null || (value is int && value >= 1 && value <= 100000000000);
+    }
+
+    function validTrip(ws, tripId) {
+      let d = request.resource.data;
+      let fields = ['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'title', 'destination', 'startDate', 'endDate', 'currency', 'budgetCents', 'notes', 'searchKey', 'deletedAt'];
+      return commonOk(ws, tripId)
+        && d.keys().hasOnly(fields) && d.keys().hasAll(fields)
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+        && d.destination is string && d.destination.size() <= 200
+        && d.startDate is string && d.startDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.endDate is string && d.endDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.endDate >= d.startDate
+        && d.currency is string && d.currency.matches('^[A-Z]{3}$')
+        && validCost(d.budgetCents)
+        && d.notes is string && d.notes.size() <= 2000;
+    }
+
+    function validTripItem(ws, itemId) {
+      let d = request.resource.data;
+      let fields = ['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'tripId', 'title', 'date', 'time', 'place', 'costCents', 'searchKey', 'deletedAt'];
+      return commonOk(ws, itemId)
+        && d.keys().hasOnly(fields) && d.keys().hasAll(fields)
+        && d.tripId is string && d.tripId.matches('^[A-Za-z0-9_-]{1,64}$')
+        && exists(/databases/$(database)/documents/workspaces/$(ws)/trips/$(d.tripId))
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 120
+        && validDue(d.date)
+        && (d.time == null || (d.date != null && d.time is string && d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
+        && d.place is string && d.place.size() <= 200
+        && validCost(d.costCents);
+    }
+
     function validCollection(ws, collectionId) {
       let d = request.resource.data;
       return commonOk(ws, collectionId)
@@ -1199,6 +1233,41 @@ service cloud.firestore {
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if canWrite(workspaceId) && resource.data.createdBy == request.auth.uid;
+      }
+
+      // Viagens e roteiro (ADR-127). A moeda da viagem e a viagem do item não mudam depois de criados.
+      match /trips/{tripId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validTrip(workspaceId, tripId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validTrip(workspaceId, tripId)
+          && request.resource.data.currency == resource.data.currency
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      match /tripItems/{itemId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validTripItem(workspaceId, itemId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validTripItem(workspaceId, itemId)
+          && request.resource.data.tripId == resource.data.tripId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
       }
 
       match /notes/{noteId} {

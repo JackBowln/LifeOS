@@ -1490,3 +1490,89 @@ describe('folgas e dias de trabalho do espaço (LIFE-90)', () => {
     )
   })
 })
+
+describe('viagens do espaço (LIFE-39)', () => {
+  const at = (uid: string, path: string) =>
+    doc(env.authenticatedContext(uid).firestore(), `workspaces/ws1/${path}`)
+  const trip = (id: string, by: string, overrides: Record<string, unknown> = {}) => ({
+    ...control('ws1', id, by),
+    title: 'Porto',
+    destination: '',
+    startDate: '2026-12-26',
+    endDate: '2026-12-28',
+    currency: 'EUR',
+    budgetCents: null,
+    notes: '',
+    ...overrides,
+  })
+  const item = (id: string, by: string, overrides: Record<string, unknown> = {}) => ({
+    ...control('ws1', id, by),
+    tripId: 't1',
+    title: 'Museu',
+    date: '2026-12-26',
+    time: '10:30',
+    place: '',
+    costCents: 1200,
+    ...overrides,
+  })
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'workspaces/ws1/trips/t1'), trip('t1', 'alice'))
+      await setDoc(doc(ctx.firestore(), 'workspaces/ws1/trips/t2'), trip('t2', 'alice'))
+      await setDoc(doc(ctx.firestore(), 'workspaces/ws1/tripItems/i1'), item('i1', 'alice'))
+    })
+  })
+
+  it('membros leem; quem edita grava o que é de outro membro; leitor e quem é de fora não', async () => {
+    for (const path of ['trips/t1', 'tripItems/i1']) {
+      await assertSucceeds(getDoc(at('carol', path)))
+      await assertFails(getDoc(at('mallory', path)))
+    }
+    const changed = { version: 1, updatedBy: 'bob' }
+    await assertSucceeds(setDoc(at('bob', 'trips/t1'), trip('t1', 'alice', changed)))
+    await assertSucceeds(setDoc(at('bob', 'tripItems/i1'), item('i1', 'alice', changed)))
+    for (const uid of ['carol', 'mallory']) {
+      await assertFails(setDoc(at(uid, 'trips/n1'), trip('n1', uid)))
+      await assertFails(setDoc(at(uid, 'tripItems/n1'), item('n1', uid)))
+    }
+    await assertFails(deleteDoc(at('alice', 'trips/t1')))
+    await assertFails(deleteDoc(at('alice', 'tripItems/i1')))
+  })
+
+  it('recusa viagem inválida e troca de moeda', async () => {
+    for (const change of [
+      { endDate: '2026-12-25' },
+      { startDate: '26/12/2026' },
+      { title: '' },
+      { currency: 'euro' },
+      { budgetCents: 0 },
+      { budgetCents: 10.5 },
+      { extra: true },
+      { version: 1 },
+    ])
+      await assertFails(setDoc(at('alice', 'trips/n1'), trip('n1', 'alice', change)))
+    await assertSucceeds(setDoc(at('alice', 'trips/n1'), trip('n1', 'alice', { budgetCents: 100 })))
+    await assertFails(
+      setDoc(at('alice', 'trips/t1'), trip('t1', 'alice', { version: 1, currency: 'USD' })),
+    )
+  })
+
+  it('item exige viagem do espaço, que não muda, e horário só com dia', async () => {
+    for (const change of [
+      { tripId: 'nao-existe' },
+      { date: null },
+      { time: '24:00' },
+      { costCents: -1 },
+      { title: '' },
+      { place: 'x'.repeat(201) },
+    ])
+      await assertFails(setDoc(at('alice', 'tripItems/n1'), item('n1', 'alice', change)))
+    await assertSucceeds(
+      setDoc(at('alice', 'tripItems/n1'), item('n1', 'alice', { date: null, time: null })),
+    )
+    await assertFails(
+      setDoc(at('alice', 'tripItems/i1'), item('i1', 'alice', { version: 1, tripId: 't2' })),
+    )
+  })
+})

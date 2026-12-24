@@ -51,6 +51,8 @@ export type OrgName =
   | 'songs'
   | 'pdfAnnotations'
   | 'scheduleEntries'
+  | 'trips'
+  | 'tripItems'
 
 /** Onde o registro vive: um espaço, ou a conta do usuário (registros privados). */
 export type Owner = { workspaceId: string } | { uid: string }

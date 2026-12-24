@@ -235,11 +235,12 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'travel',
     label: 'Viagens',
-    description: 'Roteiros, reservas e orçamento.',
+    description: 'Roteiro por dia, locais e orçamento.',
     path: '/viagens',
     icon: Plane,
     group: 'vida',
     phase: 6,
+    loader: () => import('@/modules/travel/TravelPage.vue').then((m) => m.default),
   },
   {
     id: 'finance',

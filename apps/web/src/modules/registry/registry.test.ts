@@ -39,6 +39,7 @@ describe('registro de módulos', () => {
       'studies',
       'tasks',
       'today',
+      'travel',
     ])
     for (const module of MODULES.filter((m) => !isAvailable(m))) {
       expect(module.phase, `${module.id} precisa de fase do roteiro`).toBeGreaterThan(0)

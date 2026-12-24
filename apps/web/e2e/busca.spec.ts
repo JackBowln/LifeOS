@@ -116,13 +116,13 @@ test('Busca: a paleta acha todo o conteúdo, filtra por tipo e abre o registro (
   const avulso = page.getByRole('listitem').filter({ hasText: 'Girafa avulsa' })
   await expect(avulso).toBeFocused()
 
-  // "Reservas" é palavra escondida de Viagens: o conteúdo com o termo vem antes do módulo.
+  // "Roteiro" é palavra escondida de Viagens: o conteúdo com o termo vem antes do módulo.
   await page.goto('/tarefas')
-  await page.locator('#tarefa-titulo').fill('Conferir reservas do mês')
+  await page.locator('#tarefa-titulo').fill('Conferir roteiro do mês')
   await acionar(page.getByRole('button', { name: 'Adicionar tarefa', exact: true }))
   await expect(page.locator('[data-cartao]')).toHaveCount(2)
-  await buscar(page, 'reservas')
-  await expect(opcoes.first()).toContainText('Conferir reservas do mês')
+  await buscar(page, 'roteiro')
+  await expect(opcoes.first()).toContainText('Conferir roteiro do mês')
   await expect(opcoes.last()).toContainText('Viagens')
   await page.keyboard.press('Escape')
 
