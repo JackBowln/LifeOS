@@ -47,6 +47,16 @@ export async function acionarBotao(alvo: Locator): Promise<void> {
   await alvo.press('Enter')
 }
 
+/** Responde ao diálogo de confirmação do app (ADR-132): pelo verbo do botão, ou por Cancelar. */
+export async function responder(page: Page, botao: string): Promise<void> {
+  const dialogo = page.getByRole('alertdialog')
+  await dialogo.getByRole('button', { name: botao, exact: true }).click()
+  await expect(dialogo).toHaveCount(0)
+}
+
+/** Aviso curto do app, com ou sem Desfazer (ADR-132). */
+export const aviso = (page: Page): Locator => page.getByTestId('aviso')
+
 /** Acesso de administrador aos emuladores: não passa pelas regras. Só existe em teste. */
 export const EMULATOR_ADMIN = { authorization: 'Bearer owner' }
 

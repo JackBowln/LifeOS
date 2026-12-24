@@ -1,6 +1,12 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { acionarBotao as acionarJa, signUpAndEnter, TEST_PASSWORD, uniqueEmail } from './fixtures'
+import {
+  acionarBotao as acionarJa,
+  responder,
+  signUpAndEnter,
+  TEST_PASSWORD,
+  uniqueEmail,
+} from './fixtures'
 
 const EMULADORES = /:(8080|9099|5001|9199)\//
 const faixa = (page: Page) => page.getByRole('complementary', { name: 'Conexão e envio' })
@@ -111,15 +117,11 @@ test('Sem conexão: edita, reinicia, envia ao reconectar e o logout apaga tudo (
   await page.reload()
   await criarTarefa(page, 'Nunca enviada')
   await page.goto('/configuracoes')
-  const avisos: string[] = []
-  page.on('dialog', (dialog) => {
-    avisos.push(dialog.message())
-    void dialog.accept()
-  })
   await acionarBotao(page.getByRole('button', { name: 'Sair da conta' }))
+  await expect(page.getByRole('alertdialog')).toContainText('Há 1 alteração')
+  await responder(page, 'Sair e apagar')
   await expect(page).toHaveURL(/\/entrar/)
   await expect(page.getByLabel('E-mail')).toBeVisible()
-  expect(avisos[0]).toMatch(/Há 1 alteração/)
   // O app recarrega ao terminar a limpeza: a leitura pode cair no meio e precisa ser repetida.
   await expect(async () => {
     const restos = await page.evaluate(async () => ({

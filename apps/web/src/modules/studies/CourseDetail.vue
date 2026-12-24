@@ -12,6 +12,7 @@ import {
   type StudyEntryStatus,
 } from '@lifeos/contracts'
 import { useStudiesStore } from '@/core/studies/studies.store'
+import { useToastStore } from '@/core/ui/toast.store'
 import {
   ENTRY_KIND_LABEL,
   dateText,
@@ -30,6 +31,7 @@ import { useFormLock } from '@/shared/lib/useFormLock'
 /** Etapas de um curso. Na carta de condução, também as aulas em relação à meta e os exames. */
 const props = defineProps<{ course: StudyCourse; progressClass: string }>()
 const store = useStudiesStore()
+const toast = useToastStore()
 const uid = useId()
 const { locked, whileLocked } = useFormLock()
 
@@ -40,7 +42,6 @@ const driving = computed(() =>
 )
 
 const editing = ref<StudyEntry | null>(null)
-const removed = ref<StudyEntry | null>(null)
 const kind = ref<StudyEntryKind>(kinds.value[0]!)
 const title = ref('')
 const date = ref('')
@@ -59,7 +60,6 @@ const statusOptions = computed(() =>
 function finish(ok: boolean, done: string): void {
   message.value = ok ? done : null
   problem.value = ok ? null : store.actionError
-  removed.value = null
 }
 
 /** Mantém o tipo escolhido: lançar várias aulas seguidas é o caso comum. */
@@ -112,18 +112,17 @@ async function setStatus(entry: StudyEntry, next: StudyEntryStatus): Promise<voi
 }
 
 async function remove(entry: StudyEntry): Promise<void> {
-  const ok = await store.setState('studyEntries', entry, 'deleted')
-  finish(ok, `${entryName(entry)}: excluída.`)
-  if (!ok) return
-  removed.value = entry
-  if (editing.value?.id === entry.id) reset()
-}
-
-async function restore(): Promise<void> {
-  const current = store.entries.find((entry) => entry.id === removed.value?.id)
-  if (!current) return
-  const ok = await store.setState('studyEntries', current, 'active')
-  finish(ok, `${entryName(current)}: de volta à lista.`)
+  message.value = null
+  problem.value = null
+  const ok = await toast.removeWithUndo(entry, {
+    store,
+    list: () => store.entries,
+    remove: () => store.setState('studyEntries', entry, 'deleted'),
+    restore: (latest) => store.setState('studyEntries', latest, 'active'),
+    removed: `${entryName(entry)}: excluída.`,
+    restored: `${entryName(entry)}: de volta à lista.`,
+  })
+  if (ok && editing.value?.id === entry.id) reset()
 }
 </script>
 
@@ -244,12 +243,7 @@ async function restore(): Promise<void> {
       </fieldset>
     </form>
     <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
-    <div v-if="message" class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      <p role="status">{{ message }}</p>
-      <Button v-if="removed" variant="outline" size="sm" :disabled="store.isBusy" @click="restore">
-        Desfazer
-      </Button>
-    </div>
+    <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
 
     <p v-if="entries.length === 0" :class="emptyClass">Nenhuma etapa ainda.</p>
     <ul v-else :aria-label="`Etapas de ${course.title}`" :class="ruledListClass" class="text-sm">

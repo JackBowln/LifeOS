@@ -49,6 +49,7 @@ import {
 } from '@/core/notes/markdown-format'
 import { outbox } from '@/core/offline/outbox'
 import { newRecordId } from '@/core/work/work.repo'
+import { useToastStore } from '@/core/ui/toast.store'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
@@ -82,6 +83,7 @@ interface PendingDraft {
 }
 
 const organization = useOrganizationStore()
+const toast = useToastStore()
 const auth = useAuthStore()
 const preferences = usePreferencesStore()
 const spaces = useSpacesStore()
@@ -362,8 +364,17 @@ async function changeState(note: Note, state: 'active' | 'deleted'): Promise<voi
     await session?.flush()
     newNote()
   }
-  const ok = await organization.setNoteState(note, state)
-  if (ok) feedback.value = state === 'deleted' ? 'Nota enviada para a lixeira.' : 'Nota restaurada.'
+  feedback.value = ''
+  if (state === 'deleted')
+    await toast.removeWithUndo(note, {
+      store: organization,
+      list: () => organization.notes,
+      remove: () => organization.setNoteState(note, 'deleted'),
+      restore: (latest) => organization.setNoteState(latest, 'active'),
+      removed: 'Nota enviada para a lixeira.',
+      restored: 'Nota restaurada.',
+    })
+  else if (await organization.setNoteState(note, state)) feedback.value = 'Nota restaurada.'
   refreshDrafts()
 }
 

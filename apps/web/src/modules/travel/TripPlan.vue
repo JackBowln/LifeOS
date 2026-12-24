@@ -10,6 +10,7 @@ import {
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { itineraryOf, plannedCents } from '@/core/travel/travel.logic'
 import { useTravelStore } from '@/core/travel/travel.store'
+import { useToastStore } from '@/core/ui/toast.store'
 import { formatMoney } from '@/shared/lib/format'
 import { useFormLock } from '@/shared/lib/useFormLock'
 import Button from '@/shared/ui/Button.vue'
@@ -20,6 +21,7 @@ import { emptyClass, ruledListClass } from '@/shared/ui/section.variants'
 /** Roteiro por dia e custos previstos de uma viagem (ADR-127). */
 const props = defineProps<{ trip: Trip; canWrite: boolean }>()
 const store = useTravelStore()
+const toast = useToastStore()
 const preferences = usePreferencesStore()
 const uid = useId()
 const { locked, whileLocked } = useFormLock()
@@ -43,7 +45,6 @@ const budgetRows = computed(() => {
 })
 
 const editing = ref<TripItem | null>(null)
-const removed = ref<TripItem | null>(null)
 const title = ref('')
 const date = ref('')
 const time = ref('')
@@ -56,7 +57,6 @@ const titleInput = useTemplateRef<HTMLInputElement>('titleInput')
 function finish(ok: boolean, done: string): void {
   message.value = ok ? done : null
   problem.value = ok ? null : store.actionError
-  removed.value = null
 }
 
 /** Mantém o dia: planejar vários itens do mesmo dia é o caso comum. */
@@ -103,18 +103,17 @@ async function edit(item: TripItem): Promise<void> {
 }
 
 async function remove(item: TripItem): Promise<void> {
-  const ok = await store.setState('tripItems', item, 'deleted')
-  finish(ok, `${item.title}: fora do roteiro.`)
-  if (!ok) return
-  removed.value = item
-  if (editing.value?.id === item.id) reset()
-}
-
-async function restore(): Promise<void> {
-  const current = store.items.find((item) => item.id === removed.value?.id)
-  if (!current) return
-  const ok = await store.setState('tripItems', current, 'active')
-  finish(ok, `${current.title}: de volta ao roteiro.`)
+  message.value = null
+  problem.value = null
+  const ok = await toast.removeWithUndo(item, {
+    store,
+    list: () => store.items,
+    remove: () => store.setState('tripItems', item, 'deleted'),
+    restore: (latest) => store.setState('tripItems', latest, 'active'),
+    removed: `${item.title}: fora do roteiro.`,
+    restored: `${item.title}: de volta ao roteiro.`,
+  })
+  if (ok && editing.value?.id === item.id) reset()
 }
 </script>
 
@@ -247,18 +246,7 @@ async function restore(): Promise<void> {
         </fieldset>
       </form>
       <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
-      <div v-if="message" class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <p role="status">{{ message }}</p>
-        <Button
-          v-if="removed"
-          variant="outline"
-          size="sm"
-          :disabled="store.isBusy"
-          @click="restore"
-        >
-          Desfazer
-        </Button>
-      </div>
+      <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
     </template>
   </div>
 </template>

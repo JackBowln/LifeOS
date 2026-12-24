@@ -28,6 +28,7 @@ import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
+import { useToastStore } from '@/core/ui/toast.store'
 import HabitEvolution from './HabitEvolution.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
@@ -46,6 +47,7 @@ import {
  */
 useHabitsData()
 const habits = useHabitsStore()
+const toast = useToastStore()
 const preferences = usePreferencesStore()
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const today = computed(() => todayIn(timeZone.value))
@@ -263,12 +265,21 @@ async function save(): Promise<void> {
 
 async function changeState(habit: Habit, state: 'active' | 'archived' | 'deleted'): Promise<void> {
   feedback.value = null
-  const ok = await habits.setHabitState(habit, state)
+  const ok =
+    state === 'deleted'
+      ? await toast.removeWithUndo(habit, {
+          store: habits,
+          list: () => habits.habits,
+          remove: () => habits.setHabitState(habit, 'deleted'),
+          restore: (latest) => habits.setHabitState(latest, habit.state),
+          removed: `${habit.name} foi para a lixeira.`,
+          restored: `${habit.name} voltou da lixeira.`,
+        })
+      : await habits.setHabitState(habit, state)
   if (ok) {
-    feedback.value =
-      state === 'deleted'
-        ? `${habit.name} foi para a lixeira.`
-        : state === 'archived'
+    if (state !== 'deleted')
+      feedback.value =
+        state === 'archived'
           ? `${habit.name} foi arquivado.`
           : `${habit.name} voltou para os ativos.`
     if (selectedId.value === habit.id) reset()

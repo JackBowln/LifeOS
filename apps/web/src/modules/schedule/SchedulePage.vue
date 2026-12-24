@@ -21,6 +21,7 @@ import { useScheduleStore } from '@/core/schedule/schedule.store'
 import { useScheduleData } from '@/core/schedule/useScheduleData'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { addDaysTo, todayIn } from '@/core/work/work.logic'
+import { useConfirmStore } from '@/core/ui/confirm.store'
 import { useFormLock } from '@/shared/lib/useFormLock'
 import Button from '@/shared/ui/Button.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -37,6 +38,7 @@ import ScheduleImport from './ScheduleImport.vue'
 /** Folgas e dias de trabalho das pessoas do espaço ativo (ADR-122). */
 useScheduleData()
 const auth = useAuthStore()
+const confirm = useConfirmStore()
 const spaces = useSpacesStore()
 const store = useScheduleStore()
 const preferences = usePreferencesStore()
@@ -153,7 +155,13 @@ async function save(): Promise<void> {
 
 async function remove(entry: ScheduleEntry): Promise<void> {
   const text = `${KIND_LABEL[entry.kind]}, ${periodText(entry)}`
-  if (!window.confirm(`Apagar "${text}"? Não dá para desfazer.`)) return
+  const accepted = await confirm.ask({
+    title: 'Apagar este período?',
+    text: `${text} será apagado. Não dá para desfazer.`,
+    action: 'Apagar período',
+    destructive: true,
+  })
+  if (!accepted) return
   const ok = await store.remove(entry)
   finish('list', ok, `${text}: apagado.`)
   if (ok && editing.value?.id === entry.id) reset()

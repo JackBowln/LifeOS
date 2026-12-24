@@ -235,6 +235,7 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
   test('documentos, avisos, finanças, coleções e Casa com dados', async ({ page }) => {
     test.setTimeout(120_000)
     await abrir(page, '/documentos')
+    await acionar(page.getByRole('button', { name: 'Novo documento' }))
     await page.locator('#documento-titulo').fill('CNH')
     await page.locator('#documento-vencimento').fill(todayLisbon(-3))
     await acionar(page.getByRole('button', { name: 'Cadastrar documento' }))

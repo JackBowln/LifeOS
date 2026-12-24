@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+import { acionarBotao, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
 
 const FIRESTORE_DOCS = 'http://127.0.0.1:8080/v1/projects/demo-lifeos/databases/(default)/documents'
 
@@ -116,6 +116,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
 
   test('documento vencido aparece na lista e na central de avisos', async ({ page }) => {
     await page.goto('/documentos')
+    await acionarBotao(page.getByRole('button', { name: 'Novo documento' }))
     await page.locator('#documento-titulo').fill('CNH')
     await page.locator('#documento-categoria').selectOption('conducao')
     await page.locator('#documento-vencimento').fill(todayLisbon(-3))

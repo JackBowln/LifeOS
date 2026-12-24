@@ -24,6 +24,7 @@ import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
+import { useToastStore } from '@/core/ui/toast.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
@@ -39,6 +40,7 @@ import { useFormLock } from '@/shared/lib/useFormLock'
 /** Estudos (ADR-119): cursos, faculdade e carta de condução. O progresso vem das etapas. */
 useStudiesData()
 const store = useStudiesStore()
+const toast = useToastStore()
 const preferences = usePreferencesStore()
 const today = computed(() => todayIn(preferences.prefs.timeZone || env.defaultTimeZone))
 
@@ -131,13 +133,22 @@ async function save(): Promise<void> {
 }
 
 async function setState(course: StudyCourse, state: View): Promise<void> {
-  const ok = await store.setState('studyCourses', course, state)
-  const done = { active: 'de volta aos cursos em andamento', archived: 'arquivado' }
-  finish(
-    'list',
-    ok,
-    `${course.title}: ${state === 'deleted' ? 'enviado para a lixeira' : done[state]}.`,
-  )
+  notice.value = null
+  let ok: boolean
+  if (state === 'deleted') {
+    ok = await toast.removeWithUndo(course, {
+      store,
+      list: () => store.courses,
+      remove: () => store.setState('studyCourses', course, 'deleted'),
+      restore: (latest) => store.setState('studyCourses', latest, course.state),
+      removed: `${course.title}: enviado para a lixeira.`,
+      restored: `${course.title}: restaurado.`,
+    })
+  } else {
+    ok = await store.setState('studyCourses', course, state)
+    const done = { active: 'de volta aos cursos em andamento', archived: 'arquivado' }
+    finish('list', ok, `${course.title}: ${done[state]}.`)
+  }
   if (ok && editing.value?.id === course.id) reset()
 }
 </script>

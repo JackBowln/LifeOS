@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { INBOX_KINDS, INBOX_TEXT_MAX, type InboxKind } from '@lifeos/contracts'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
+import { useToastStore } from '@/core/ui/toast.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass, areaClass } from '@/shared/ui/field.variants'
@@ -17,6 +18,7 @@ import {
 
 useWorkspaceData()
 const work = useWorkStore()
+const toast = useToastStore()
 
 const KIND_LABEL: Record<InboxKind, string> = {
   note: 'Nota',
@@ -66,10 +68,19 @@ function archive(id: string): Promise<void> {
   return listAction(() => work.setInboxState(item, 'archived'), 'Item arquivado.')
 }
 
-function trash(id: string): Promise<void> {
+async function trash(id: string): Promise<void> {
   const item = itemById(id)
-  if (!item) return Promise.resolve()
-  return listAction(() => work.setInboxState(item, 'deleted'), 'Item enviado para a lixeira.')
+  if (!item) return
+  feedback.value = null
+  listError.value = null
+  await toast.removeWithUndo(item, {
+    store: work,
+    list: () => work.inboxItems,
+    remove: () => work.setInboxState(item, 'deleted'),
+    restore: (latest) => work.setInboxState(latest, item.state),
+    removed: 'Item enviado para a lixeira.',
+    restored: 'Item de volta à caixa de entrada.',
+  })
 }
 
 const listError = ref<string | null>(null)

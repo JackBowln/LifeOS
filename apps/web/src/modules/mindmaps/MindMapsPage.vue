@@ -7,6 +7,7 @@ import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { ExpectedError } from '@/core/work/work.repo'
 import { ValidationError } from '@/core/work/work.store'
+import { useToastStore } from '@/core/ui/toast.store'
 import { useFormLock } from '@/shared/lib/useFormLock'
 import Button from '@/shared/ui/Button.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -22,6 +23,7 @@ import MapEditor from './MapEditor.vue'
 
 /** Mapas mentais do espaço ativo (ADR-128). O mapa aberto fica no endereço, em ?mapa=. */
 const spaces = useSpacesStore()
+const toast = useToastStore()
 const store = useMindMapsStore()
 const route = useRoute()
 const router = useRouter()
@@ -51,6 +53,11 @@ const title = ref('')
 const message = ref<string | null>(null)
 const problem = ref<string | null>(null)
 
+const errorText = (cause: unknown) =>
+  cause instanceof ValidationError || cause instanceof ExpectedError
+    ? cause.message
+    : 'Não foi possível concluir agora.'
+
 async function run(action: () => Promise<unknown>, done: string | null): Promise<void> {
   message.value = null
   problem.value = null
@@ -58,8 +65,7 @@ async function run(action: () => Promise<unknown>, done: string | null): Promise
     await action()
     message.value = done
   } catch (cause) {
-    const known = cause instanceof ValidationError || cause instanceof ExpectedError
-    problem.value = known ? cause.message : 'Não foi possível concluir agora.'
+    problem.value = errorText(cause)
   }
 }
 
@@ -70,11 +76,31 @@ const create = () =>
     await open(id)
   }, null)
 
-const setState = (map: MindMap, state: 'active' | 'deleted') =>
-  run(
-    () => store.setState(map, state),
-    `${map.title}: ${state === 'deleted' ? 'na lixeira' : 'restaurado'}.`,
-  )
+const restore = (map: MindMap) =>
+  run(() => store.setState(map, 'active'), `${map.title}: restaurado.`)
+
+async function trash(map: MindMap): Promise<void> {
+  message.value = null
+  problem.value = null
+  const failure = { actionError: null as string | null }
+  const save = async (record: MindMap, state: 'active' | 'deleted') => {
+    try {
+      await store.setState(record, state)
+      return true
+    } catch (cause) {
+      failure.actionError = errorText(cause)
+      return false
+    }
+  }
+  await toast.removeWithUndo(map, {
+    store: failure,
+    list: () => store.maps,
+    remove: () => save(map, 'deleted'),
+    restore: (latest) => save(latest, 'active'),
+    removed: `${map.title}: na lixeira.`,
+    restored: `${map.title}: restaurado.`,
+  })
+}
 
 const countText = (map: MindMap) =>
   map.nodes.length === 1 ? '1 ideia' : `${map.nodes.length} ideias`
@@ -163,7 +189,7 @@ const countText = (map: MindMap) =>
                   ? `Mover mapa para a lixeira: ${map.title}`
                   : `Restaurar mapa ${map.title}`
               "
-              @click="setState(map, view === 'active' ? 'deleted' : 'active')"
+              @click="view === 'active' ? trash(map) : restore(map)"
             >
               {{ view === 'active' ? 'Lixeira' : 'Restaurar' }}
             </Button>

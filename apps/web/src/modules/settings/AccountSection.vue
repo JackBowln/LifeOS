@@ -6,11 +6,13 @@ import { SpaceApiError, spacesApi } from '@/core/spaces/spaces.api'
 import { browserStorage, countUnsavedDrafts } from '@/core/notes/note-recovery'
 import { outbox } from '@/core/offline/outbox'
 import { linkableProviders, MIN_PASSWORD_LENGTH } from '@/core/auth/provider-links'
+import { useConfirmStore } from '@/core/ui/confirm.store'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
 const auth = useAuthStore()
+const confirm = useConfirmStore()
 const router = useRouter()
 const feedback = ref<string | null>(null)
 const error = ref<string | null>(null)
@@ -56,29 +58,34 @@ async function refresh(): Promise<void> {
 }
 
 /** O que ainda não chegou à conta (notas e fila sem conexão) é apagado ao sair: avisa antes. */
-function confirmDiscardDrafts(): boolean {
+async function confirmDiscardDrafts(): Promise<boolean> {
   const uid = auth.user?.uid ?? ''
   const pending = countUnsavedDrafts(browserStorage(), uid) + outbox.count(uid)
   if (pending === 0) return true
-  return window.confirm(
-    `Há ${pending} alteração(ões) neste dispositivo que ainda não chegaram à conta. Ao sair, elas são apagadas. Sair mesmo assim?`,
-  )
+  return confirm.ask({
+    title: 'Sair mesmo assim?',
+    text: `Há ${pending} ${pending === 1 ? 'alteração' : 'alterações'} neste dispositivo que ainda não ${pending === 1 ? 'chegou' : 'chegaram'} à conta. Ao sair, ${pending === 1 ? 'ela é apagada' : 'elas são apagadas'}.`,
+    action: 'Sair e apagar',
+    destructive: true,
+  })
 }
 
 async function signOut(): Promise<void> {
-  if (!confirmDiscardDrafts()) return
+  if (!(await confirmDiscardDrafts())) return
   if (await auth.signOut()) await goToLogin()
 }
 
 async function revokeEverywhere(): Promise<void> {
   feedback.value = null
   error.value = null
-  if (!confirmDiscardDrafts()) return
-  if (
-    !window.confirm('Encerrar sessões em todos os dispositivos? Você precisará entrar de novo.')
-  ) {
-    return
-  }
+  if (!(await confirmDiscardDrafts())) return
+  const accepted = await confirm.ask({
+    title: 'Encerrar sessões em todos os dispositivos?',
+    text: 'Você sai da conta em todos eles, inclusive neste, e precisará entrar de novo.',
+    action: 'Encerrar sessões',
+    destructive: true,
+  })
+  if (!accepted) return
   try {
     await spacesApi.revokeMySessions()
   } catch (cause) {

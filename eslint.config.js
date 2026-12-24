@@ -39,6 +39,11 @@ export default tseslint.config(
       // Existem em `window`: esquecer de declarar a função local chama a do navegador sem erro de tipo.
       // `window.stop()` já cancelou todas as conexões da página ao abrir o Foco (LIFE-35).
       'no-restricted-globals': ['error', 'stop', 'close', 'open', 'find', 'print', 'focus', 'blur'],
+      // Diálogos do app: core/ui/confirm.store (ADR-132).
+      'no-restricted-properties': [
+        'error',
+        ...['confirm', 'alert', 'prompt'].map((property) => ({ object: 'window', property })),
+      ],
     },
   },
   prettier,

@@ -5,6 +5,7 @@ import { SONG_LICENSES, type Song } from '@lifeos/contracts'
 import { spotifyTrackIdFrom } from '@/core/music/chart.logic'
 import { LICENSE_LABEL } from '@/core/music/songs.logic'
 import { useSongsStore } from '@/core/music/songs.store'
+import { useConfirmStore } from '@/core/ui/confirm.store'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 import { sectionClass } from '@/shared/ui/section.variants'
@@ -14,6 +15,7 @@ const props = defineProps<{ song: Song; focusChart: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
 const store = useSongsStore()
+const confirm = useConfirmStore()
 const original = props.song
 const initial = {
   title: original.title,
@@ -29,8 +31,14 @@ const chartField = ref<HTMLTextAreaElement | null>(null)
 const titleField = ref<HTMLInputElement | null>(null)
 const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(initial))
 
-function mayLeave(): boolean {
-  return !dirty.value || window.confirm('Descartar as mudanças desta música?')
+async function mayLeave(): Promise<boolean> {
+  if (!dirty.value) return true
+  return confirm.ask({
+    title: 'Descartar as mudanças desta música?',
+    text: `O que você mudou em "${original.title}" ainda não foi salvo e será perdido.`,
+    action: 'Descartar mudanças',
+    destructive: true,
+  })
 }
 let saved = false
 onBeforeRouteLeave(() => saved || mayLeave())
@@ -47,8 +55,8 @@ async function save(): Promise<void> {
   }
 }
 
-function cancel(): void {
-  if (!mayLeave()) return
+async function cancel(): Promise<void> {
+  if (!(await mayLeave())) return
   store.actionError = null
   saved = true
   emit('close')

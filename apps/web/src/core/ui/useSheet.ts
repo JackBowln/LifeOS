@@ -1,0 +1,41 @@
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { useConfirmStore } from './confirm.store'
+
+/**
+ * Abre e fecha uma FormSheet sem perder o que foi digitado (ADR-132). Voltar no navegador fecha a
+ * folha e continua na tela.
+ */
+export function useSheet(isDirty: () => boolean) {
+  const open = ref(false)
+  const confirm = useConfirmStore()
+
+  /** Devolve falso se a pessoa preferiu continuar editando. */
+  async function dismiss(): Promise<boolean> {
+    if (open.value && isDirty()) {
+      const discard = await confirm.ask({
+        title: 'Descartar o que você digitou?',
+        text: 'O que está nesta folha ainda não foi salvo e será perdido.',
+        action: 'Descartar',
+        destructive: true,
+      })
+      if (!discard) return false
+    }
+    open.value = false
+    return true
+  }
+
+  function onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (open.value && isDirty()) event.preventDefault()
+  }
+  onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+  onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
+  onBeforeRouteLeave(async (_to, from) => {
+    if (!open.value) return true
+    // Ao voltar, o navegador já trocou o endereço; por link, só troca depois desta resposta.
+    const back = window.history.state?.current !== from.fullPath
+    return (await dismiss()) && !back
+  })
+
+  return { open, dismiss }
+}

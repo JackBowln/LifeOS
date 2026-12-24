@@ -9,6 +9,7 @@ import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { tripsByTime, whenText } from '@/core/travel/travel.logic'
 import { useTravelStore } from '@/core/travel/travel.store'
 import { todayIn } from '@/core/work/work.logic'
+import { useToastStore } from '@/core/ui/toast.store'
 import { useFormLock } from '@/shared/lib/useFormLock'
 import Button from '@/shared/ui/Button.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -24,6 +25,7 @@ import TripPlan from './TripPlan.vue'
 
 /** Viagens do espaço ativo (ADR-127): datas, destino, orçamento e roteiro por dia. */
 const spaces = useSpacesStore()
+const toast = useToastStore()
 const store = useTravelStore()
 const preferences = usePreferencesStore()
 const today = computed(() => todayIn(preferences.prefs.timeZone || env.defaultTimeZone))
@@ -120,8 +122,21 @@ async function save(): Promise<void> {
 }
 
 async function setState(trip: Trip, state: 'active' | 'deleted'): Promise<void> {
-  const ok = await store.setState('trips', trip, state)
-  finish('list', ok, `${trip.title}: ${state === 'deleted' ? 'na lixeira' : 'restaurada'}.`)
+  notice.value = null
+  let ok: boolean
+  if (state === 'deleted') {
+    ok = await toast.removeWithUndo(trip, {
+      store,
+      list: () => store.trips,
+      remove: () => store.setState('trips', trip, 'deleted'),
+      restore: (latest) => store.setState('trips', latest, 'active'),
+      removed: `${trip.title}: na lixeira.`,
+      restored: `${trip.title}: restaurada.`,
+    })
+  } else {
+    ok = await store.setState('trips', trip, state)
+    finish('list', ok, `${trip.title}: restaurada.`)
+  }
   if (ok && editing.value?.id === trip.id) reset()
 }
 </script>

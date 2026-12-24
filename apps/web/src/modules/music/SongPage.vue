@@ -8,6 +8,7 @@ import { LICENSE_LABEL } from '@/core/music/songs.logic'
 import { useSongsData, useSongsStore } from '@/core/music/songs.store'
 import { useSpotifyWatch } from '@/core/music/spotify-watch'
 import { showsControls } from '@/core/integrations/spotify.logic'
+import { useToastStore } from '@/core/ui/toast.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
@@ -21,6 +22,7 @@ import SongLyrics from './SongLyrics.vue'
 useSongsData()
 useSpotifyWatch()
 const store = useSongsStore()
+const toast = useToastStore()
 const music = useMusicStore()
 const route = useRoute()
 const router = useRouter()
@@ -59,9 +61,17 @@ function toggle(): void {
 }
 
 async function remove(): Promise<void> {
-  if (song.value && (await store.setState(song.value, 'deleted'))) {
-    await router.push({ name: 'music' })
-  }
+  const current = song.value
+  if (!current) return
+  const ok = await toast.removeWithUndo(current, {
+    store,
+    list: () => store.songs,
+    remove: () => store.setState(current, 'deleted'),
+    restore: (latest) => store.setState(latest, 'active'),
+    removed: `${current.title} foi para a lixeira.`,
+    restored: `${current.title} voltou da lixeira.`,
+  })
+  if (ok) await router.push({ name: 'music' })
 }
 </script>
 

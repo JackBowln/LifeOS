@@ -1,7 +1,14 @@
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { acionarBotao, confirmEmail, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+import {
+  acionarBotao,
+  confirmEmail,
+  responder,
+  signUpAndEnter,
+  todayLisbon,
+  uniqueEmail,
+} from './fixtures'
 
 const semViolacoes = async (page: Page) => {
   const resultado = await new AxeBuilder({ page })
@@ -85,8 +92,8 @@ test.describe('Folgas (LIFE-90)', () => {
     await acionarBotao(page.getByRole('button', { name: 'Voltar para hoje' }))
     await semViolacoes(page)
 
-    page.on('dialog', (dialogo) => void dialogo.accept())
     await acionarBotao(meus.getByRole('button', { name: /^Apagar Folga/ }))
+    await responder(page, 'Apagar período')
     await expect(dia(page, 2)).toContainText('Trabalhando: Ana (você)')
     await page.reload()
     await expect(meus.getByRole('listitem')).toHaveCount(1)

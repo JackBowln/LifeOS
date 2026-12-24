@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { acionarBotao, signUpAndEnter, uniqueEmail } from './fixtures'
+import { acionarBotao, responder, signUpAndEnter, uniqueEmail } from './fixtures'
 
 const semViolacoes = async (page: Page, tela: string) => {
   const resultado = await new AxeBuilder({ page })
@@ -149,8 +149,8 @@ test('Mapas: sair sem conseguir gravar pede confirmação (LIFE-40)', async ({ p
   await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible({
     timeout: 30_000,
   })
-  page.once('dialog', (dialogo) => dialogo.dismiss())
   await acionarBotao(page.getByRole('button', { name: 'Voltar aos mapas' }))
+  await responder(page, 'Cancelar')
   await expect(ideia(page, 'Segunda')).toBeVisible()
   await context.setOffline(false)
   await expect(faixa(page)).toHaveCount(0, { timeout: 20_000 })

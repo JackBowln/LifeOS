@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+import { aviso, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
 
 async function createTask(
   page: Page,
@@ -64,7 +64,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(done.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
 
     await page.getByRole('button', { name: 'Enviar "Ligar para a escola" para a lixeira' }).click()
-    await expect(page.getByRole('status')).toHaveText(/enviada para a lixeira/)
+    await expect(aviso(page)).toContainText('enviada para a lixeira')
     await page.getByRole('tab', { name: /Lixeira \(1\)/ }).click()
     await expect(page.getByText('Ligar para a escola')).toBeVisible()
 

@@ -12,12 +12,14 @@ import { useAuthStore } from '@/core/auth/auth.store'
 import { loadUnlinkedPeople } from '@/core/casa/casa.repo'
 import { useSpacesStore, type SpaceSummary } from '@/core/spaces/spaces.store'
 import { SpaceApiError, spacesApi, type CreatedInvite } from '@/core/spaces/spaces.api'
+import { useConfirmStore } from '@/core/ui/confirm.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import { compactFieldClass, fieldClass } from '@/shared/ui/field.variants'
 import Button from '@/shared/ui/Button.vue'
 import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
 const auth = useAuthStore()
+const confirm = useConfirmStore()
 const spaces = useSpacesStore()
 
 const ROLE_LABEL: Record<string, string> = { owner: 'Dono', editor: 'Editor', viewer: 'Leitor' }
@@ -182,16 +184,29 @@ async function changeRole(member: Member, role: InvitableRole): Promise<void> {
 
 async function removeMember(member: Member): Promise<void> {
   if (!active.value) return
-  if (!window.confirm('Remover esta pessoa do espaço? Ela perde o acesso imediatamente.')) return
+  const workspaceId = active.value.id
+  const accepted = await confirm.ask({
+    title: 'Remover esta pessoa do espaço?',
+    text: 'Ela perde o acesso imediatamente e só volta com um novo convite.',
+    action: 'Remover pessoa',
+    destructive: true,
+  })
+  if (!accepted) return
   await perform(
-    () => spacesApi.removeMember({ workspaceId: active.value!.id, targetUid: member.uid }),
+    () => spacesApi.removeMember({ workspaceId, targetUid: member.uid }),
     'Pessoa removida do espaço.',
   )
   await loadMembers()
 }
 
 async function leaveSpace(space: SpaceSummary): Promise<void> {
-  if (!window.confirm(`Sair de "${space.name}"? Você perde o acesso aos registros dele.`)) return
+  const accepted = await confirm.ask({
+    title: `Sair de "${space.name}"?`,
+    text: 'Você perde o acesso aos registros dele e só volta com um novo convite.',
+    action: 'Sair do espaço',
+    destructive: true,
+  })
+  if (!accepted) return
   await perform(() => spacesApi.leaveSpace(space.id), 'Você saiu do espaço.')
 }
 

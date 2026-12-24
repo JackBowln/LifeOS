@@ -32,6 +32,7 @@ async function criarConteudo(page: Page): Promise<void> {
   await expect(page.getByText('Tarefa criada.')).toBeVisible()
 
   await page.goto('/documentos')
+  await acionar(page.getByRole('button', { name: 'Novo documento' }))
   await page.locator('#documento-titulo').fill('Zebra no documento')
   await acionar(page.getByRole('button', { name: 'Cadastrar documento' }))
   await expect(page.getByText('Documento cadastrado.')).toBeVisible()
@@ -89,6 +90,11 @@ test('Busca: a paleta acha todo o conteúdo, filtra por tipo e abre o registro (
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/documentos$/)
   await expect(page.locator('#documento-titulo')).toHaveValue('Zebra no documento')
+  // Com a folha aberta, o atalho não abre a busca por baixo dela (ADR-132).
+  await page.keyboard.press('Control+K')
+  await expect(dialogo(page)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await buscar(page, 'zebra', 'Notas')
   await expect(opcoes).toHaveCount(1)

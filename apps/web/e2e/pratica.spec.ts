@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, uniqueEmail } from './fixtures'
+import { responder, signUpAndEnter, uniqueEmail } from './fixtures'
 
 test.describe('Fase 5: prática de leitura e violão', () => {
   test.beforeEach(async ({ page }) => {
@@ -53,6 +53,7 @@ test.describe('Fase 5: prática de leitura e violão', () => {
     await expect(page.getByText('15 min em 1 sessão')).toBeVisible()
 
     await page.getByRole('button', { name: /Excluir sessão de Escala de Dó/ }).click()
+    await responder(page, 'Excluir sessão')
     await expect(page.getByText('Sessão de Escala de Dó excluída.')).toBeVisible()
     await expect(page.getByText('0 min em 0 sessões')).toBeVisible()
 

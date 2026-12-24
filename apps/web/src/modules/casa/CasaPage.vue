@@ -48,6 +48,8 @@ import {
 } from '@/core/casa/casa.form'
 import { CATEGORY_LABEL, budgetUsage } from '@/core/casa/casa.report'
 import { todayIn } from '@/core/work/work.logic'
+import { useConfirmStore } from '@/core/ui/confirm.store'
+import { useToastStore } from '@/core/ui/toast.store'
 import { formatMoney } from '@/shared/lib/format'
 import CasaAgreements from './CasaAgreements.vue'
 import CasaGroups from './CasaGroups.vue'
@@ -70,6 +72,8 @@ import {
 } from '@/shared/ui/section.variants'
 
 const casa = useCasaStore()
+const toast = useToastStore()
+const confirm = useConfirmStore()
 const spaces = useSpacesStore()
 const auth = useAuthStore()
 const preferences = usePreferencesStore()
@@ -213,9 +217,12 @@ const linkBusy = ref<string | null>(null)
 async function changeLink(person: CasaPerson, action: 'link' | 'unlink'): Promise<void> {
   if (
     action === 'unlink' &&
-    !window.confirm(
-      `Desfazer o vínculo de ${person.name} com a conta? Compras, saldos e acertos não mudam.`,
-    )
+    !(await confirm.ask({
+      title: `Desfazer o vínculo de ${person.name} com a conta?`,
+      text: 'A pessoa deixa de estar ligada à conta. Compras, saldos e acertos não mudam.',
+      action: 'Desfazer vínculo',
+      destructive: true,
+    }))
   ) {
     return
   }
@@ -264,6 +271,28 @@ async function setItemState(
   } catch {
     message.value = 'Não foi possível atualizar o item. Tente de novo.'
   }
+}
+
+async function removeFromList(item: CasaShoppingItem): Promise<void> {
+  message.value = ''
+  const failure = { actionError: null as string | null }
+  const save = async (record: CasaShoppingItem, state: CasaShoppingItem['state']) => {
+    try {
+      await casa.setShoppingState(record, state, uid.value)
+      return true
+    } catch {
+      failure.actionError = 'Não foi possível atualizar o item. Tente de novo.'
+      return false
+    }
+  }
+  await toast.removeWithUndo(item, {
+    store: failure,
+    list: () => casa.shopping ?? [],
+    remove: () => save(item, 'removed'),
+    restore: (latest) => save(latest, item.state),
+    removed: `${item.name} saiu da lista.`,
+    restored: `${item.name} voltou à lista.`,
+  })
 }
 
 // ---------- Nova compra ----------
@@ -337,11 +366,16 @@ function resetPurchase(): void {
   knownPeople = new Set(activeIds.value)
 }
 
-function startEdit(entry: CasaPurchase): void {
+async function startEdit(entry: CasaPurchase): Promise<void> {
   const started = purchase.description || purchase.items.some((row) => row.name || row.price)
   if (
     started &&
-    !window.confirm('O formulário já tem uma compra que não foi salva. Descartar e editar esta?')
+    !(await confirm.ask({
+      title: 'Descartar a compra que está no formulário?',
+      text: `Ela não foi salva e será perdida para você editar "${entry.description}".`,
+      action: 'Descartar e editar',
+      destructive: true,
+    }))
   ) {
     return
   }
@@ -715,9 +749,12 @@ const deletingId = ref<string | null>(null)
 async function removePurchase(entry: CasaPurchase): Promise<void> {
   const inStock = stockedIds.value.has(entry.id) ? ' O que entrou no estoque continua lá.' : ''
   if (
-    !window.confirm(
-      `Excluir a compra "${entry.description}", de ${money(entry.totalCents, entry.currency)}? Os saldos são refeitos sem ela, e os acertos já registrados continuam valendo.${inStock}`,
-    )
+    !(await confirm.ask({
+      title: 'Excluir esta compra?',
+      text: `"${entry.description}", de ${money(entry.totalCents, entry.currency)}, será excluída. Os saldos são refeitos sem ela, e os acertos já registrados continuam valendo.${inStock}`,
+      action: 'Excluir compra',
+      destructive: true,
+    }))
   ) {
     return
   }
@@ -999,7 +1036,7 @@ const historySettlements = computed(() =>
               variant="ghost"
               size="sm"
               :aria-label="`Remover ${item.name} da lista`"
-              @click="setItemState(item, 'removed')"
+              @click="removeFromList(item)"
             >
               Remover
             </Button>

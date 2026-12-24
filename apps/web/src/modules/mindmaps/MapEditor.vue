@@ -13,6 +13,7 @@ import {
 } from '@/core/mindmaps/mindmap.logic'
 import { useMapEditor } from '@/core/mindmaps/useMapEditor'
 import { newRecordId } from '@/core/work/work.repo'
+import { useConfirmStore } from '@/core/ui/confirm.store'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import {
@@ -28,6 +29,7 @@ import NodeEditor from './NodeEditor.vue'
 const props = defineProps<{ map: MindMap; canWrite: boolean }>()
 defineEmits<{ close: [] }>()
 
+const confirm = useConfirmStore()
 const editor = useMapEditor(() => props.map)
 const { content, status, problem, canUndo, canRedo } = editor
 
@@ -81,7 +83,13 @@ function onKeydown(event: KeyboardEvent): void {
 /** Antes de sair, grava o que falta. Se não der, só sai com a confirmação de quem edita. */
 async function mayLeave(): Promise<boolean> {
   await editor.flush()
-  return !editor.isDirty() || window.confirm('Sair sem salvar as últimas mudanças do mapa?')
+  if (!editor.isDirty()) return true
+  return confirm.ask({
+    title: 'Sair sem salvar?',
+    text: 'As últimas mudanças do mapa não foram gravadas e serão perdidas.',
+    action: 'Sair sem salvar',
+    destructive: true,
+  })
 }
 onBeforeRouteLeave(mayLeave)
 onBeforeRouteUpdate((to) => to.query['mapa'] === props.map.id || mayLeave())

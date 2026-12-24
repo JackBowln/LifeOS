@@ -69,6 +69,7 @@ import { readBarcode } from '@/core/catalog/barcode-detector'
 import { findDuplicates, suggestDestination } from '@/core/organization/capture.logic'
 import { lookupBook, type CatalogSuggestion } from '@/core/catalog/openlibrary'
 import { discValues, suggestionValues } from '@/core/catalog/suggestion-fields'
+import { useToastStore } from '@/core/ui/toast.store'
 
 /**
  * Coleções com schema (ADR-041): cada coleção define os campos dos seus itens. Campos só são
@@ -76,6 +77,7 @@ import { discValues, suggestionValues } from '@/core/catalog/suggestion-fields'
  */
 useOrganizationData()
 const organization = useOrganizationStore()
+const toast = useToastStore()
 const spaces = useSpacesStore()
 // Leitor (viewer) vê coleções e itens, mas não cria, edita, move, importa nem envia à lixeira (ADR-073).
 const canEdit = computed(() => spaces.activeSpace?.role !== 'viewer')
@@ -664,9 +666,21 @@ async function saveItem(): Promise<void> {
 
 async function changeItemState(item: Item, state: 'active' | 'deleted'): Promise<void> {
   itemFeedback.value = null
+  if (state === 'deleted') {
+    const removed = await toast.removeWithUndo(item, {
+      store: organization,
+      list: () => organization.items,
+      remove: () => organization.setItemState(item, 'deleted'),
+      restore: (latest) => organization.setItemState(latest, 'active'),
+      removed: 'Item enviado para a lixeira.',
+      restored: 'Item restaurado.',
+    })
+    if (removed && editingItemId.value === item.id) resetItemForm()
+    return
+  }
   const ok = await organization.setItemState(item, state)
   if (ok) {
-    itemFeedback.value = state === 'deleted' ? 'Item enviado para a lixeira.' : 'Item restaurado.'
+    itemFeedback.value = 'Item restaurado.'
     if (editingItemId.value === item.id) resetItemForm()
   } else itemError.value = organization.actionError
 }

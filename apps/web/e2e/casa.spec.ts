@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { acionarBotao, confirmEmail, signUpAndEnter, uniqueEmail } from './fixtures'
+import { acionarBotao, confirmEmail, responder, signUpAndEnter, uniqueEmail } from './fixtures'
 
 /** Dois cliques no mesmo instante, antes de a tela conseguir desabilitar o botão. */
 async function cliqueDuplo(botao: Locator): Promise<void> {
@@ -424,11 +424,11 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await expect(page.getByLabel('Pago por Bruno')).toHaveValue('6,00')
     await acionarBotao(page.getByRole('button', { name: 'Cancelar edição' }))
 
-    page.once('dialog', (dialog) => void dialog.dismiss())
     await historico.getByRole('button', { name: 'Excluir Talho' }).click()
+    await responder(page, 'Cancelar')
     await expect(historico.getByText(/Talho/)).toBeVisible()
-    page.once('dialog', (dialog) => void dialog.accept())
     await historico.getByRole('button', { name: 'Excluir Talho' }).click()
+    await responder(page, 'Excluir compra')
     await expect(page.getByText('Compra "Talho" excluída.')).toBeVisible()
     await expect(historico.getByText('Nada registrado ainda.')).toBeVisible()
     await page.reload()
@@ -571,11 +571,11 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     page.on('request', (request) => {
       if (request.method() === 'POST' && request.url().includes('sendCasaMenu')) pedidos += 1
     })
-    page.once('dialog', (dialog) => void dialog.dismiss())
     await page.getByRole('button', { name: 'Enviar por e-mail' }).click()
+    await responder(page, 'Cancelar')
     expect(pedidos).toBe(0)
-    page.once('dialog', (dialog) => void dialog.accept())
     await page.getByRole('button', { name: 'Enviar por e-mail' }).click()
+    await responder(page, 'Enviar e-mail')
     await expect(page.getByRole('alert')).toContainText('ainda não está configurado')
     expect(pedidos).toBe(1)
   })
@@ -806,8 +806,8 @@ test('Casa: morador se vincula por convite, e desfazer preserva os saldos (LIFE-
   await expect(doMorador.getByRole('button', { name: 'Desfazer vínculo de Ana' })).toHaveCount(0)
   await expect(doMorador.getByRole('link', { name: /Convidar/ })).toHaveCount(0)
 
-  morador.on('dialog', (dialogo) => void dialogo.accept())
   await acionarBotao(doMorador.getByRole('button', { name: 'Desfazer vínculo de Bruno' }))
+  await responder(morador, 'Desfazer vínculo')
   await expect(linha(doMorador, 'Bruno').getByText('Você')).toHaveCount(0, { timeout: 15_000 })
   await outro.close()
 

@@ -14,6 +14,7 @@ import {
   type MenuItem,
 } from '@/core/casa/casa.menu'
 import { addDaysTo, todayIn } from '@/core/work/work.logic'
+import { useConfirmStore } from '@/core/ui/confirm.store'
 import { formatDateTime } from '@/shared/lib/format'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
@@ -27,6 +28,7 @@ import {
 const props = defineProps<{ uid: string; timeZone: string; canEdit: boolean }>()
 
 const casa = useCasaStore()
+const confirm = useConfirmStore()
 const busy = ref(false)
 const message = ref('')
 const problem = ref('')
@@ -50,7 +52,16 @@ watch(saved, () => !dirty.value && load(), { immediate: true })
 
 async function openWeek(target: string): Promise<void> {
   if (target === week.value) return
-  if (dirty.value && !window.confirm('Descartar as alterações que não foram salvas?')) return
+  if (
+    dirty.value &&
+    !(await confirm.ask({
+      title: 'Descartar as alterações do cardápio?',
+      text: `O que você mudou em ${weekLabel(week.value)} não foi salvo e será perdido.`,
+      action: 'Descartar alterações',
+      destructive: true,
+    }))
+  )
+    return
   week.value = target
   message.value = ''
   problem.value = ''
@@ -152,10 +163,13 @@ let request = { key: '', id: '' }
 
 async function sendEmail(): Promise<void> {
   if (busy.value || !saved.value) return
-  const ok = window.confirm(
-    `Enviar o cardápio de ${weekLabel(week.value)} por e-mail? Ele vai para todos os membros deste espaço com e-mail confirmado, inclusive você.`,
-  )
-  if (!ok) return
+  const ok = await confirm.ask({
+    title: 'Enviar o cardápio por e-mail?',
+    text: `O cardápio de ${weekLabel(week.value)} vai para todos os membros deste espaço com e-mail confirmado, inclusive você.`,
+    action: 'Enviar e-mail',
+  })
+  // Com o diálogo aberto, o cardápio pode ter mudado em outro aparelho.
+  if (!ok || busy.value || !saved.value) return
   message.value = ''
   problem.value = ''
   const key = `${saved.value.workspaceId}/${saved.value.id}/${saved.value.version}`

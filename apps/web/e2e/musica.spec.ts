@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { fillSignUpForm, mockFunction, signUpAndEnter, uniqueEmail } from './fixtures'
+import { fillSignUpForm, mockFunction, responder, signUpAndEnter, uniqueEmail } from './fixtures'
 
 test.describe('Fase 5: música pelo ListenBrainz', () => {
   test.beforeEach(async ({ page }) => {
@@ -238,8 +238,8 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     await expect(page.getByRole('alert')).toHaveText('Informe de onde veio a cifra')
 
     // Sair com mudanças pede confirmação, e recusar mantém o texto.
-    page.once('dialog', (dialog) => void dialog.dismiss())
     await page.getByRole('link', { name: 'Todas as músicas' }).click()
+    await responder(page, 'Cancelar')
     await expect(chart).toHaveValue(/Barco na água/)
 
     await page.getByLabel('Origem da cifra').fill('Tirei de ouvido')

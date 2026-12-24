@@ -59,6 +59,7 @@ import {
 import BoardColumnsPanel from './BoardColumnsPanel.vue'
 import DropMarker from './DropMarker.vue'
 import AttachmentThumb from '@/core/attachments/AttachmentThumb.vue'
+import { useToastStore } from '@/core/ui/toast.store'
 import TaskCardDetails from './TaskCardDetails.vue'
 import TaskDescription from './TaskDescription.vue'
 import { LABEL_TONE } from './task-labels'
@@ -82,6 +83,7 @@ import {
 
 useWorkspaceData()
 const work = useWorkStore()
+const toast = useToastStore()
 const spaces = useSpacesStore()
 const preferences = usePreferencesStore()
 
@@ -553,8 +555,17 @@ function trashLabel(task: Task): string {
   return `Enviar "${task.title}" para a lixeira`
 }
 
-function trash(task: Task): Promise<void> {
-  return run(() => work.trashTask(task), 'Tarefa enviada para a lixeira.')
+async function trash(task: Task): Promise<void> {
+  feedback.value = null
+  listError.value = null
+  await toast.removeWithUndo(task, {
+    store: work,
+    list: () => work.tasks,
+    remove: () => work.trashTask(task),
+    restore: work.restoreTask,
+    removed: 'Tarefa enviada para a lixeira.',
+    restored: 'Tarefa restaurada.',
+  })
 }
 
 function restore(task: Task): Promise<void> {

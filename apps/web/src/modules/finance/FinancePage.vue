@@ -17,6 +17,7 @@ import {
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
+import { useToastStore } from '@/core/ui/toast.store'
 import { formatMoney } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import BarList from '@/shared/ui/BarList.vue'
@@ -32,6 +33,7 @@ import FinanceBudgets from './FinanceBudgets.vue'
  */
 useFinanceData()
 const store = useFinanceStore()
+const toast = useToastStore()
 const preferences = usePreferencesStore()
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const today = computed(() => todayIn(timeZone.value))
@@ -151,14 +153,20 @@ async function submit(): Promise<void> {
 
 async function toggle(transaction: Transaction): Promise<void> {
   feedback.value = null
-  const deleting = transaction.state === 'active'
-  if (deleting && editing.value?.id === transaction.id) clearForm()
-  const ok = await store.setState(transaction, deleting ? 'deleted' : 'active')
-  feedback.value = ok
-    ? deleting
-      ? `${transaction.description} movido para a lixeira.`
-      : `${transaction.description} restaurado.`
-    : (store.actionError ?? null)
+  if (transaction.state === 'active') {
+    if (editing.value?.id === transaction.id) clearForm()
+    await toast.removeWithUndo(transaction, {
+      store,
+      list: () => store.transactions,
+      remove: () => store.setState(transaction, 'deleted'),
+      restore: (latest) => store.setState(latest, 'active'),
+      removed: `${transaction.description} movido para a lixeira.`,
+      restored: `${transaction.description} restaurado.`,
+    })
+    return
+  }
+  const ok = await store.setState(transaction, 'active')
+  feedback.value = ok ? `${transaction.description} restaurado.` : store.actionError
 }
 </script>
 

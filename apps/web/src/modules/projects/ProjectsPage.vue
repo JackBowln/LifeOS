@@ -25,6 +25,7 @@ import {
   todayIn,
 } from '@/core/work/work.logic'
 import { PROJECT_TEMPLATES, findProjectTemplate } from '@/core/work/project-templates'
+import { useToastStore } from '@/core/ui/toast.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, compactFieldClass, fieldClass } from '@/shared/ui/field.variants'
@@ -38,6 +39,7 @@ import {
 
 useWorkspaceData()
 const work = useWorkStore()
+const toast = useToastStore()
 const preferences = usePreferencesStore()
 
 function describeVersion(entry: ProjectVersion): string {
@@ -114,9 +116,18 @@ async function saveTemplate(): Promise<void> {
   }
 }
 
-function removeTemplate(template: SavedProjectTemplate): Promise<void> {
+async function removeTemplate(template: SavedProjectTemplate): Promise<void> {
   if (editingTemplateId.value === template.id) resetTemplateForm()
-  return run(() => work.setTemplateState(template, 'deleted'), 'Modelo enviado para a lixeira.')
+  feedback.value = null
+  listError.value = null
+  await toast.removeWithUndo(template, {
+    store: work,
+    list: () => work.templates,
+    remove: () => work.setTemplateState(template, 'deleted'),
+    restore: (latest) => work.setTemplateState(latest, 'active'),
+    removed: `Modelo ${template.name} enviado para a lixeira.`,
+    restored: `Modelo ${template.name} restaurado.`,
+  })
 }
 
 async function addProject(): Promise<void> {
@@ -160,8 +171,17 @@ function changeStatus(project: Project, value: ProjectStatus): Promise<void> {
   return run(() => work.updateProject(project, { status: value }), 'Status do projeto atualizado.')
 }
 
-function trash(project: Project): Promise<void> {
-  return run(() => work.setProjectState(project, 'deleted'), 'Projeto enviado para a lixeira.')
+async function trash(project: Project): Promise<void> {
+  feedback.value = null
+  listError.value = null
+  await toast.removeWithUndo(project, {
+    store: work,
+    list: () => work.projects,
+    remove: () => work.setProjectState(project, 'deleted'),
+    restore: (latest) => work.setProjectState(latest, 'active'),
+    removed: `Projeto ${project.title} enviado para a lixeira.`,
+    restored: `Projeto ${project.title} restaurado.`,
+  })
 }
 
 function progressOf(project: Project) {

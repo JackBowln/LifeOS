@@ -28,6 +28,7 @@ import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
+import { useToastStore } from '@/core/ui/toast.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { compactFieldClass, areaClass, fieldClass } from '@/shared/ui/field.variants'
@@ -46,6 +47,7 @@ import ResumesPanel from './ResumesPanel.vue'
  */
 useApplicationsData()
 const store = useApplicationsStore()
+const toast = useToastStore()
 const preferences = usePreferencesStore()
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const today = computed(() => todayIn(timeZone.value))
@@ -227,12 +229,21 @@ async function changeState(
   state: 'active' | 'archived' | 'deleted',
 ): Promise<void> {
   feedback.value = null
-  const ok = await store.setApplicationState(application, state)
+  const ok =
+    state === 'deleted'
+      ? await toast.removeWithUndo(application, {
+          store,
+          list: () => store.applications,
+          remove: () => store.setApplicationState(application, 'deleted'),
+          restore: (latest) => store.setApplicationState(latest, application.state),
+          removed: `${application.company} foi para a lixeira.`,
+          restored: `${application.company} voltou da lixeira.`,
+        })
+      : await store.setApplicationState(application, state)
   if (ok) {
-    feedback.value =
-      state === 'deleted'
-        ? `${application.company} foi para a lixeira.`
-        : state === 'archived'
+    if (state !== 'deleted')
+      feedback.value =
+        state === 'archived'
           ? `${application.company} foi arquivada.`
           : `${application.company} voltou para as em aberto.`
     if (selectedId.value === application.id) reset()

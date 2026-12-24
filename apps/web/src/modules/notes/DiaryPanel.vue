@@ -7,6 +7,7 @@ import { matchesSearch } from '@/core/organization/organization.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { todayIn } from '@/core/work/work.logic'
 import { env } from '@/core/config/env'
+import { useToastStore } from '@/core/ui/toast.store'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
@@ -22,6 +23,7 @@ import {
  * Nada é compartilhado com espaços, com outras pessoas nem com recursos de IA.
  */
 const organization = useOrganizationStore()
+const toast = useToastStore()
 const preferences = usePreferencesStore()
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 
@@ -80,9 +82,21 @@ async function save(): Promise<void> {
 
 async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Promise<void> {
   feedback.value = null
+  if (state === 'deleted') {
+    const removed = await toast.removeWithUndo(entry, {
+      store: organization,
+      list: () => organization.journal,
+      remove: () => organization.setJournalState(entry, 'deleted'),
+      restore: (latest) => organization.setJournalState(latest, 'active'),
+      removed: 'Entrada enviada para a lixeira.',
+      restored: 'Entrada restaurada.',
+    })
+    if (removed && selectedId.value === entry.id) reset()
+    return
+  }
   const ok = await organization.setJournalState(entry, state)
   if (ok) {
-    feedback.value = state === 'deleted' ? 'Entrada enviada para a lixeira.' : 'Entrada restaurada.'
+    feedback.value = 'Entrada restaurada.'
     if (selectedId.value === entry.id) reset()
   } else formError.value = organization.actionError
 }

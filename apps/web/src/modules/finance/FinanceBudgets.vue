@@ -4,6 +4,7 @@ import { periodLabel } from '@/core/casa/casa.report'
 import { useFinanceStore } from '@/core/finance/finance.store'
 import { financeBudgetUsage, limitText, parseAmountToCents } from '@/core/finance/finance.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { useToastStore } from '@/core/ui/toast.store'
 import { formatMoney } from '@/shared/lib/format'
 import { useFormLock } from '@/shared/lib/useFormLock'
 import Button from '@/shared/ui/Button.vue'
@@ -15,6 +16,7 @@ import { emptyClass, sectionClass, sectionTitleClass } from '@/shared/ui/section
 const props = defineProps<{ month: string; categoryListId: string }>()
 
 const store = useFinanceStore()
+const toast = useToastStore()
 const preferences = usePreferencesStore()
 const { locked, whileLocked } = useFormLock()
 
@@ -63,8 +65,15 @@ async function remove(id: string): Promise<void> {
   problem.value = null
   const budget = usage.value.find((entry) => entry.budget.id === id)?.budget
   if (!budget) return
-  if (await store.removeBudget(budget)) message.value = `Orçamento de ${budget.category} removido.`
-  else problem.value = store.actionError
+  await toast.removeWithUndo(budget, {
+    store,
+    list: () => store.budgets ?? [],
+    remove: () => store.removeBudget(budget),
+    // Salvar de novo a mesma categoria traz de volta o orçamento removido.
+    restore: ({ category, limitCents }) => store.saveBudget({ category, limitCents }),
+    removed: `Orçamento de ${budget.category} removido.`,
+    restored: `Orçamento de ${budget.category} de volta.`,
+  })
 }
 </script>
 

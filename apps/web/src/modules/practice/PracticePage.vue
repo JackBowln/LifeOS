@@ -22,6 +22,8 @@ import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
+import { useConfirmStore } from '@/core/ui/confirm.store'
+import { useToastStore } from '@/core/ui/toast.store'
 import { useFormLock } from '@/shared/lib/useFormLock'
 import PracticeGoal from './PracticeGoal.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -42,6 +44,8 @@ import {
 usePracticeData()
 useSongsData()
 const practice = usePracticeStore()
+const toast = useToastStore()
+const confirm = useConfirmStore()
 const songStore = useSongsStore()
 const preferences = usePreferencesStore()
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
@@ -145,6 +149,13 @@ async function registerSession(): Promise<void> {
 
 async function removeSession(session: PracticeSession): Promise<void> {
   feedback.value = null
+  const accepted = await confirm.ask({
+    title: 'Excluir esta sessão?',
+    text: `A sessão de ${titleOf(session)} em ${dateText(session.date)}, de ${session.minutes} min, sai do histórico e dos totais. Não dá para desfazer.`,
+    action: 'Excluir sessão',
+    destructive: true,
+  })
+  if (!accepted) return
   const ok = await practice.removeSession(session)
   if (ok) feedback.value = `Sessão de ${titleOf(session)} excluída.`
 }
@@ -198,12 +209,21 @@ async function changeState(
   state: 'active' | 'archived' | 'deleted',
 ): Promise<void> {
   feedback.value = null
-  const ok = await practice.setItemState(item, state)
+  const ok =
+    state === 'deleted'
+      ? await toast.removeWithUndo(item, {
+          store: practice,
+          list: () => practice.items,
+          remove: () => practice.setItemState(item, 'deleted'),
+          restore: (latest) => practice.setItemState(latest, item.state),
+          removed: `${item.title} foi para a lixeira.`,
+          restored: `${item.title} voltou da lixeira.`,
+        })
+      : await practice.setItemState(item, state)
   if (ok) {
-    feedback.value =
-      state === 'deleted'
-        ? `${item.title} foi para a lixeira.`
-        : state === 'archived'
+    if (state !== 'deleted')
+      feedback.value =
+        state === 'archived'
           ? `${item.title} foi arquivado.`
           : `${item.title} voltou para em andamento.`
     if (selectedId.value === item.id) resetItem()

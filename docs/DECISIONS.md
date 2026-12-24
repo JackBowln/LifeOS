@@ -1266,3 +1266,16 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Com "reduzir movimento", as animações novas não existem**, em vez de só ficarem mais curtas: um atraso de cascata deixaria itens invisíveis.
 - **Limites:** arrastar a folha para fechar é da LIFE-97. O conteúdo de cada módulo não ganhou animação própria.
 - **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-132 — Confirmação, aviso com Desfazer e folha próprios
+
+- **O que tem volta não pergunta, oferece Desfazer.** Mandar algo para a lixeira mostra um aviso por 8 segundos com Desfazer. Confirmar tudo faz a pessoa tocar sem ler.
+- **O diálogo fica para o que é definitivo, afeta outras pessoas ou descarta o que foi digitado.** O texto diz o que será perdido, o botão repete o verbo ("Excluir sessão"), o foco começa em Cancelar e Esc recusa. A regra de lint proíbe `window.confirm`, `alert` e `prompt`. O aviso do navegador ao fechar a aba continua, porque só ele consegue agir ali.
+- **`core/ui` guarda o estado e `app/` desenha** (`ConfirmHost` e `ToastHost`, montados uma vez), como na paleta. Um pedido e um aviso por vez: o novo recusa ou substitui o anterior.
+- **Desfazer usa a versão atual do registro**, procurada no store no momento do toque. Se a leitura ainda não chegou, vale a versão seguinte à excluída. Se outra pessoa mudou o registro nesse meio tempo, a gravação é recusada e o aviso diz isso.
+- **Trocar de tela não cancela o Desfazer; trocar de conta ou de espaço cancela**, para ele não agir no lugar errado.
+- **O aviso não tem `role="status"`**: é uma região `aria-live` que está sempre na página. Pausa com foco ou cursor em cima. Quem exclui pelo teclado tem o foco levado para Desfazer, porque o botão usado some. Falha fica 8 segundos, sem Desfazer.
+- **`FormSheet`** é folha que sobe de baixo no celular (Drawer) e diálogo a partir de 768 px. O modo é escolhido ao abrir e não muda. Ela não se fecha sozinha: pede, e `useSheet` pergunta antes de descartar, ao tocar fora, arrastar, usar Esc, Cancelar ou voltar no navegador. Voltar fecha a folha e continua na tela. O primeiro uso é Documentos.
+- **`ActionMenu`** ("…") guarda ações secundárias de uma linha.
+- **Limites:** projetos, modelos, itens da caixa de entrada, etapas de curso, itens de roteiro e itens da lista de compras não têm tela de lixeira; depois dos 8 segundos, não há como restaurá-los pelo app (LIFE-106). As outras telas ainda têm o formulário na página (LIFE-100 a 103). O teclado virtual do iPhone só pode ser conferido no aparelho (LIFE-55).
+- **Publicação:** só o site; regras e funções não mudam.

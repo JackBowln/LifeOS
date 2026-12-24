@@ -4,6 +4,7 @@ import { describeWrite, differences } from '@/core/offline/describe'
 import { isOnline } from '@/core/offline/network'
 import { outbox, type PendingWrite } from '@/core/offline/outbox'
 import { keepMine, storedOf } from '@/core/offline/sync'
+import { useConfirmStore } from '@/core/ui/confirm.store'
 import { useWorkStore } from '@/core/work/work.store'
 import Button from '@/shared/ui/Button.vue'
 
@@ -11,6 +12,7 @@ import Button from '@/shared/ui/Button.vue'
 const props = defineProps<{ write: PendingWrite }>()
 
 const work = useWorkStore()
+const confirm = useConfirmStore()
 const stored = ref<Record<string, unknown> | null>(null)
 const state = ref<'loading' | 'ready' | 'failed'>('loading')
 
@@ -41,9 +43,16 @@ function sendMine(): void {
   keepMine(props.write, typeof version === 'number' ? version : null)
 }
 
-function discard(): void {
-  if (window.confirm(`Descartar a sua alteração em "${about.value.name}"? Não dá para desfazer.`))
-    outbox.remove(props.write)
+async function discard(): Promise<void> {
+  // Guardada antes de perguntar: a alteração exibida pode mudar enquanto o diálogo está aberto.
+  const write = props.write
+  const accepted = await confirm.ask({
+    title: 'Descartar a sua alteração?',
+    text: `A sua alteração em "${about.value.name}" será perdida. Não dá para desfazer.`,
+    action: 'Descartar alteração',
+    destructive: true,
+  })
+  if (accepted) outbox.remove(write)
 }
 </script>
 

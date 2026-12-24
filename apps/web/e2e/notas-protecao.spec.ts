@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { signUpAndEnter, uniqueEmail } from './fixtures'
+import { responder, signUpAndEnter, uniqueEmail } from './fixtures'
 
 /** Proteção do texto das notas (docs/PROMPT_EVOLUCAO_LIFEOS.md, seção 1). */
 test.describe('Notas: proteção do texto', () => {
@@ -113,13 +113,13 @@ test.describe('Notas: proteção do texto', () => {
       )
     expect(await copies()).toBe(1)
 
-    page.once('dialog', (dialog) => dialog.dismiss())
     await page.getByRole('button', { name: 'Sair da conta' }).click()
+    await responder(page, 'Cancelar')
     await expect(page.getByRole('button', { name: 'Sair da conta' })).toBeVisible()
     expect(await copies()).toBe(1)
 
-    page.once('dialog', (dialog) => dialog.accept())
     await page.getByRole('button', { name: 'Sair da conta' }).click()
+    await responder(page, 'Sair e apagar')
     await expect(page).toHaveURL(/\/entrar/)
     expect(await copies()).toBe(0)
   })
