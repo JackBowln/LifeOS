@@ -328,7 +328,7 @@ async function toggle(transaction: Transaction): Promise<void> {
               {{ KIND_LABEL[transaction.kind] }}
             </span>
           </span>
-          <span class="flex items-center gap-3">
+          <span class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span>{{ signedText(transaction) }}</span>
             <Button
               v-if="transaction.state === 'active'"
