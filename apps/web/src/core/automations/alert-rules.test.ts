@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Application, Document, InboxItem, Project, Task } from '@lifeos/contracts'
+import type { FinanceBudgetUsage } from '@/core/finance/finance.logic'
 import { ALERT_RULES, daysSince, evaluateRules, type AlertContext } from './alert-rules'
 
 const NOW = new Date('2026-12-17T12:00:00.000Z')
@@ -286,5 +287,25 @@ describe('candidaturas sem retorno', () => {
     const entry = report.find((item) => item.id === 'candidatura-sem-retorno')
     expect(entry?.enabled).toBe(false)
     expect(entry?.items).toHaveLength(1)
+  })
+})
+
+describe('orçamento no limite (LIFE-38)', () => {
+  it('avisa perto e acima do limite, sem mostrar valores', () => {
+    const usage = (id: string, state: 'ok' | 'near' | 'over', percent: number) =>
+      ({ budget: { id, category: id }, spentCents: 123456, percent, state }) as FinanceBudgetUsage
+    const items = rule('orcamento-limite').evaluate(
+      context({
+        budgets: [
+          usage('Casa', 'ok', 10),
+          usage('Lazer', 'near', 85),
+          usage('Mercado', 'over', 120),
+        ],
+      }),
+    )
+    expect(items.map(({ title, detail }) => `${title}: ${detail}`)).toEqual([
+      'Lazer: Perto do limite do mês (85%)',
+      'Mercado: Passou do limite do mês (120%)',
+    ])
   })
 })

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { TRANSACTION_KINDS, type Transaction, type TransactionKind } from '@lifeos/contracts'
+import { periodLabel } from '@/core/casa/casa.report'
 import { useFinanceData } from '@/core/finance/useFinanceData'
 import { useFinanceStore } from '@/core/finance/finance.store'
 import {
   KIND_LABEL,
   centsToAmountText,
   expensesByCategory,
+  expensesByMonth,
   monthList,
   monthOf,
   parseAmountToCents,
@@ -17,14 +19,16 @@ import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
 import { formatMoney } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import BarList from '@/shared/ui/BarList.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
+import FinanceBudgets from './FinanceBudgets.vue'
 
 /**
- * Finanças pessoais (ADR-054): lançamentos em centavos, resumo do mês e despesas por categoria. Sem
- * divisão entre pessoas nesta versão.
+ * Finanças pessoais (ADR-054, ADR-126): lançamentos em centavos, resumo do mês, gráficos de despesas e
+ * orçamentos por categoria. Sem divisão entre pessoas nesta versão.
  */
 useFinanceData()
 const store = useFinanceStore()
@@ -32,7 +36,12 @@ const preferences = usePreferencesStore()
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const today = computed(() => todayIn(timeZone.value))
 
-const month = ref(monthOf(today.value))
+const MONTHS = 6
+const CATEGORY_LIST_ID = 'financas-categorias'
+
+const monthField = ref(monthOf(today.value))
+/** Limpar o campo volta ao mês atual. */
+const month = computed(() => monthField.value || monthOf(today.value))
 const view = ref<'active' | 'deleted'>('active')
 const feedback = ref<string | null>(null)
 const formError = ref<string | null>(null)
@@ -52,7 +61,33 @@ function money(cents: number): string {
 }
 
 const summary = computed(() => summaryOf(store.transactions, month.value))
-const categories = computed(() => expensesByCategory(store.transactions, month.value))
+const categoryRows = computed(() =>
+  expensesByCategory(store.transactions, month.value).map(({ category: label, cents }) => ({
+    id: label,
+    label,
+    cents,
+    value: money(cents),
+  })),
+)
+const monthRows = computed(() =>
+  expensesByMonth(store.transactions, month.value, MONTHS).map(({ month: key, cents }) => ({
+    id: key,
+    label: periodLabel(key, preferences.prefs.locale),
+    cents,
+    value: money(cents),
+  })),
+)
+/** Categorias já usadas, para sugerir a mesma grafia nos dois formulários. */
+const knownCategories = computed(() =>
+  [
+    ...new Set([
+      ...store.transactions.filter((item) => item.state === 'active').map((item) => item.category),
+      ...(store.budgets ?? [])
+        .filter((item) => item.state === 'active')
+        .map((item) => item.category),
+    ]),
+  ].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+)
 const list = computed(() => monthList(store.transactions, month.value, view.value))
 
 /** Data civil AAAA-MM-DD exibida como DD/MM. */
@@ -111,7 +146,7 @@ async function submit(): Promise<void> {
   feedback.value = target ? 'Lançamento atualizado.' : 'Lançamento registrado.'
   clearForm()
   // Mantém o mês do lançamento visível, para que a pessoa veja o que acabou de gravar.
-  month.value = monthOf(date.value || today.value)
+  monthField.value = monthOf(date.value || today.value)
 }
 
 async function toggle(transaction: Transaction): Promise<void> {
@@ -137,7 +172,13 @@ async function toggle(transaction: Transaction): Promise<void> {
     <div class="flex flex-wrap items-end gap-3">
       <div class="space-y-1">
         <label for="financas-mes" class="text-sm font-medium">Mês</label>
-        <input id="financas-mes" v-model="month" type="month" :class="fieldClass" class="w-44" />
+        <input
+          id="financas-mes"
+          v-model="monthField"
+          type="month"
+          :class="fieldClass"
+          class="w-44"
+        />
       </div>
     </div>
 
@@ -166,16 +207,23 @@ async function toggle(transaction: Transaction): Promise<void> {
           </dd>
         </div>
       </dl>
-      <div v-if="categories.length" class="space-y-1 border-t border-border pt-3">
-        <h3 class="text-sm font-medium">Despesas por categoria</h3>
-        <ol class="space-y-1 text-sm">
-          <li v-for="item in categories" :key="item.category" class="flex justify-between gap-2">
-            <span>{{ item.category }}</span>
-            <span class="text-muted-foreground">{{ money(item.cents) }}</span>
-          </li>
-        </ol>
+      <div
+        v-if="monthRows.some((row) => row.cents > 0)"
+        class="grid gap-x-10 gap-y-6 border-t border-border pt-4 md:grid-cols-2"
+      >
+        <div class="min-w-0 space-y-3">
+          <h3 class="text-sm font-medium">Despesas por categoria</h3>
+          <BarList v-if="categoryRows.length" :rows="categoryRows" />
+          <p v-else class="text-sm text-muted-foreground">Nenhuma despesa neste mês.</p>
+        </div>
+        <div class="min-w-0 space-y-3">
+          <h3 class="text-sm font-medium">Despesas nos últimos {{ MONTHS }} meses</h3>
+          <BarList :rows="monthRows" />
+        </div>
       </div>
     </section>
+
+    <FinanceBudgets :month="month" :category-list-id="CATEGORY_LIST_ID" />
 
     <section aria-labelledby="financas-novo-titulo" :class="sectionClass" class="space-y-3">
       <h2 id="financas-novo-titulo" :class="sectionTitleClass">
@@ -191,7 +239,9 @@ async function toggle(transaction: Transaction): Promise<void> {
           </select>
         </div>
         <div class="space-y-1">
-          <label for="financas-valor" class="text-sm font-medium">Valor (R$)</label>
+          <label for="financas-valor" class="text-sm font-medium"
+            >Valor ({{ preferences.prefs.currency }})</label
+          >
           <input
             id="financas-valor"
             ref="amountInput"
@@ -214,6 +264,7 @@ async function toggle(transaction: Transaction): Promise<void> {
             v-model="category"
             type="text"
             maxlength="40"
+            :list="CATEGORY_LIST_ID"
             :class="fieldClass"
             class="w-full"
           />
@@ -245,6 +296,9 @@ async function toggle(transaction: Transaction): Promise<void> {
           </Button>
         </div>
       </form>
+      <datalist :id="CATEGORY_LIST_ID">
+        <option v-for="name in knownCategories" :key="name" :value="name" />
+      </datalist>
       <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
       <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
     </section>

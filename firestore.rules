@@ -583,6 +583,16 @@ service cloud.firestore {
         && d.description is string && d.description.size() >= 1 && d.description.size() <= 200;
     }
 
+    // Orçamento mensal de uma categoria (ADR-126).
+    function validFinanceBudget(uid, budgetId) {
+      let d = request.resource.data;
+      let fields = ['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'category', 'limitCents', 'searchKey', 'deletedAt'];
+      return personalOk(uid, budgetId)
+        && d.keys().hasOnly(fields) && d.keys().hasAll(fields)
+        && d.category is string && d.category.size() >= 1 && d.category.size() <= 40
+        && d.limitCents is int && d.limitCents >= 1 && d.limitCents <= 100000000000;
+    }
+
     // Perfil do próprio usuário. Campos de segurança não são editáveis pelo cliente.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -844,6 +854,25 @@ service cloud.firestore {
           && request.resource.data.deletedAt == null;
         allow update: if signedIn() && request.auth.uid == uid && validTransaction(uid, transactionId)
           && resource.data.ownerId == uid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      // Orçamentos das finanças (ADR-126): privados, um por categoria, que não muda depois de criado.
+      match /financeBudgets/{budgetId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validFinanceBudget(uid, budgetId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if signedIn() && request.auth.uid == uid && validFinanceBudget(uid, budgetId)
+          && resource.data.ownerId == uid
+          && request.resource.data.searchKey == resource.data.searchKey
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedBy == uid

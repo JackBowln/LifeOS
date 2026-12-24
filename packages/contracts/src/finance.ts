@@ -54,3 +54,19 @@ export function transactionSearchKey(
 ): string {
   return searchKeyOf(draft.category, draft.description)
 }
+
+/** Orçamento mensal de uma categoria de despesa (ADR-126), em users/{uid}/financeBudgets. */
+export const FinanceBudgetDraftSchema = z.object({
+  category: TransactionDraftSchema.shape.category,
+  limitCents: TransactionDraftSchema.shape.amountCents,
+})
+export type FinanceBudgetDraft = z.output<typeof FinanceBudgetDraftSchema>
+
+export const FinanceBudgetSchema = PersonalRecordBaseSchema.extend({
+  category: z.string().min(1).max(TRANSACTION_CATEGORY_MAX),
+  limitCents: z.number().int().min(1).max(TRANSACTION_AMOUNT_MAX_CENTS),
+  /** Categoria sem acentos nem maiúsculas (`searchKeyOf`): é ela que liga despesas e orçamento. */
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type FinanceBudget = z.infer<typeof FinanceBudgetSchema>

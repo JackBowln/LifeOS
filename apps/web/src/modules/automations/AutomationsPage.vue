@@ -9,6 +9,9 @@ import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import { useApplicationsStore } from '@/core/career/applications.store'
 import { useApplicationsData } from '@/core/career/useApplicationsData'
 import { useHabitReminders } from '@/core/habits/useHabitReminders'
+import { financeBudgetUsage, monthOf } from '@/core/finance/finance.logic'
+import { useFinanceStore } from '@/core/finance/finance.store'
+import { useFinanceData } from '@/core/finance/useFinanceData'
 import { todayIn } from '@/core/work/work.logic'
 import { evaluateRules, type AlertContext } from '@/core/automations/alert-rules'
 import { env } from '@/core/config/env'
@@ -28,18 +31,22 @@ const organization = useOrganizationStore()
 const applications = useApplicationsStore()
 const preferences = usePreferencesStore()
 const { due: habitReminders } = useHabitReminders()
+const finance = useFinanceStore()
+const today = () => todayIn(preferences.prefs.timeZone || env.defaultTimeZone)
+useFinanceData(() => monthOf(today()))
 
 /** Avisos são recalculados quando os dados mudam; não há envio nem registro de execução. */
 const reports = computed(() => {
   const context: AlertContext = {
     now: new Date(),
-    today: todayIn(preferences.prefs.timeZone || env.defaultTimeZone),
+    today: today(),
     tasks: work.tasks,
     projects: work.projects,
     inboxItems: work.inboxItems,
     documents: organization.documents,
     applications: applications.applications,
     habitReminders: habitReminders.value,
+    budgets: financeBudgetUsage(finance.transactions, finance.budgets ?? [], monthOf(today())),
   }
   return evaluateRules(context, preferences.prefs.disabledAlertRules)
 })
@@ -58,7 +65,7 @@ function setEnabled(ruleId: string, enabled: boolean): void {
   <div class="space-y-10">
     <PageHeader
       title="Automações e avisos"
-      description="Avisos calculados a partir das suas tarefas, projetos e caixa de entrada. Nada sai do app."
+      description="Avisos calculados a partir das seus registros, como tarefas, projetos e orçamentos. Nada sai do app."
     />
 
     <p v-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>

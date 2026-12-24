@@ -77,6 +77,73 @@ test.describe('Fase 6: finanças pessoais', () => {
     await expect(page.getByRole('button', { name: 'Registrar lançamento' })).toBeVisible()
   })
 
+  test('orçamento por categoria: gráficos, aviso perto e acima do limite e na central (LIFE-38)', async ({
+    page,
+  }) => {
+    const orcamentos = page.getByRole('region', { name: /Orçamentos de/ })
+    const resumo = page.getByRole('region', { name: 'Resumo do mês' })
+    const salvarLimite = async (categoria: string, valor: string) => {
+      await orcamentos.getByLabel('Categoria do orçamento').fill(categoria)
+      await orcamentos.getByLabel(/Limite por mês \(/).fill(valor)
+      await orcamentos.getByRole('button', { name: 'Salvar orçamento' }).click()
+    }
+    const gastar = async (categoria: string, valor: string) => {
+      await page.locator('#financas-valor').fill(valor)
+      await page.locator('#financas-categoria').fill(categoria)
+      await page.locator('#financas-descricao').fill('Compra')
+      await page.getByRole('button', { name: 'Registrar lançamento' }).click()
+      await expect(page.locator('#financas-descricao')).toHaveValue('')
+    }
+
+    await expect(orcamentos.getByText('Nenhum orçamento ainda.')).toBeVisible()
+    await salvarLimite('Alimentação', 'abc')
+    await expect(orcamentos.getByRole('alert')).toContainText('Informe o limite por mês')
+    await salvarLimite('Alimentação', '100')
+    await expect(orcamentos.getByRole('status')).toHaveText('Orçamento de Alimentação salvo.')
+    await expect(orcamentos.getByText(/^Restam .*100,00/)).toBeVisible()
+
+    await gastar('alimentacao', '85,00')
+    await expect(orcamentos.getByText(/^Perto do limite: restam .*15,00/)).toBeVisible()
+    await gastar('Alimentação', '35,00')
+    await expect(orcamentos.getByText(/^Passou .*20,00.* do limite/)).toBeVisible()
+    await gastar('Lazer', '10,00')
+    // As duas grafias somam numa barra só, e o mês atual soma tudo.
+    await expect(resumo.getByRole('listitem').filter({ hasText: /120,00/ })).toHaveCount(1)
+    await expect(resumo.getByRole('listitem').filter({ hasText: /130,00/ })).toHaveCount(1)
+
+    const axe = async (tela: string) => {
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze()
+      expect(results.violations, tela).toEqual([])
+    }
+    await axe('/financas com gráficos')
+    if (process.env.CAPTURA)
+      await page.screenshot({
+        path: `${process.env.CAPTURA}/l38-${test.info().project.name}.png`,
+        fullPage: true,
+      })
+
+    await page.goto('/automacoes')
+    const central = page.getByRole('region', { name: 'Central de avisos' })
+    const aviso = central.getByRole('listitem').filter({ hasText: 'Alimentação' })
+    await expect(aviso).toContainText('Passou do limite do mês (120%)')
+    await expect(central).not.toContainText('120,00')
+    await axe('/automacoes com aviso')
+    await aviso.getByRole('link', { name: 'Abrir' }).click()
+
+    // Mesma categoria com outra grafia troca o limite; depois de removido, dá para criar de novo.
+    await salvarLimite('ALIMENTACAO', '200')
+    await expect(orcamentos.getByText(/^Restam .*80,00/)).toBeVisible()
+    await expect(orcamentos.getByRole('listitem')).toHaveCount(1)
+    await orcamentos.getByRole('button', { name: /^Remover orçamento de/ }).click()
+    await expect(orcamentos.getByText('Nenhum orçamento ainda.')).toBeVisible()
+    await salvarLimite('Alimentação', '300')
+    await expect(orcamentos.getByText(/^Restam .*180,00/)).toBeVisible()
+    await page.reload()
+    await expect(orcamentos.getByText(/^Restam .*180,00/)).toBeVisible()
+  })
+
   test('Hoje: despesas do mês, mascaradas em espaço compartilhado (LIFE-4)', async ({ page }) => {
     const [ano, mes] = todayLisbon().split('-').map(Number) as [number, number]
     const mesPassado = new Date(Date.UTC(ano, mes - 2, 15)).toISOString().slice(0, 10)

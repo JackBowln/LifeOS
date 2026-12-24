@@ -1,20 +1,26 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import {
+  FinanceBudgetDraftSchema,
+  FinanceBudgetSchema,
   TransactionDraftSchema,
   TransactionSchema,
+  searchKeyOf,
   transactionSearchKey,
+  type FinanceBudget,
   type Transaction,
   type TransactionDraft,
 } from '@lifeos/contracts'
 import { controlFieldsFor } from '@/core/organization/organization.logic'
 import {
   createOrg,
+  createOrgIfAbsent,
   subscribeOrg,
   updateOrg,
   type Owner,
 } from '@/core/organization/organization.repo'
 import { ValidationError } from '@/core/work/work.store'
+import { financeBudgetId } from './finance.logic'
 import { ExpectedError, newRecordId, type Subscription } from '@/core/work/work.repo'
 
 /**
@@ -23,6 +29,9 @@ import { ExpectedError, newRecordId, type Subscription } from '@/core/work/work.
  */
 export const useFinanceStore = defineStore('finance', () => {
   const transactions = ref<Transaction[]>([])
+  /** Orçamentos da conta, inclusive os removidos. Nulo enquanto não carregam ou se falharem. */
+  const budgets = ref<FinanceBudget[] | null>(null)
+  const budgetsError = ref<string | null>(null)
   const error = ref<string | null>(null)
   const actionError = ref<string | null>(null)
   const isBusy = ref(false)
@@ -64,6 +73,16 @@ export const useFinanceStore = defineStore('finance', () => {
         // Datas civis AAAA-MM-DD ordenam como texto: o dia 31 cobre qualquer mês.
         month ? { field: 'date', from: `${month}-01`, to: `${month}-31` } : undefined,
       ),
+      // Falha aqui não derruba os lançamentos: a tela avisa só na parte dos orçamentos.
+      subscribeOrg(owner, 'financeBudgets', FinanceBudgetSchema, {
+        onData(list) {
+          budgets.value = list
+          budgetsError.value = null
+        },
+        onError(message) {
+          budgetsError.value = message
+        },
+      }),
     ]
   }
 
@@ -73,6 +92,8 @@ export const useFinanceStore = defineStore('finance', () => {
     uid = null
     ready.value = false
     transactions.value = []
+    budgets.value = null
+    budgetsError.value = null
     loaded.value = false
     error.value = null
   }
@@ -161,8 +182,45 @@ export const useFinanceStore = defineStore('finance', () => {
     }, 'Não foi possível atualizar o lançamento agora.')
   }
 
+  /** Cria o orçamento da categoria ou troca o limite do que já existe, inclusive se foi removido. */
+  function saveBudget(input: unknown): Promise<boolean> {
+    return run(async () => {
+      const result = FinanceBudgetDraftSchema.safeParse(input)
+      if (!result.success)
+        throw new ValidationError(result.error.issues[0]?.message ?? 'Dados inválidos')
+      const draft = result.data
+      const by = currentUid()
+      const now = new Date().toISOString()
+      const id = await financeBudgetId(draft.category)
+      const current = budgets.value?.find((budget) => budget.id === id)
+      if (current) {
+        const changes = { ...draft, state: 'active', deletedAt: null }
+        await updateOrg({ uid: by }, 'financeBudgets', id, current.version, changes, by, now)
+      } else {
+        await createOrgIfAbsent({ uid: by }, 'financeBudgets', id, {
+          ...controlFieldsFor({ ownerId: by }, id, by, now),
+          ...draft,
+          searchKey: searchKeyOf(draft.category),
+        })
+      }
+    }, 'Não foi possível salvar o orçamento agora.')
+  }
+
+  function removeBudget(budget: FinanceBudget): Promise<boolean> {
+    return run(async () => {
+      const by = currentUid()
+      const now = new Date().toISOString()
+      const changes = { state: 'deleted', deletedAt: now }
+      await updateOrg({ uid: by }, 'financeBudgets', budget.id, budget.version, changes, by, now)
+    }, 'Não foi possível remover o orçamento agora.')
+  }
+
   return {
     transactions,
+    budgets,
+    budgetsError,
+    saveBudget,
+    removeBudget,
     error,
     actionError,
     isBusy,

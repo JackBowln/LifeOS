@@ -7,6 +7,7 @@ import {
   type Project,
   type Task,
 } from '@lifeos/contracts'
+import type { FinanceBudgetUsage } from '@/core/finance/finance.logic'
 import { addDaysTo } from '@/core/work/work.logic'
 import { documentStatus } from '@/core/organization/organization.logic'
 import { daysWithoutContact, isFollowUpDue } from '@/core/career/applications.logic'
@@ -31,6 +32,8 @@ export interface AlertContext {
   applications?: Application[]
   /** Hábitos com o horário do lembrete já passado (`dueReminders`). Ausente = nada para avisar. */
   habitReminders?: Habit[]
+  /** Uso dos orçamentos pessoais no mês atual. Ausente = nada para avisar. */
+  budgets?: FinanceBudgetUsage[]
 }
 
 export interface AlertItem {
@@ -194,6 +197,23 @@ export const ALERT_RULES: readonly AlertRuleDefinition[] = [
             ]
           return []
         }),
+  },
+  {
+    id: 'orcamento-limite',
+    title: 'Orçamento no limite',
+    description:
+      'Categorias das suas finanças que chegaram a 80% do limite do mês ou passaram dele.',
+    href: '/financas',
+    // Só a porcentagem: a central pode estar aberta num espaço compartilhado, e valores não aparecem.
+    evaluate: ({ budgets = [] }) =>
+      budgets
+        .filter(({ state }) => state !== 'ok')
+        .map(({ budget, percent, state }) => ({
+          key: `orcamento-limite:${budget.id}`,
+          title: budget.category,
+          detail: `${state === 'over' ? 'Passou do limite do mês' : 'Perto do limite do mês'} (${percent}%)`,
+          href: '/financas',
+        })),
   },
   {
     id: 'projeto-inativo',

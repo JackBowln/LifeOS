@@ -1,4 +1,10 @@
-import type { Transaction, TransactionKind } from '@lifeos/contracts'
+import {
+  searchKeyOf,
+  type FinanceBudget,
+  type Transaction,
+  type TransactionKind,
+} from '@lifeos/contracts'
+import { civilDate, monthOf as monthRefOf, shiftMonth } from '@/core/work/calendar.logic'
 
 /**
  * Finanças pessoais (ADR-054). Funções puras sobre centavos inteiros: nenhum cálculo usa ponto flutuante
@@ -76,22 +82,24 @@ export interface CategoryTotal {
   cents: number
 }
 
-/** Despesas do mês somadas por categoria, da maior para a menor (empate: ordem alfabética). */
+/**
+ * Despesas do mês somadas por categoria, da maior para a menor (empate: ordem alfabética). Maiúsculas e
+ * acentos não separam categorias (ADR-126): vale a grafia do primeiro lançamento encontrado.
+ */
 export function expensesByCategory(
   transactions: readonly Transaction[],
   month: string,
-  limit = 5,
+  limit = Infinity,
 ): CategoryTotal[] {
-  const totals = new Map<string, number>()
+  const totals = new Map<string, CategoryTotal>()
   for (const transaction of activeIn(transactions, month)) {
     if (transaction.kind !== 'despesa') continue
-    totals.set(
-      transaction.category,
-      (totals.get(transaction.category) ?? 0) + transaction.amountCents,
-    )
+    const key = searchKeyOf(transaction.category)
+    const total = totals.get(key)
+    if (total) total.cents += transaction.amountCents
+    else totals.set(key, { category: transaction.category, cents: transaction.amountCents })
   }
-  return [...totals]
-    .map(([category, cents]) => ({ category, cents }))
+  return [...totals.values()]
     .sort((a, b) => b.cents - a.cents || a.category.localeCompare(b.category, 'pt-BR'))
     .slice(0, limit)
 }
@@ -105,4 +113,83 @@ export function monthList(
   return transactions
     .filter((transaction) => transaction.state === view && monthOf(transaction.date) === month)
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+}
+
+/** Total de despesas de cada um dos `count` meses que terminam em `month`, do mais antigo ao mais novo. */
+export function expensesByMonth(
+  transactions: readonly Transaction[],
+  month: string,
+  count: number,
+): { month: string; cents: number }[] {
+  return Array.from({ length: count }, (_, index) => {
+    const ref = shiftMonth(monthRefOf(`${month}-01`), index - count + 1)
+    const key = monthOf(civilDate(ref.year, ref.month, 1))
+    return { month: key, cents: summaryOf(transactions, key).expenseCents }
+  })
+}
+
+/** A partir desta parte do limite, o orçamento avisa que está perto do fim. */
+const BUDGET_WARN_PERCENT = 80
+
+export interface LimitUsage {
+  percent: number
+  state: 'ok' | 'near' | 'over'
+}
+
+export function limitUsage(spentCents: number, limitCents: number): LimitUsage {
+  return {
+    percent: Math.floor((spentCents * 100) / limitCents),
+    state:
+      spentCents > limitCents
+        ? 'over'
+        : spentCents * 100 >= limitCents * BUDGET_WARN_PERCENT
+          ? 'near'
+          : 'ok',
+  }
+}
+
+/** Situação do limite por extenso, para o aviso nunca depender só da cor da barra. */
+export function limitText(
+  spentCents: number,
+  limitCents: number,
+  money: (cents: number) => string,
+): string {
+  const { state } = limitUsage(spentCents, limitCents)
+  if (state === 'over') return `Passou ${money(spentCents - limitCents)} do limite`
+  const left = money(limitCents - spentCents)
+  return state === 'near' ? `Perto do limite: restam ${left}` : `Restam ${left}`
+}
+
+export interface FinanceBudgetUsage extends LimitUsage {
+  budget: FinanceBudget
+  spentCents: number
+}
+
+/**
+ * Quanto de cada orçamento ativo foi gasto no mês, em ordem alfabética.
+ * shortcut: o limite de hoje vale também para os meses passados; guardar um limite por mês se for
+ * preciso comparar com o que valia na época.
+ */
+export function financeBudgetUsage(
+  transactions: readonly Transaction[],
+  budgets: readonly FinanceBudget[],
+  month: string,
+): FinanceBudgetUsage[] {
+  const spent = new Map(
+    expensesByCategory(transactions, month).map((item) => [searchKeyOf(item.category), item.cents]),
+  )
+  return budgets
+    .filter((budget) => budget.state === 'active')
+    .map((budget) => {
+      const spentCents = spent.get(budget.searchKey) ?? 0
+      return { budget, spentCents, ...limitUsage(spentCents, budget.limitCents) }
+    })
+    .sort((a, b) => a.budget.category.localeCompare(b.budget.category, 'pt-BR'))
+}
+
+/** Id estável da categoria: dois aparelhos nunca criam dois orçamentos para a mesma. */
+export async function financeBudgetId(category: string): Promise<string> {
+  const bytes = new TextEncoder().encode(searchKeyOf(category))
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }

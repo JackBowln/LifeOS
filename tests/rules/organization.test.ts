@@ -1381,6 +1381,39 @@ describe('finanças privadas (ADR-054)', () => {
     )
     await assertFails(deleteDoc(doc(alice, 'users/alice/transactions/t7')))
   })
+
+  it('orçamento por categoria: só o dono, limite em centavos e categoria fixa (LIFE-38)', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    const path = 'users/alice/financeBudgets/b1'
+    const budget = (overrides: Record<string, unknown> = {}) => ({
+      ...personalControl('alice', 'b1'),
+      category: 'Lazer',
+      limitCents: 40000,
+      searchKey: 'lazer',
+      ...overrides,
+    })
+    for (const invalid of [
+      { limitCents: 0 },
+      { limitCents: 10.5 },
+      { limitCents: 100_000_000_001 },
+      { category: '' },
+      { category: 'x'.repeat(41) },
+      { extra: true },
+    ])
+      await assertFails(setDoc(doc(alice, path), budget(invalid)))
+    await assertFails(setDoc(doc(bob, path), budget()))
+    await assertSucceeds(setDoc(doc(alice, path), budget()))
+    await assertFails(getDoc(doc(bob, path)))
+
+    await assertFails(setDoc(doc(alice, path), budget({ limitCents: 50000 })))
+    await assertFails(setDoc(doc(alice, path), budget({ version: 1, searchKey: 'outra' })))
+    await assertSucceeds(setDoc(doc(alice, path), budget({ version: 1, limitCents: 50000 })))
+    await assertSucceeds(
+      setDoc(doc(alice, path), budget({ version: 2, state: 'deleted', deletedAt: NOW })),
+    )
+    await assertFails(deleteDoc(doc(alice, path)))
+  })
 })
 
 describe('folgas e dias de trabalho do espaço (LIFE-90)', () => {

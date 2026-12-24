@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { Transaction, TransactionKind } from '@lifeos/contracts'
+import type { FinanceBudget, Transaction, TransactionKind } from '@lifeos/contracts'
 import {
   centsToAmountText,
   expensesByCategory,
+  expensesByMonth,
+  financeBudgetUsage,
+  limitText,
   monthList,
   parseAmountToCents,
   summaryOf,
@@ -103,6 +106,60 @@ describe('expensesByCategory', () => {
       { category: 'Moradia', cents: 25000 },
       { category: 'Mercado', cents: 15000 },
     ])
+  })
+})
+
+describe('gráficos e orçamentos (LIFE-38)', () => {
+  it('maiúsculas e acentos não separam categorias', () => {
+    const list = [
+      tx('a', 'despesa', 100, '2026-12-01', 'Alimentação'),
+      tx('b', 'despesa', 200, '2026-12-02', 'alimentacao'),
+    ]
+    expect(expensesByCategory(list, '2026-12')).toEqual([{ category: 'Alimentação', cents: 300 }])
+  })
+
+  it('despesas por mês atravessam o ano e mostram meses sem gasto', () => {
+    const list = [
+      tx('a', 'despesa', 100, '2026-11-30'),
+      tx('b', 'despesa', 200, '2027-01-02'),
+      tx('c', 'receita', 900, '2027-01-03'),
+    ]
+    expect(expensesByMonth(list, '2027-01', 3)).toEqual([
+      { month: '2026-11', cents: 100 },
+      { month: '2026-12', cents: 0 },
+      { month: '2027-01', cents: 200 },
+    ])
+  })
+
+  const budget = (category: string, limitCents: number, state = 'active') =>
+    ({
+      id: category,
+      category,
+      searchKey: category.toLowerCase(),
+      limitCents,
+      state,
+    }) as FinanceBudget
+
+  it.each([
+    [1251, 'ok', 79, 'Restam 251'],
+    [1250, 'near', 80, 'Perto do limite: restam 250'],
+    [1000, 'near', 100, 'Perto do limite: restam 0'],
+    [999, 'over', 100, 'Passou 1 do limite'],
+  ])('limite de %i com 1000 gastos: %s', (limit, state, percent, text) => {
+    const list = [tx('a', 'despesa', 1000, '2026-12-01', 'LAZER')]
+    expect(financeBudgetUsage(list, [budget('Lazer', limit)], '2026-12')).toMatchObject([
+      { spentCents: 1000, state, percent },
+    ])
+    expect(limitText(1000, limit, String)).toBe(text)
+  })
+
+  it('orçamento removido, receita e outro mês não contam', () => {
+    const list = [
+      tx('a', 'receita', 1000, '2026-12-01', 'Lazer'),
+      tx('b', 'despesa', 1000, '2026-11-01', 'Lazer'),
+    ]
+    const budgets = [budget('Lazer', 500), budget('Casa', 500, 'deleted')]
+    expect(financeBudgetUsage(list, budgets, '2026-12')).toMatchObject([{ spentCents: 0 }])
   })
 })
 

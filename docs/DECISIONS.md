@@ -1193,3 +1193,14 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Sem migração:** itens antigos valem sem música, e contas antigas, sem meta.
 - **Limites:** a meta é só em minutos, não em páginas, e não gera aviso. A música não mostra o tempo praticado.
 - **Regras:** publicar antes do site; sem elas, criar ou editar um item de prática falha, e nenhuma preferência é gravada na conta.
+
+## ADR-126 — Orçamentos por categoria nas finanças pessoais
+
+- **Coleção própria**, `users/{uid}/financeBudgets`, e não as preferências: as preferências ficam também no armazenamento do navegador, e limite de gasto é dado financeiro.
+- **Um orçamento por categoria.** A categoria das despesas é texto livre, então a ligação usa o nome sem acentos nem maiúsculas. O id é o SHA-256 desse nome: dois aparelhos não criam dois orçamentos para a mesma categoria.
+- **Os gráficos somam do mesmo jeito:** "Alimentação" e "alimentacao" viram uma barra só, em Finanças e no Hoje. Os lançamentos guardados não mudam.
+- **Aviso a partir de 80% do limite e ao passar dele**, em Finanças e na central de Automações e avisos. A central mostra só a categoria e a porcentagem, porque pode estar aberta num espaço compartilhado.
+- **Gráficos em HTML com o valor escrito** ao lado de cada barra: despesas por categoria e dos últimos 6 meses. A cor nunca é a única informação. A conta do limite e as barras são as mesmas da Casa.
+- **Remover é mudar de estado**, sem exclusão física; salvar a mesma categoria de novo reativa o orçamento.
+- **Limites:** o limite atual vale também para os meses passados, e o valor segue a moeda da conta, sem conversão. O aviso só aparece dentro do app.
+- **Regras:** publicar antes do site; sem elas, os orçamentos ficam indisponíveis, e o resto de Finanças continua funcionando.

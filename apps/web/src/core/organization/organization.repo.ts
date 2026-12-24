@@ -47,6 +47,7 @@ export type OrgName =
   | 'studyCourses'
   | 'studyEntries'
   | 'transactions'
+  | 'financeBudgets'
   | 'songs'
   | 'pdfAnnotations'
   | 'scheduleEntries'

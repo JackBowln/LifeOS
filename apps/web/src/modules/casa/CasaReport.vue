@@ -15,14 +15,14 @@ import {
   categoryLabel,
   periodLabel,
   reportPeriods,
-  type BudgetUsage,
 } from '@/core/casa/casa.report'
-import { centsToAmountText, parseAmountToCents } from '@/core/finance/finance.logic'
+import { centsToAmountText, limitText, parseAmountToCents } from '@/core/finance/finance.logic'
 import { formatMoney } from '@/shared/lib/format'
+import BarList from '@/shared/ui/BarList.vue'
 import Button from '@/shared/ui/Button.vue'
+import LimitList from '@/shared/ui/LimitList.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { emptyClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
-import CasaBars from './CasaBars.vue'
 
 const props = defineProps<{
   uid: string
@@ -81,11 +81,16 @@ const usage = computed(() =>
     ({ budget }) => budget.currency === currency.value,
   ),
 )
-function usageText({ budget, spentCents, state }: BudgetUsage): string {
-  if (state === 'over') return `Passou ${money(spentCents - budget.cents)} do limite`
-  const left = `restam ${money(budget.cents - spentCents)}`
-  return state === 'near' ? `Perto do limite: ${left}` : left[0]!.toUpperCase() + left.slice(1)
-}
+const usageRows = computed(() =>
+  usage.value.map(({ budget, spentCents, percent, state }) => ({
+    id: budget.id,
+    label: CATEGORY_LABEL[budget.category],
+    value: `${money(spentCents)} de ${money(budget.cents)}`,
+    percent,
+    state,
+    note: limitText(spentCents, budget.cents, money),
+  })),
+)
 
 const category = ref<CasaCategory>('groceries')
 const amount = ref('')
@@ -140,10 +145,12 @@ async function save(): Promise<void> {
   )
 }
 
-async function remove({ category: kind, currency: code, cents }: CasaBudget): Promise<void> {
+async function remove(id: string): Promise<void> {
+  const budget = usage.value.find((entry) => entry.budget.id === id)?.budget
+  if (!budget) return
   await write(
-    { category: kind, currency: code, cents, active: false },
-    `Orçamento de ${CATEGORY_LABEL[kind]} removido.`,
+    { category: budget.category, currency: budget.currency, cents: budget.cents, active: false },
+    `Orçamento de ${CATEGORY_LABEL[budget.category]} removido.`,
   )
 }
 </script>
@@ -185,7 +192,7 @@ async function remove({ category: kind, currency: code, cents }: CasaBudget): Pr
 
         <div class="space-y-2">
           <h3 class="text-sm font-medium">Por categoria</h3>
-          <CasaBars :rows="categoryRows" />
+          <BarList :rows="categoryRows" />
         </div>
 
         <div v-if="monthRows.length > 1" class="space-y-2">
@@ -193,7 +200,7 @@ async function remove({ category: kind, currency: code, cents }: CasaBudget): Pr
           <p v-if="report.months.length > MAX_MONTHS" class="text-xs text-muted-foreground">
             Os {{ MAX_MONTHS }} meses mais recentes do período.
           </p>
-          <CasaBars :rows="monthRows" />
+          <BarList :rows="monthRows" />
         </div>
 
         <table class="w-full text-sm">
@@ -286,45 +293,13 @@ async function remove({ category: kind, currency: code, cents }: CasaBudget): Pr
         </form>
         <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
         <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
-        <ul v-if="usage.length" class="space-y-4 text-sm">
-          <li v-for="entry in usage" :key="entry.budget.id" class="space-y-1">
-            <p class="flex flex-wrap justify-between gap-x-3">
-              <span class="font-medium">{{ CATEGORY_LABEL[entry.budget.category] }}</span>
-              <span class="tabular-nums">
-                {{ money(entry.spentCents) }} de {{ money(entry.budget.cents) }} ({{
-                  entry.percent
-                }}%)
-              </span>
-            </p>
-            <div aria-hidden="true" class="h-2 rounded-r-sm bg-muted">
-              <div
-                class="h-full rounded-r-sm forced-colors:bg-[CanvasText]"
-                :class="entry.state === 'over' ? 'bg-destructive' : 'bg-primary'"
-                :style="{ width: `${Math.min(100, Math.max(0, entry.percent))}%` }"
-              />
-            </div>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span
-                :class="{
-                  'text-destructive': entry.state === 'over',
-                  'font-medium': entry.state === 'near',
-                  'text-muted-foreground': entry.state === 'ok',
-                }"
-                >{{ usageText(entry) }}</span
-              >
-              <Button
-                v-if="canEdit"
-                variant="ghost"
-                size="sm"
-                :disabled="busy"
-                :aria-label="`Remover orçamento de ${CATEGORY_LABEL[entry.budget.category]}`"
-                @click="remove(entry.budget)"
-              >
-                Remover
-              </Button>
-            </div>
-          </li>
-        </ul>
+        <LimitList
+          v-if="usageRows.length"
+          :rows="usageRows"
+          :can-remove="canEdit"
+          :disabled="busy"
+          @remove="remove"
+        />
         <p v-else :class="emptyClass">Nenhum orçamento em {{ currency }}.</p>
       </template>
     </section>

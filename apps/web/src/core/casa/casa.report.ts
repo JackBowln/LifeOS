@@ -5,6 +5,7 @@ import type {
   CasaPurchase,
   UserPreferences,
 } from '@lifeos/contracts'
+import { limitUsage, type LimitUsage } from '@/core/finance/finance.logic'
 
 export const CATEGORY_LABEL: Record<CasaCategory, string> = {
   groceries: 'Mercado',
@@ -146,14 +147,9 @@ function monthsBetween(sorted: string[]): string[] {
   return months
 }
 
-/** A partir daqui a tela avisa que o orçamento está perto do limite. */
-export const BUDGET_WARN_PERCENT = 80
-
-export interface BudgetUsage {
+export interface BudgetUsage extends LimitUsage {
   budget: CasaBudget
   spentCents: number
-  percent: number
-  state: 'ok' | 'near' | 'over'
 }
 
 /**
@@ -180,13 +176,7 @@ export function budgetUsage(
       return {
         budget,
         spentCents,
-        percent: Math.floor((spentCents * 100) / budget.cents),
-        state:
-          spentCents > budget.cents
-            ? ('over' as const)
-            : spentCents * 100 >= budget.cents * BUDGET_WARN_PERCENT
-              ? ('near' as const)
-              : ('ok' as const),
+        ...limitUsage(spentCents, budget.cents),
       }
     })
     .sort((a, b) =>
