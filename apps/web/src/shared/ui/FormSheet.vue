@@ -49,6 +49,14 @@ function onOpenChange(open: boolean, details?: { cancel(): void }): void {
   if (!props.busy) emit('dismiss')
 }
 
+/**
+ * O WebKit rola só até a linha do cursor e deixa o campo cortado em telas baixas. No quadro
+ * seguinte, porque a biblioteca desloca o campo por um instante ao focar com o teclado virtual.
+ */
+function showWholeField({ target }: FocusEvent): void {
+  requestAnimationFrame(() => (target as Element).scrollIntoView({ block: 'nearest' }))
+}
+
 const FORM_CLASS = 'flex min-h-0 flex-1 flex-col'
 const BODY_CLASS = 'min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-1'
 const FOOTER_CLASS = 'flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5'
@@ -93,7 +101,7 @@ const FOOTER_CLASS = 'flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5'
               {{ title }}
             </component>
             <form :class="FORM_CLASS" novalidate @submit.prevent="emit('submit')">
-              <div :class="BODY_CLASS"><slot /></div>
+              <div :class="BODY_CLASS" @focusin="showWholeField"><slot /></div>
               <p v-if="error" role="alert" class="px-5 pt-3 text-sm text-destructive">
                 {{ error }}
               </p>
