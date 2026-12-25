@@ -1,9 +1,14 @@
 ---
 id: LIFE-100
 title: Simplificar Tarefas e Calendário com detalhes em folha
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-24T12:56:15Z'
+updated_date: '2026-12-25T21:43:05Z'
+field_updated_at:
+  status: '2026-12-25T21:43:05.581Z'
+  assignee: '2026-12-25T21:43:05.581Z'
 labels:
   - pedido
   - tarefas
@@ -18,6 +23,9 @@ ordinal: 100000
 workflow_history:
   - at: '2026-12-24T12:56:15Z'
     status: To Do
+  - at: '2026-12-25T21:43:05Z'
+    from: To Do
+    status: In Progress
 ---
 
 ## Description

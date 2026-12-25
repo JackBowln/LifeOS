@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import {
   TASK_CHECKLIST_MAX,
   TASK_LABELS_MAX,
@@ -19,7 +19,7 @@ import { compactFieldClass } from '@/shared/ui/field.variants'
 import { LABEL_COLOR_NAME, LABEL_TONE } from './task-labels'
 
 /**
- * Edição da capa, das etiquetas e do progresso do cartão (ADR-093). Cada mudança grava sozinha.
+ * Edição da capa, das etiquetas e do progresso, na folha da tarefa (ADR-093, ADR-135). Cada mudança grava sozinha.
  * `save` é função, e não evento: o envio da capa pode terminar depois que o cartão mudou de coluna.
  */
 const props = defineProps<{
@@ -30,6 +30,8 @@ const props = defineProps<{
   busy: boolean
   save: (changes: Partial<TaskCard>, success: string) => Promise<boolean>
 }>()
+/** Há etiqueta ou passo digitado e ainda não adicionado. */
+const dirty = defineModel<boolean>('dirty')
 
 const id = useId()
 const uploads = useAttachmentsStore()
@@ -120,6 +122,11 @@ function removeStep(stepId: string): Promise<boolean> {
   )
 }
 
+watch(
+  [labelName, stepText],
+  ([label, step]) => (dirty.value = Boolean(label.trim() || step.trim())),
+)
+
 function setPercent(event: Event): Promise<boolean> {
   const { value } = event.target as HTMLInputElement
   return props.save({ progress: value === '' ? null : Number(value) }, 'Progresso atualizado.')
@@ -127,9 +134,9 @@ function setPercent(event: Event): Promise<boolean> {
 </script>
 
 <template>
-  <div class="contents">
-    <details class="min-w-0 open:basis-full">
-      <summary class="cursor-pointer py-1 text-muted-foreground">Capa e etiquetas</summary>
+  <div class="space-y-4 text-sm">
+    <section :aria-labelledby="`${id}-aparencia`">
+      <h3 :id="`${id}-aparencia`" class="font-medium">Capa e etiquetas</h3>
       <div class="mt-2 space-y-3">
         <div role="group" :aria-label="`Capa de ${task.title}`" class="space-y-1">
           <p v-if="!task.cover && !upload" class="text-muted-foreground">Sem capa.</p>
@@ -249,10 +256,10 @@ function setPercent(event: Event): Promise<boolean> {
           </Button>
         </form>
       </div>
-    </details>
+    </section>
 
-    <details class="min-w-0 open:basis-full">
-      <summary class="cursor-pointer py-1 text-muted-foreground">Progresso</summary>
+    <section :aria-labelledby="`${id}-progresso`">
+      <h3 :id="`${id}-progresso`" class="font-medium">Progresso</h3>
       <div class="mt-2 space-y-2">
         <ul v-if="task.checklist.length" :aria-label="`Checklist de ${task.title}`">
           <li v-for="step in task.checklist" :key="step.id" class="flex items-start gap-1">
@@ -324,6 +331,6 @@ function setPercent(event: Event): Promise<boolean> {
           />
         </div>
       </div>
-    </details>
+    </section>
   </div>
 </template>

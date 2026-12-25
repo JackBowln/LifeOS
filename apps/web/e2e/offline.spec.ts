@@ -6,6 +6,9 @@ import {
   signUpAndEnter,
   TEST_PASSWORD,
   uniqueEmail,
+  acaoDaTarefa,
+  criarTarefa,
+  verColuna,
 } from './fixtures'
 
 const EMULADORES = /:(8080|9099|5001|9199)\//
@@ -36,12 +39,6 @@ async function verNota(page: Page, texto: string): Promise<void> {
   await page.reload()
   await acionarBotao(page.getByRole('button', { name: 'Abrir nota Viagem' }))
   await expect(page.locator('#nota-corpo')).toHaveText(texto)
-}
-
-async function criarTarefa(page: Page, titulo: string): Promise<void> {
-  await page.locator('#tarefa-titulo').fill(titulo)
-  await acionarBotao(page.getByRole('button', { name: 'Adicionar tarefa', exact: true }))
-  await expect(page.getByRole('heading', { name: titulo, exact: true })).toBeVisible()
 }
 
 async function entrar(page: Page, email: string): Promise<void> {
@@ -78,10 +75,13 @@ test('Sem conexão: edita, reinicia, envia ao reconectar e o logout apaga tudo (
   await expect(faixa(page)).toContainText('Sem conexão.')
   await criarTarefa(page, 'Lavar o carro')
   await expect(faixa(page)).toContainText('1 alteração espera o envio.')
+  await expect(page.locator('article', { hasText: 'Lavar o carro' })).toContainText(
+    'Espera o envio',
+  )
   // Edição de tarefa que já existia e tarefa que nasce e vai para a lixeira sem conexão.
-  await page.getByLabel('Mover "Comprar pão"').selectOption({ label: 'Em andamento' })
+  await acaoDaTarefa(page, 'Comprar pão', 'Mover para Em andamento')
   await criarTarefa(page, 'Engano')
-  await acionarBotao(page.getByRole('button', { name: 'Enviar "Engano" para a lixeira' }))
+  await acaoDaTarefa(page, 'Engano', 'Enviar para a lixeira')
   await expect(faixa(page)).toContainText('3 alterações esperam o envio.')
   const acessivel = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
@@ -103,6 +103,7 @@ test('Sem conexão: edita, reinicia, envia ao reconectar e o logout apaga tudo (
   await entrar(outro, email)
   await outro.goto('/tarefas')
   await expect(outro.getByRole('heading', { name: 'Lavar o carro', exact: true })).toBeVisible()
+  await verColuna(outro, 'Em andamento')
   await expect(
     outro
       .locator('section[aria-labelledby="coluna-doing"]')

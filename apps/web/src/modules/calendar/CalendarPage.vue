@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { Plus } from 'lucide-vue-next'
 import { TITLE_MAX, type Task } from '@lifeos/contracts'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { useSpacesStore } from '@/core/spaces/spaces.store'
+import { useSheet } from '@/core/ui/useSheet'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { PRIORITY_LABEL, STATUS_LABEL, dueStateOf, todayIn } from '@/core/work/work.logic'
@@ -19,6 +22,7 @@ import {
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import PlanningPanel from './PlanningPanel.vue'
 import Button from '@/shared/ui/Button.vue'
+import FormSheet from '@/shared/ui/FormSheet.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import {
   emptyClass,
@@ -30,6 +34,8 @@ import {
 useWorkspaceData()
 const work = useWorkStore()
 const preferences = usePreferencesStore()
+const spaces = useSpacesStore()
+const canEdit = computed(() => spaces.activeSpace?.role !== 'viewer')
 
 const timeZone = computed(() => preferences.prefs.timeZone || 'Europe/Lisbon')
 const weekStart = computed(() => preferences.prefs.firstDayOfWeek)
@@ -66,16 +72,33 @@ function goToday(): void {
   selected.value = today.value
 }
 
-async function addOnDay(): Promise<void> {
+const daySection = useTemplateRef<HTMLElement>('daySection')
+/** Abaixo de 1024 px as tarefas do dia ficam depois do mês: leva até elas. */
+async function pick(date: string): Promise<void> {
+  selected.value = date
   feedback.value = null
+  await nextTick()
+  if (!window.matchMedia('(min-width: 1024px)').matches)
+    daySection.value?.scrollIntoView({ block: 'nearest' })
+}
+
+const { open: sheetOpen, dismiss } = useSheet(() => draftTitle.value.trim() !== '')
+
+function openSheet(): void {
+  draftTitle.value = ''
   formError.value = null
-  const ok = await work.createTask({ title: draftTitle.value, dueDate: selected.value })
-  if (ok) {
-    draftTitle.value = ''
-    feedback.value = `Tarefa criada em ${longDate(selected.value)}.`
-  } else {
+  feedback.value = null
+  sheetOpen.value = true
+}
+
+async function addOnDay(): Promise<void> {
+  formError.value = null
+  if (!(await work.createTask({ title: draftTitle.value, dueDate: selected.value }))) {
     formError.value = work.actionError
+    return
   }
+  sheetOpen.value = false
+  feedback.value = `Tarefa criada em ${longDate(selected.value)}.`
 }
 </script>
 
@@ -136,7 +159,7 @@ async function addOnDay(): Promise<void> {
                     cell === selected ? 'border-primary bg-accent' : 'border-border hover:bg-muted',
                     cell === today ? 'font-semibold text-primary' : '',
                   ]"
-                  @click="selected = cell"
+                  @click="pick(cell)"
                 >
                   <span>{{ Number(cell.slice(8)) }}</span>
                   <span
@@ -153,17 +176,23 @@ async function addOnDay(): Promise<void> {
       </section>
 
       <aside aria-label="Tarefas do dia e sem prazo" class="space-y-6">
-        <section aria-labelledby="dia-titulo-secao" :class="sectionClass" class="space-y-3">
+        <section
+          ref="daySection"
+          aria-labelledby="dia-titulo-secao"
+          :class="sectionClass"
+          class="scroll-mt-20 scroll-mb-28 space-y-3"
+        >
           <h2 id="dia-titulo-secao" :class="sectionTitleClass">{{ longDate(selected) }}</h2>
 
           <ul v-if="selectedTasks.length" :class="ruledListClass" class="text-sm">
             <li v-for="task in selectedTasks" :key="task.id" class="space-y-1 py-2">
-              <p
-                class="break-words font-medium"
-                :class="task.status === 'done' ? 'line-through opacity-70' : ''"
+              <RouterLink
+                :to="{ path: '/tarefas', query: { tarefa: task.id } }"
+                class="block break-words font-medium underline-offset-4 hover:underline pointer-coarse:py-2"
+                :class="task.status === 'done' ? 'line-through text-muted-foreground' : ''"
               >
                 {{ task.title }}
-              </p>
+              </RouterLink>
               <p class="text-xs text-muted-foreground">
                 {{ STATUS_LABEL[task.status] }} · {{ PRIORITY_LABEL[task.priority] }}
                 <span v-if="dueStateOf(task, today) === 'overdue'" class="text-destructive"
@@ -174,27 +203,23 @@ async function addOnDay(): Promise<void> {
           </ul>
           <p v-else :class="emptyClass">Nenhuma tarefa neste dia.</p>
 
-          <form class="space-y-2 border-t border-border pt-3" novalidate @submit.prevent="addOnDay">
-            <label for="dia-titulo" class="text-sm font-medium">Nova tarefa neste dia</label>
-            <input
-              id="dia-titulo"
-              v-model="draftTitle"
-              :maxlength="TITLE_MAX"
-              :class="fieldClass"
-            />
-            <Button type="submit" size="sm" :busy="work.isBusy" :disabled="!work.ready"
-              >Adicionar neste dia</Button
-            >
-            <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-            <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
-          </form>
+          <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
+          <Button v-if="canEdit" variant="outline" size="sm" @click="openSheet">
+            <Plus class="size-4" aria-hidden="true" />
+            Nova tarefa neste dia
+          </Button>
         </section>
 
         <section aria-labelledby="sem-prazo" :class="sectionClass" class="space-y-2">
           <h2 id="sem-prazo" :class="sectionTitleClass">Sem prazo ({{ undated.length }})</h2>
           <ul v-if="undated.length" class="space-y-1 text-sm">
-            <li v-for="task in undated.slice(0, 8)" :key="task.id" class="truncate">
-              {{ task.title }}
+            <li v-for="task in undated.slice(0, 8)" :key="task.id">
+              <RouterLink
+                :to="{ path: '/tarefas', query: { tarefa: task.id } }"
+                class="block truncate underline-offset-4 hover:underline pointer-coarse:py-2"
+              >
+                {{ task.title }}
+              </RouterLink>
             </li>
           </ul>
           <p v-else :class="emptyClass">Todas as tarefas ativas têm prazo.</p>
@@ -203,5 +228,29 @@ async function addOnDay(): Promise<void> {
     </div>
 
     <PlanningPanel />
+
+    <FormSheet
+      :open="sheetOpen"
+      title="Nova tarefa"
+      submit-label="Adicionar neste dia"
+      :dirty="draftTitle.trim() !== ''"
+      :busy="work.isBusy"
+      :disabled="!work.ready"
+      :error="formError"
+      @dismiss="dismiss"
+      @submit="addOnDay"
+    >
+      <p class="text-sm text-muted-foreground">Prazo: {{ longDate(selected) }}</p>
+      <div class="space-y-1">
+        <label for="dia-titulo" class="text-sm font-medium">Título</label>
+        <input
+          id="dia-titulo"
+          v-model="draftTitle"
+          :maxlength="TITLE_MAX"
+          autocomplete="off"
+          :class="fieldClass"
+        />
+      </div>
+    </FormSheet>
   </div>
 </template>

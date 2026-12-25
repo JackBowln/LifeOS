@@ -197,6 +197,8 @@ for (const tamanho of [CELULAR, COMPUTADOR])
       await expect(page.locator(campo), opcao).toBeFocused({ timeout: 15_000 })
       await expect(page).toHaveURL(endereco)
       await expect(page.locator(campo), opcao).toBeInViewport({ ratio: 1 })
+      // A folha de Nova tarefa cobre a tela: fecha antes de seguir.
+      if (opcao === 'Tarefa') await page.keyboard.press('Escape')
       // Com a página rolada e o menu aberto, a barra do topo continua no lugar.
       if (tamanho === COMPUTADOR) {
         await page.getByRole('button', { name: 'Criar', exact: true }).click()

@@ -23,14 +23,16 @@ import Button from './Button.vue'
 const props = defineProps<{
   open: boolean
   title: string
-  submitLabel: string
+  /** Sem ele, a folha não é um formulário: cada campo grava sozinho e o rodapé só tem Fechar. */
+  submitLabel?: string
   /** Há algo digitado: arrastar para fechar volta ao lugar enquanto a pessoa decide. */
   dirty?: boolean
   busy?: boolean
   disabled?: boolean
   error?: string | null
 }>()
-const emit = defineEmits<{ dismiss: []; submit: [] }>()
+/** `closed` recebe o evento de devolver o foco: quem usa pode cancelá-lo e escolher outro lugar. */
+const emit = defineEmits<{ dismiss: []; submit: []; closed: [event: Event] }>()
 defineSlots<{ default(): unknown }>()
 
 // Escolhido ao abrir: girar o aparelho trocaria o componente e apagaria o foco e a rolagem.
@@ -57,6 +59,21 @@ function showWholeField({ target }: FocusEvent): void {
   requestAnimationFrame(() => (target as Element).scrollIntoView({ block: 'nearest' }))
 }
 
+/** Para consultar, o foco fica na folha: no primeiro campo, abriria o teclado do celular. */
+function onOpenFocus(event: Event): void {
+  if (props.submitLabel) return
+  event.preventDefault()
+  ;(event.target as HTMLElement).focus()
+}
+
+/**
+ * Com mouse em janela estreita, a folha captura o ponteiro para arrastar e o clique não chega ao
+ * <summary>, que a biblioteca não conta como controle.
+ */
+function keepSummaryClick(event: PointerEvent): void {
+  if ((event.target as Element).closest('summary')) event.stopPropagation()
+}
+
 const FORM_CLASS = 'flex min-h-0 flex-1 flex-col'
 const BODY_CLASS = 'min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-1'
 const FOOTER_CLASS = 'flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5'
@@ -81,12 +98,14 @@ const FOOTER_CLASS = 'flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5'
           <component
             :is="drawer ? DrawerContent : DialogContent"
             :aria-describedby="undefined"
-            class="flex flex-col border-border bg-popover text-popover-foreground shadow-xl"
+            class="flex flex-col border-border bg-popover outline-none text-popover-foreground shadow-xl"
             :class="
               drawer
                 ? 'folha motion-sheet pointer-events-auto max-h-full w-full rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)]'
                 : 'motion-dialog fixed inset-x-0 top-[8dvh] z-50 mx-auto max-h-[84dvh] w-[min(92vw,34rem)] rounded-2xl border'
             "
+            @open-auto-focus="onOpenFocus"
+            @close-auto-focus="emit('closed', $event)"
           >
             <div
               v-if="drawer"
@@ -100,18 +119,27 @@ const FOOTER_CLASS = 'flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5'
             >
               {{ title }}
             </component>
-            <form :class="FORM_CLASS" novalidate @submit.prevent="emit('submit')">
-              <div :class="BODY_CLASS" @focusin="showWholeField"><slot /></div>
+            <component
+              :is="submitLabel ? 'form' : 'div'"
+              :class="FORM_CLASS"
+              novalidate
+              @submit.prevent="emit('submit')"
+            >
+              <div :class="BODY_CLASS" @focusin="showWholeField" @pointerdown="keepSummaryClick">
+                <slot />
+              </div>
               <p v-if="error" role="alert" class="px-5 pt-3 text-sm text-destructive">
                 {{ error }}
               </p>
               <div :class="FOOTER_CLASS">
                 <Button variant="outline" :disabled="busy" @click="emit('dismiss')">
-                  Cancelar
+                  {{ submitLabel ? 'Cancelar' : 'Fechar' }}
                 </Button>
-                <Button type="submit" :busy="busy" :disabled="disabled">{{ submitLabel }}</Button>
+                <Button v-if="submitLabel" type="submit" :busy="busy" :disabled="disabled">{{
+                  submitLabel
+                }}</Button>
               </div>
-            </form>
+            </component>
           </component>
         </component>
       </component>

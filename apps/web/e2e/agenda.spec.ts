@@ -1,19 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
-
-async function createTask(
-  page: Page,
-  title: string,
-  options: { due?: string; estimate?: number } = {},
-) {
-  await page.goto('/tarefas')
-  await page.locator('#tarefa-titulo').fill(title)
-  if (options.due) await page.locator('#tarefa-prazo').fill(options.due)
-  if (options.estimate) await page.locator('#tarefa-estimativa').fill(String(options.estimate))
-  await page.getByRole('button', { name: 'Adicionar tarefa', exact: true }).click()
-  await expect(page.getByRole('status')).toHaveText(/Tarefa criada/)
-}
+import { signUpAndEnter, todayLisbon, uniqueEmail, criarTarefa } from './fixtures'
 
 test.describe('Fase 3: avisos, planejamento e ICS', () => {
   test.beforeEach(async ({ page }) => {
@@ -24,7 +11,7 @@ test.describe('Fase 3: avisos, planejamento e ICS', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await createTask(page, 'Revisar contrato', { due: todayLisbon(-2) })
+    await criarTarefa(page, 'Revisar contrato', { prazo: todayLisbon(-2) })
 
     await page.goto('/automacoes')
     const centre = page.getByRole('region', { name: /Tarefas atrasadas/ })
@@ -47,7 +34,7 @@ test.describe('Fase 3: avisos, planejamento e ICS', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await createTask(page, 'Relatório mensal', { estimate: 60 })
+    await criarTarefa(page, 'Relatório mensal', { estimativa: 60 })
 
     await page.goto('/calendario')
     const blocos = page.getByRole('list', { name: 'Blocos sugeridos' })

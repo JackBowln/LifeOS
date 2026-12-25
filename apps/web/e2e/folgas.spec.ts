@@ -9,6 +9,7 @@ import {
   signUpAndEnter,
   todayLisbon,
   uniqueEmail,
+  criarTarefa,
 } from './fixtures'
 
 const semViolacoes = async (page: Page) => {
@@ -142,10 +143,7 @@ test.describe('Folgas (LIFE-90)', () => {
     await expect(leitor.getByRole('button', { name: /^(Editar|Apagar|Registrar)/ })).toHaveCount(0)
 
     // O leitor vê a faixa do espaço, sem poder concluir (LIFE-99).
-    await page.goto('/tarefas')
-    await page.locator('#tarefa-titulo').fill('Regar as plantas')
-    await page.locator('#tarefa-prazo').fill(todayLisbon())
-    await acionarBotao(page.getByRole('button', { name: 'Adicionar tarefa', exact: true }))
+    await criarTarefa(page, 'Regar as plantas', { prazo: todayLisbon() })
     await expect(page.getByRole('heading', { name: 'Regar as plantas' })).toBeVisible()
     await leitor.goto('/hoje')
     const faixa = leitor.getByRole('list', { name: 'Tarefas atrasadas e para hoje' })

@@ -123,3 +123,70 @@ export async function organizarHoje(page: Page, mudar: () => Promise<void>): Pro
   await page.getByRole('button', { name: 'Concluído', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Editar o Hoje' })).toBeFocused()
 }
+
+interface NovaTarefa {
+  prazo?: string
+  projeto?: string
+  coluna?: string
+  estimativa?: number
+  repete?: 'day' | 'week' | 'month'
+  descricao?: string
+}
+
+/** Cria uma tarefa pela folha de Nova tarefa (ADR-135) e espera a folha fechar. */
+export async function criarTarefa(
+  page: Page,
+  titulo: string,
+  opcoes: NovaTarefa = {},
+): Promise<void> {
+  if (new URL(page.url()).pathname !== '/tarefas') await page.goto('/tarefas')
+  await acionarBotao(page.getByRole('button', { name: 'Nova tarefa', exact: true }).first())
+  const folha = page.getByRole('dialog', { name: 'Nova tarefa' })
+  await folha.locator('#tarefa-titulo').fill(titulo)
+  const { prazo, ...resto } = opcoes
+  if (prazo) await folha.locator('#tarefa-prazo').fill(prazo)
+  if (Object.keys(resto).length) await folha.getByText('Mais opções').click()
+  if (resto.projeto) await folha.locator('#tarefa-projeto').selectOption({ label: resto.projeto })
+  if (resto.coluna) await folha.locator('#tarefa-status').selectOption(resto.coluna)
+  if (resto.estimativa) await folha.locator('#tarefa-estimativa').fill(String(resto.estimativa))
+  if (resto.repete) await folha.locator('#tarefa-repeticao').selectOption(resto.repete)
+  if (resto.descricao) await folha.locator('#tarefa-descricao').fill(resto.descricao)
+  const adicionar = folha.getByRole('button', { name: 'Adicionar tarefa', exact: true })
+  // O espaço demora um instante a ficar pronto em página recém-aberta.
+  await expect(adicionar).toBeEnabled({ timeout: 15_000 })
+  await acionarBotao(adicionar)
+  await expect(folha).toHaveCount(0)
+  await expect(page.getByText('Tarefa criada.', { exact: true })).toBeVisible()
+}
+
+/** Abre a folha de detalhes tocando no título, no quadro ou na lista. */
+export async function abrirTarefa(page: Page, titulo: string): Promise<Locator> {
+  await page
+    .locator('[data-cartao]')
+    .getByRole('button', { name: titulo, exact: true })
+    .press('Enter')
+  const folha = page.getByRole('dialog', { name: 'Detalhes da tarefa' })
+  await expect(folha).toBeVisible()
+  return folha
+}
+
+export async function fecharTarefa(page: Page): Promise<void> {
+  const folha = page.getByRole('dialog', { name: 'Detalhes da tarefa' })
+  await acionarBotao(folha.getByRole('button', { name: 'Fechar', exact: true }))
+  await expect(folha).toHaveCount(0)
+}
+
+/** Escolhe uma ação do menu "…" do cartão ou da linha. */
+export async function acaoDaTarefa(page: Page, titulo: string, acao: string): Promise<void> {
+  await acionarBotao(page.getByRole('button', { name: `Mais ações de ${titulo}`, exact: true }))
+  await page.getByRole('menuitem', { name: acao, exact: true }).press('Enter')
+}
+
+/** No celular o quadro mostra uma coluna por vez; no computador, todas já estão à vista. */
+export async function verColuna(page: Page, nome: string): Promise<void> {
+  const aba = page
+    .getByRole('tablist', { name: 'Coluna à vista' })
+    .getByRole('tab', { name: new RegExp(`^${nome} \\(`) })
+  await expect(page.locator('section[data-status]').first()).toBeAttached()
+  if (await aba.isVisible()) await aba.press('Enter')
+}

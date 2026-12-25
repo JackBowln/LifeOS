@@ -68,6 +68,7 @@ test.describe('Carregamento: skeletons e botões ocupados (LIFE-2)', () => {
     page,
   }) => {
     await page.goto('/tarefas')
+    await page.getByRole('button', { name: 'Nova tarefa', exact: true }).first().click()
     const salvar = page.getByRole('button', { name: 'Adicionar tarefa' })
     await expect(salvar).toBeEnabled()
     const soltar = await segurar(page, '**/Write/channel**')
@@ -77,8 +78,7 @@ test.describe('Carregamento: skeletons e botões ocupados (LIFE-2)', () => {
     await expect(salvar).toHaveAttribute('aria-busy', 'true')
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(1)
     soltar()
-    await expect(salvar).toBeEnabled({ timeout: 15_000 })
-    await expect(salvar).not.toHaveAttribute('aria-busy')
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15_000 })
     await expect(page.getByText('Comprar pão').first()).toBeVisible()
   })
 

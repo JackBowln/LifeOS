@@ -1,6 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { acionarBotao, signUpAndEnter, todayLisbon, uniqueEmail, usarTema } from './fixtures'
+import {
+  acionarBotao,
+  signUpAndEnter,
+  todayLisbon,
+  uniqueEmail,
+  usarTema,
+  criarTarefa,
+} from './fixtures'
 
 /** Com `CAPTURA=<pasta>`, guarda a tela inteira em cada tema, para revisão a olho. */
 async function capturar(page: Page, tela: string, tema: string): Promise<void> {
@@ -176,6 +183,7 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
     }
 
     await abrir(page, '/calendario')
+    await acionar(page.getByRole('button', { name: 'Nova tarefa neste dia' }))
     await page.locator('#dia-titulo').fill('Renovar passaporte')
     await acionar(page.getByRole('button', { name: 'Adicionar neste dia' }))
     await expect(page.getByText('Renovar passaporte')).toBeVisible()
@@ -269,10 +277,7 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
   test('tarefas, notas, música, viagens, mapas e Hoje com dados', async ({ page }) => {
     test.setTimeout(180_000)
     await abrir(page, '/tarefas')
-    await page.locator('#tarefa-titulo').fill('Comprar tinta para a sala')
-    await page.locator('#tarefa-prazo').fill(todayLisbon())
-    await acionar(page.getByRole('button', { name: 'Adicionar tarefa', exact: true }))
-    await expect(page.getByRole('status')).toHaveText(/Tarefa criada/)
+    await criarTarefa(page, 'Comprar tinta para a sala', { prazo: todayLisbon() })
     const visoes = page.getByRole('tablist', { name: 'Visões de tarefas' }).getByRole('tab')
     for (const nome of ['Kanban', 'Lista', 'Tabela', 'Lixeira']) {
       await acionar(visoes.filter({ hasText: nome }))

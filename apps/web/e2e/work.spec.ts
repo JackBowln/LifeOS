@@ -1,20 +1,21 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { aviso, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+import {
+  abrirTarefa,
+  acaoDaTarefa,
+  aviso,
+  criarTarefa,
+  fecharTarefa,
+  responder,
+  signUpAndEnter,
+  todayLisbon,
+  uniqueEmail,
+  usarTema,
+  verColuna,
+} from './fixtures'
 
-async function createTask(
-  page: Page,
-  title: string,
-  options: { due?: string; project?: string } = {},
-) {
-  await page.goto('/tarefas')
-  await page.locator('#tarefa-titulo').fill(title)
-  if (options.due) await page.locator('#tarefa-prazo').fill(options.due)
-  if (options.project)
-    await page.locator('#tarefa-projeto').selectOption({ label: options.project })
-  await page.getByRole('button', { name: 'Adicionar tarefa', exact: true }).click()
-  await expect(page.getByRole('status')).toHaveText(/Tarefa criada/)
-}
+const cartaoDe = (page: Page, titulo: string) =>
+  page.locator('article', { has: page.getByRole('heading', { name: titulo }) })
 
 test.describe('Caixa de entrada, tarefas e lixeira', () => {
   test.beforeEach(async ({ page }) => {
@@ -24,7 +25,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   test('Kanban: densidade e campos do cartão ficam salvos neste aparelho (ADR-078)', async ({
     page,
   }) => {
-    await createTask(page, 'Pagar conta', { due: todayLisbon() })
+    await criarTarefa(page, 'Pagar conta', { prazo: todayLisbon() })
     await page.goto('/tarefas')
     const card = page
       .locator('article')
@@ -32,12 +33,14 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(card.getByText('Vence hoje')).toBeVisible()
     await expect(card).toHaveClass(/space-y-2/)
 
+    await page.getByRole('button', { name: 'Exibir' }).click()
     await page.getByRole('checkbox', { name: 'Prazo' }).uncheck()
     await expect(card.getByText('Vence hoje')).toHaveCount(0)
     await page.getByLabel('Densidade dos cartões').selectOption('compact')
     await expect(card).toHaveClass(/space-y-1/)
 
     await page.reload()
+    await page.getByRole('button', { name: 'Exibir' }).click()
     await expect(page.getByLabel('Densidade dos cartões')).toHaveValue('compact')
     await expect(page.getByRole('checkbox', { name: 'Prazo' })).not.toBeChecked()
     await expect(card.getByText('Vence hoje')).toHaveCount(0)
@@ -58,12 +61,13 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     const todo = page.locator('section[aria-labelledby="coluna-todo"]')
     await expect(todo.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
 
-    await page.getByLabel('Mover "Ligar para a escola"').selectOption('done')
+    await acaoDaTarefa(page, 'Ligar para a escola', 'Mover para Concluído')
     await expect(page.getByRole('status')).toHaveText(/Movida para "Concluído"/)
+    await verColuna(page, 'Concluído')
     const done = page.locator('section[aria-labelledby="coluna-done"]')
     await expect(done.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Enviar "Ligar para a escola" para a lixeira' }).click()
+    await acaoDaTarefa(page, 'Ligar para a escola', 'Enviar para a lixeira')
     await expect(aviso(page)).toContainText('enviada para a lixeira')
     await page.getByRole('tab', { name: /Lixeira \(1\)/ }).click()
     await expect(page.getByText('Ligar para a escola')).toBeVisible()
@@ -74,59 +78,36 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(done.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
   })
 
-  test('descrição: cria, conta caracteres, mostra uma linha no cartão e edita (LIFE-1)', async ({
+  test('descrição: cria em Mais opções, conta caracteres e edita na folha (LIFE-1)', async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/tarefas')
-    await page.locator('#tarefa-titulo').fill('Renovar passaporte')
     const first = `Levar documentos ${'e fotos '.repeat(40)}`
-    await page.locator('#tarefa-descricao').fill(first)
-    await expect(page.getByText(`${first.length} de 5000 caracteres`)).toBeVisible()
-    await page.getByRole('button', { name: 'Adicionar tarefa', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Tarefa criada/)
-    await expect(page.locator('#tarefa-descricao')).toHaveValue('')
+    await criarTarefa(page, 'Renovar passaporte', { descricao: first })
+    // O cartão fica só com o essencial.
+    await expect(page.getByText('Levar documentos')).toHaveCount(0)
 
-    const card = page.locator('article', {
-      has: page.getByRole('heading', { name: 'Renovar passaporte' }),
-    })
-    const line = card.getByTestId('descricao-linha')
-    await expect(line).toContainText('Levar documentos')
-    const box = await line.evaluate((el) => ({
-      cut: el.scrollWidth > el.clientWidth,
-      lines: el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
-    }))
-    expect(box.cut).toBe(true)
-    expect(Math.round(box.lines)).toBe(1)
-
-    await card.getByText('Descrição', { exact: true }).click()
-    const field = card.getByLabel('Descrição de "Renovar passaporte"')
+    const folha = await abrirTarefa(page, 'Renovar passaporte')
+    const field = folha.getByLabel('Descrição', { exact: true })
     await expect(field).toHaveValue(first)
     // No limite: título + descrição passam de 5000 e a chave de busca precisa caber nas regras.
     await field.fill('é'.repeat(5000))
-    await expect(card.getByText('5000 de 5000 caracteres')).toBeVisible()
-    await card.getByRole('button', { name: 'Salvar descrição' }).click()
-    await expect(page.getByRole('status')).toHaveText(/Descrição salva/)
-
+    await expect(folha.getByText('5000 de 5000 caracteres')).toBeVisible()
+    await folha.getByRole('button', { name: 'Salvar descrição' }).click()
+    await expect(folha.getByRole('status')).toHaveText(/Descrição salva/)
     await field.fill('Agendar na conservatória')
-    await card.getByRole('button', { name: 'Salvar descrição' }).click()
-    await expect(line).toHaveText('Agendar na conservatória')
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-      .analyze()
-    expect(results.violations, 'violações com a descrição aberta').toEqual([])
+    await folha.getByRole('button', { name: 'Salvar descrição' }).click()
+    await expect(folha.getByRole('button', { name: 'Salvar descrição' })).toHaveCount(0)
 
     await page.reload()
-    await expect(line).toHaveText('Agendar na conservatória')
     await page.getByRole('tab', { name: 'Lista' }).click()
-    await expect(
-      page.getByRole('list', { name: 'Tarefas nesta visão' }).getByTestId('descricao-linha'),
-    ).toHaveText('Agendar na conservatória')
+    await abrirTarefa(page, 'Renovar passaporte')
+    await expect(field).toHaveValue('Agendar na conservatória')
   })
 
   test('busca encontra tarefas sem diferenciar acento', async ({ page }) => {
-    await createTask(page, 'Renovação do passaporte')
-    await createTask(page, 'Comprar pão')
+    await criarTarefa(page, 'Renovação do passaporte')
+    await criarTarefa(page, 'Comprar pão')
     await page.getByLabel('Buscar', { exact: true }).fill('renovacao')
     await expect(page.getByRole('heading', { name: 'Renovação do passaporte' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Comprar pão' })).toHaveCount(0)
@@ -135,12 +116,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   test('tarefa repetida volta a "A fazer" com a próxima ocorrência ao concluir', async ({
     page,
   }) => {
-    await page.goto('/tarefas')
-    await page.locator('#tarefa-titulo').fill('Pagar aluguel')
-    await page.locator('#tarefa-prazo').fill(todayLisbon())
-    await page.locator('#tarefa-repeticao').selectOption('month')
-    await page.getByRole('button', { name: 'Adicionar tarefa', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Tarefa criada/)
+    await criarTarefa(page, 'Pagar aluguel', { prazo: todayLisbon(), repete: 'month' })
 
     const todo = page.locator('section[aria-labelledby="coluna-todo"]')
     const card = page.locator('article', {
@@ -148,7 +124,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     })
     await expect(card.locator('span', { hasText: /^Todo mês$/ })).toBeVisible()
 
-    await card.getByRole('button', { name: 'Concluir', exact: true }).click()
+    await card.getByRole('button', { name: 'Concluir Pagar aluguel' }).click()
     await expect(page.getByRole('status')).toHaveText(
       /Concluída\. Próxima ocorrência em \d{2}\/\d{2}\/\d{4}\./,
     )
@@ -171,22 +147,19 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   })
 
   test('histórico guarda a versão anterior e restaura uma delas', async ({ page }) => {
-    await createTask(page, 'Versão teste')
-    const card = page.locator('article', {
-      has: page.getByRole('heading', { name: 'Versão teste' }),
-    })
-    await page.getByLabel('Mover "Versão teste"').selectOption('doing')
+    await criarTarefa(page, 'Versão teste')
+    await acaoDaTarefa(page, 'Versão teste', 'Mover para Em andamento')
     await expect(page.getByRole('status')).toHaveText(/Movida para "Em andamento"/)
+    await verColuna(page, 'Em andamento')
 
-    await card.getByText('Histórico', { exact: true }).click()
-    await expect(card.getByText('Versão 0')).toBeVisible()
-    await expect(
-      card
-        .getByRole('list', { name: /Versões anteriores/ })
-        .getByText('Versão teste', { exact: true }),
-    ).toBeVisible()
-    await card.getByRole('button', { name: 'Restaurar versão 0 de "Versão teste"' }).click()
-    await expect(page.getByRole('status')).toHaveText(/Versão 0 restaurada/)
+    const folha = await abrirTarefa(page, 'Versão teste')
+    await folha.getByText('Histórico', { exact: true }).click()
+    await expect(folha.getByText(/^Versão 0 · Versão teste · A fazer/)).toBeVisible()
+    await folha.getByRole('button', { name: 'Restaurar versão 0 de "Versão teste"' }).click()
+    await expect(folha.getByRole('status')).toHaveText(/Versão 0 restaurada/)
+    await expect(folha.getByLabel('Coluna')).toHaveValue('todo')
+    await fecharTarefa(page)
+    await verColuna(page, 'A fazer')
 
     const todo = page.locator('section[aria-labelledby="coluna-todo"]')
     await expect(todo.getByRole('heading', { name: 'Versão teste' })).toBeVisible()
@@ -230,30 +203,33 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   })
 
   test('dependência bloqueia a conclusão até a tarefa anterior ser concluída', async ({ page }) => {
-    await createTask(page, 'Pagar o seguro')
-    await createTask(page, 'Juntar documentos')
+    await criarTarefa(page, 'Pagar o seguro')
+    await criarTarefa(page, 'Juntar documentos')
 
     const blocked = page.locator('article', {
       has: page.getByRole('heading', { name: 'Pagar o seguro' }),
     })
-    await blocked.getByText('Dependências (0)').click()
-    await blocked.getByLabel('Juntar documentos').check()
-    await expect(page.getByRole('status')).toHaveText(/Dependências salvas/)
+    const folha = await abrirTarefa(page, 'Pagar o seguro')
+    await folha.getByText('Dependências (0)').click()
+    await folha.getByLabel('Juntar documentos').check()
+    await expect(folha.getByRole('status')).toHaveText(/Dependências salvas/)
+    await expect(folha.getByRole('button', { name: 'Concluir', exact: true })).toBeDisabled()
+    await fecharTarefa(page)
     await expect(blocked.getByText('Bloqueada por: Juntar documentos')).toBeVisible()
-    await expect(blocked.getByRole('button', { name: 'Concluir', exact: true })).toBeDisabled()
+    await expect(blocked.getByRole('button', { name: 'Concluir Pagar o seguro' })).toBeDisabled()
 
     const blocker = page.locator('article', {
       has: page.getByRole('heading', { name: 'Juntar documentos' }),
     })
-    await blocker.getByRole('button', { name: 'Concluir', exact: true }).click()
+    await blocker.getByRole('button', { name: 'Concluir Juntar documentos' }).click()
     await expect(page.getByRole('status')).toHaveText(/Tarefa concluída/)
     await expect(blocked.getByText(/Bloqueada por/)).toHaveCount(0)
-    await expect(blocked.getByRole('button', { name: 'Concluir', exact: true })).toBeEnabled()
+    await expect(blocked.getByRole('button', { name: 'Concluir Pagar o seguro' })).toBeEnabled()
   })
 
   test('Hoje mostra prazos de hoje e atrasados com dados reais', async ({ page }) => {
-    await createTask(page, 'Pagar a conta', { due: todayLisbon() })
-    await createTask(page, 'Entregar relatório', { due: todayLisbon(-2) })
+    await criarTarefa(page, 'Pagar a conta', { prazo: todayLisbon() })
+    await criarTarefa(page, 'Entregar relatório', { prazo: todayLisbon(-2) })
 
     await page.goto('/hoje')
     await expect(page.getByTestId('widget-hoje')).toHaveText('1')
@@ -267,9 +243,9 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
     await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
 
-    await createTask(page, 'Aula teórica 1', { project: 'Carta de condução' })
-    await createTask(page, 'Aula teórica 2', { project: 'Carta de condução' })
-    await page.getByLabel('Mover "Aula teórica 1"').selectOption('done')
+    await criarTarefa(page, 'Aula teórica 1', { projeto: 'Carta de condução' })
+    await criarTarefa(page, 'Aula teórica 2', { projeto: 'Carta de condução' })
+    await acaoDaTarefa(page, 'Aula teórica 1', 'Mover para Concluído')
     await expect(page.getByRole('status')).toHaveText(/Movida/)
 
     await page.goto('/projetos')
@@ -282,13 +258,15 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await createTask(page, 'Comprar pão')
+    await criarTarefa(page, 'Comprar pão')
     await page.getByRole('tab', { name: 'Tabela' }).click()
 
-    const title = page.getByLabel('Título de "Comprar pão"')
-    await title.fill('Comprar leite')
-    await title.press('Tab')
-    await expect(page.getByRole('status')).toHaveText(/Título atualizado/)
+    // O título abre a mesma folha; os outros campos se editam na linha.
+    const folha = await abrirTarefa(page, 'Comprar pão')
+    await folha.getByLabel('Título', { exact: true }).fill('Comprar leite')
+    await folha.getByLabel('Título', { exact: true }).press('Tab')
+    await expect(folha.getByRole('status')).toHaveText(/Título atualizado/)
+    await fecharTarefa(page)
 
     await page.getByLabel('Prioridade de "Comprar leite"').selectOption('high')
     await expect(page.getByRole('status')).toHaveText(/Prioridade atualizada/)
@@ -312,13 +290,13 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   }) => {
     // Transições de cor do botão de aba terminam antes do axe medir o contraste.
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await createTask(page, 'Sem data')
-    await createTask(page, 'Entrega hoje', { due: todayLisbon() })
-    await createTask(page, 'Vence em breve', { due: todayLisbon(3) })
-    await createTask(page, 'Atrasada de verdade', { due: todayLisbon(-2) })
+    await criarTarefa(page, 'Sem data')
+    await criarTarefa(page, 'Entrega hoje', { prazo: todayLisbon() })
+    await criarTarefa(page, 'Vence em breve', { prazo: todayLisbon(3) })
+    await criarTarefa(page, 'Atrasada de verdade', { prazo: todayLisbon(-2) })
 
     const list = page.getByRole('list', { name: 'Tarefas nesta visão' })
-    const titles = () => list.getByRole('listitem').locator('p.font-medium').allTextContents()
+    const titles = () => list.getByRole('listitem').locator('[data-abrir]').allInnerTexts()
 
     await page.getByRole('tab', { name: 'Próximas (7 dias)' }).click()
     await expect(list.getByText('Entrega hoje', { exact: true })).toBeVisible()
@@ -408,10 +386,11 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await createTask(page, 'Pagar conta de luz')
-    await createTask(page, 'Comprar pão')
+    await criarTarefa(page, 'Pagar conta de luz')
+    await criarTarefa(page, 'Comprar pão')
     await page.locator('#busca-tarefas').fill('conta')
     await page.getByRole('tab', { name: 'Lista' }).click()
+    await page.getByRole('button', { name: 'Exibir' }).click()
     await page.locator('#filtro-nome').fill('Contas')
     await page.getByRole('button', { name: 'Salvar filtro atual', exact: true }).click()
     await expect(page.getByRole('status')).toHaveText(/Filtro salvo/)
@@ -426,6 +405,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(list.getByText('Comprar pão', { exact: true })).toHaveCount(0)
 
     await page.reload()
+    await page.getByRole('button', { name: 'Exibir' }).click()
     await expect(page.getByRole('button', { name: 'Aplicar filtro Contas' })).toBeVisible()
   })
 
@@ -443,11 +423,11 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   test('Kanban: colunas renomeadas, aviso acima do limite e ocultação sem perder tarefas', async ({
     page,
   }) => {
-    await createTask(page, 'Relatório mensal')
-    await createTask(page, 'Revisar contas')
+    await criarTarefa(page, 'Relatório mensal')
+    await criarTarefa(page, 'Revisar contas')
     await page.goto('/tarefas')
     // Foco por teclado precisa aparecer: a classe de utilidade não pode apagar o contorno.
-    const toggle = page.getByRole('button', { name: 'Colunas do quadro' })
+    const toggle = page.getByRole('button', { name: 'Exibir' })
     // Tab não alcança botões no WebKit com a configuração padrão do macOS: o foco vem por script,
     // depois de uma tecla, que já conta como uso do teclado.
     await page.keyboard.press('Shift+Tab')
@@ -462,11 +442,13 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
 
     await page.locator('#coluna-wip-doing').fill('1')
     await page.locator('#coluna-wip-doing').press('Tab')
-    await page.getByLabel('Mover "Relatório mensal"').selectOption('doing')
-    await page.getByLabel('Mover "Revisar contas"').selectOption('doing')
+    await acaoDaTarefa(page, 'Relatório mensal', 'Mover para Em andamento')
+    await expect(page.locator('#coluna-doing')).toContainText('1 / 1')
+    await acaoDaTarefa(page, 'Revisar contas', 'Mover para Em andamento')
+    await verColuna(page, 'Em curso')
     await expect(page.getByText('Acima do limite de 1 em andamento')).toBeVisible()
 
-    await page.getByLabel('Mover "Revisar contas"').selectOption('waiting')
+    await acaoDaTarefa(page, 'Revisar contas', 'Mover para Aguardando')
     const row = page.getByRole('listitem').filter({ hasText: 'Nome de "Aguardando"' })
     await row.getByRole('checkbox', { name: 'Mostrar no quadro' }).uncheck()
     await expect(page.locator('#coluna-waiting')).toHaveCount(0)
@@ -486,7 +468,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     page,
     isMobile,
   }) => {
-    await createTask(page, 'Pagar o seguro')
+    await criarTarefa(page, 'Pagar o seguro')
     await page.goto('/tarefas')
     const card = page
       .locator('article')
@@ -521,10 +503,12 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
 
   test('Kanban: arrasta com mouse e com teclado, desfaz, e não conclui tarefa bloqueada', async ({
     page,
+    isMobile,
   }) => {
-    await createTask(page, 'Pagar o seguro')
-    await createTask(page, 'Juntar documentos')
-    await createTask(page, 'Renovar passaporte')
+    test.skip(isMobile, 'No celular há uma coluna por vez: mover é pelo menu (ADR-135).')
+    await criarTarefa(page, 'Pagar o seguro')
+    await criarTarefa(page, 'Juntar documentos')
+    await criarTarefa(page, 'Renovar passaporte')
     await page.goto('/tarefas')
 
     const doing = page.locator('section[aria-labelledby="coluna-doing"]')
@@ -561,12 +545,11 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     ).toBeVisible()
 
     // Dependência aberta bloqueia também o arraste para "Concluído".
-    const blocked = page.locator('article', {
-      has: page.getByRole('heading', { name: 'Pagar o seguro' }),
-    })
-    await blocked.getByText('Dependências (0)').click()
-    await blocked.getByLabel('Juntar documentos').check()
-    await expect(page.getByRole('status')).toHaveText(/Dependências salvas/)
+    const folha = await abrirTarefa(page, 'Pagar o seguro')
+    await folha.getByText('Dependências (0)').click()
+    await folha.getByLabel('Juntar documentos').check()
+    await expect(folha.getByRole('status')).toHaveText(/Dependências salvas/)
+    await fecharTarefa(page)
     await page
       .getByRole('button', { name: 'Arrastar: Pagar o seguro' })
       .dragTo(page.locator('section[aria-labelledby="coluna-done"]'))
@@ -578,15 +561,12 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await createTask(page, 'Planejar viagem', { due: todayLisbon() })
-    await page.goto('/tarefas')
-    const card = page.locator('article', {
-      has: page.getByRole('heading', { name: 'Planejar viagem' }),
-    })
-    const status = page.getByRole('status')
+    await criarTarefa(page, 'Planejar viagem', { prazo: todayLisbon() })
+    const card = cartaoDe(page, 'Planejar viagem')
+    const folha = await abrirTarefa(page, 'Planejar viagem')
+    const status = folha.getByRole('status')
 
-    await card.getByText('Capa e etiquetas', { exact: true }).click()
-    await card.getByLabel('Escolher capa de Planejar viagem').setInputFiles({
+    await folha.getByLabel('Escolher capa de Planejar viagem').setInputFiles({
       name: 'capa.png',
       mimeType: 'image/png',
       buffer: Buffer.from(
@@ -595,79 +575,72 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
       ),
     })
     await expect(status).toHaveText('Capa salva.')
-    const cover = card.getByRole('img', { name: 'Capa de Planejar viagem' })
-    await expect(cover).toBeVisible()
 
-    const labelName = card.getByLabel('Nova etiqueta de "Planejar viagem"')
+    const labelName = folha.getByLabel('Nova etiqueta de "Planejar viagem"')
     await labelName.fill('Férias')
-    await card.getByLabel('Cor da nova etiqueta').selectOption('rose')
-    await card.getByRole('button', { name: 'Adicionar etiqueta' }).click()
-    const chips = card.getByRole('list', { name: 'Etiquetas', exact: true })
-    await expect(chips.getByText('Férias')).toHaveClass(/text-hue-rose/)
+    await folha.getByLabel('Cor da nova etiqueta').selectOption('rose')
+    await folha.getByRole('button', { name: 'Adicionar etiqueta' }).click()
     await expect(labelName).toHaveValue('')
     // Nome repetido é recusado e o texto continua no campo.
     await labelName.fill('férias')
-    await card.getByRole('button', { name: 'Adicionar etiqueta' }).click()
-    await expect(page.getByRole('alert')).toHaveText(
+    await folha.getByRole('button', { name: 'Adicionar etiqueta' }).click()
+    await expect(folha.getByRole('alert')).toHaveText(
       'Esta tarefa já tem uma etiqueta com esse nome',
     )
+    await labelName.fill('')
 
-    await card.getByText('Progresso', { exact: true }).click()
-    const bar = card.getByRole('progressbar', { name: 'Progresso de Planejar viagem' })
-    await expect(bar).toHaveCount(0)
-    await card.getByLabel('Ou porcentagem').fill('40')
-    await card.getByLabel('Ou porcentagem').blur()
-    await expect(card.getByText('40%')).toBeVisible()
+    await folha.getByLabel('Ou porcentagem').fill('40')
+    await folha.getByLabel('Ou porcentagem').blur()
+    await expect(status).toHaveText('Progresso atualizado.')
     for (const text of ['Comprar passagem', 'Reservar hotel']) {
-      await card.getByLabel('Novo passo de "Planejar viagem"').fill(text)
-      await card.getByRole('button', { name: 'Adicionar passo' }).click()
-      await expect(card.getByRole('checkbox', { name: text })).toBeVisible()
+      await folha.getByLabel('Novo passo de "Planejar viagem"').fill(text)
+      await folha.getByRole('button', { name: 'Adicionar passo' }).click()
+      await expect(folha.getByRole('checkbox', { name: text })).toBeVisible()
     }
-    await card.getByRole('checkbox', { name: 'Comprar passagem' }).click()
+    await folha.getByRole('checkbox', { name: 'Comprar passagem' }).click()
+    await expect(folha.getByRole('checkbox', { name: 'Comprar passagem' })).toBeChecked()
+    await fecharTarefa(page)
+
+    const cover = card.getByRole('img', { name: 'Capa de Planejar viagem' })
+    const chips = card.getByRole('list', { name: 'Etiquetas', exact: true })
+    const bar = card.getByRole('progressbar', { name: 'Progresso de Planejar viagem' })
+    // Editar a tarefa por outro caminho não apaga os campos do cartão.
+    await acaoDaTarefa(page, 'Planejar viagem', 'Mover para Em andamento')
+    await expect(page.getByRole('status')).toHaveText(/Movida para/)
+    await page.reload()
+    await expect(page.locator('[data-cartao]')).toHaveCount(1)
+    await verColuna(page, 'Em andamento')
+    await expect(cover).toBeVisible()
+    await expect(chips.getByText('Férias')).toHaveClass(/text-hue-rose/)
     await expect(card.getByText('1 de 2')).toBeVisible()
     await expect(bar).toHaveAttribute('aria-valuenow', '50')
-
-    // Editar a tarefa por outro caminho não apaga os campos do cartão.
-    await card.getByLabel('Mover "Planejar viagem"').selectOption('doing')
-    await expect(status).toHaveText(/Movida para/)
-    for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme })
-      await page.reload()
-      await expect(cover).toBeVisible()
-      await expect(chips.getByText('Férias')).toBeVisible()
-      await expect(card.getByText('1 de 2')).toBeVisible()
-      await card.getByText('Capa e etiquetas', { exact: true }).click()
-      await card.getByText('Progresso', { exact: true }).click()
-      const add = card.getByRole('button', { name: 'Adicionar etiqueta' })
-      const [button, frame] = [await add.boundingBox(), await card.boundingBox()]
-      expect(button!.x + button!.width).toBeLessThanOrEqual(frame!.x + frame!.width)
-      const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-        .analyze()
-      expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([])
-    }
+    // Sem campos nem seções para abrir.
+    await expect(card.locator('input, select, textarea, details')).toHaveCount(0)
 
     // Repetida e concluída, volta com os passos desmarcados.
-    await card.getByText('Repetição', { exact: true }).click()
-    await card.getByLabel('Repetição de "Planejar viagem"').selectOption('week')
-    await expect(status).toHaveText('Repetição atualizada.')
-    await card.getByRole('button', { name: 'Concluir' }).click()
+    await abrirTarefa(page, 'Planejar viagem')
+    await folha.getByLabel('Repetir').selectOption('week')
+    await expect(status).toHaveText('Alteração salva.')
+    await folha.getByRole('button', { name: 'Concluir', exact: true }).click()
+    await expect(status).toHaveText(/Próxima ocorrência em/)
+    await expect(folha.getByRole('checkbox', { name: 'Comprar passagem' })).not.toBeChecked()
+    await folha.getByRole('button', { name: 'Remover capa' }).click()
+    await expect(status).toHaveText('Capa removida.')
+    await fecharTarefa(page)
+    await verColuna(page, 'A fazer')
     await expect(card.getByText('0 de 2')).toBeVisible()
+    await expect(cover).toHaveCount(0)
 
+    await page.getByRole('button', { name: 'Exibir' }).click()
     await page.getByRole('checkbox', { name: 'Etiquetas' }).uncheck()
     await expect(chips).toHaveCount(0)
-    // O cartão mudou de coluna e voltou com os blocos fechados.
-    await card.getByText('Capa e etiquetas', { exact: true }).click()
-    await card.getByRole('button', { name: 'Remover capa' }).click()
-    await expect(status).toHaveText('Capa removida.')
-    await expect(cover).toHaveCount(0)
   })
 
   test('Kanban: reordena por arraste, teclado e menu, desfaz e mantém ao recarregar (ADR-094)', async ({
     page,
   }) => {
     // Sem prioridade nem prazo, a ordem automática é a do título.
-    for (const title of ['Tarefa A', 'Tarefa B', 'Tarefa C']) await createTask(page, title)
+    for (const title of ['Tarefa A', 'Tarefa B', 'Tarefa C']) await criarTarefa(page, title)
     await page.goto('/tarefas')
     const todo = page.locator('section[aria-labelledby="coluna-todo"]')
     const titles = todo.locator('article').getByRole('heading')
@@ -710,12 +683,15 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(handleC).toBeFocused()
 
     // Menu.
-    const menuB = page.getByLabel('Mover "Tarefa B"', { exact: true })
-    await menuB.selectOption('top')
+    await acaoDaTarefa(page, 'Tarefa B', 'Levar ao topo')
     await expect(titles).toHaveText(['Tarefa B', 'Tarefa A', 'Tarefa C'])
-    await expect(menuB).toHaveValue('todo')
-    await expect(menuB.locator('option[value="up"]')).toBeDisabled()
-    await menuB.selectOption('down')
+    const menuB = page.getByRole('button', { name: 'Mais ações de Tarefa B' })
+    await expect(menuB).toBeFocused()
+    await menuB.press('Enter')
+    await expect(page.getByRole('menuitem', { name: 'Descer' })).toBeVisible()
+    await expect(page.getByRole('menuitem', { name: 'Subir' })).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await acaoDaTarefa(page, 'Tarefa B', 'Descer')
     await expect(titles).toHaveText(['Tarefa A', 'Tarefa B', 'Tarefa C'])
 
     await page.reload()
@@ -723,7 +699,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   })
 
   test('Kanban: se a gravação falha, o cartão continua no lugar (ADR-094)', async ({ page }) => {
-    for (const title of ['Tarefa A', 'Tarefa B']) await createTask(page, title)
+    for (const title of ['Tarefa A', 'Tarefa B']) await criarTarefa(page, title)
     await page.goto('/tarefas')
     const titles = page
       .locator('section[aria-labelledby="coluna-todo"] article')
@@ -754,29 +730,166 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.getByRole('button', { name: 'Desfazer movimento' })).toHaveCount(0)
   })
 
-  test('Kanban: no celular, o dedo leva o cartão a outra coluna e a página rola (ADR-094)', async ({
+  test('Kanban: no celular, uma coluna por vez, com seletor, e o dedo reordena (LIFE-100)', async ({
     page,
     isMobile,
   }) => {
-    test.skip(!isMobile, 'Colunas empilhadas e toque só existem no perfil de celular.')
-    for (const title of ['Tarefa A', 'Tarefa B', 'Tarefa C']) await createTask(page, title)
-    await page.goto('/tarefas')
+    test.skip(!isMobile, 'Uma coluna por vez e toque só existem no perfil de celular.')
+    for (const title of ['Tarefa A', 'Tarefa B', 'Tarefa C']) await criarTarefa(page, title)
+    const abas = page.getByRole('tablist', { name: 'Coluna à vista' }).getByRole('tab')
+    await expect(abas).toHaveText([
+      'A fazer (3)',
+      'Planejado (0)',
+      'Em andamento (0)',
+      'Aguardando (0)',
+      'Concluído (0)',
+    ])
+    await expect(page.locator('section[data-status]').filter({ visible: true })).toHaveCount(1)
+
     const handle = page.getByRole('button', { name: 'Arrastar: Tarefa A' })
     await handle.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     const box = (await handle.boundingBox())!
+    const alvo = (await cartaoDe(page, 'Tarefa B').boundingBox())!
     const touch = await page.context().newCDPSession(page)
     const point = (y: number) => ({ touchPoints: [{ x: box.x + 10, y }] })
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', ...point(box.y + 10) })
     await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...point(box.y + 40) })
-    const edge = page.viewportSize()!.height - 90
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', ...point(edge) })
-    // O dedo fica parado na borda: a página rola até outra coluna passar por baixo dele.
-    const elsewhere = page.locator('section[data-status]:not([data-status="todo"]) [data-previa]')
-    await expect(elsewhere).toHaveCount(1)
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      ...point(alvo.y + alvo.height * 0.7),
+    })
+    await expect(page.locator('[data-previa]')).toHaveCount(1)
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await expect(page.getByRole('status')).toHaveText(/Movida para/)
     await expect(
-      page.locator('section[data-status="todo"]').getByRole('heading', { name: 'Tarefa A' }),
-    ).toHaveCount(0)
+      page.locator('section[data-status="todo"] article').getByRole('heading'),
+    ).toHaveText(['Tarefa B', 'Tarefa A', 'Tarefa C'])
+
+    await acaoDaTarefa(page, 'Tarefa A', 'Mover para Em andamento')
+    await expect(abas.nth(2)).toHaveText('Em andamento (1)')
+    await expect(cartaoDe(page, 'Tarefa A')).toBeHidden()
+    await abas.nth(2).click()
+    await expect(cartaoDe(page, 'Tarefa A')).toBeVisible()
+    // Criar pela coluna já escolhe a coluna.
+    await page.getByRole('button', { name: 'Nova tarefa em Em andamento' }).click()
+    await expect(page.locator('#tarefa-status')).toHaveValue('doing')
   })
 })
+
+/** O que passa da largura da tela, fora de áreas com rolagem própria. */
+const foraDaTela = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('body *')]
+      .filter((el) => {
+        const { right, width } = el.getBoundingClientRect()
+        if (width <= 1 || right <= document.documentElement.clientWidth + 1) return false
+        for (let up = el.parentElement; up && up !== document.body; up = up.parentElement)
+          if (getComputedStyle(up).overflowX !== 'visible') return false
+        return true
+      })
+      .map((el) => `${el.tagName} ${(el.textContent ?? '').trim().slice(0, 40)}`),
+  )
+
+test('Folhas de tarefa: acessíveis nos dois temas e dentro da tela em 360 px (LIFE-100)', async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await signUpAndEnter(page, uniqueEmail('folhas'))
+  await criarTarefa(page, 'Pedir orçamento dos pneus e do alinhamento do carro', {
+    prazo: todayLisbon(),
+  })
+  await criarTarefa(page, 'Comprar tinta', { coluna: 'doing' })
+  const conferir = async (nome: string) => {
+    for (const tema of ['light', 'dark'] as const) {
+      await usarTema(page, tema)
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze()
+      expect(violations, `violações em ${nome}, ${tema}`).toEqual([])
+      if (process.env.CAPTURA)
+        await page.screenshot({
+          path: `${process.env.CAPTURA}/l100-${nome}-${tema}-${info.project.name}.png`,
+        })
+    }
+    const original = page.viewportSize()!
+    await page.setViewportSize({ width: 360, height: 740 })
+    // Com movimento reduzido, a largura nova só vale no quadro seguinte.
+    await expect.poll(() => foraDaTela(page), `fora da tela em ${nome}`).toEqual([])
+    await page.setViewportSize(original)
+  }
+  await verColuna(page, 'A fazer')
+  await conferir('quadro')
+  await page.getByRole('button', { name: 'Exibir' }).click()
+  await conferir('exibir')
+  await page.getByRole('button', { name: 'Exibir' }).click()
+  await page.getByRole('button', { name: 'Nova tarefa', exact: true }).first().click()
+  await expect(page.locator('#tarefa-titulo')).toBeFocused()
+  await page.getByText('Mais opções').click()
+  await conferir('nova')
+  await page.keyboard.press('Escape')
+  const folha = await abrirTarefa(page, 'Pedir orçamento dos pneus e do alinhamento do carro')
+  // Consultar não pode abrir o teclado do celular.
+  await expect(folha).toBeFocused()
+  await conferir('detalhes')
+  await page.keyboard.press('Escape')
+  for (const visao of ['Lista', 'Tabela']) {
+    await page.getByRole('tab', { name: visao, exact: true }).click()
+    await conferir(visao.toLowerCase())
+  }
+})
+
+test('Folha aberta: mudança de outra sessão avisa e não apaga o que foi digitado (LIFE-100)', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await signUpAndEnter(page, uniqueEmail('sessoes'))
+  await criarTarefa(page, 'Vistoria')
+  const outra = await context.newPage()
+  await outra.goto('/tarefas')
+  await expect(outra.getByRole('heading', { name: 'Vistoria' })).toBeVisible()
+
+  const folha = await abrirTarefa(page, 'Vistoria')
+  const descricao = folha.getByLabel('Descrição', { exact: true })
+  // Duas gravações seguidas da própria folha não são mudança de outro lugar.
+  await folha.getByLabel('Título', { exact: true }).fill('Vistoria do carro')
+  await folha.getByLabel('Título', { exact: true }).press('Tab')
+  await folha.getByLabel('Prioridade').selectOption('high')
+  await folha.getByLabel('Minutos estimados').fill('30')
+  await folha.getByLabel('Minutos estimados').press('Tab')
+  await expect(folha.getByRole('status')).toHaveText('Alteração salva.')
+  await expect(page.getByText('mudou em outro lugar')).toHaveCount(0)
+  await descricao.fill('Levar os documentos')
+
+  const naOutra = await abrirTarefa(outra, 'Vistoria do carro')
+  await expect(naOutra.getByLabel('Prioridade')).toHaveValue('high')
+  await naOutra.getByLabel('Descrição', { exact: true }).fill('Só às 9h')
+  await naOutra.getByRole('button', { name: 'Salvar descrição' }).click()
+  await expect(naOutra.getByRole('status')).toHaveText('Descrição salva.')
+
+  await expect(folha.getByText('Esta tarefa mudou em outro lugar agora.')).toBeVisible()
+  await expect(folha.getByRole('alert')).toContainText('Só às 9h')
+  await expect(descricao).toHaveValue('Levar os documentos')
+  // Fechar pergunta; recusar mantém o texto. Salvar vale sobre a versão nova.
+  await page.keyboard.press('Escape')
+  await responder(page, 'Cancelar')
+  await folha.getByRole('button', { name: 'Salvar descrição' }).click()
+  await expect(folha.getByRole('alert')).toHaveCount(0)
+  await expect(naOutra.getByLabel('Descrição', { exact: true })).toHaveValue('Levar os documentos')
+
+  // Apagada na outra sessão: o texto fica para copiar e nada mais pode ser gravado.
+  await descricao.fill('Levar os documentos e o seguro')
+  await acaoNaFolha(outra, 'Enviar para a lixeira')
+  await expect(folha.getByRole('alert')).toContainText('não está mais disponível')
+  await expect(descricao).toHaveValue('Levar os documentos e o seguro')
+  await expect(descricao).not.toBeEditable()
+  await expect(folha.getByRole('button', { name: 'Salvar descrição' })).toHaveCount(0)
+})
+
+async function acaoNaFolha(page: Page, acao: string): Promise<void> {
+  const folha = page.getByRole('dialog', { name: 'Detalhes da tarefa' })
+  await folha.getByRole('button', { name: /^Mais ações de/ }).click()
+  await page.getByRole('menuitem', { name: acao }).click()
+  await expect(folha).toHaveCount(0)
+}

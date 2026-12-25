@@ -9,6 +9,7 @@ import {
   todayLisbon,
   uniqueEmail,
   usarTema,
+  criarTarefa,
 } from './fixtures'
 
 /** Organização nos cartões e faixa de destaques do Hoje (ADR-134, LIFE-99). */
@@ -47,15 +48,6 @@ async function conferir(page: Page, nome: string): Promise<void> {
         fullPage: true,
       })
   }
-}
-
-async function criarTarefa(page: Page, titulo: string, prazo: string, repete = ''): Promise<void> {
-  if (!page.url().endsWith('/tarefas')) await page.goto('/tarefas')
-  await page.locator('#tarefa-titulo').fill(titulo)
-  await page.locator('#tarefa-prazo').fill(prazo)
-  if (repete) await page.locator('#tarefa-repeticao').selectOption(repete)
-  await acionarBotao(botao(page, 'Adicionar tarefa'))
-  await expect(page.locator('#tarefa-titulo')).toHaveValue('')
 }
 
 async function centro(alvo: Locator): Promise<{ x: number; y: number }> {
@@ -233,11 +225,13 @@ test('arrasta o cartão pela alça, com mouse e com toque', async ({ page, brows
 test('faixa: até 5 tarefas, desliza, conclui e desfaz', async ({ page }, info) => {
   test.setTimeout(90_000)
   await expect(page.getByText('Nada atrasado nem para hoje.')).toBeVisible()
-  await criarTarefa(page, 'Pagar o aluguel', todayLisbon(-3), 'month')
-  await criarTarefa(page, 'Levar o carro na revisão e pedir o orçamento dos pneus', todayLisbon(-2))
+  await criarTarefa(page, 'Pagar o aluguel', { prazo: todayLisbon(-3), repete: 'month' })
+  await criarTarefa(page, 'Levar o carro na revisão e pedir o orçamento dos pneus', {
+    prazo: todayLisbon(-2),
+  })
   for (const titulo of ['Comprar pão', 'Ligar para a avó', 'Regar as plantas', 'Tirar o lixo'])
-    await criarTarefa(page, titulo, todayLisbon())
-  await criarTarefa(page, 'Só amanhã', todayLisbon(1))
+    await criarTarefa(page, titulo, { prazo: todayLisbon() })
+  await criarTarefa(page, 'Só amanhã', { prazo: todayLisbon(1) })
 
   await page.goto('/hoje')
   const itens = faixa(page).getByRole('listitem')

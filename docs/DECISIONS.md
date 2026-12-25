@@ -1304,3 +1304,18 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Desfazer a conclusão usa `undoCompletion`**: em tarefa repetida, devolve também o prazo, as etapas e o progresso, que a conclusão tinha avançado.
 - **Limites:** sem cartões com dados novos, outros tamanhos ou vários painéis. Um cartão adicionado volta para o lugar em que estava. A LIFE-89 (mudança perdida ao recarregar logo em seguida) continua aberta.
 - **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-135 — Tarefas e Calendário: cartão só com o essencial, detalhes em folha
+
+- **O cartão não tem campos nem seções.** Mostra título, projeto, prazo, prioridade, etiquetas, progresso, capa e repetição (os que a pessoa deixar ligados em Exibir), mais o aviso de bloqueio e o de envio pendente. A linha da descrição (LIFE-1) saiu do cartão e da lista e fica na folha. O título é um botão com a área esticada sobre o cartão, e não um cartão-botão com botões dentro. Concluir e "…" (mover, posição, lixeira) ficam por cima.
+- **`TaskSheet` reúne o que estava no cartão e grava por campo**, sem Salvar geral: a conferência de versão e a fila sem conexão continuam as do store. As gravações da folha saem em fila, e cada uma espera a anterior chegar ao store. Sem isso, ir direto de um campo para outro gravaria sobre a versão velha.
+- **Mudança de outro lugar é reconhecida pela versão.** A folha guarda as versões que ela mesma gravou; qualquer outra gera o aviso. O texto não salvo fica no campo, com o texto novo ao lado quando é a descrição. Se a tarefa for apagada, a folha fica só para leitura, para copiar o que foi digitado.
+- **Gravação recusada redesenha o campo**, que senão mostraria um valor que não existe na conta.
+- **No celular, uma coluna por vez**, com seletor que traz a contagem. Troca as colunas empilhadas da ADR-074 e o arraste entre colunas da ADR-094 no celular: lá se arrasta só dentro da coluna, e trocar de coluna é pelo menu. No computador nada muda.
+- **Criar é uma folha só** (`TaskCreateSheet`): título e prazo à vista, o restante em Mais opções. Abre por Nova tarefa, pelo + do app (`?novo=1`) e por cada coluna, já com ela escolhida. `TaskFields` tem os campos curtos usados nas duas folhas.
+- **Ao fechar, o foco volta ao cartão da tarefa**, procurado na hora, e não ao elemento que o tinha antes. No celular, a busca ainda se fecha quando a folha abre, e o cartão pode ter mudado de coluna.
+- **Exibir** guarda filtros salvos, campos do cartão e colunas do quadro.
+- **O Calendário não importa Tarefas.** Tem uma folha própria, só com o título, e abre os detalhes por `/tarefas?tarefa=<id>`. Esse endereço, usado também pela busca, agora abre a folha. Abaixo de 1024 px, tocar no dia leva até as tarefas dele.
+- **`FormSheet` sem `submitLabel`** não é formulário: o rodapé só tem Fechar, e o foco inicial fica na folha, para não abrir o teclado do celular.
+- **Limites:** o título não se edita mais direto na tabela, porque tocar nele abre a folha. Projetos continua como estava (LIFE-103). As datas seguem em AAAA-MM-DD (LIFE-77).
+- **Publicação:** só o site; regras e funções não mudam.

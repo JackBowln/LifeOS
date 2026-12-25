@@ -1,6 +1,14 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { accountDoc, acionarBotao, EMULATOR_ADMIN, signUpAndEnter, uniqueEmail } from './fixtures'
+import {
+  accountDoc,
+  acionarBotao,
+  EMULATOR_ADMIN,
+  signUpAndEnter,
+  uniqueEmail,
+  criarTarefa,
+  fecharTarefa,
+} from './fixtures'
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -26,10 +34,7 @@ async function criarConteudo(page: Page): Promise<void> {
   await page.locator('#nota-titulo').fill('Zebra na nota')
   await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/, { timeout: 15_000 })
 
-  await page.goto('/tarefas')
-  await page.locator('#tarefa-titulo').fill('Zebra na tarefa')
-  await acionar(page.getByRole('button', { name: 'Adicionar tarefa', exact: true }))
-  await expect(page.getByText('Tarefa criada.')).toBeVisible()
+  await criarTarefa(page, 'Zebra na tarefa')
 
   await page.goto('/documentos')
   await acionar(page.getByRole('button', { name: 'Novo documento' }))
@@ -106,7 +111,10 @@ test('Busca: a paleta acha todo o conteúdo, filtra por tipo e abre o registro (
   await expect(opcoes).toHaveCount(1)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/tarefas$/)
-  await expect(page.locator('[data-cartao]')).toBeFocused()
+  const detalhes = page.getByRole('dialog', { name: 'Detalhes da tarefa' })
+  await expect(detalhes.getByLabel('Título', { exact: true })).toHaveValue('Zebra na tarefa')
+  await fecharTarefa(page)
+  await expect(page.getByRole('button', { name: 'Zebra na tarefa', exact: true })).toBeFocused()
   await expect(page.locator('[data-cartao]')).toBeInViewport()
 
   await buscar(page, 'listras', 'Arquivos')
@@ -123,9 +131,7 @@ test('Busca: a paleta acha todo o conteúdo, filtra por tipo e abre o registro (
   await expect(avulso).toBeFocused()
 
   // "Roteiro" é palavra escondida de Viagens: o conteúdo com o termo vem antes do módulo.
-  await page.goto('/tarefas')
-  await page.locator('#tarefa-titulo').fill('Conferir roteiro do mês')
-  await acionar(page.getByRole('button', { name: 'Adicionar tarefa', exact: true }))
+  await criarTarefa(page, 'Conferir roteiro do mês')
   await expect(page.locator('[data-cartao]')).toHaveCount(2)
   await buscar(page, 'roteiro')
   await expect(opcoes.first()).toContainText('Conferir roteiro do mês')
@@ -144,9 +150,7 @@ test('Busca: outra conta e outro espaço não aparecem, e o endereço sozinho n�
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const email = uniqueEmail('busca-dona')
   await signUpAndEnter(page, email)
-  await page.goto('/tarefas')
-  await page.locator('#tarefa-titulo').fill('Zebra secreta')
-  await acionar(page.getByRole('button', { name: 'Adicionar tarefa', exact: true }))
+  await criarTarefa(page, 'Zebra secreta')
   const cartao = page.locator('[data-cartao]')
   await expect(cartao).toHaveCount(1)
   const id = await cartao.getAttribute('data-cartao')
@@ -161,9 +165,7 @@ test('Busca: outra conta e outro espaço não aparecem, e o endereço sozinho n�
 
   // Quem perde o acesso ao espaço perde os resultados na hora, com a paleta aberta.
   await page.keyboard.press('Escape')
-  await page.goto('/tarefas')
-  await page.locator('#tarefa-titulo').fill('Girafa do outro espaço')
-  await acionar(page.getByRole('button', { name: 'Adicionar tarefa', exact: true }))
+  await criarTarefa(page, 'Girafa do outro espaço')
   await expect(cartao).toHaveCount(1)
   await buscar(page, 'girafa', 'Tarefas')
   await expect(dialogo(page).getByRole('option')).toHaveCount(1)
