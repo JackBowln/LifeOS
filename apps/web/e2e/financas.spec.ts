@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+import { organizarHoje, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
 
 test.describe('Fase 6: finanças pessoais', () => {
   test.beforeEach(async ({ page }) => {
@@ -197,8 +197,9 @@ test.describe('Fase 6: finanças pessoais', () => {
     await page.reload()
     await expect(total).toContainText('Valor oculto')
 
-    await page.getByText('Personalizar o Hoje').click()
-    await page.getByRole('button', { name: 'Subir Despesas do mês' }).click()
+    await organizarHoje(page, () =>
+      page.getByRole('button', { name: 'Mover Despesas do mês para antes' }).click(),
+    )
     const ordem = () =>
       page
         .locator('[data-testid^="widget-"]')
@@ -209,7 +210,9 @@ test.describe('Fase 6: finanças pessoais', () => {
         return ids.indexOf('widget-habitos') - ids.indexOf('widget-despesas')
       })
       .toBe(1)
-    await page.getByRole('checkbox', { name: 'Despesas do mês' }).uncheck()
+    await organizarHoje(page, () =>
+      page.getByRole('button', { name: 'Esconder Despesas do mês' }).click(),
+    )
     await expect(bloco).toHaveCount(0)
     await page.reload()
     await expect(page.getByTestId('widget-habitos')).toBeVisible()

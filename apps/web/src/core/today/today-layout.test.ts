@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_TODAY_LAYOUT } from '@lifeos/contracts'
-import { moveWidget, setWidgetVisible, setWidgetWidth, TODAY_WIDGET_LABEL } from './today-layout'
+import { placeWidget, setWidgetVisible, setWidgetWidth, TODAY_WIDGET_LABEL } from './today-layout'
 
 const ids = (layout: { id: string }[]) => layout.map((item) => item.id)
 
 describe('disposição do Hoje', () => {
   it('padrão mostra todos os blocos na ordem original', () => {
     expect(ids(DEFAULT_TODAY_LAYOUT)).toEqual([
+      'urgentes',
       'atrasadas',
       'hoje',
       'caixa',
       'projetos',
       'musica',
-      'urgentes',
       'habitos',
       'despesas',
       'folgas',
@@ -27,12 +27,32 @@ describe('disposição do Hoje', () => {
     }
   })
 
-  it('sobe e desce trocando com o vizinho; nas extremidades não muda', () => {
-    const moved = moveWidget(DEFAULT_TODAY_LAYOUT, 'hoje', -1)
-    expect(ids(moved).slice(0, 2)).toEqual(['hoje', 'atrasadas'])
-    expect(moveWidget(DEFAULT_TODAY_LAYOUT, 'atrasadas', -1)).toBe(DEFAULT_TODAY_LAYOUT)
-    expect(moveWidget(DEFAULT_TODAY_LAYOUT, 'preferencias', 1)).toBe(DEFAULT_TODAY_LAYOUT)
-    expect(moveWidget(DEFAULT_TODAY_LAYOUT, 'hoje', 1)).not.toBe(DEFAULT_TODAY_LAYOUT)
+  it('põe o bloco em qualquer posição, inclusive nas pontas', () => {
+    const last = DEFAULT_TODAY_LAYOUT.length - 1
+    expect(ids(placeWidget(DEFAULT_TODAY_LAYOUT, 'hoje', 0)).slice(0, 2)).toEqual([
+      'hoje',
+      'urgentes',
+    ])
+    expect(ids(placeWidget(DEFAULT_TODAY_LAYOUT, 'urgentes', last)).at(-1)).toBe('urgentes')
+    expect(placeWidget(DEFAULT_TODAY_LAYOUT, 'hoje', 2)).toEqual(DEFAULT_TODAY_LAYOUT)
+    expect(placeWidget(DEFAULT_TODAY_LAYOUT, 'urgentes', -1)).toEqual(DEFAULT_TODAY_LAYOUT)
+    expect(placeWidget(DEFAULT_TODAY_LAYOUT, 'preferencias', 99)).toEqual(DEFAULT_TODAY_LAYOUT)
+  })
+
+  it('conta só os blocos visíveis: um passo pula os escondidos', () => {
+    const layout = (['atrasadas', 'hoje', 'caixa', 'projetos'] as const).map((id) => ({
+      id,
+      visible: id !== 'hoje' && id !== 'caixa',
+      width: 1 as const,
+    }))
+    const visible = (moved: typeof layout) => ids(moved.filter((item) => item.visible))
+    const after = placeWidget(layout, 'atrasadas', 1) as typeof layout
+    expect(visible(after)).toEqual(['projetos', 'atrasadas'])
+    expect(visible(placeWidget(after, 'atrasadas', 0) as typeof layout)).toEqual([
+      'atrasadas',
+      'projetos',
+    ])
+    expect(after).toHaveLength(4)
   })
 
   it('oculta e mostra um bloco sem alterar os demais', () => {

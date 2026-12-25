@@ -1291,3 +1291,16 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **`overflow-x: clip` fica só no `body`.** Também em `html`, ele impedia a trava de rolagem dos diálogos de valer para a janela: com a página rolada, a barra do topo e o menu lateral saíam do lugar, e o menu do + abria fora da tela.
 - **Limites:** a escolha não passa de um aparelho para outro. O + não tem atalho de teclado próprio; a busca tem as mesmas ações.
 - **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-134 — Hoje organizado nos próprios cartões, com faixa de destaques
+
+- **Editar troca a tela de modo**, no lugar do painel no fim da página. Os cartões ficam inertes e ganham alça e botões de mover, alargar e esconder. A mudança aparece na hora, mas fica em um rascunho: só Concluído grava na conta, uma vez. Sair com mudanças pergunta antes, pelo mesmo `useSheet` das folhas.
+- **`todayLayout` não mudou** (id, visível, largura), então não há regra nova. Só o padrão mudou: "Atrasadas e para hoje" vem primeiro. Disposição já gravada abre igual.
+- **As posições contam só os cartões visíveis** (`placeWidget`). Antes, mover trocava com o vizinho da lista, mesmo escondido, e nada mudava na tela.
+- **Arrastar é só pela alça**, com Pointer Events e sem dependência nova, para não disputar com a rolagem no celular. Durante o gesto a ordem muda pelo `order` do CSS, e o DOM só muda ao soltar: mover o elemento no meio cancelaria a captura do ponteiro. A alça não recebe foco; o teclado usa os botões.
+- **Cartões sem transição de CSS.** Com "reduzir movimento", `main.css` dá 0,01 ms a todas as propriedades, e o `order` novo só valeria no quadro seguinte, com posições erradas no arraste.
+- **A faixa é o bloco `urgentes`, e não um bloco novo**, porque a regra do Firestore aceita só 10. Mostra 5 tarefas, por prazo e depois prioridade, direto sobre o fundo, já que cartão não entra em cartão (ADR-130).
+- **`shared/ui/Carousel.vue`** usa a rolagem do navegador com encaixe. Tem botões quando há cursor, rola pelas setas do teclado e nunca avança sozinho.
+- **Desfazer a conclusão usa `undoCompletion`**: em tarefa repetida, devolve também o prazo, as etapas e o progresso, que a conclusão tinha avançado.
+- **Limites:** sem cartões com dados novos, outros tamanhos ou vários painéis. Um cartão adicionado volta para o lugar em que estava. A LIFE-89 (mudança perdida ao recarregar logo em seguida) continua aberta.
+- **Publicação:** só o site; regras e funções não mudam.

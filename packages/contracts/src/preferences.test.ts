@@ -35,15 +35,33 @@ describe('disposição do Hoje nas preferências', () => {
     expect(layout).toEqual([
       { id: 'caixa', visible: false, width: 1 },
       { id: 'hoje', visible: true, width: 1 },
+      { id: 'urgentes', visible: true, width: 2 },
       { id: 'atrasadas', visible: true, width: 1 },
       { id: 'projetos', visible: true, width: 1 },
       { id: 'musica', visible: true, width: 2 },
-      { id: 'urgentes', visible: true, width: 2 },
       { id: 'habitos', visible: true, width: 2 },
       { id: 'despesas', visible: true, width: 2 },
       { id: 'folgas', visible: true, width: 2 },
       { id: 'preferencias', visible: true, width: 2 },
     ])
+  })
+
+  it('disposição gravada antes da mudança do padrão (LIFE-99) abre igual', () => {
+    const before = (
+      [
+        'atrasadas',
+        'hoje',
+        'caixa',
+        'projetos',
+        'musica',
+        'urgentes',
+        'habitos',
+        'despesas',
+        'folgas',
+        'preferencias',
+      ] as const
+    ).map((id) => ({ id, visible: id !== 'folgas', width: 1 as const }))
+    expect(normalizeTodayLayout(before)).toEqual(before)
   })
 
   it('largura inválida ou ausente volta ao padrão do bloco', () => {

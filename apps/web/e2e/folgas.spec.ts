@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   acionarBotao,
   confirmEmail,
+  organizarHoje,
   responder,
   signUpAndEnter,
   todayLisbon,
@@ -140,12 +141,22 @@ test.describe('Folgas (LIFE-90)', () => {
     await expect(leitor.getByText('Seu papel neste espaço é de leitor')).toBeVisible()
     await expect(leitor.getByRole('button', { name: /^(Editar|Apagar|Registrar)/ })).toHaveCount(0)
 
+    // O leitor vê a faixa do espaço, sem poder concluir (LIFE-99).
+    await page.goto('/tarefas')
+    await page.locator('#tarefa-titulo').fill('Regar as plantas')
+    await page.locator('#tarefa-prazo').fill(todayLisbon())
+    await acionarBotao(page.getByRole('button', { name: 'Adicionar tarefa', exact: true }))
+    await expect(page.getByRole('heading', { name: 'Regar as plantas' })).toBeVisible()
     await leitor.goto('/hoje')
+    const faixa = leitor.getByRole('list', { name: 'Tarefas atrasadas e para hoje' })
+    await expect(faixa.getByRole('listitem')).toContainText('Regar as plantas')
+    await expect(faixa.getByRole('button')).toHaveCount(0)
     const bloco = leitor.getByTestId('widget-folgas')
     await expect(bloco.getByRole('listitem')).toHaveText([/Ana\s*Férias/, /Bruno/])
     await semViolacoes(leitor)
-    await leitor.getByText('Personalizar o Hoje').click()
-    await leitor.getByRole('checkbox', { name: 'Quem está de folga' }).uncheck()
+    await organizarHoje(leitor, () =>
+      leitor.getByRole('button', { name: 'Esconder Quem está de folga' }).click(),
+    )
     await expect(bloco).toHaveCount(0)
   })
 

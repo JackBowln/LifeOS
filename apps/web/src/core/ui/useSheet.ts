@@ -1,12 +1,15 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { useConfirmStore } from './confirm.store'
+import { useConfirmStore, type ConfirmRequest } from './confirm.store'
 
 /**
  * Abre e fecha uma FormSheet sem perder o que foi digitado (ADR-132). Voltar no navegador fecha a
- * folha e continua na tela.
+ * folha e continua na tela. `question` troca o texto da pergunta para um modo que não é formulário.
  */
-export function useSheet(isDirty: () => boolean) {
+export function useSheet(
+  isDirty: () => boolean,
+  question?: Pick<ConfirmRequest, 'title' | 'text'>,
+) {
   const open = ref(false)
   const confirm = useConfirmStore()
 
@@ -16,6 +19,7 @@ export function useSheet(isDirty: () => boolean) {
       const discard = await confirm.ask({
         title: 'Descartar o que você digitou?',
         text: 'O que está nesta folha ainda não foi salvo e será perdido.',
+        ...question,
         action: 'Descartar',
         destructive: true,
       })

@@ -21,12 +21,12 @@ export type WeekStart = z.infer<typeof WeekStartSchema>
  * guardada nas preferências da conta (ADR-036).
  */
 export const TODAY_WIDGET_IDS = [
+  'urgentes',
   'atrasadas',
   'hoje',
   'caixa',
   'projetos',
   'musica',
-  'urgentes',
   'habitos',
   'despesas',
   'folgas',

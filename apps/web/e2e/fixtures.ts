@@ -115,3 +115,11 @@ export async function usarTema(page: Page, colorScheme: 'light' | 'dark'): Promi
     colorScheme === 'dark',
   )
 }
+
+/** Organiza os cartões do Hoje e salva com Concluído (ADR-134). */
+export async function organizarHoje(page: Page, mudar: () => Promise<void>): Promise<void> {
+  await page.getByRole('button', { name: 'Editar o Hoje' }).click()
+  await mudar()
+  await page.getByRole('button', { name: 'Concluído', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Editar o Hoje' })).toBeFocused()
+}

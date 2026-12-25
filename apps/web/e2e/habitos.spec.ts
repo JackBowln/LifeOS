@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { accountDoc, EMULATOR_ADMIN, signUpAndEnter, uniqueEmail } from './fixtures'
+import { accountDoc, EMULATOR_ADMIN, organizarHoje, signUpAndEnter, uniqueEmail } from './fixtures'
 
 const ALL_DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
@@ -135,8 +135,9 @@ test.describe('Fase 5: hábitos e check-ins', () => {
     await expect(page).toHaveURL(/\/hoje$/)
 
     // A disposição com o bloco novo é aceita pelas regras: volta da conta, sem a cópia local.
-    await page.getByText('Personalizar o Hoje').click()
-    await page.getByRole('button', { name: 'Subir Hábitos de hoje' }).click()
+    await organizarHoje(page, () =>
+      page.getByRole('button', { name: 'Mover Hábitos de hoje para antes' }).click(),
+    )
     const ordem = () =>
       page
         .locator('[data-testid^="widget-"]')
@@ -147,8 +148,9 @@ test.describe('Fase 5: hábitos e check-ins', () => {
     await page.reload()
     await expect.poll(async () => (await ordem()).indexOf('widget-habitos')).toBe(5)
 
-    await page.getByText('Personalizar o Hoje').click()
-    await page.getByRole('checkbox', { name: 'Hábitos de hoje' }).uncheck()
+    await organizarHoje(page, () =>
+      page.getByRole('button', { name: 'Esconder Hábitos de hoje' }).click(),
+    )
     await expect(bloco).toHaveCount(0)
   })
 

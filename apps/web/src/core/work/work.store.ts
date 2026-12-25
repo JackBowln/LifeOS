@@ -414,6 +414,33 @@ export const useWorkStore = defineStore('work', () => {
     return moveTask(task, task.status === 'done' ? 'todo' : 'done')
   }
 
+  /**
+   * Desfaz a conclusão. Na tarefa repetida, devolve também o prazo, as etapas e o progresso, que a
+   * conclusão tinha avançado para a próxima ocorrência.
+   */
+  function undoCompletion(latest: Task, before: Task): Promise<boolean> {
+    return run(async () => {
+      const now = new Date().toISOString()
+      const patch = taskPatch(latest, { status: before.status, dueDate: before.dueDate }, now)
+      await updateRecord(
+        currentWorkspace(),
+        'tasks',
+        latest.id,
+        latest.version,
+        {
+          ...patch,
+          order: before.order ?? removeField(),
+          ...(before.recurrence && {
+            checklist: before.checklist,
+            progress: before.progress ?? removeField(),
+          }),
+        },
+        currentUid(),
+        now,
+      )
+    }, 'Não foi possível reabrir a tarefa agora.')
+  }
+
   function setTaskState(task: Task, state: 'active' | 'deleted'): Promise<boolean> {
     return run(async () => {
       const now = new Date().toISOString()
@@ -800,6 +827,7 @@ export const useWorkStore = defineStore('work', () => {
     placeTask,
     undoColumnMove,
     toggleDone,
+    undoCompletion,
     trashTask,
     restoreTask,
     setDependencies,

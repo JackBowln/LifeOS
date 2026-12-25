@@ -24,18 +24,17 @@ export const TODAY_WIDGET_LABEL: Record<TodayWidgetId, string> = {
   preferencias: 'Preferências ativas',
 }
 
-/** Troca o bloco com o vizinho (delta -1 sobe, +1 desce). Nas extremidades não faz nada. */
-export function moveWidget(layout: TodayLayout, id: TodayWidgetId, delta: -1 | 1): TodayLayout {
-  const index = layout.findIndex((item) => item.id === id)
-  const target = index + delta
-  if (index === -1 || target < 0 || target >= layout.length) return layout
-  const next = [...layout]
-  const current = next[index]
-  const neighbour = next[target]
-  if (!current || !neighbour) return layout
-  next[index] = neighbour
-  next[target] = current
-  return next
+/**
+ * Põe o bloco na posição `index` entre os outros blocos visíveis, contada de zero. Os escondidos não
+ * contam: mover um passo sempre muda algo na tela.
+ */
+export function placeWidget(layout: TodayLayout, id: TodayWidgetId, index: number): TodayLayout {
+  const item = layout.find((entry) => entry.id === id)
+  if (!item) return layout
+  const rest = layout.filter((entry) => entry !== item)
+  const next = rest.filter((entry) => entry.visible)[Math.max(0, index)]
+  const at = next ? rest.indexOf(next) : rest.length
+  return [...rest.slice(0, at), item, ...rest.slice(at)]
 }
 
 export function setWidgetVisible(
