@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { INBOX_KINDS, INBOX_TEXT_MAX, type InboxKind } from '@lifeos/contracts'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
+import { useCreateLink } from '@/core/ui/useRecordLink'
 import { useToastStore } from '@/core/ui/toast.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
@@ -32,6 +33,11 @@ const url = ref('')
 const kind = ref<InboxKind>('note')
 const feedback = ref<string | null>(null)
 const formError = ref<string | null>(null)
+
+useCreateLink(
+  () => work.ready,
+  () => 'captura-texto',
+)
 
 const pending = computed(() => work.inboxItems.filter((item) => item.state === 'active'))
 

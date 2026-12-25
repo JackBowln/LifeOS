@@ -17,7 +17,9 @@ import {
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
+import { useConfirmStore } from '@/core/ui/confirm.store'
 import { useToastStore } from '@/core/ui/toast.store'
+import { useCreateLink } from '@/core/ui/useRecordLink'
 import { formatMoney } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import BarList from '@/shared/ui/BarList.vue'
@@ -34,6 +36,7 @@ import FinanceBudgets from './FinanceBudgets.vue'
 useFinanceData()
 const store = useFinanceStore()
 const toast = useToastStore()
+const confirm = useConfirmStore()
 const preferences = usePreferencesStore()
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const today = computed(() => todayIn(timeZone.value))
@@ -121,6 +124,24 @@ async function startEdit(transaction: Transaction): Promise<void> {
   await nextTick()
   amountInput.value?.focus()
 }
+
+useCreateLink(
+  // O resumo e os orçamentos ficam acima do formulário: ao chegar, empurrariam o campo para fora.
+  () => !!store.error || (store.loaded && !!(store.budgets || store.budgetsError)),
+  async () => {
+    if (editing.value) {
+      const discard = await confirm.ask({
+        title: 'Descartar a edição do lançamento?',
+        text: 'O que você mudou nele não foi salvo e será perdido.',
+        action: 'Descartar edição',
+        destructive: true,
+      })
+      if (!discard) return null
+      clearForm()
+    }
+    return 'financas-valor'
+  },
+)
 
 async function submit(): Promise<void> {
   feedback.value = null

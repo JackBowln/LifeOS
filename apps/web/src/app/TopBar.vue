@@ -3,6 +3,7 @@ import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { Moon, Search, Sun } from 'lucide-vue-next'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import CreateMenu from './CreateMenu.vue'
 import Button from '@/shared/ui/Button.vue'
 
 const emit = defineEmits<{ 'open-palette': [] }>()
@@ -39,6 +40,8 @@ onUnmounted(() => mediaQuery?.removeEventListener('change', onMediaChange))
       <span class="md:hidden font-semibold text-foreground">LifeOS</span>
       <span class="hidden md:inline">{{ pageTitle }}</span>
     </p>
+
+    <div class="hidden md:block"><CreateMenu /></div>
 
     <!-- Quem esconde é a caixa de fora: no botão, `hidden` perde para o `inline-flex` da base. -->
     <div class="hidden sm:block">

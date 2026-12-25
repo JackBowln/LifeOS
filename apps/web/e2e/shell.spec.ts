@@ -113,7 +113,7 @@ test.describe('Shell e navegação', () => {
     await expect(bottomNav).toBeHidden()
   })
 
-  test('menu "Mais" no celular lista todos os módulos', async ({ page }) => {
+  test('menu "Mais" no celular lista os módulos que não estão na barra', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
     await page.goto('/hoje')
     await page.getByRole('button', { name: 'Mais' }).click()

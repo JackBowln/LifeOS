@@ -2,7 +2,9 @@
 import { computed } from 'vue'
 import type { ThemePreference, WeekStart } from '@lifeos/contracts'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import { useFavoritesStore } from '@/core/ui/favorites.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import AccountSection from './AccountSection.vue'
@@ -10,6 +12,7 @@ import IntegrationsSection from './IntegrationsSection.vue'
 import OfflineSection from './OfflineSection.vue'
 
 const preferences = usePreferencesStore()
+const favorites = useFavoritesStore()
 
 const themeOptions: { value: ThemePreference; label: string }[] = [
   { value: 'light', label: 'Claro' },
@@ -74,6 +77,14 @@ const timeZoneChoices = computed(() =>
             </label>
           </div>
         </fieldset>
+      </section>
+
+      <section aria-labelledby="navegacao" :class="sectionClass" class="space-y-3">
+        <h2 id="navegacao" :class="sectionTitleClass">Navegação</h2>
+        <p class="text-sm text-muted-foreground">
+          Escolha as telas que ficam a um toque: na barra do celular e no topo do menu lateral.
+        </p>
+        <Button variant="outline" @click="favorites.editorOpen = true">Editar favoritas</Button>
       </section>
 
       <section aria-labelledby="regiao" :class="sectionClass" class="space-y-4">

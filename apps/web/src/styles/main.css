@@ -58,13 +58,14 @@
   html {
     font-family: var(--font-sans);
     -webkit-text-size-adjust: 100%;
-    overflow-x: clip;
     scrollbar-color: var(--input) transparent;
   }
 
   body {
     @apply bg-background text-foreground antialiased;
     min-height: 100dvh;
+    /* Só aqui, e não em html: assim a trava de rolagem dos diálogos vale para a janela, e a barra do
+       topo e o menu lateral continuam no lugar com a página rolada. */
     overflow-x: clip;
   }
 

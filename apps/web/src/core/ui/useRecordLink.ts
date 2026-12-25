@@ -1,4 +1,4 @@
-import { watch } from 'vue'
+import { onScopeDispose, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 /**
@@ -21,4 +21,36 @@ export function useRecordLink(
     },
     { immediate: true },
   )
+}
+
+/**
+ * Atende `?novo=1`, usado pelo botão + e pela busca (ADR-133): `prepare` deixa o formulário à vista
+ * e devolve o id do campo que recebe o foco, ou null para não mexer na tela. Quem começou a digitar
+ * antes de os dados chegarem fica onde está.
+ */
+export function useCreateLink(
+  ready: () => boolean,
+  prepare: () => string | null | Promise<string | null>,
+  param = 'novo',
+): void {
+  const route = useRoute()
+  let typed = false
+  const onInput = () => (typed = true)
+  document.addEventListener('input', onInput)
+  onScopeDispose(() => document.removeEventListener('input', onInput))
+  watch(
+    () => route.query[param],
+    () => (typed = false),
+    { flush: 'sync' },
+  )
+  useRecordLink(param, ready, async () => {
+    const id = typed ? null : await prepare()
+    if (!id) return
+    // Um quadro depois: ao trocar de tela, o roteador ainda vai rolar para o topo.
+    await new Promise(requestAnimationFrame)
+    if (typed) return
+    const field = document.getElementById(id)
+    field?.scrollIntoView({ block: 'center' })
+    field?.focus()
+  })
 }

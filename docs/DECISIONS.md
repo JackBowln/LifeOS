@@ -1279,3 +1279,15 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **`ActionMenu`** ("…") guarda ações secundárias de uma linha.
 - **Limites:** projetos, modelos, itens da caixa de entrada, etapas de curso, itens de roteiro e itens da lista de compras não têm tela de lixeira; depois dos 8 segundos, não há como restaurá-los pelo app (LIFE-106). As outras telas ainda têm o formulário na página (LIFE-100 a 103). O teclado virtual do iPhone só pode ser conferido no aparelho (LIFE-55).
 - **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-133 — Favoritas no aparelho e um só caminho para criar
+
+- **As favoritas ficam no aparelho** (`lifeos.favorites.v1`), e não na conta: celular e computador têm usos diferentes, e assim não há regra nem dado novo no Firestore. São até 8 ids, na ordem escolhida. Texto inválido volta ao padrão (Hoje, Tarefas, Notas, Calendário e Música); lista vazia é uma escolha, e a barra mostra só o Hoje.
+- **`core/ui` guarda ids e `app/navigation.ts` os cruza com o registro**, descartando módulo desconhecido ou em breve. Cada módulo aparece uma vez no menu: nas favoritas ou no grupo dele. `mobilePrimary` saiu do registro.
+- **Barra do celular:** três favoritas, + no centro e Mais, que fica marcado quando a tela atual não está na barra. Nome que não cabe em 360 px tem `shortLabel`.
+- **O editor é um diálogo só**, aberto por Configurações e por Mais, com caixas de seleção e botões de subir e descer. Sem arrastar: funciona igual com teclado e leitor de tela, e o foco acompanha a linha movida.
+- **`app/create-actions.ts` é a lista única do que se cria**, usada pelo + e pela busca. Quem é leitor do espaço ativo só vê o que grava na própria conta: Lançamento e Música.
+- **O + leva à tela com `?novo=1`** (`?foto=1` no cadastro por foto). `useCreateLink` espera os dados que ficam acima do formulário, foca o campo e limpa o endereço. Se há uma edição em curso em Finanças ou Casa, pergunta antes de descartar.
+- **`overflow-x: clip` fica só no `body`.** Também em `html`, ele impedia a trava de rolagem dos diálogos de valer para a janela: com a página rolada, a barra do topo e o menu lateral saíam do lugar, e o menu do + abria fora da tela.
+- **Limites:** a escolha não passa de um aparelho para outro. O + não tem atalho de teclado próprio; a busca tem as mesmas ações.
+- **Publicação:** só o site; regras e funções não mudam.

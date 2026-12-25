@@ -25,7 +25,7 @@ import { env } from '@/core/config/env'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useUiStore } from '@/core/ui/ui.store'
-import { useRecordLink } from '@/core/ui/useRecordLink'
+import { useCreateLink, useRecordLink } from '@/core/ui/useRecordLink'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
 import {
@@ -515,6 +515,13 @@ watch(
 onMounted(() => {
   newNote()
   useRecordLink('nota', () => organization.loaded.notes, openById)
+  useCreateLink(
+    () => true,
+    () => {
+      newNote()
+      return 'nota-titulo'
+    },
+  )
   timer = setInterval(() => {
     void session?.tick()
   }, AUTOSAVE_MS)

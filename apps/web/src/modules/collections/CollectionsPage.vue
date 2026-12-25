@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import {
   ATTACHMENTS_PER_FIELD_MAX,
   COLLECTION_FIELDS_MAX,
@@ -20,7 +20,7 @@ import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import { watch } from 'vue'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
-import { useRecordLink } from '@/core/ui/useRecordLink'
+import { useCreateLink, useRecordLink } from '@/core/ui/useRecordLink'
 import {
   filterItems,
   groupItems,
@@ -233,18 +233,14 @@ function chooseUnfiled(): void {
   groupKey.value = ''
 }
 
-// Ação global "Cadastrar por foto" (paleta e Hoje) chega com ?foto=1: rola até a área e foca a escolha.
 const route = useRoute()
-const router = useRouter()
-function focusCapture(): void {
-  if (route.query.foto === undefined) return
-  void nextTick(() => {
-    document.getElementById('cadastro-foto')?.scrollIntoView({ block: 'start' })
-    document.getElementById('foto-arquivo')?.focus()
-  })
-  void router.replace({ query: {} })
-}
-watch(() => route.query.foto, focusCapture, { immediate: true })
+
+// "Cadastrar por foto" (botão +, busca e Hoje) chega com ?foto=1.
+useCreateLink(
+  () => organization.workspaceReady,
+  () => 'foto-arquivo',
+  'foto',
+)
 
 // Cadastro por foto (ADR-066): a foto sobe ao ser escolhida e gira refazendo o envio.
 // Salvar grava o item; cancelar ou trocar de foto apaga a foto enviada que não foi salva.

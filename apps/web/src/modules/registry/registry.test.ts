@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MODULES, MODULE_IDS, MOBILE_PRIMARY_MODULES, getModule, isAvailable } from './index'
+import { MODULES, MODULE_IDS, getModule, isAvailable } from './index'
 
 describe('registro de módulos', () => {
   it('tem um item por ID declarado, sem duplicatas', () => {
@@ -45,10 +45,6 @@ describe('registro de módulos', () => {
     for (const module of MODULES.filter((m) => !isAvailable(m))) {
       expect(module.phase, `${module.id} precisa de fase do roteiro`).toBeGreaterThan(0)
     }
-  })
-
-  it('mantém a barra inferior do celular com no máximo 4 atalhos (mais o botão "Mais")', () => {
-    expect(MOBILE_PRIMARY_MODULES.length).toBeLessThanOrEqual(4)
   })
 
   it('localiza módulos pelo ID', () => {

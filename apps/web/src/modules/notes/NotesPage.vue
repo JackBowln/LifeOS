@@ -18,12 +18,12 @@ const TABS = [
   { id: 'diario', label: 'Diário privado', icon: Lock },
 ] as const
 const tab = ref<(typeof TABS)[number]['id']>('notas')
-// Um link para uma nota precisa do painel dela, que lê o endereço e abre a nota.
+// Um link para uma nota, ou para criar uma, precisa do painel delas, que lê o endereço.
 const route = useRoute()
 watch(
-  () => route.query.nota,
-  (id) => {
-    if (id) tab.value = 'notas'
+  () => route.query.nota ?? route.query.novo,
+  (link) => {
+    if (link) tab.value = 'notas'
   },
 )
 </script>

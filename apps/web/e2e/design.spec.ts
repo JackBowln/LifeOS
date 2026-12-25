@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { acionarBotao, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+import { acionarBotao, signUpAndEnter, todayLisbon, uniqueEmail, usarTema } from './fixtures'
 
 /** Com `CAPTURA=<pasta>`, guarda a tela inteira em cada tema, para revisão a olho. */
 async function capturar(page: Page, tela: string, tema: string): Promise<void> {
@@ -69,20 +69,7 @@ async function conferir(page: Page, tela: string): Promise<void> {
   // Do topo: rolada, a página deixa botões meio cobertos pelo cabeçalho fixo e o axe os acusa.
   await page.evaluate(() => window.scrollTo(0, 0))
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
-    // As cores mudam com transição: medir no meio dela acusa contraste que ninguém vê.
-    await page.waitForFunction(
-      (dark) =>
-        document.documentElement.classList.contains('dark') === dark &&
-        // No Firefox, transição dentro de um <details> fechado nunca termina: só conta o que se vê.
-        document
-          .getAnimations()
-          .every(
-            ({ playState, effect }) =>
-              playState !== 'running' || !(effect as KeyframeEffect).target?.checkVisibility(),
-          ),
-      colorScheme === 'dark',
-    )
+    await usarTema(page, colorScheme)
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze()

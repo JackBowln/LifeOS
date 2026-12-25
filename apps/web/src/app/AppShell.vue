@@ -5,6 +5,7 @@ import Sidebar from './Sidebar.vue'
 import TopBar from './TopBar.vue'
 import MobileNav from './MobileNav.vue'
 import CommandPalette from './CommandPalette.vue'
+import FavoritesDialog from './FavoritesDialog.vue'
 import OfflineBar from './OfflineBar.vue'
 import HabitReminderBar from './HabitReminderBar.vue'
 import { useUiStore } from '@/core/ui/ui.store'
@@ -54,5 +55,6 @@ watch(
 
     <MobileNav v-if="!ui.focusMode" class="md:hidden" />
     <CommandPalette v-model:open="paletteOpen" />
+    <FavoritesDialog />
   </div>
 </template>

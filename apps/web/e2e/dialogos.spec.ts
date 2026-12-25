@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { acionarBotao, aviso, responder, signUpAndEnter, uniqueEmail } from './fixtures'
+import { acionarBotao, aviso, responder, signUpAndEnter, uniqueEmail, usarTema } from './fixtures'
 
 /** Diálogo, aviso com Desfazer e folha (ADR-132, LIFE-97). */
 test.beforeEach(async ({ page }) => {
@@ -14,19 +14,7 @@ const titulo = (page: Page) => page.getByLabel('Título', { exact: true })
 
 async function conferir(page: Page, nome: string): Promise<void> {
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
-    await page.waitForFunction(
-      (dark) =>
-        document.documentElement.classList.contains('dark') === dark &&
-        // No Firefox, transição dentro de um <details> fechado nunca termina: só conta o que se vê.
-        document
-          .getAnimations()
-          .every(
-            ({ playState, effect }) =>
-              playState !== 'running' || !(effect as KeyframeEffect).target?.checkVisibility(),
-          ),
-      colorScheme === 'dark',
-    )
+    await usarTema(page, colorScheme)
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze()

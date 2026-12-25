@@ -17,14 +17,18 @@ defineProps<{
   disabled?: boolean
   items: { label: string; icon?: Component; destructive?: boolean; run: () => unknown }[]
 }>()
+/** Outro botão no lugar do "…". */
+defineSlots<{ default?(): unknown }>()
 </script>
 
 <template>
   <DropdownMenuRoot>
     <DropdownMenuTrigger as-child :disabled="disabled">
-      <Button variant="ghost" size="icon-sm" :aria-label="label" :disabled="disabled">
-        <Ellipsis class="size-4" aria-hidden="true" />
-      </Button>
+      <slot>
+        <Button variant="ghost" size="icon-sm" :aria-label="label" :disabled="disabled">
+          <Ellipsis class="size-4" aria-hidden="true" />
+        </Button>
+      </slot>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent

@@ -11,6 +11,7 @@ import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { cn } from '@/shared/lib/cn'
+import { createActionsFor } from './create-actions'
 import { filterCommands, type Command } from './commands'
 import { CONTENT_KINDS, CONTENT_LABEL, searchContent, type ContentKind } from './content-search'
 
@@ -48,13 +49,13 @@ const commands = computed<Command[]>(() => [
     pending: module.loader === undefined,
     run: () => void router.push(module.path),
   })),
-  {
-    id: 'action:capture-photo',
-    label: 'Cadastrar por foto',
-    keywords: 'foto câmera imagem arquivo capturar cadastro item coleção',
+  ...createActionsFor(spaces.activeSpace?.role).map<Command>((action) => ({
+    id: `create:${action.id}`,
+    label: action.command,
+    keywords: action.keywords,
     kind: 'Ação',
-    run: () => void router.push({ path: '/colecoes', query: { foto: '1' } }),
-  },
+    run: () => void router.push(action.to),
+  })),
   {
     id: 'action:toggle-sidebar',
     label: preferences.prefs.sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral',

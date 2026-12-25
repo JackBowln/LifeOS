@@ -6,6 +6,7 @@ import type { Song, SpotifyTrack } from '@lifeos/contracts'
 import { spotifyTrackIdFrom } from '@/core/music/chart.logic'
 import { isInList, listNames } from '@/core/music/songs.logic'
 import { useSongsData, useSongsStore } from '@/core/music/songs.store'
+import { useCreateLink } from '@/core/ui/useRecordLink'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -25,6 +26,10 @@ const route = useRoute()
 const router = useRouter()
 const title = ref('')
 const artist = ref('')
+useCreateLink(
+  () => store.loaded,
+  () => 'musica-titulo',
+)
 
 const byTitle = (a: Song, b: Song) => a.title.localeCompare(b.title, 'pt-BR')
 const active = computed(() => store.songs.filter((song) => song.state === 'active').sort(byTitle))

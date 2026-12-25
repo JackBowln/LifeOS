@@ -946,6 +946,13 @@ test('Casa: o leitor vê tudo, sem formulários nem botões que seriam recusados
 
   await abrirCasa(leitor)
   await expect(leitor.getByText('Você tem acesso de leitura neste espaço.')).toBeVisible()
+  // No +, sobra só o que grava na conta dele, e não no espaço (LIFE-98).
+  await leitor.getByRole('button', { name: 'Criar', exact: true }).click()
+  await expect(leitor.locator('[role=menu] [role=menuitem], [role=dialog] li button')).toHaveText([
+    'Lançamento',
+    'Música',
+  ])
+  await leitor.keyboard.press('Escape')
   const main = leitor.getByRole('main')
   const conferir = async (tela: string, textos: (string | RegExp)[], botoes: RegExp[] = []) => {
     for (const texto of textos) {

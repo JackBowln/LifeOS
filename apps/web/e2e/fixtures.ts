@@ -98,3 +98,20 @@ export async function mockFunction(page: Page, name: string, reply: () => Promis
     await route.fulfill({ headers, json: { result: await reply() } })
   })
 }
+
+/** Troca o tema e espera as transições visíveis acabarem, para o axe medir a cor final. */
+export async function usarTema(page: Page, colorScheme: 'light' | 'dark'): Promise<void> {
+  await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+  await page.waitForFunction(
+    (dark) =>
+      document.documentElement.classList.contains('dark') === dark &&
+      // No Firefox, transição dentro de um <details> fechado nunca termina: só conta o que se vê.
+      document
+        .getAnimations()
+        .every(
+          ({ playState, effect }) =>
+            playState !== 'running' || !(effect as KeyframeEffect).target?.checkVisibility(),
+        ),
+    colorScheme === 'dark',
+  )
+}

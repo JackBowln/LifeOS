@@ -77,8 +77,8 @@ export interface ModuleDefinition {
   phase: number
   /** Carregamento preguiçoso da página. Ausente = módulo ainda não implementado. */
   loader?: () => Promise<Component>
-  /** Aparece na barra inferior do celular. */
-  mobilePrimary?: boolean
+  /** Nome na barra do celular, quando o inteiro não cabe em 72 px. */
+  shortLabel?: string
 }
 
 export const MODULES: readonly ModuleDefinition[] = [
@@ -92,11 +92,11 @@ export const MODULES: readonly ModuleDefinition[] = [
     group: 'principal',
     phase: 0,
     loader: () => import('@/modules/today/TodayPage.vue').then((m) => m.default),
-    mobilePrimary: true,
   },
   {
     id: 'inbox',
     label: 'Caixa de entrada',
+    shortLabel: 'Entrada',
     description: 'Capture ideias, links e tarefas e processe depois.',
     path: '/caixa-de-entrada',
     icon: Inbox,
@@ -104,7 +104,6 @@ export const MODULES: readonly ModuleDefinition[] = [
     group: 'principal',
     phase: 2,
     loader: () => import('@/modules/inbox/InboxPage.vue').then((m) => m.default),
-    mobilePrimary: true,
   },
   {
     id: 'projects',
@@ -127,7 +126,6 @@ export const MODULES: readonly ModuleDefinition[] = [
     group: 'principal',
     phase: 2,
     loader: () => import('@/modules/tasks/TasksPage.vue').then((m) => m.default),
-    mobilePrimary: true,
   },
   {
     id: 'calendar',
@@ -139,7 +137,6 @@ export const MODULES: readonly ModuleDefinition[] = [
     group: 'principal',
     phase: 2,
     loader: () => import('@/modules/calendar/CalendarPage.vue').then((m) => m.default),
-    mobilePrimary: true,
   },
   {
     id: 'locations',
@@ -231,6 +228,7 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'notes',
     label: 'Notas e diário',
+    shortLabel: 'Notas',
     description: 'Notas em Markdown e diário privado.',
     path: '/notas',
     icon: NotebookPen,
@@ -286,6 +284,7 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'mindmaps',
     label: 'Mapas mentais',
+    shortLabel: 'Mapas',
     description: 'Ideias conectadas visualmente.',
     path: '/mapas-mentais',
     icon: Network,
@@ -340,6 +339,7 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'settings',
     label: 'Configurações',
+    shortLabel: 'Ajustes',
     description: 'Aparência, região e atalhos.',
     path: '/configuracoes',
     icon: Settings,
@@ -363,5 +363,3 @@ export function isAvailable(module: ModuleDefinition): boolean {
 export function getModule(id: string): ModuleDefinition | undefined {
   return MODULES.find((m) => m.id === id)
 }
-
-export const MOBILE_PRIMARY_MODULES = MODULES.filter((m) => m.mobilePrimary)

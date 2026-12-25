@@ -49,6 +49,7 @@ import {
 import { CATEGORY_LABEL, budgetUsage } from '@/core/casa/casa.report'
 import { todayIn } from '@/core/work/work.logic'
 import { useConfirmStore } from '@/core/ui/confirm.store'
+import { useCreateLink } from '@/core/ui/useRecordLink'
 import { useToastStore } from '@/core/ui/toast.store'
 import { formatMoney } from '@/shared/lib/format'
 import CasaAgreements from './CasaAgreements.vue'
@@ -365,6 +366,31 @@ function resetPurchase(): void {
   purchase.split = emptySplit()
   knownPeople = new Set(activeIds.value)
 }
+
+useCreateLink(
+  () => ready.value && !casa.loading,
+  async () => {
+    if (!canEdit.value) return null
+    if (editing.value) {
+      const discard = await confirm.ask({
+        title: 'Descartar a edição da compra?',
+        text: `O que você mudou em "${editing.value.description}" não foi salvo e será perdido.`,
+        action: 'Descartar edição',
+        destructive: true,
+      })
+      if (!discard) return null
+      resetPurchase()
+    }
+    if (!formPeople.value.length) {
+      selectTab('pessoas')
+      message.value = 'Cadastre pelo menos uma pessoa para registrar compras.'
+      return 'casa-nova-pessoa'
+    }
+    selectTab('compras')
+    sub.value = 'nova'
+    return 'casa-compra-descricao'
+  },
+)
 
 async function startEdit(entry: CasaPurchase): Promise<void> {
   const started = purchase.description || purchase.items.some((row) => row.name || row.price)

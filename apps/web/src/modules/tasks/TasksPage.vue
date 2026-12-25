@@ -47,7 +47,7 @@ import {
 } from '@/core/work/work.logic'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
-import { useRecordLink } from '@/core/ui/useRecordLink'
+import { useCreateLink, useRecordLink } from '@/core/ui/useRecordLink'
 import { columnTitle, overWipLimit, visibleColumns } from '@/core/work/board-columns'
 import { useBoardDrag, type DragMode } from './board-drag'
 import {
@@ -637,6 +637,14 @@ function dueLabel(task: Task): { text: string; tone: string } | null {
 }
 
 /** Leva ao formulário de nova tarefa, que fica abaixo do quadro. */
+useCreateLink(
+  () => work.ready,
+  () => {
+    view.value = 'board'
+    return 'tarefa-titulo'
+  },
+)
+
 async function goToNewTask(): Promise<void> {
   view.value = 'board'
   await nextTick()
