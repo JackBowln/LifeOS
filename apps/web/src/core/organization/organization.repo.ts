@@ -184,7 +184,12 @@ export async function createOrgIfAbsent(
   const direct = () =>
     runTransaction(db, async (transaction) => {
       const snapshot = await transaction.get(ref)
-      if (snapshot.exists()) throw new ConflictError()
+      if (snapshot.exists()) {
+        // Resposta perdida: a transação se repete e encontra o que ela mesma gravou.
+        const same = (key: string) => snapshot.get(key) === data[key]
+        if (same('updatedAt') && same('updatedBy') && same('version')) return
+        throw new ConflictError()
+      }
       transaction.set(ref, data)
     })
   if (name === 'notes') await writeOrQueue([creationOf(path, id, data)], direct)
