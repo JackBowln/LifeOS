@@ -1,33 +1,38 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
-import { TRANSACTION_KINDS, type Transaction, type TransactionKind } from '@lifeos/contracts'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { Plus, Trash2 } from 'lucide-vue-next'
+import type { Transaction } from '@lifeos/contracts'
 import { periodLabel } from '@/core/casa/casa.report'
 import { useFinanceData } from '@/core/finance/useFinanceData'
 import { useFinanceStore } from '@/core/finance/finance.store'
 import {
   KIND_LABEL,
-  centsToAmountText,
   expensesByCategory,
   expensesByMonth,
   monthList,
   monthOf,
-  parseAmountToCents,
   summaryOf,
 } from '@/core/finance/finance.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
-import { useConfirmStore } from '@/core/ui/confirm.store'
 import { useToastStore } from '@/core/ui/toast.store'
 import { useCreateLink } from '@/core/ui/useRecordLink'
 import { formatMoney } from '@/shared/lib/format'
+import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import BarList from '@/shared/ui/BarList.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
-import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
+import {
+  emptyClass,
+  ruledListClass,
+  sectionClass,
+  sectionTitleClass,
+} from '@/shared/ui/section.variants'
 import FinanceBudgets from './FinanceBudgets.vue'
+import TransactionSheet from './TransactionSheet.vue'
 
 /**
  * Finanças pessoais (ADR-054, ADR-126): lançamentos em centavos, resumo do mês, gráficos de despesas e
@@ -36,7 +41,6 @@ import FinanceBudgets from './FinanceBudgets.vue'
 useFinanceData()
 const store = useFinanceStore()
 const toast = useToastStore()
-const confirm = useConfirmStore()
 const preferences = usePreferencesStore()
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const today = computed(() => todayIn(timeZone.value))
@@ -48,17 +52,8 @@ const monthField = ref(monthOf(today.value))
 /** Limpar o campo volta ao mês atual. */
 const month = computed(() => monthField.value || monthOf(today.value))
 const view = ref<'active' | 'deleted'>('active')
-const feedback = ref<string | null>(null)
-const formError = ref<string | null>(null)
-
-const kind = ref<TransactionKind>('despesa')
-const amount = ref('')
-const date = ref(today.value)
-const category = ref('')
-const description = ref('')
-/** Lançamento aberto para edição; null quando o formulário registra um novo. */
-const editing = ref<Transaction | null>(null)
-const amountInput = ref<HTMLInputElement | null>(null)
+const listError = ref<string | null>(null)
+const sheet = useTemplateRef('sheet')
 
 /** Valores no formato da conta: moeda e idioma escolhidos em Configurações. */
 function money(cents: number): string {
@@ -105,77 +100,24 @@ function signedText(transaction: Transaction): string {
   return `${sign} ${money(transaction.amountCents)}`
 }
 
-function clearForm(): void {
-  amount.value = ''
-  category.value = ''
-  description.value = ''
-  editing.value = null
-}
-
-async function startEdit(transaction: Transaction): Promise<void> {
-  feedback.value = null
-  formError.value = null
-  editing.value = transaction
-  kind.value = transaction.kind
-  amount.value = centsToAmountText(transaction.amountCents)
-  date.value = transaction.date
-  category.value = transaction.category
-  description.value = transaction.description
-  await nextTick()
-  amountInput.value?.focus()
-}
-
 useCreateLink(
-  // O resumo e os orçamentos ficam acima do formulário: ao chegar, empurrariam o campo para fora.
-  () => !!store.error || (store.loaded && !!(store.budgets || store.budgetsError)),
+  () => store.ready,
   async () => {
-    if (editing.value) {
-      const discard = await confirm.ask({
-        title: 'Descartar a edição do lançamento?',
-        text: 'O que você mudou nele não foi salvo e será perdido.',
-        action: 'Descartar edição',
-        destructive: true,
-      })
-      if (!discard) return null
-      clearForm()
-    }
-    return 'financas-valor'
+    // Vindo de outra tela, os dados já estão prontos antes de a folha existir.
+    await nextTick()
+    return (await sheet.value?.open()) ? 'financas-valor' : null
   },
 )
 
-async function submit(): Promise<void> {
-  feedback.value = null
-  formError.value = null
-  const cents = parseAmountToCents(amount.value)
-  if (cents === null) {
-    formError.value = 'Informe o valor, por exemplo 25,90.'
-    return
-  }
-  const input = {
-    kind: kind.value,
-    amountCents: cents,
-    date: date.value || today.value,
-    category: category.value,
-    description: description.value,
-  }
-  const target = editing.value
-  const ok = target
-    ? await store.updateTransaction(target, input)
-    : await store.createTransaction(input)
-  if (!ok) {
-    formError.value = store.actionError
-    return
-  }
-  feedback.value = target ? 'Lançamento atualizado.' : 'Lançamento registrado.'
-  clearForm()
-  // Mantém o mês do lançamento visível, para que a pessoa veja o que acabou de gravar.
-  monthField.value = monthOf(date.value || today.value)
+/** Mantém o mês do lançamento visível, para que a pessoa veja o que acabou de gravar. */
+function onSaved(date: string): void {
+  view.value = 'active'
+  monthField.value = monthOf(date)
 }
 
 async function toggle(transaction: Transaction): Promise<void> {
-  feedback.value = null
+  listError.value = null
   if (transaction.state === 'active') {
-    if (editing.value?.id === transaction.id) clearForm()
     await toast.removeWithUndo(transaction, {
       store,
       list: () => store.transactions,
@@ -186,8 +128,9 @@ async function toggle(transaction: Transaction): Promise<void> {
     })
     return
   }
-  const ok = await store.setState(transaction, 'active')
-  feedback.value = ok ? `${transaction.description} restaurado.` : store.actionError
+  if (await store.setState(transaction, 'active'))
+    toast.show({ text: `${transaction.description} restaurado.` })
+  else listError.value = store.actionError
 }
 </script>
 
@@ -196,19 +139,17 @@ async function toggle(transaction: Transaction): Promise<void> {
     <PageHeader
       title="Finanças"
       description="Lançamentos em centavos, só na sua conta. Divisão de despesas entre pessoas ainda não está disponível."
-    />
+    >
+      <template #actions>
+        <Button size="sm" :disabled="!store.ready" @click="sheet?.open()">
+          <Plus class="size-4" aria-hidden="true" />Novo lançamento
+        </Button>
+      </template>
+    </PageHeader>
 
-    <div class="flex flex-wrap items-end gap-3">
-      <div class="space-y-1">
-        <label for="financas-mes" class="text-sm font-medium">Mês</label>
-        <input
-          id="financas-mes"
-          v-model="monthField"
-          type="month"
-          :class="fieldClass"
-          class="w-44"
-        />
-      </div>
+    <div class="flex items-center gap-3">
+      <label for="financas-mes" class="text-sm font-medium">Mês</label>
+      <input id="financas-mes" v-model="monthField" type="month" :class="fieldClass" class="w-44" />
     </div>
 
     <p v-if="store.error" role="alert" class="text-sm text-destructive">{{ store.error }}</p>
@@ -252,86 +193,6 @@ async function toggle(transaction: Transaction): Promise<void> {
       </div>
     </section>
 
-    <FinanceBudgets :month="month" :category-list-id="CATEGORY_LIST_ID" />
-
-    <section aria-labelledby="financas-novo-titulo" :class="sectionClass" class="space-y-3">
-      <h2 id="financas-novo-titulo" :class="sectionTitleClass">
-        {{ editing ? 'Editar lançamento' : 'Novo lançamento' }}
-      </h2>
-      <form class="grid gap-3 sm:grid-cols-2" novalidate @submit.prevent="submit">
-        <div class="space-y-1">
-          <label for="financas-tipo" class="text-sm font-medium">Tipo</label>
-          <select id="financas-tipo" v-model="kind" :class="fieldClass" class="w-full">
-            <option v-for="option in TRANSACTION_KINDS" :key="option" :value="option">
-              {{ KIND_LABEL[option] }}
-            </option>
-          </select>
-        </div>
-        <div class="space-y-1">
-          <label for="financas-valor" class="text-sm font-medium"
-            >Valor ({{ preferences.prefs.currency }})</label
-          >
-          <input
-            id="financas-valor"
-            ref="amountInput"
-            v-model="amount"
-            type="text"
-            inputmode="decimal"
-            placeholder="0,00"
-            :class="fieldClass"
-            class="w-full"
-          />
-        </div>
-        <div class="space-y-1">
-          <label for="financas-data" class="text-sm font-medium">Data</label>
-          <input id="financas-data" v-model="date" type="date" :class="fieldClass" class="w-full" />
-        </div>
-        <div class="space-y-1">
-          <label for="financas-categoria" class="text-sm font-medium">Categoria</label>
-          <input
-            id="financas-categoria"
-            v-model="category"
-            type="text"
-            maxlength="40"
-            :list="CATEGORY_LIST_ID"
-            :class="fieldClass"
-            class="w-full"
-          />
-        </div>
-        <div class="space-y-1 sm:col-span-2">
-          <label for="financas-descricao" class="text-sm font-medium">Descrição</label>
-          <input
-            id="financas-descricao"
-            v-model="description"
-            type="text"
-            maxlength="200"
-            :class="fieldClass"
-            class="w-full"
-          />
-        </div>
-        <div class="flex flex-wrap gap-2 sm:col-span-2">
-          <Button type="submit" size="sm" :busy="store.isBusy" :disabled="!store.ready">
-            {{ editing ? 'Salvar alterações' : 'Registrar lançamento' }}
-          </Button>
-          <Button
-            v-if="editing"
-            type="button"
-            variant="outline"
-            size="sm"
-            :disabled="store.isBusy"
-            @click="clearForm"
-          >
-            Cancelar edição
-          </Button>
-        </div>
-      </form>
-      <datalist :id="CATEGORY_LIST_ID">
-        <option v-for="name in knownCategories" :key="name" :value="name" />
-      </datalist>
-      <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-      <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
-    </section>
-
     <section aria-labelledby="financas-lista-titulo" :class="sectionClass" class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 id="financas-lista-titulo" :class="sectionTitleClass">Lançamentos do mês</h2>
@@ -343,6 +204,7 @@ async function toggle(transaction: Transaction): Promise<void> {
           </select>
         </div>
       </div>
+      <p v-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
       <Skeleton v-if="!store.loaded && !store.error" label="Carregando lançamentos…" />
       <ul v-else-if="list.length" :class="ruledListClass" class="text-sm">
         <li
@@ -365,29 +227,45 @@ async function toggle(transaction: Transaction): Promise<void> {
               size="sm"
               :disabled="store.isBusy"
               :aria-label="`Editar: ${transaction.description}`"
-              @click="startEdit(transaction)"
+              @click="sheet?.open(transaction)"
             >
               Editar
             </Button>
+            <ActionMenu
+              v-if="transaction.state === 'active'"
+              :label="`Mais ações de ${transaction.description}`"
+              :disabled="store.isBusy"
+              :items="[
+                { label: 'Mover para lixeira', icon: Trash2, run: () => toggle(transaction) },
+              ]"
+            />
             <Button
+              v-else
               variant="ghost"
               size="sm"
               :disabled="store.isBusy"
-              :aria-label="
-                transaction.state === 'active'
-                  ? `Mover para lixeira: ${transaction.description}`
-                  : `Restaurar: ${transaction.description}`
-              "
+              :aria-label="`Restaurar: ${transaction.description}`"
               @click="toggle(transaction)"
             >
-              {{ transaction.state === 'active' ? 'Mover para lixeira' : 'Restaurar' }}
+              Restaurar
             </Button>
           </span>
         </li>
       </ul>
-      <p v-else class="text-sm text-muted-foreground">
-        {{ view === 'active' ? 'Nenhum lançamento neste mês.' : 'A lixeira deste mês está vazia.' }}
+      <p v-else-if="!store.error" :class="emptyClass">
+        {{
+          view === 'active'
+            ? 'Nenhum lançamento neste mês. Toque em Novo lançamento.'
+            : 'A lixeira deste mês está vazia.'
+        }}
       </p>
     </section>
+
+    <FinanceBudgets :month="month" :category-list-id="CATEGORY_LIST_ID" />
+
+    <datalist :id="CATEGORY_LIST_ID">
+      <option v-for="name in knownCategories" :key="name" :value="name" />
+    </datalist>
+    <TransactionSheet ref="sheet" :category-list-id="CATEGORY_LIST_ID" @saved="onSaved" />
   </div>
 </template>

@@ -16,7 +16,7 @@ import {
   matchesSearch,
 } from '@/core/organization/organization.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
-import { useSheet } from '@/core/ui/useSheet'
+import { useDraftSheet } from '@/core/ui/useSheet'
 import { useToastStore } from '@/core/ui/toast.store'
 import { useRecordLink } from '@/core/ui/useRecordLink'
 import { todayIn } from '@/core/work/work.logic'
@@ -94,16 +94,12 @@ function statusText(item: Document): string {
   return 'Em dia'
 }
 
-// O que estava no formulário ao abrir a folha: diferente disso, há algo a perder.
-const opened = ref('')
-const dirty = computed(() => JSON.stringify(draft()) !== opened.value)
-const { open: sheetOpen, dismiss } = useSheet(() => dirty.value)
+const { open: sheetOpen, dirty, dismiss, show, offline } = useDraftSheet(() => draft())
 
 function openSheet(): void {
   listError.value = null
   formError.value = null
-  opened.value = JSON.stringify(draft())
-  sheetOpen.value = true
+  show()
 }
 
 async function create(): Promise<void> {
@@ -292,6 +288,7 @@ async function restore(item: Document): Promise<void> {
       :dirty="dirty"
       :busy="organization.isBusy"
       :disabled="!organization.personalReady"
+      :offline="offline"
       :error="formError"
       @dismiss="dismiss"
       @submit="save"
