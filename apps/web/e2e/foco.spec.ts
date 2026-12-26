@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, uniqueEmail } from './fixtures'
+import { criarProjeto, signUpAndEnter, uniqueEmail } from './fixtures'
 
 test.describe('Fase 5: foco e pausas', () => {
   test.beforeEach(async ({ page }) => {
@@ -60,11 +60,9 @@ test.describe('Fase 5: foco e pausas', () => {
   test('sessões ligadas a tarefa e projeto somam cada minuto uma vez (LIFE-35)', async ({
     page,
   }) => {
-    await page.goto('/projetos')
-    await page.locator('#projeto-titulo').fill('Férias de julho')
-    await page.locator('#projeto-modelo').selectOption('viagem')
-    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Projeto criado com 5 tarefas/)
+    await criarProjeto(page, 'Férias de julho', async (folha) => {
+      await folha.locator('#projeto-modelo').selectOption('viagem')
+    })
     await page.goto('/foco')
 
     const ligar = page.getByLabel('Tarefa ou projeto (opcional)')

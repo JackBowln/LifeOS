@@ -55,7 +55,7 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
   test('Configurações: Spotify desconectado mostra conectar e nenhum controle de desconexão', async ({
     page,
   }) => {
-    await page.goto('/configuracoes')
+    await page.goto('/configuracoes?grupo=conexoes')
     const section = page.locator('section[aria-labelledby="spotify-titulo"]')
     await expect(section.getByRole('button', { name: 'Conectar Spotify' })).toBeVisible()
     await expect(section.getByRole('button', { name: 'Desconectar Spotify' })).toHaveCount(0)
@@ -207,6 +207,7 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     await page.keyboard.press('ControlOrMeta+k')
     await page.getByRole('combobox').fill('Configurações')
     await page.keyboard.press('Enter')
+    await page.getByRole('link', { name: /^Conta/ }).click()
     await page.getByRole('button', { name: 'Sair da conta', exact: true }).click()
     await expect(page).toHaveURL(/\/entrar/)
     account = 'segunda'

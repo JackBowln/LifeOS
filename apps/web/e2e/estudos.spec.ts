@@ -1,6 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { acionarBotao, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+import {
+  abrirFormulario,
+  acaoDe,
+  acionarBotao,
+  aviso,
+  enviarFolha,
+  signUpAndEnter,
+  todayLisbon,
+  uniqueEmail,
+} from './fixtures'
 
 const br = (iso: string) => iso.split('-').reverse().join('/')
 
@@ -28,35 +37,37 @@ test.describe('Estudos (LIFE-33)', () => {
 
   test('curso com etapas, prazos, progresso e exclusão que se desfaz', async ({ page }) => {
     const deadlines = page.getByRole('region', { name: 'Próximos prazos' })
-    await acionarBotao(page.getByRole('button', { name: 'Criar curso' }))
-    await expect(page.getByRole('alert')).toHaveText('Informe o nome')
-
-    await page.locator('#estudos-nome').fill('Estatística')
-    await page.locator('#estudos-tipo').selectOption('faculdade')
-    await page.locator('#estudos-prazo').fill(todayLisbon(30))
-    await acionarBotao(page.getByRole('button', { name: 'Criar curso' }))
-    await expect(page.getByText('Curso criado.')).toBeVisible()
+    await expect(page.getByText('Nenhum curso. Toque em Novo curso')).toBeVisible()
+    await expect(page.locator('main form')).toHaveCount(0)
+    let folha = await abrirFormulario(page, 'Novo curso')
+    await acionarBotao(folha.getByRole('button', { name: 'Criar curso' }))
+    await expect(folha.getByRole('alert')).toHaveText('Informe o nome')
+    await folha.locator('#estudos-nome').fill('Estatística')
+    await folha.locator('#estudos-tipo').selectOption('faculdade')
+    await folha.locator('#estudos-prazo').fill(todayLisbon(30))
+    await enviarFolha(page, 'Criar curso')
+    await expect(aviso(page)).toContainText('Curso criado.')
     await expect(deadlines.getByText('Prazo final')).toBeVisible()
 
     await acionarBotao(page.getByRole('button', { name: 'Etapas do curso Estatística' }))
-    const form = page.getByRole('form', { name: 'Etapa de Estatística' })
     const steps = page.getByRole('list', { name: 'Etapas de Estatística' })
 
-    await form.getByLabel('Tipo de etapa').selectOption('prazo')
-    await form.getByLabel('O que é').fill('Trabalho 1')
-    await acionarBotao(form.getByRole('button', { name: 'Adicionar etapa' }))
-    await expect(page.getByRole('alert')).toHaveText('Informe a data do prazo')
-    await form.getByLabel('Data').fill(todayLisbon(-2))
-    await acionarBotao(form.getByRole('button', { name: 'Adicionar etapa' }))
-    // O que se digita logo depois não pode ser apagado pela limpeza do formulário.
+    folha = await abrirFormulario(page, 'Nova etapa de Estatística', 'Nova etapa')
+    await folha.getByLabel('Tipo de etapa').selectOption('prazo')
+    await folha.getByLabel('O que é').fill('Trabalho 1')
+    await acionarBotao(folha.getByRole('button', { name: 'Adicionar etapa' }))
+    await expect(folha.getByRole('alert')).toHaveText('Informe a data do prazo')
+    await folha.getByLabel('Data').fill(todayLisbon(-2))
+    await enviarFolha(page, 'Adicionar etapa')
     await expect(steps.getByText('Trabalho 1')).toBeVisible()
     await expect(deadlines.getByText('atrasado há 2 dias')).toBeVisible()
 
-    await form.getByLabel('Tipo de etapa').selectOption('avaliacao')
-    await form.getByLabel('O que é').fill('Prova 1')
-    await form.getByLabel('Nota ou resultado').fill('16 em 20')
-    await form.getByLabel('Situação').selectOption('concluida')
-    await acionarBotao(form.getByRole('button', { name: 'Adicionar etapa' }))
+    folha = await abrirFormulario(page, 'Nova etapa de Estatística', 'Nova etapa')
+    await folha.getByLabel('Tipo de etapa').selectOption('avaliacao')
+    await folha.getByLabel('O que é').fill('Prova 1')
+    await folha.getByLabel('Nota ou resultado').fill('16 em 20')
+    await folha.getByLabel('Situação').selectOption('concluida')
+    await enviarFolha(page, 'Adicionar etapa')
     await expect(steps.getByText('16 em 20')).toBeVisible()
     await expect(page.getByText('1 de 2 etapas (50%)')).toBeVisible()
 
@@ -69,14 +80,13 @@ test.describe('Estudos (LIFE-33)', () => {
     await acionarBotao(page.getByRole('button', { name: 'Desfazer' }))
     await expect(page.getByText('2 de 2 etapas (100%)')).toBeVisible()
 
-    await acionarBotao(steps.getByRole('button', { name: 'Editar: Prova 1' }))
-    await expect(form.getByLabel('Tipo de etapa')).toBeFocused()
-    await form.getByLabel('Nota ou resultado').fill('17 em 20')
-    await acionarBotao(form.getByRole('button', { name: 'Salvar etapa' }))
+    folha = await abrirFormulario(page, 'Editar: Prova 1', 'Editar etapa')
+    await folha.getByLabel('Nota ou resultado').fill('17 em 20')
+    await enviarFolha(page, 'Salvar etapa')
     await expect(steps.getByText('17 em 20')).toBeVisible()
     await conferirPagina(page, 'curso')
 
-    await acionarBotao(page.getByRole('button', { name: 'Arquivar curso Estatística' }))
+    await acaoDe(page, 'Estatística', 'Arquivar')
     await expect(deadlines.getByText('Nenhum prazo em aberto')).toBeVisible()
     await acionarBotao(page.getByRole('button', { name: 'Arquivados' }))
     await acionarBotao(page.getByRole('button', { name: 'Reativar curso Estatística' }))
@@ -87,37 +97,42 @@ test.describe('Estudos (LIFE-33)', () => {
   })
 
   test('carta de condução acompanha aulas em relação à meta e exames', async ({ page }) => {
-    await expect(page.locator('#estudos-teoricas')).toBeHidden()
-    await page.locator('#estudos-tipo').selectOption('conducao')
-    await page.locator('#estudos-nome').fill('Carta B')
-    await page.locator('#estudos-teoricas').fill('20')
-    await acionarBotao(page.getByRole('button', { name: 'Criar curso' }))
-    await expect(page.getByText('Curso criado.')).toBeVisible()
+    let folha = await abrirFormulario(page, 'Novo curso')
+    await expect(folha.locator('#estudos-teoricas')).toHaveCount(0)
+    await folha.locator('#estudos-tipo').selectOption('conducao')
+    await folha.locator('#estudos-nome').fill('Carta B')
+    await folha.locator('#estudos-teoricas').fill('20')
+    await enviarFolha(page, 'Criar curso')
 
     await acionarBotao(page.getByRole('button', { name: 'Etapas do curso Carta B' }))
-    const form = page.getByRole('form', { name: 'Etapa de Carta B' })
+    const novaEtapa = () => abrirFormulario(page, 'Nova etapa de Carta B', 'Nova etapa')
     const steps = page.getByRole('list', { name: 'Etapas de Carta B' })
     const row = (label: string) =>
       page.locator('dl > div').filter({ has: page.getByText(label, { exact: true }) })
     await expect(row('Exame teórico')).toContainText('Não marcado')
 
-    await form.getByLabel('Quantidade de aulas').fill('10')
-    await form.getByLabel('Situação').selectOption('concluida')
-    await acionarBotao(form.getByRole('button', { name: 'Adicionar etapa' }))
+    folha = await novaEtapa()
+    await folha.getByLabel('Quantidade de aulas').fill('10')
+    await folha.getByLabel('Situação').selectOption('concluida')
+    await enviarFolha(page, 'Adicionar etapa')
     await expect(row('Aulas teóricas')).toContainText('10 de 20 aulas')
     await expect(row('Aulas práticas')).toContainText('0 aulas')
 
     const first = todayLisbon(5)
-    await form.getByLabel('Tipo de etapa').selectOption('exame-teorico')
-    await form.getByLabel('Data').fill(first)
-    await acionarBotao(form.getByRole('button', { name: 'Adicionar etapa' }))
+    folha = await novaEtapa()
+    await folha.getByLabel('Tipo de etapa').selectOption('exame-teorico')
+    await folha.getByLabel('Data').fill(first)
+    await enviarFolha(page, 'Adicionar etapa')
     await expect(row('Exame teórico')).toContainText(`Marcado para ${br(first)}`)
 
     await acionarBotao(steps.getByRole('button', { name: 'Reprovado: Exame teórico' }))
     await expect(row('Exame teórico')).toContainText(`Reprovado em ${br(first)}`)
     const second = todayLisbon(20)
-    await form.getByLabel('Data').fill(second)
-    await acionarBotao(form.getByRole('button', { name: 'Adicionar etapa' }))
+    // A folha volta com o tipo da última etapa.
+    folha = await novaEtapa()
+    await expect(folha.getByLabel('Tipo de etapa')).toHaveValue('exame-teorico')
+    await folha.getByLabel('Data').fill(second)
+    await enviarFolha(page, 'Adicionar etapa')
     await expect(row('Exame teórico')).toContainText('(1 reprovação)')
     await acionarBotao(steps.getByRole('button', { name: 'Aprovado: Exame teórico' }))
     await expect(row('Exame teórico')).toContainText(`Aprovado em ${br(second)}`)

@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  abrirFormulario,
   abrirNota,
   acaoDaTarefa,
   acionarBotao as acionarJa,
@@ -64,7 +65,7 @@ test('Sem conexão: edita, reinicia, envia ao reconectar e o logout apaga tudo (
   })
   const email = uniqueEmail('offline')
   await signUpAndEnter(page, email)
-  await page.goto('/configuracoes')
+  await page.goto('/configuracoes?grupo=sem-conexao')
   await acionarBotao(page.getByRole('button', { name: 'Guardar cópia neste aparelho' }))
   await expect(page.getByText('Cópia neste aparelho: ligada')).toBeVisible()
   await page.goto('/tarefas')
@@ -92,9 +93,11 @@ test('Sem conexão: edita, reinicia, envia ao reconectar e o logout apaga tudo (
 
   // O que não entra na fila diz que precisa de internet.
   await page.goto('/habitos')
-  await page.locator('#habito-nome').fill('Ler')
-  await acionarBotao(page.getByRole('button', { name: 'Criar hábito' }))
-  await expect(page.getByText('Sem conexão: esta ação precisa de internet.')).toBeVisible()
+  const folha = await abrirFormulario(page, 'Novo hábito')
+  await expect(folha.getByText('Sem internet: dá para preencher')).toBeVisible()
+  await folha.locator('#habito-nome').fill('Ler')
+  await acionarBotao(folha.getByRole('button', { name: 'Criar hábito' }))
+  await expect(folha.getByText('Sem conexão: esta ação precisa de internet.')).toBeVisible()
 
   // Reinício já com servidor: a fila é enviada e outro aparelho vê a tarefa.
   await comServidor(page)
@@ -119,7 +122,7 @@ test('Sem conexão: edita, reinicia, envia ao reconectar e o logout apaga tudo (
   await semServidor(page)
   await page.reload()
   await criarTarefa(page, 'Nunca enviada')
-  await page.goto('/configuracoes')
+  await page.goto('/configuracoes?grupo=conta')
   await acionarBotao(page.getByRole('button', { name: 'Sair da conta' }))
   await expect(page.getByRole('alertdialog')).toContainText('Há 1 alteração')
   await responder(page, 'Sair e apagar')

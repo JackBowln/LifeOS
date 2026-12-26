@@ -6,7 +6,7 @@ import {
   abrirColecao,
   abrirFoto,
   abrirNovoItem,
-  acaoDaColecao,
+  acaoDe,
   acionarBotao,
   criarColecao,
   enviarFolha,
@@ -108,7 +108,7 @@ test('voltar com o item pela metade pergunta antes e fica na coleção (LIFE-102
 test('acrescentar campo e recarregar com a coleção no endereço (LIFE-102)', async ({ page }) => {
   await criarColecao(page, 'Plantas')
   await abrirColecao(page, 'Plantas')
-  await acaoDaColecao(page, 'Plantas', 'Acrescentar campo')
+  await acaoDe(page, 'Plantas', 'Acrescentar campo')
   await page.locator('#campo-rotulo-0').fill('Regar a cada')
   await conferir(page, 'acrescentar campo')
   await enviarFolha(page, 'Acrescentar campo')

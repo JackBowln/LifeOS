@@ -1,9 +1,14 @@
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  abrirFormulario,
+  acaoDe,
   acionarBotao,
-  confirmEmail,
+  aviso,
+  convidar,
+  criarEspaco,
+  enviarFolha,
   organizarHoje,
   responder,
   signUpAndEnter,
@@ -19,36 +24,29 @@ const semViolacoes = async (page: Page) => {
   expect(resultado.violations).toEqual([])
 }
 
-async function registrar(
-  page: Page,
-  dados: { tipo?: string; nome?: string; inicio: string; fim?: string; nota?: string },
-): Promise<void> {
-  const form = page.getByRole('region', { name: 'Registrar período' })
-  await form.getByLabel('Tipo').selectOption({ label: dados.tipo ?? 'Folga' })
-  if (dados.nome) await form.getByLabel('Seu nome neste espaço').fill(dados.nome)
-  await form.getByLabel('Primeiro dia').fill(dados.inicio)
-  await form.getByLabel('Último dia').fill(dados.fim ?? '')
-  await form.getByLabel('Nota (opcional)').fill(dados.nota ?? '')
-  await acionarBotao(form.getByRole('button', { name: 'Registrar' }))
+interface Periodo {
+  tipo?: string
+  nome?: string
+  inicio: string
+  fim?: string
+  nota?: string
 }
 
-/** Cria o convite no espaço e devolve a página da pessoa que o aceitou. */
-async function convidar(page: Page, outra: Page, papel: RegExp): Promise<void> {
-  const email = uniqueEmail('folgas-convidado')
-  await page.goto('/espacos')
-  await page.getByLabel('E-mail da pessoa').fill(email)
-  const papeis = page.locator('#convite-papel')
-  await papeis.selectOption({
-    label: (await papeis.locator('option').allInnerTexts()).find((texto) => papel.test(texto))!,
-  })
-  await acionarBotao(page.getByRole('button', { name: 'Criar convite', exact: true }))
-  await expect(page.getByLabel('Link do convite')).toHaveValue(/convite/, { timeout: 15_000 })
-  const convite = await page.getByLabel('Link do convite').inputValue()
-  await signUpAndEnter(outra, email)
-  await confirmEmail(outra, email)
-  await outra.goto(convite)
-  await outra.getByRole('button', { name: 'Já confirmei o e-mail' }).click()
-  await expect(outra.getByRole('status').first()).toBeVisible({ timeout: 15_000 })
+async function preencher(page: Page, dados: Periodo): Promise<Locator> {
+  const folha = await abrirFormulario(page, 'Registrar período')
+  await folha.getByLabel('Tipo').selectOption({ label: dados.tipo ?? 'Folga' })
+  await folha.getByLabel('Seu nome neste espaço').fill(dados.nome ?? 'Ana')
+  await folha.getByLabel('Primeiro dia').fill(dados.inicio)
+  await folha.getByLabel('Último dia').fill(dados.fim ?? '')
+  await folha.getByLabel('Nota (opcional)').fill(dados.nota ?? '')
+  return folha
+}
+
+async function registrar(page: Page, dados: Periodo): Promise<void> {
+  const folha = await preencher(page, dados)
+  await enviarFolha(page, 'Registrar')
+  await expect(folha).toHaveCount(0)
+  await expect(aviso(page)).toContainText('Período registrado.')
 }
 
 const dia = (page: Page, indice: number) =>
@@ -63,8 +61,13 @@ test.describe('Folgas (LIFE-90)', () => {
     await expect(page.getByText('Você está no espaço pessoal')).toBeVisible()
     await expect(dia(page, 0)).toContainText('Nada registrado')
 
-    await registrar(page, { inicio: todayLisbon(3), fim: todayLisbon(1) })
-    await expect(page.getByRole('alert')).toHaveText('A data final não pode ser antes da inicial')
+    // Abre pelos dias, sem formulário aberto (LIFE-103).
+    await expect(page.locator('main form')).toHaveCount(0)
+    const folha = await preencher(page, { inicio: todayLisbon(3), fim: todayLisbon(1) })
+    await acionarBotao(folha.getByRole('button', { name: 'Registrar' }))
+    await expect(folha.getByRole('alert')).toHaveText('A data final não pode ser antes da inicial')
+    await acionarBotao(folha.getByRole('button', { name: 'Cancelar' }))
+    await responder(page, 'Descartar')
 
     await registrar(page, {
       tipo: 'Trabalho',
@@ -72,8 +75,10 @@ test.describe('Folgas (LIFE-90)', () => {
       inicio: todayLisbon(),
       fim: todayLisbon(4),
     })
-    await expect(page.getByText('Período registrado.')).toBeVisible()
-    await expect(page.getByLabel('Seu nome neste espaço')).toHaveValue('Ana')
+    // O nome usado neste espaço volta na folha seguinte.
+    await abrirFormulario(page, 'Registrar período')
+    await expect(folha.getByLabel('Seu nome neste espaço')).toHaveValue('Ana')
+    await acionarBotao(folha.getByRole('button', { name: 'Cancelar' }))
     await registrar(page, { inicio: todayLisbon(2), nota: 'Médico' })
     await expect(dia(page, 2)).toContainText('De folga: Ana (você): Médico')
     await expect(dia(page, 2)).not.toContainText('Trabalhando')
@@ -82,11 +87,11 @@ test.describe('Folgas (LIFE-90)', () => {
 
     const meus = page.getByRole('list', { name: 'Meus períodos' })
     await acionarBotao(meus.getByRole('button', { name: /^Editar Folga/ }))
-    const edicao = page.getByRole('region', { name: 'Editar período' })
+    const edicao = page.getByRole('dialog', { name: 'Editar período' })
     await expect(edicao.getByLabel('Nota (opcional)')).toHaveValue('Médico')
     await edicao.getByLabel('Último dia').fill(todayLisbon(3))
-    await acionarBotao(edicao.getByRole('button', { name: 'Salvar período' }))
-    await expect(page.getByText('Período salvo.')).toBeVisible()
+    await enviarFolha(page, 'Salvar período')
+    await expect(aviso(page)).toContainText('Período salvo.')
     await expect(dia(page, 3)).toContainText('De folga')
 
     await acionarBotao(page.getByRole('button', { name: '7 dias depois' }))
@@ -107,14 +112,11 @@ test.describe('Folgas (LIFE-90)', () => {
   }, info) => {
     test.setTimeout(120_000)
     await signUpAndEnter(page, uniqueEmail('folgas-dona'))
-    await page.goto('/espacos')
-    await page.getByLabel('Nome do espaço').fill('Família')
-    await acionarBotao(page.getByRole('button', { name: 'Criar espaço', exact: true }))
-    await expect(page.getByRole('status')).toHaveText(/Espaço criado/, { timeout: 15_000 })
+    await criarEspaco(page, 'Família')
     const editor = await (await browser.newContext()).newPage()
     const leitor = await (await browser.newContext()).newPage()
-    await convidar(page, editor, /editor/i)
-    await convidar(page, leitor, /leitor/i)
+    await convidar(page, editor, 'editor')
+    await convidar(page, leitor, 'viewer')
 
     await page.goto('/folgas')
     await registrar(page, { nome: 'Ana', inicio: todayLisbon(), nota: 'Férias' })
@@ -163,8 +165,11 @@ test.describe('Folgas (LIFE-90)', () => {
   }, info) => {
     await signUpAndEnter(page, uniqueEmail('folgas-importar'))
     await page.goto('/folgas')
-    await page.getByLabel('Seu nome neste espaço').fill('Ana')
-    const importar = page.getByRole('region', { name: 'Importar de um texto ou planilha' })
+    const importar = page.getByRole('dialog', { name: 'Importar folgas' })
+    const abrirImportacao = async () => {
+      await acaoDe(page, 'Folgas', 'Importar de texto ou planilha')
+      await importar.getByLabel('Seu nome neste espaço').fill('Ana')
+    }
     const entendidos = importar.getByRole('list', { name: 'Períodos entendidos' })
     const br = (data: string) => data.split('-').reverse().join('/')
     const texto = [
@@ -174,6 +179,7 @@ test.describe('Folgas (LIFE-90)', () => {
       `Trabalho ${br(todayLisbon(4))}`,
     ].join('\n')
     const ler = async () => {
+      await abrirImportacao()
       await importar.getByLabel('Texto com as folgas').fill(texto)
       await acionarBotao(importar.getByRole('button', { name: 'Ler o texto' }))
       await expect(entendidos.getByRole('listitem')).toHaveCount(3)
@@ -191,14 +197,14 @@ test.describe('Folgas (LIFE-90)', () => {
         fullPage: true,
       })
     await acionarBotao(importar.getByRole('button', { name: 'Cancelar' }))
-    await expect(entendidos).toHaveCount(0)
+    await responder(page, 'Descartar')
+    await expect(importar).toHaveCount(0)
     await page.reload()
     await expect(page.getByText('Nenhum período seu de hoje em diante.')).toBeVisible()
 
-    await page.getByLabel('Seu nome neste espaço').fill('Ana')
     await ler()
-    await acionarBotao(importar.getByRole('button', { name: 'Registrar 2 períodos' }))
-    await expect(importar.getByText('2 períodos importados.')).toBeVisible()
+    await enviarFolha(page, 'Registrar 2 períodos')
+    await expect(aviso(page)).toContainText('2 períodos importados.')
     await expect(dia(page, 1)).toContainText('De folga: Ana (você): Natal')
     await expect(dia(page, 3)).toContainText('Nada registrado')
     await expect(dia(page, 4)).toContainText('Trabalhando: Ana (você)')
@@ -208,17 +214,17 @@ test.describe('Folgas (LIFE-90)', () => {
       importar
         .getByLabel(/Ou escolha um arquivo/)
         .setInputFiles(join(import.meta.dirname, 'fixtures/folgas.xlsx'))
+    await abrirImportacao()
     await enviar()
     await expect(entendidos.getByRole('listitem').first()).toContainText(
       'Folga, 07/01/2030 a 09/01/2030: Viagem',
     )
     await expect(entendidos.getByRole('checkbox', { name: /Bruno/ })).not.toBeChecked()
-    await acionarBotao(importar.getByRole('button', { name: 'Registrar 2 períodos' }))
+    await enviarFolha(page, 'Registrar 2 períodos')
     await expect(
       page.getByRole('list', { name: 'Meus períodos' }).getByRole('listitem'),
     ).toHaveCount(4)
-    // A lista mostra os períodos antes da confirmação do servidor.
-    await expect(importar.getByText('2 períodos importados.')).toBeVisible()
+    await abrirImportacao()
     await enviar()
     await expect(entendidos.getByText('Já registrado ou repetido.')).toHaveCount(2)
     await expect(importar.getByRole('button', { name: 'Registrar 0 períodos' })).toBeDisabled()

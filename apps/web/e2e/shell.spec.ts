@@ -128,8 +128,34 @@ test.describe('Configurações', () => {
     await signUpAndEnter(page, uniqueEmail('shell'))
   })
 
-  test('desativar atalhos impede a abertura da busca', async ({ page }) => {
+  test('abre pelos grupos, com resumo, voltar e links diretos (LIFE-103)', async ({ page }) => {
+    await page.goto('/hoje')
     await page.goto('/configuracoes')
+    const grupos = page.getByRole('navigation', { name: 'Grupos de configurações' })
+    await expect(grupos.getByRole('link')).toHaveCount(7)
+    await expect(grupos.getByRole('link', { name: /^Conta/ })).toContainText('@')
+    const abas = { Aparência: 'Tema', 'Região e formatos': 'Fuso horário' }
+    for (const [nome, campo] of Object.entries(abas)) {
+      await grupos.getByRole('link', { name: nome }).click()
+      const area = page.getByRole('region', { name: nome })
+      await expect(area.getByText(campo, { exact: true })).toBeVisible()
+      await expect(grupos).toHaveCount(0)
+      const voltar = page.getByRole('link', { name: 'Todas as configurações' })
+      await expect(voltar).toBeFocused()
+      await voltar.click()
+      await expect(grupos.getByRole('link', { name: nome })).toBeFocused()
+    }
+    // O voltar do navegador também leva à lista; grupo desconhecido mostra a lista.
+    await grupos.getByRole('link', { name: 'Conexões' }).click()
+    await expect(page.getByRole('region', { name: 'Contas conectadas' })).toBeVisible()
+    await page.goBack()
+    await expect(grupos).toBeVisible()
+    await page.goto('/configuracoes?grupo=nao-existe')
+    await expect(grupos).toBeVisible()
+  })
+
+  test('desativar atalhos impede a abertura da busca', async ({ page }) => {
+    await page.goto('/configuracoes?grupo=atalhos')
     const toggle = page.getByRole('switch', { name: /Ativar atalhos/ })
     await toggle.uncheck()
     await expect(toggle).not.toBeChecked()
@@ -139,7 +165,7 @@ test.describe('Configurações', () => {
   })
 
   test('fuso horário escolhido persiste após recarregar', async ({ page }) => {
-    await page.goto('/configuracoes')
+    await page.goto('/configuracoes?grupo=regiao')
     await page.getByLabel('Fuso horário').selectOption('America/Sao_Paulo')
     await page.reload()
     await expect(page.getByLabel('Fuso horário')).toHaveValue('America/Sao_Paulo')

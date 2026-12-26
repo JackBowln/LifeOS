@@ -1,6 +1,14 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { acionarBotao, aviso, responder, signUpAndEnter, uniqueEmail, usarTema } from './fixtures'
+import {
+  acionarBotao,
+  aviso,
+  criarItemDePratica,
+  responder,
+  signUpAndEnter,
+  uniqueEmail,
+  usarTema,
+} from './fixtures'
 
 /** Diálogo, aviso com Desfazer e folha (ADR-132, LIFE-97). */
 test.beforeEach(async ({ page }) => {
@@ -190,8 +198,7 @@ test('Desfazer some depois de 8 segundos', async ({ page }) => {
 
 test('excluir sessão de Prática pede confirmação e Esc não exclui', async ({ page }) => {
   await page.goto('/pratica')
-  await page.locator('#pratica-titulo').fill('Escalas')
-  await acionarBotao(page.getByRole('button', { name: 'Criar item' }))
+  await criarItemDePratica(page, 'violao', 'Escalas')
   await page.locator('#pratica-item').selectOption({ index: 1 })
   await page.locator('#pratica-minutos').fill('20')
   await acionarBotao(page.getByRole('button', { name: 'Registrar sessão' }))

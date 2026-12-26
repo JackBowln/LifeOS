@@ -1,6 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { acionarBotao, responder, signUpAndEnter, uniqueEmail } from './fixtures'
+import {
+  abrirFormulario,
+  enviarFolha,
+  acionarBotao,
+  responder,
+  signUpAndEnter,
+  uniqueEmail,
+} from './fixtures'
 
 const semViolacoes = async (page: Page, tela: string) => {
   const resultado = await new AxeBuilder({ page })
@@ -13,8 +20,9 @@ async function criarMapa(page: Page): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await signUpAndEnter(page, uniqueEmail('mapas'))
   await page.goto('/mapas-mentais')
-  await page.getByLabel('Nome do novo mapa').fill('Reforma')
-  await acionarBotao(page.getByRole('button', { name: 'Criar mapa' }))
+  const folha = await abrirFormulario(page, 'Novo mapa')
+  await folha.getByLabel('Nome do novo mapa').fill('Reforma')
+  await enviarFolha(page, 'Criar mapa')
   await expect(page.getByRole('heading', { level: 2, name: 'Reforma' })).toBeVisible()
 }
 

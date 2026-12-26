@@ -5,7 +5,7 @@ import AxeBuilder from '@axe-core/playwright'
 import {
   abrirColecao,
   abrirNovoItem,
-  acaoDaColecao,
+  acaoDe,
   acionarBotao,
   criarColecao,
   enviarFolha,
@@ -169,7 +169,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await expect(row.getByRole('cell', { name: 'The Beatles' })).toBeVisible()
     await expect(row.getByRole('cell', { name: 'novo' })).toBeVisible()
 
-    await acaoDaColecao(page, 'LPs da casa', 'Importar e exportar')
+    await acaoDe(page, 'LPs da casa', 'Importar e exportar')
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name: 'CSV', exact: true }).click()
     expect((await download).suggestedFilename()).toBe('lps-da-casa.csv')
@@ -354,7 +354,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await page.goto('/colecoes')
     await criarColecao(page, 'Muitos')
     await abrirColecao(page, 'Muitos')
-    await acaoDaColecao(page, 'Muitos', 'Importar e exportar')
+    await acaoDe(page, 'Muitos', 'Importar e exportar')
     const linhas = Array.from(
       { length: 55 },
       (_, index) => `Item ${String(index + 1).padStart(2, '0')}`,
@@ -382,7 +382,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await criarColecao(page, 'Lote xlsx', [['Estado', 'enum', 'novo, usado']])
     await abrirColecao(page, 'Lote xlsx')
 
-    await acaoDaColecao(page, 'Lote xlsx', 'Importar e exportar')
+    await acaoDe(page, 'Lote xlsx', 'Importar e exportar')
     const buffer = readFileSync(join(process.cwd(), 'e2e/fixtures/lote-bom.xlsx'))
     await page.locator('#colecao-arquivo').setInputFiles({
       name: 'lote-bom.xlsx',
@@ -417,7 +417,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await add('Abbey Road', 'novo')
     await add('Kind of Blue', 'usado')
 
-    await acaoDaColecao(page, 'Origem xlsx', 'Importar e exportar')
+    await acaoDe(page, 'Origem xlsx', 'Importar e exportar')
     const downloading = page.waitForEvent('download')
     await page.getByRole('button', { name: 'XLSX', exact: true }).click()
     const download = await downloading
@@ -427,7 +427,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await fecharFolha(page)
     await criarColecao(page, 'Destino xlsx', [['Estado', 'enum', 'novo, usado']])
     await abrirColecao(page, 'Destino xlsx')
-    await acaoDaColecao(page, 'Destino xlsx', 'Importar e exportar')
+    await acaoDe(page, 'Destino xlsx', 'Importar e exportar')
     await page.locator('#colecao-arquivo').setInputFiles({
       name: 'origem-xlsx.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -446,7 +446,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await criarColecao(page, 'Lote inválido', [['Estado']])
     await abrirColecao(page, 'Lote inválido')
 
-    await acaoDaColecao(page, 'Lote inválido', 'Importar e exportar')
+    await acaoDe(page, 'Lote inválido', 'Importar e exportar')
     const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     // Texto qualquer: não é um pacote zip.
     await page.locator('#colecao-arquivo').setInputFiles({

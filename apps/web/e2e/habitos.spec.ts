@@ -1,13 +1,17 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { accountDoc, EMULATOR_ADMIN, organizarHoje, signUpAndEnter, uniqueEmail } from './fixtures'
-
-const ALL_DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
-
-/** Marca os sete dias, para o hábito valer hoje qualquer que seja o dia do teste. */
-async function everyDay(page: Page): Promise<void> {
-  for (const day of ALL_DAYS) await page.getByRole('checkbox', { name: day }).check()
-}
+import {
+  abrirFormulario,
+  acaoDe,
+  accountDoc,
+  aviso,
+  criarHabito,
+  EMULATOR_ADMIN,
+  enviarFolha,
+  organizarHoje,
+  signUpAndEnter,
+  uniqueEmail,
+} from './fixtures'
 
 /** Ordem dos blocos do Hoje gravada na conta, lida direto dos emuladores. */
 async function ordemNaConta(page: Page, email: string): Promise<string[]> {
@@ -34,13 +38,10 @@ test.describe('Fase 5: hábitos e check-ins', () => {
   })
 
   test('hábito numérico: valor parcial não conta, meta atingida conta', async ({ page }) => {
-    await page.locator('#habito-nome').fill('Ler')
-    await page.locator('#habito-tipo').selectOption('numeric')
-    await page.locator('#habito-unidade').fill('páginas')
-    await page.locator('#habito-meta').fill('10')
-    await everyDay(page)
-    await page.getByRole('button', { name: 'Criar hábito' }).click()
-    await expect(page.getByText('Hábito criado.')).toBeVisible()
+    // Abre pelo dia, sem formulário aberto (LIFE-103).
+    await expect(page.getByText('Nenhum hábito programado para hoje.')).toBeVisible()
+    await expect(page.locator('main form')).toHaveCount(0)
+    await criarHabito(page, 'Ler', { tipo: 'numeric', unidade: 'páginas', meta: '10' })
 
     await page.getByLabel('Valor de hoje (páginas)').fill('4')
     await page.getByRole('button', { name: 'Registrar valor de hoje para Ler' }).click()
@@ -60,10 +61,7 @@ test.describe('Fase 5: hábitos e check-ins', () => {
   })
 
   test('hábito binário: marcar, desfazer, pausar e arquivar', async ({ page }) => {
-    await page.locator('#habito-nome').fill('Meditar')
-    await everyDay(page)
-    await page.getByRole('button', { name: 'Criar hábito' }).click()
-    await expect(page.getByText('Hábito criado.')).toBeVisible()
+    await criarHabito(page, 'Meditar')
 
     await page.getByRole('button', { name: 'Marcar Meditar como feito hoje' }).click()
     await expect(page.getByText('Feito', { exact: true }).first()).toBeVisible()
@@ -76,7 +74,7 @@ test.describe('Fase 5: hábitos e check-ins', () => {
     await page.getByRole('button', { name: 'Retomar Meditar hoje' }).click()
     await expect(page.getByRole('button', { name: 'Pausar Meditar hoje' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Arquivar hábito Meditar' }).click()
+    await acaoDe(page, 'Meditar', 'Arquivar')
     await expect(page.getByText('Meditar foi arquivado.')).toBeVisible()
     await page.getByRole('button', { name: 'Arquivados' }).click()
     await expect(page.getByRole('button', { name: 'Reativar hábito Meditar' })).toBeVisible()
@@ -90,16 +88,8 @@ test.describe('Fase 5: hábitos e check-ins', () => {
   test('Hoje: check-in no bloco de hábitos, que pode ser movido e ocultado (LIFE-3)', async ({
     page,
   }) => {
-    await page.locator('#habito-nome').fill('Meditar')
-    await everyDay(page)
-    await page.getByRole('button', { name: 'Criar hábito' }).click()
-    await expect(page.getByText('Hábito criado.')).toBeVisible()
-    await page.locator('#habito-nome').fill('Ler')
-    await page.locator('#habito-tipo').selectOption('numeric')
-    await page.locator('#habito-unidade').fill('páginas')
-    await page.locator('#habito-meta').fill('10')
-    await everyDay(page)
-    await page.getByRole('button', { name: 'Criar hábito' }).click()
+    await criarHabito(page, 'Meditar')
+    await criarHabito(page, 'Ler', { tipo: 'numeric', unidade: 'páginas', meta: '10' })
     await expect(page.getByLabel('Valor de hoje (páginas)')).toBeVisible()
 
     await page.goto('/hoje')
@@ -156,17 +146,8 @@ test.describe('Fase 5: hábitos e check-ins', () => {
 
   test('rotinas, lembretes que podem ser desligados e evolução (LIFE-34)', async ({ page }) => {
     // 00:00 já passou a qualquer hora do dia; 23:59 só no último minuto.
-    const criar = async (nome: string, rotina: string, hora: string) => {
-      await page.locator('#habito-nome').fill(nome)
-      await everyDay(page)
-      await page.getByLabel('Rotina', { exact: true }).selectOption(rotina)
-      await page.getByLabel('Lembrete (opcional)').fill(hora)
-      await page.getByRole('button', { name: 'Criar hábito' }).click()
-      await expect(page.getByRole('button', { name: `Editar hábito ${nome}` })).toBeVisible()
-      await expect(page.locator('#habito-nome')).toHaveValue('')
-    }
-    await criar('Alongar', 'manha', '00:00')
-    await criar('Ler', 'noite', '23:59')
+    await criarHabito(page, 'Alongar', { rotina: 'manha', lembrete: '00:00' })
+    await criarHabito(page, 'Ler', { rotina: 'noite', lembrete: '23:59' })
 
     const manha = page.getByRole('region', { name: 'Rotina matinal' })
     await expect(manha.getByText('0 de 1 feitos')).toBeVisible()
@@ -219,10 +200,10 @@ test.describe('Fase 5: hábitos e check-ins', () => {
     await expect(evolucao.getByText('100% (1 de 1)')).toBeVisible()
 
     // Limpar o horário tira o lembrete só daquele hábito.
-    await page.getByRole('button', { name: 'Editar hábito Alongar' }).click()
-    await page.getByLabel('Lembrete (opcional)').fill('')
-    await page.getByRole('button', { name: 'Salvar hábito' }).click()
-    await expect(page.getByText('Hábito salvo.')).toBeVisible()
+    const folha = await abrirFormulario(page, 'Editar hábito Alongar', 'Editar hábito')
+    await folha.getByLabel('Lembrete (opcional)').fill('')
+    await enviarFolha(page, 'Salvar hábito')
+    await expect(aviso(page)).toContainText('Hábito salvo.')
     await expect(page.getByText('lembrete às 00:00')).toHaveCount(0)
     await expect(page.getByText('lembrete às 23:59')).toBeVisible()
 

@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import {
   acionarBotao,
+  enviarFolha,
   responder,
   signUpAndEnter,
   uniqueEmail,
@@ -136,7 +137,7 @@ test('no computador: favoritas no topo do menu, sem repetir, editadas em Configu
   page,
 }) => {
   await page.setViewportSize(COMPUTADOR)
-  await page.goto('/configuracoes')
+  await page.goto('/configuracoes?grupo=navegacao')
   const favoritas = lateral(page).getByRole('list', { name: 'Favoritas' })
   await expect(favoritas.getByRole('link')).toHaveText([
     'Hoje',
@@ -205,7 +206,7 @@ for (const tamanho of [CELULAR, COMPUTADOR])
       await expect(page).toHaveURL(endereco)
       await expect(page.locator(campo), opcao).toBeInViewport({ ratio: 1 })
       // A folha cobre a tela: fecha antes de seguir.
-      if (['Tarefa', 'Música', 'Cadastrar por foto'].includes(opcao))
+      if (['Tarefa', 'Lançamento', 'Música', 'Cadastrar por foto'].includes(opcao))
         await page.keyboard.press('Escape')
       // Com a página rolada e o menu aberto, a barra do topo continua no lugar.
       if (tamanho === COMPUTADOR) {
@@ -234,12 +235,14 @@ for (const tamanho of [CELULAR, COMPUTADOR])
     await page.locator('#financas-valor').fill('12,00')
     await page.locator('#financas-categoria').fill('Mercado')
     await page.getByLabel('Descrição').fill('Feira')
-    await acionarBotao(page.getByRole('button', { name: 'Registrar lançamento' }))
-    await acionarBotao(page.getByRole('button', { name: /^Editar/ }).first())
-    await expect(page.getByRole('heading', { name: 'Editar lançamento' })).toBeVisible()
+    await enviarFolha(page, 'Registrar lançamento')
+    // Com a folha aberta, a barra do app fica atrás dela: fechar pergunta, e o + abre em branco.
+    await acionarBotao(page.getByRole('button', { name: 'Editar: Feira' }))
+    await page.locator('#financas-valor').fill('13,00')
+    await page.keyboard.press('Escape')
+    await responder(page, 'Descartar')
     await criar('Lançamento')
-    await responder(page, 'Descartar edição')
-    await expect(page.getByRole('heading', { name: 'Novo lançamento' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
     await expect(page.locator('#financas-valor')).toBeFocused()
     await expect(page.locator('#financas-valor')).toHaveValue('')
   })

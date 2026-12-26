@@ -149,7 +149,7 @@ test.describe('Notas: proteção do texto', () => {
     await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled()
     await page.route('**/documents:commit*', (route) => route.abort())
     await page.locator('#nota-titulo').fill('Pendente ao sair')
-    await page.goto('/configuracoes')
+    await page.goto('/configuracoes?grupo=conta')
 
     const copies = () =>
       page.evaluate(

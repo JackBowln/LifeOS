@@ -6,7 +6,7 @@ import {
   abrirColecao,
   abrirFoto,
   abrirNovoItem,
-  acaoDaColecao,
+  acaoDe,
   acionarBotao,
   criarColecao,
   enviarFolha,
@@ -48,7 +48,7 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
     await expect(page.getByText('Item adicionado.')).toBeVisible()
 
     await acionarBotao(page.getByRole('button', { name: 'Todas as coleções' }))
-    await acaoDaColecao(page, 'Coleções', 'Armazenamento de arquivos')
+    await acaoDe(page, 'Coleções', 'Armazenamento de arquivos')
     await expect(page.getByText(/Anexos neste espaço: [\d,]+ MB de 1,00 GB\./)).toBeVisible()
     await page.getByRole('button', { name: 'Limpar anexos sem item' }).click()
     await expect(page.getByText('Nenhum anexo sem item para remover.')).toBeVisible()

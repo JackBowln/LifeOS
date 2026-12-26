@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { acionarBotao, signUpAndEnter, uniqueEmail } from './fixtures'
+import { acaoDe, acionarBotao, criarCandidatura, signUpAndEnter, uniqueEmail } from './fixtures'
 
 /** Data civil de `days` dias atrás, em AAAA-MM-DD. */
 function isoDaysAgo(days: number): string {
@@ -15,12 +15,15 @@ test.describe('Fase 5: candidaturas', () => {
   })
 
   test('envio antigo entra no follow-up; contato registrado tira da lista', async ({ page }) => {
-    await page.locator('#carreira-empresa').fill('Acme')
-    await page.locator('#carreira-vaga').fill('Dev frontend')
-    await page.locator('#carreira-etapa').selectOption('aplicada')
-    await page.locator('#carreira-envio').fill(isoDaysAgo(10))
-    await acionarBotao(page.getByRole('button', { name: 'Criar candidatura' }))
-    await expect(page.getByText('Candidatura criada.')).toBeVisible()
+    // Abre pelo resumo e pela lista, sem formulário aberto (LIFE-103).
+    await expect(page.getByText('Nenhuma candidatura em aberto. Toque')).toBeVisible()
+    await expect(page.locator('main form')).toHaveCount(0)
+    await criarCandidatura(page, {
+      empresa: 'Acme',
+      vaga: 'Dev frontend',
+      etapa: 'aplicada',
+      envio: isoDaysAgo(10),
+    })
 
     const followUp = page.getByRole('region', { name: /Follow-up devido/ })
     await expect(followUp.getByText('Acme: Dev frontend')).toBeVisible()
@@ -32,17 +35,18 @@ test.describe('Fase 5: candidaturas', () => {
   })
 
   test('entrevista entra na taxa de retorno; arquivar e reativar', async ({ page }) => {
-    await page.locator('#carreira-empresa').fill('Beta')
-    await page.locator('#carreira-vaga').fill('Engenheira de dados')
-    await page.locator('#carreira-etapa').selectOption('aplicada')
-    await acionarBotao(page.getByRole('button', { name: 'Criar candidatura' }))
-    await expect(page.getByText('Candidatura criada.')).toBeVisible()
+    // Sem data, a etapa de envio usa a de hoje.
+    await criarCandidatura(page, {
+      empresa: 'Beta',
+      vaga: 'Engenheira de dados',
+      etapa: 'aplicada',
+    })
 
     await page.getByLabel('Etapa de Beta').selectOption('entrevista')
     await expect(page.getByText('Beta: etapa atualizada para Entrevista.')).toBeVisible()
     await expect(page.getByText('100% (1 de 1 envios)')).toBeVisible()
 
-    await acionarBotao(page.getByRole('button', { name: 'Arquivar candidatura Beta' }))
+    await acaoDe(page, 'Beta', 'Arquivar')
     await expect(page.getByText('Beta foi arquivada.')).toBeVisible()
     await acionarBotao(page.getByRole('button', { name: 'Arquivadas' }))
     await expect(page.getByRole('button', { name: 'Reativar candidatura Beta' })).toBeVisible()

@@ -282,8 +282,8 @@ export async function fecharFolha(page: Page, botao = 'Fechar'): Promise<void> {
   await enviarFolha(page, botao)
 }
 
-/** Escolhe uma ação do menu "…" da coleção aberta. */
-export async function acaoDaColecao(page: Page, nome: string, acao: string): Promise<void> {
+/** Escolhe uma ação do menu "…" de um registro ou da tela: "Mais ações de Projetos". */
+export async function acaoDe(page: Page, nome: string, acao: string): Promise<void> {
   await acionarBotao(page.getByRole('button', { name: `Mais ações de ${nome}`, exact: true }))
   await page.getByRole('menuitem', { name: acao, exact: true }).press('Enter')
 }
@@ -323,4 +323,152 @@ export async function registrarCompra(page: Page): Promise<void> {
   await irParaEtapa(page, 'Revisão')
   await expect(page.getByRole('region', { name: 'Quanto fica para cada um' })).toBeVisible()
   await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+}
+
+/** Abre a folha de um formulário pelo botão da tela (LIFE-103). O título é o do botão, salvo exceção. */
+export async function abrirFormulario(
+  page: Page,
+  botao: string,
+  titulo: string | RegExp = botao,
+): Promise<Locator> {
+  const abrir = page.getByRole('button', { name: botao, exact: true })
+  await expect(abrir).toBeEnabled({ timeout: 15_000 })
+  await acionarBotao(abrir)
+  const folha = page.getByRole('dialog', { name: titulo, exact: true })
+  await expect(folha).toBeVisible()
+  return folha
+}
+
+/** Cria um projeto pela folha, com os campos que o teste preencher. */
+export async function criarProjeto(
+  page: Page,
+  nome: string,
+  preencher: (folha: Locator) => Promise<void> = async () => {},
+): Promise<void> {
+  if (new URL(page.url()).pathname !== '/projetos') await page.goto('/projetos')
+  const folha = await abrirFormulario(page, 'Novo projeto')
+  await folha.locator('#projeto-titulo').fill(nome)
+  await preencher(folha)
+  await enviarFolha(page, 'Criar projeto')
+  await expect(aviso(page)).toContainText('Projeto criado')
+}
+
+interface NovoLancamento {
+  tipo?: 'despesa' | 'receita'
+  valor: string
+  categoria: string
+  descricao: string
+  data?: string
+}
+
+/** Registra um lançamento pela folha de Finanças e espera ela fechar. */
+export async function registrarLancamento(page: Page, dados: NovoLancamento): Promise<void> {
+  const folha = await abrirFormulario(page, 'Novo lançamento')
+  if (dados.tipo) await folha.locator('#financas-tipo').selectOption(dados.tipo)
+  await folha.locator('#financas-valor').fill(dados.valor)
+  await folha.locator('#financas-categoria').fill(dados.categoria)
+  await folha.locator('#financas-descricao').fill(dados.descricao)
+  if (dados.data) await folha.locator('#financas-data').fill(dados.data)
+  await enviarFolha(page, 'Registrar lançamento')
+  await expect(aviso(page)).toContainText('Lançamento registrado.')
+}
+
+interface NovoHabito {
+  tipo?: 'numeric' | 'duration'
+  unidade?: string
+  meta?: string
+  rotina?: string
+  lembrete?: string
+}
+
+/** Cria um hábito que vale todos os dias, para valer hoje qualquer que seja o dia do teste. */
+export async function criarHabito(page: Page, nome: string, dados: NovoHabito = {}): Promise<void> {
+  const folha = await abrirFormulario(page, 'Novo hábito')
+  await folha.locator('#habito-nome').fill(nome)
+  if (dados.tipo) await folha.locator('#habito-tipo').selectOption(dados.tipo)
+  if (dados.unidade) await folha.locator('#habito-unidade').fill(dados.unidade)
+  if (dados.meta) await folha.locator('#habito-meta').fill(dados.meta)
+  for (const dia of ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'])
+    await folha.getByRole('checkbox', { name: dia }).check()
+  if (dados.rotina) await folha.locator('#habito-rotina').selectOption(dados.rotina)
+  if (dados.lembrete) await folha.locator('#habito-lembrete').fill(dados.lembrete)
+  await enviarFolha(page, 'Criar hábito')
+  await expect(aviso(page)).toContainText('Hábito criado.')
+  await expect(page.getByRole('button', { name: `Editar hábito ${nome}` })).toBeVisible()
+}
+
+/** Cria um livro ou estudo de violão pela folha de Prática. */
+export async function criarItemDePratica(
+  page: Page,
+  tipo: 'leitura' | 'violao',
+  titulo: string,
+  paginas = '',
+): Promise<void> {
+  const folha = await abrirFormulario(page, 'Novo item')
+  await folha.locator('#pratica-tipo').selectOption(tipo)
+  if (paginas) await folha.locator('#pratica-total').fill(paginas)
+  await folha.locator('#pratica-titulo').fill(titulo)
+  await enviarFolha(page, 'Criar item')
+  await expect(aviso(page)).toContainText('Item criado.')
+}
+
+interface NovaCandidatura {
+  empresa: string
+  vaga: string
+  etapa?: string
+  envio?: string
+  curriculo?: string
+}
+
+/** Cria uma candidatura pela folha de Carreira. */
+export async function criarCandidatura(page: Page, dados: NovaCandidatura): Promise<void> {
+  const folha = await abrirFormulario(page, 'Nova candidatura')
+  await folha.locator('#carreira-empresa').fill(dados.empresa)
+  await folha.locator('#carreira-vaga').fill(dados.vaga)
+  if (dados.etapa) await folha.locator('#carreira-etapa').selectOption(dados.etapa)
+  if (dados.envio) await folha.locator('#carreira-envio').fill(dados.envio)
+  if (dados.curriculo)
+    await folha.locator('#carreira-curriculo').selectOption({ label: dados.curriculo })
+  await enviarFolha(page, 'Criar candidatura')
+  await expect(aviso(page)).toContainText('Candidatura criada.')
+}
+
+/** Cria um espaço compartilhado, que já fica ativo. */
+export async function criarEspaco(page: Page, nome: string): Promise<void> {
+  await page.goto('/espacos')
+  const folha = await abrirFormulario(page, 'Novo espaço', 'Novo espaço compartilhado')
+  await folha.getByLabel('Nome do espaço').fill(nome)
+  await acionarBotao(folha.getByRole('button', { name: 'Criar espaço' }))
+  // Com a suíte completa, o emulador responde mais devagar: 5 s não bastam às vezes.
+  await expect(folha).toHaveCount(0, { timeout: 15_000 })
+  await expect(page.getByRole('status')).toHaveText(/Espaço criado/)
+}
+
+/** Preenche a folha de convite, já aberta, e devolve o link. */
+export async function enviarConvite(
+  page: Page,
+  email: string,
+  papel?: 'editor' | 'viewer',
+): Promise<string> {
+  const folha = page.getByRole('dialog', { name: /^Convidar para/ })
+  await folha.getByLabel('E-mail da pessoa').fill(email)
+  if (papel) await folha.getByLabel('Papel').selectOption(papel)
+  await acionarBotao(folha.getByRole('button', { name: 'Criar convite' }))
+  await expect(folha).toHaveCount(0, { timeout: 15_000 })
+  const link = page.getByLabel('Link do convite')
+  await expect(link).toHaveValue(/\/convite\/[A-Za-z0-9_-]{43}$/)
+  return link.inputValue()
+}
+
+/** Convida `outra` para o espaço ativo de `page` e aceita o convite com uma conta nova. */
+export async function convidar(page: Page, outra: Page, papel: 'editor' | 'viewer'): Promise<void> {
+  const email = uniqueEmail('convidado')
+  await page.goto('/espacos')
+  await acionarBotao(page.getByRole('button', { name: 'Convidar alguém' }))
+  const convite = await enviarConvite(page, email, papel)
+  await signUpAndEnter(outra, email)
+  await confirmEmail(outra, email)
+  await outra.goto(convite)
+  await outra.getByRole('button', { name: 'Já confirmei o e-mail' }).click()
+  await expect(outra.getByRole('status').first()).toBeVisible({ timeout: 15_000 })
 }

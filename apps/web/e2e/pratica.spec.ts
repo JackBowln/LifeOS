@@ -1,6 +1,17 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { novaMusica, responder, signUpAndEnter, uniqueEmail } from './fixtures'
+import {
+  abrirFormulario,
+  acaoDe,
+  acionarBotao,
+  aviso,
+  criarItemDePratica,
+  enviarFolha,
+  novaMusica,
+  responder,
+  signUpAndEnter,
+  uniqueEmail,
+} from './fixtures'
 
 test.describe('Fase 5: prática de leitura e violão', () => {
   test.beforeEach(async ({ page }) => {
@@ -10,11 +21,10 @@ test.describe('Fase 5: prática de leitura e violão', () => {
   })
 
   test('livro: páginas somam no progresso; violão: minutos entram no resumo', async ({ page }) => {
-    await page.locator('#pratica-tipo').selectOption('leitura')
-    await page.locator('#pratica-total').fill('200')
-    await page.locator('#pratica-titulo').fill('Dom Casmurro')
-    await page.getByRole('button', { name: 'Criar item' }).click()
-    await expect(page.getByText('Item criado.')).toBeVisible()
+    // Sem formulário aberto; com um item, a sessão do dia fica na página (LIFE-103).
+    await expect(page.locator('main form')).toHaveCount(0)
+    await criarItemDePratica(page, 'leitura', 'Dom Casmurro', '200')
+    await expect(page.locator('main form')).toHaveCount(1)
 
     await page.locator('#pratica-item').selectOption({ label: 'Dom Casmurro (Leitura)' })
     await page.locator('#pratica-minutos').fill('40')
@@ -23,10 +33,7 @@ test.describe('Fase 5: prática de leitura e violão', () => {
     await expect(page.getByText('Sessão registrada.')).toBeVisible()
     await expect(page.getByText('50 de 200 páginas (25%)')).toBeVisible()
 
-    await page.locator('#pratica-tipo').selectOption('violao')
-    await page.locator('#pratica-titulo').fill('Bossa em Sol')
-    await page.getByRole('button', { name: 'Criar item' }).click()
-    await expect(page.getByText('Item criado.')).toBeVisible()
+    await criarItemDePratica(page, 'violao', 'Bossa em Sol')
 
     await page.locator('#pratica-item').selectOption({ label: 'Bossa em Sol (Violão)' })
     await page.locator('#pratica-minutos').fill('30')
@@ -42,10 +49,7 @@ test.describe('Fase 5: prática de leitura e violão', () => {
   })
 
   test('excluir uma sessão a tira do progresso; arquivar e reativar o item', async ({ page }) => {
-    await page.locator('#pratica-titulo').fill('Escala de Dó')
-    await page.locator('#pratica-tipo').selectOption('violao')
-    await page.getByRole('button', { name: 'Criar item' }).click()
-    await expect(page.getByText('Item criado.')).toBeVisible()
+    await criarItemDePratica(page, 'violao', 'Escala de Dó')
 
     await page.locator('#pratica-item').selectOption({ label: 'Escala de Dó (Violão)' })
     await page.locator('#pratica-minutos').fill('15')
@@ -57,7 +61,7 @@ test.describe('Fase 5: prática de leitura e violão', () => {
     await expect(page.getByText('Sessão de Escala de Dó excluída.')).toBeVisible()
     await expect(page.getByText('0 min em 0 sessões')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Arquivar Escala de Dó' }).click()
+    await acaoDe(page, 'Escala de Dó', 'Arquivar')
     await expect(page.getByText('Escala de Dó foi arquivado.')).toBeVisible()
     await page.getByRole('button', { name: 'Arquivados' }).click()
     await expect(page.getByRole('button', { name: 'Reativar Escala de Dó' })).toBeVisible()
@@ -65,31 +69,37 @@ test.describe('Fase 5: prática de leitura e violão', () => {
 
   test('meta semanal, gráfico e música do repertório (LIFE-37)', async ({ page }) => {
     const violao = page.getByRole('group', { name: 'Violão', exact: true })
-    const meta = violao.getByLabel('Meta por semana, em minutos')
+    const folhaDaMeta = (verbo: string) =>
+      abrirFormulario(page, `${verbo} meta de Violão`, 'Meta de Violão')
+    const campo = 'Meta por semana, em minutos'
     const semanas = violao.getByRole('list', { name: 'Minutos por semana' }).getByRole('listitem')
     await expect(semanas).toHaveCount(8)
     await expect(violao.getByText('0 min nesta semana, sem meta definida.')).toBeVisible()
-    await meta.fill('0')
-    await violao.getByRole('button', { name: 'Salvar meta' }).click()
-    await expect(violao.getByRole('alert')).toHaveText('Use pelo menos 1 minuto')
-    await meta.fill('60')
-    await violao.getByRole('button', { name: 'Salvar meta' }).click()
-    await expect(violao.getByText('Meta salva.')).toBeVisible()
+    let folha = await folhaDaMeta('Definir')
+    await folha.getByLabel(campo).fill('0')
+    await acionarBotao(folha.getByRole('button', { name: 'Salvar meta' }))
+    await expect(folha.getByRole('alert')).toHaveText('Use pelo menos 1 minuto')
+    await folha.getByLabel(campo).fill('60')
+    await enviarFolha(page, 'Salvar meta')
+    await expect(aviso(page)).toContainText('Meta salva.')
     await expect(violao.getByText('0 de 60 min nesta semana: faltam 60 min.')).toBeVisible()
 
     // Sem música guardada, a tela diz onde guardar.
-    await page.locator('#pratica-tipo').selectOption('violao')
-    await page.getByRole('link', { name: 'Música', exact: true }).last().click()
+    folha = await abrirFormulario(page, 'Novo item')
+    await folha.locator('#pratica-tipo').selectOption('violao')
+    await folha.getByRole('link', { name: 'Música', exact: true }).click()
+    await responder(page, 'Descartar')
     await novaMusica(page, 'Barco de papel')
 
     // Recarregar traz a meta da conta, e a música preenche o título.
     await page.goto('/pratica')
-    await expect(meta).toHaveValue('60')
+    await expect(violao.getByText('0 de 60 min nesta semana: faltam 60 min.')).toBeVisible()
+    await abrirFormulario(page, 'Novo item')
     await page.locator('#pratica-tipo').selectOption('violao')
     await page.getByLabel('Música (opcional)').selectOption({ label: 'Barco de papel' })
     await expect(page.locator('#pratica-titulo')).toHaveValue('Barco de papel')
-    await page.getByRole('button', { name: 'Criar item' }).click()
-    await expect(page.getByText('Item criado.')).toBeVisible()
+    await enviarFolha(page, 'Criar item')
+    await expect(aviso(page)).toContainText('Item criado.')
 
     for (const [minutes, text] of [
       ['40', '40 de 60 min nesta semana: faltam 20 min.'],
@@ -131,8 +141,10 @@ test.describe('Fase 5: prática de leitura e violão', () => {
     await expect(page.getByText('65 min em 2 sessões')).toBeVisible()
 
     // Campo vazio remove a meta.
-    await meta.fill('')
-    await violao.getByRole('button', { name: 'Salvar meta' }).click()
+    folha = await folhaDaMeta('Mudar')
+    await expect(folha.getByLabel(campo)).toHaveValue('60')
+    await folha.getByLabel(campo).fill('')
+    await enviarFolha(page, 'Salvar meta')
     await expect(violao.getByText('65 min nesta semana, sem meta definida.')).toBeVisible()
   })
 })

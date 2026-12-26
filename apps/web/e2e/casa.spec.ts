@@ -2,6 +2,8 @@ import { join } from 'node:path'
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import {
+  criarEspaco,
+  enviarConvite,
   abrirAbaDaCasa,
   abrirColecao,
   abrirFoto,
@@ -784,10 +786,7 @@ test('Casa: morador se vincula por convite, e desfazer preserva os saldos (LIFE-
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const convidado = uniqueEmail('morador')
   await signUpAndEnter(page, uniqueEmail('dono-casa'))
-  await page.goto('/espacos')
-  await page.getByLabel('Nome do espaço').fill('Casa vinculada')
-  await acionarBotao(page.getByRole('button', { name: 'Criar espaço', exact: true }))
-  await expect(page.getByRole('status')).toHaveText(/Espaço criado/, { timeout: 15_000 })
+  await criarEspaco(page, 'Casa vinculada')
 
   await abrirCasa(page)
   await adicionarPessoas(page, ['Ana', 'Bruno', 'Clara'])
@@ -820,10 +819,7 @@ test('Casa: morador se vincula por convite, e desfazer preserva os saldos (LIFE-
     .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
     .analyze()
   expect(acessivel.violations, 'violações em /espacos').toEqual([])
-  await page.getByLabel('E-mail da pessoa').fill(convidado)
-  await acionarBotao(page.getByRole('button', { name: 'Criar convite', exact: true }))
-  await expect(page.getByLabel('Link do convite')).toHaveValue(/convite/, { timeout: 15_000 })
-  const convite = await page.getByLabel('Link do convite').inputValue()
+  const convite = await enviarConvite(page, convidado)
 
   const outro = await browser.newContext()
   const morador = await outro.newPage()
@@ -859,24 +855,14 @@ test('Casa: morador se vincula por convite, e desfazer preserva os saldos (LIFE-
 async function casaComLeitor(page: Page, browser: Browser): Promise<Page> {
   const convidado = uniqueEmail('leitor-casa')
   await signUpAndEnter(page, uniqueEmail('dono-casa'))
-  await page.goto('/espacos')
-  await page.getByLabel('Nome do espaço').fill('Casa com leitor')
-  await acionarBotao(page.getByRole('button', { name: 'Criar espaço', exact: true }))
-  await expect(page.getByRole('status')).toHaveText(/Espaço criado/, {
-    timeout: 15_000,
-  })
+  await criarEspaco(page, 'Casa com leitor')
   await abrirCasa(page)
   await adicionarPessoas(page, ['Ana', 'Bruno'])
   const pessoas = page.getByRole('region', { name: 'Pessoas' })
   await acionarBotao(pessoas.getByRole('button', { name: /Sou eu.*Ana/ }))
   await expect(pessoas.getByText('Você')).toBeVisible({ timeout: 15_000 })
   await pessoas.getByRole('link', { name: 'Convidar Bruno' }).click()
-  await page.getByLabel('E-mail da pessoa').fill(convidado)
-  await acionarBotao(page.getByRole('button', { name: 'Criar convite', exact: true }))
-  await expect(page.getByLabel('Link do convite')).toHaveValue(/convite/, {
-    timeout: 15_000,
-  })
-  const convite = await page.getByLabel('Link do convite').inputValue()
+  const convite = await enviarConvite(page, convidado)
 
   const morador = await (await browser.newContext()).newPage()
   await signUpAndEnter(morador, convidado)

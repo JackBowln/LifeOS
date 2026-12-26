@@ -1,6 +1,19 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { organizarHoje, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+import {
+  abrirFormulario,
+  acaoDe,
+  acionarBotao,
+  aviso,
+  criarEspaco,
+  enviarFolha,
+  organizarHoje,
+  registrarLancamento,
+  responder,
+  signUpAndEnter,
+  todayLisbon,
+  uniqueEmail,
+} from './fixtures'
 
 test.describe('Fase 6: finanças pessoais', () => {
   test.beforeEach(async ({ page }) => {
@@ -13,24 +26,27 @@ test.describe('Fase 6: finanças pessoais', () => {
     const summary = page.getByRole('region', { name: 'Resumo do mês' })
     const saldo = summary.locator('dl > div').filter({ hasText: 'Saldo' })
 
-    await page.locator('#financas-tipo').selectOption('receita')
-    await page.locator('#financas-valor').fill('1500,00')
-    await page.locator('#financas-categoria').fill('Salário')
-    await page.locator('#financas-descricao').fill('Freela')
-    await page.getByRole('button', { name: 'Registrar lançamento' }).click()
-    await expect(page.getByText('Lançamento registrado.', { exact: true })).toBeVisible()
+    // Abre pelo resumo, sem formulário aberto (LIFE-103).
+    await expect(summary).toBeVisible()
+    await expect(page.locator('main form')).toHaveCount(0)
+    await registrarLancamento(page, {
+      tipo: 'receita',
+      valor: '1500,00',
+      categoria: 'Salário',
+      descricao: 'Freela',
+    })
 
-    await page.locator('#financas-tipo').selectOption('despesa')
-    await page.locator('#financas-valor').fill('250,50')
-    await page.locator('#financas-categoria').fill('Moradia')
-    await page.locator('#financas-descricao').fill('Aluguel')
-    await page.getByRole('button', { name: 'Registrar lançamento' }).click()
-    await expect(page.getByText('Lançamento registrado.', { exact: true })).toBeVisible()
+    await registrarLancamento(page, {
+      tipo: 'despesa',
+      valor: '250,50',
+      categoria: 'Moradia',
+      descricao: 'Aluguel',
+    })
 
     await expect(saldo.locator('dd', { hasText: /1\.249,50/ })).toBeVisible()
     await expect(summary.locator('dd', { hasText: /250,50/ })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Mover para lixeira: Aluguel' }).click()
+    await acaoDe(page, 'Aluguel', 'Mover para lixeira')
     await expect(page.getByText('Aluguel movido para a lixeira.')).toBeVisible()
     await expect(saldo.locator('dd', { hasText: /1\.500,00/ })).toBeVisible()
 
@@ -46,9 +62,10 @@ test.describe('Fase 6: finanças pessoais', () => {
   })
 
   test('valor inválido não grava', async ({ page }) => {
-    await page.locator('#financas-valor').fill('1,234')
-    await page.getByRole('button', { name: 'Registrar lançamento' }).click()
-    await expect(page.getByText('Informe o valor, por exemplo 25,90.')).toBeVisible()
+    const folha = await abrirFormulario(page, 'Novo lançamento')
+    await folha.locator('#financas-valor').fill('1,234')
+    await acionarBotao(folha.getByRole('button', { name: 'Registrar lançamento' }))
+    await expect(folha.getByRole('alert')).toHaveText('Informe o valor, por exemplo 25,90.')
     await expect(page.getByText('Lançamento registrado.', { exact: true })).toHaveCount(0)
   })
 
@@ -56,25 +73,25 @@ test.describe('Fase 6: finanças pessoais', () => {
     const summary = page.getByRole('region', { name: 'Resumo do mês' })
     const despesas = summary.locator('dl > div').filter({ hasText: 'Despesas' })
 
-    await page.locator('#financas-tipo').selectOption('despesa')
-    await page.locator('#financas-valor').fill('250,50')
-    await page.locator('#financas-categoria').fill('Moradia')
-    await page.locator('#financas-descricao').fill('Aluguel')
-    await page.getByRole('button', { name: 'Registrar lançamento' }).click()
-    await expect(page.getByText('Lançamento registrado.', { exact: true })).toBeVisible()
+    await registrarLancamento(page, {
+      tipo: 'despesa',
+      valor: '250,50',
+      categoria: 'Moradia',
+      descricao: 'Aluguel',
+    })
 
     await page.getByRole('button', { name: 'Editar: Aluguel' }).click()
     await expect(page.locator('#financas-valor')).toHaveValue('250,50')
     await page.locator('#financas-valor').fill('300,00')
-    await page.getByRole('button', { name: 'Cancelar edição' }).click()
+    await acionarBotao(page.getByRole('button', { name: 'Cancelar', exact: true }))
+    await responder(page, 'Descartar')
     await expect(despesas.locator('dd', { hasText: /250,50/ })).toBeVisible()
 
     await page.getByRole('button', { name: 'Editar: Aluguel' }).click()
     await page.locator('#financas-valor').fill('300,00')
-    await page.getByRole('button', { name: 'Salvar alterações' }).click()
-    await expect(page.getByText('Lançamento atualizado.', { exact: true })).toBeVisible()
+    await enviarFolha(page, 'Salvar alterações')
+    await expect(aviso(page)).toContainText('Lançamento atualizado.')
     await expect(despesas.locator('dd', { hasText: /300,00/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Registrar lançamento' })).toBeVisible()
   })
 
   test('orçamento por categoria: gráficos, aviso perto e acima do limite e na central (LIFE-38)', async ({
@@ -83,23 +100,24 @@ test.describe('Fase 6: finanças pessoais', () => {
     const orcamentos = page.getByRole('region', { name: /Orçamentos de/ })
     const resumo = page.getByRole('region', { name: 'Resumo do mês' })
     const salvarLimite = async (categoria: string, valor: string) => {
-      await orcamentos.getByLabel('Categoria do orçamento').fill(categoria)
-      await orcamentos.getByLabel(/Limite por mês \(/).fill(valor)
-      await orcamentos.getByRole('button', { name: 'Salvar orçamento' }).click()
+      const folha = await abrirFormulario(page, 'Novo orçamento')
+      await folha.getByLabel('Categoria do orçamento').fill(categoria)
+      await folha.getByLabel(/Limite por mês \(/).fill(valor)
+      await enviarFolha(page, 'Salvar orçamento')
     }
     const gastar = async (categoria: string, valor: string) => {
-      await page.locator('#financas-valor').fill(valor)
-      await page.locator('#financas-categoria').fill(categoria)
-      await page.locator('#financas-descricao').fill('Compra')
-      await page.getByRole('button', { name: 'Registrar lançamento' }).click()
-      await expect(page.locator('#financas-descricao')).toHaveValue('')
+      await registrarLancamento(page, { valor, categoria, descricao: 'Compra' })
     }
 
     await expect(orcamentos.getByText('Nenhum orçamento ainda.')).toBeVisible()
-    await salvarLimite('Alimentação', 'abc')
-    await expect(orcamentos.getByRole('alert')).toContainText('Informe o limite por mês')
-    await salvarLimite('Alimentação', '100')
-    await expect(orcamentos.getByRole('status')).toHaveText('Orçamento de Alimentação salvo.')
+    const folha = await abrirFormulario(page, 'Novo orçamento')
+    await folha.getByLabel('Categoria do orçamento').fill('Alimentação')
+    await folha.getByLabel(/Limite por mês \(/).fill('abc')
+    await acionarBotao(folha.getByRole('button', { name: 'Salvar orçamento' }))
+    await expect(folha.getByRole('alert')).toContainText('Informe o limite por mês')
+    await folha.getByLabel(/Limite por mês \(/).fill('100')
+    await enviarFolha(page, 'Salvar orçamento')
+    await expect(aviso(page)).toContainText('Orçamento de Alimentação salvo.')
     await expect(orcamentos.getByText(/^Restam .*100,00/)).toBeVisible()
 
     await gastar('alimentacao', '85,00')
@@ -118,6 +136,10 @@ test.describe('Fase 6: finanças pessoais', () => {
       expect(results.violations, tela).toEqual([])
     }
     await axe('/financas com gráficos')
+    await acionarBotao(orcamentos.getByRole('button', { name: 'Editar orçamento de Alimentação' }))
+    await expect(page.getByLabel(/Limite por mês \(/)).toHaveValue('100,00')
+    await axe('folha de orçamento')
+    await acionarBotao(page.getByRole('button', { name: 'Cancelar', exact: true }))
     if (process.env.CAPTURA)
       await page.screenshot({
         path: `${process.env.CAPTURA}/l38-${test.info().project.name}.png`,
@@ -126,11 +148,11 @@ test.describe('Fase 6: finanças pessoais', () => {
 
     await page.goto('/automacoes')
     const central = page.getByRole('region', { name: 'Central de avisos' })
-    const aviso = central.getByRole('listitem').filter({ hasText: 'Alimentação' })
-    await expect(aviso).toContainText('Passou do limite do mês (120%)')
+    const alerta = central.getByRole('listitem').filter({ hasText: 'Alimentação' })
+    await expect(alerta).toContainText('Passou do limite do mês (120%)')
     await expect(central).not.toContainText('120,00')
     await axe('/automacoes com aviso')
-    await aviso.getByRole('link', { name: 'Abrir' }).click()
+    await alerta.getByRole('link', { name: 'Abrir' }).click()
 
     // Mesma categoria com outra grafia troca o limite; depois de removido, dá para criar de novo.
     await salvarLimite('ALIMENTACAO', '200')
@@ -154,14 +176,7 @@ test.describe('Fase 6: finanças pessoais', () => {
       ['despesa', '999,00', 'Viagem', 'Passagem', mesPassado],
     ] as const
     for (const [tipo, valor, categoria, descricao, data] of lancamentos) {
-      await page.locator('#financas-tipo').selectOption(tipo)
-      await page.locator('#financas-valor').fill(valor)
-      await page.locator('#financas-categoria').fill(categoria)
-      await page.locator('#financas-descricao').fill(descricao)
-      await page.locator('#financas-data').fill(data)
-      await page.getByRole('button', { name: 'Registrar lançamento' }).click()
-      // O formulário só esvazia quando a gravação termina.
-      await expect(page.locator('#financas-descricao')).toHaveValue('')
+      await registrarLancamento(page, { tipo, valor, categoria, descricao, data })
     }
 
     await page.goto('/hoje')
@@ -176,10 +191,7 @@ test.describe('Fase 6: finanças pessoais', () => {
     await page.locator('#financas-mes').fill(mesPassado.slice(0, 7))
     await expect(page.getByRole('button', { name: 'Editar: Passagem' })).toBeVisible()
 
-    await page.goto('/espacos')
-    await page.getByLabel('Nome do espaço').fill('Casa dividida')
-    await page.getByRole('button', { name: 'Criar espaço', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Espaço criado/, { timeout: 15_000 })
+    await criarEspaco(page, 'Casa dividida')
     // Criar o espaço já o torna ativo.
     await page.goto('/hoje')
     await expect(total).toContainText('Valor oculto')

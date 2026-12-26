@@ -72,7 +72,7 @@ test.describe('Fase 3: avisos, planejamento e ICS', () => {
   })
 
   test('configurações mostram o estado real das integrações', async ({ page }) => {
-    await page.goto('/configuracoes')
+    await page.goto('/configuracoes?grupo=conexoes')
     const section = page.getByRole('region', { name: 'Serviços disponíveis' })
     await expect(section.getByText('Arquivo ICS (exportar e importar)')).toBeVisible()
     await expect(section.getByText('Disponível').first()).toBeVisible()

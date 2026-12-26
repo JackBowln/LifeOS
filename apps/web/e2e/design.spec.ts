@@ -2,13 +2,22 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   abrirColecao,
+  abrirFormulario,
   abrirNovoItem,
+  acaoDe,
   acionarBotao,
   criarColecao,
+  criarEspaco,
+  criarProjeto,
   criarTarefa,
   enviarFolha,
+  fecharFolha,
   novaMusica,
   novaNota,
+  registrarLancamento,
+  criarCandidatura,
+  criarHabito,
+  criarItemDePratica,
   signUpAndEnter,
   todayLisbon,
   uniqueEmail,
@@ -115,6 +124,28 @@ async function conferir(page: Page, tela: string): Promise<void> {
   if (original) await page.setViewportSize(original)
 }
 
+/** Folha aberta: sem violações nos dois temas e sem campo fora da tela (LIFE-103). */
+async function conferirFolha(page: Page, tela: string): Promise<void> {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await usarTema(page, colorScheme)
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(violations, `violações na folha ${tela}, tema ${colorScheme}`).toEqual([])
+    await capturar(page, `folha ${tela}`, colorScheme)
+  }
+  expect(await foraDaTela(page), `fora da tela na folha ${tela}`).toEqual([])
+}
+
+/** Com um registro, a tela não passa de três alturas de celular (LIFE-103). */
+async function alturaNoCelular(page: Page, tela: string): Promise<void> {
+  const original = page.viewportSize()
+  await page.setViewportSize({ width: 393, height: 851 })
+  const telas = await page.evaluate(() => document.documentElement.scrollHeight / 851)
+  expect(telas, `altura de ${tela} em telas de celular`).toBeLessThanOrEqual(3)
+  if (original) await page.setViewportSize(original)
+}
+
 /** O espaço demora um instante a ficar pronto; até lá os botões de gravar ficam desabilitados. */
 async function acionar(alvo: Locator): Promise<void> {
   await expect(alvo).toBeEnabled({ timeout: 15_000 })
@@ -161,10 +192,14 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
       '/automacoes',
       '/espacos',
       '/configuracoes',
+      ...['conta', 'aparencia', 'navegacao', 'regiao', 'conexoes', 'sem-conexao', 'atalhos'].map(
+        (grupo) => `/configuracoes?grupo=${grupo}`,
+      ),
       '/estudos',
     ]) {
       await abrir(page, path)
       await conferir(page, path)
+      if (path.startsWith('/configuracoes')) await alturaNoCelular(page, path)
     }
   })
 
@@ -177,12 +212,15 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
     await conferir(page, 'caixa de entrada')
 
     await abrir(page, '/projetos')
-    await page.locator('#projeto-titulo').fill('Férias de julho')
-    await page.locator('#projeto-modelo').selectOption('viagem')
-    await page.locator('#projeto-inicio').fill(todayLisbon(-3))
-    await page.locator('#projeto-prazo').fill(todayLisbon(10))
-    await acionar(page.getByRole('button', { name: 'Criar projeto', exact: true }))
-    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
+    await criarProjeto(page, 'Férias de julho', async (folha) => {
+      await folha.locator('#projeto-inicio').fill(todayLisbon(-3))
+      await folha.locator('#projeto-prazo').fill(todayLisbon(10))
+      await conferirFolha(page, 'novo projeto')
+    })
+    await acaoDe(page, 'Projetos', 'Meus modelos')
+    await conferirFolha(page, 'modelos de projeto')
+    await fecharFolha(page)
+    await alturaNoCelular(page, 'projetos')
     const visoes = page.getByRole('tablist', { name: 'Visões de projetos' }).getByRole('tab')
     for (const nome of await visoes.allInnerTexts()) {
       await acionar(visoes.filter({ hasText: nome.trim() }))
@@ -200,38 +238,68 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
   test('hábitos, prática, carreira e foco com dados', async ({ page }) => {
     test.setTimeout(90_000)
     await abrir(page, '/habitos')
-    await page.locator('#habito-nome').fill('Ler')
-    for (const dia of ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'])
-      await page.getByRole('checkbox', { name: dia }).check()
-    await acionar(page.getByRole('button', { name: 'Criar hábito' }))
-    await expect(page.getByText('Hábito criado.')).toBeVisible()
-    await acionar(page.getByRole('button', { name: /^Editar .*Ler/ }))
+    await abrirFormulario(page, 'Novo hábito')
+    await conferirFolha(page, 'hábito')
+    await fecharFolha(page, 'Cancelar')
+    await criarHabito(page, 'Ler', { tipo: 'numeric', unidade: 'páginas', meta: '10' })
     await conferir(page, 'hábitos')
+    await alturaNoCelular(page, 'hábitos')
 
     await abrir(page, '/pratica')
-    await page.locator('#pratica-titulo').fill('Dom Casmurro')
-    await acionar(page.getByRole('button', { name: 'Criar item' }))
-    await expect(page.getByText('Item criado.')).toBeVisible()
+    await abrirFormulario(page, 'Novo item')
+    await conferirFolha(page, 'item-de-prática')
+    await fecharFolha(page, 'Cancelar')
+    await criarItemDePratica(page, 'leitura', 'Dom Casmurro')
     await page.locator('#pratica-item').selectOption({ index: 1 })
     await page.locator('#pratica-minutos').fill('40')
     await acionar(page.getByRole('button', { name: 'Registrar sessão' }))
     await expect(page.getByText('Sessão registrada.')).toBeVisible()
     await conferir(page, 'prática')
+    await alturaNoCelular(page, 'prática')
 
     await abrir(page, '/carreira')
-    await page.locator('#carreira-empresa').fill('Acme')
-    await page.locator('#carreira-vaga').fill('Dev frontend')
-    await page.locator('#carreira-etapa').selectOption('aplicada')
-    await page.locator('#carreira-envio').fill(todayLisbon(-10))
-    await acionar(page.getByRole('button', { name: 'Criar candidatura' }))
-    await expect(page.getByText('Candidatura criada.')).toBeVisible()
+    await abrirFormulario(page, 'Nova candidatura')
+    await conferirFolha(page, 'candidatura')
+    await fecharFolha(page, 'Cancelar')
+    await criarCandidatura(page, {
+      empresa: 'Acme',
+      vaga: 'Dev frontend',
+      etapa: 'aplicada',
+      envio: todayLisbon(-10),
+    })
     await conferir(page, 'carreira')
+    await alturaNoCelular(page, 'carreira')
+    for (const [aba, botao] of [
+      ['Entrevistas', 'Agendar entrevista'],
+      ['Currículos', 'Novo currículo'],
+    ] as const) {
+      await page.getByRole('tab', { name: aba }).click()
+      await conferir(page, `carreira-${aba}`)
+      await abrirFormulario(page, botao)
+      await conferirFolha(page, aba)
+      await fecharFolha(page, 'Cancelar')
+    }
+
+    await abrir(page, '/estudos')
+    let folha = await abrirFormulario(page, 'Novo curso')
+    await conferirFolha(page, 'curso')
+    await folha.locator('#estudos-nome').fill('Estatística')
+    await enviarFolha(page, 'Criar curso')
+    await acionar(page.getByRole('button', { name: 'Etapas do curso Estatística' }))
+    folha = await abrirFormulario(page, 'Nova etapa de Estatística', 'Nova etapa')
+    await conferirFolha(page, 'etapa')
+    await folha.getByLabel('O que é').fill('Prova 1')
+    await enviarFolha(page, 'Adicionar etapa')
+    await expect(page.getByText('0 de 1 etapas')).toBeVisible()
+    await conferir(page, 'estudos')
+    await alturaNoCelular(page, 'estudos')
 
     await abrir(page, '/foco')
     await page.locator('#foco-assunto').fill('Relatório')
     await acionar(page.getByRole('button', { name: 'Iniciar foco' }))
     await expect(page.getByLabel('Tempo restante')).toBeVisible()
     await conferir(page, 'foco')
+    await alturaNoCelular(page, 'foco')
   })
 
   test('documentos, avisos, finanças, coleções e Casa com dados', async ({ page }) => {
@@ -243,19 +311,23 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
     await acionar(page.getByRole('button', { name: 'Cadastrar documento' }))
     await expect(page.getByText('Documento cadastrado.')).toBeVisible()
     await conferir(page, 'documentos')
+    await alturaNoCelular(page, 'documentos')
 
     await abrir(page, '/automacoes')
     await expect(page.getByRole('region', { name: /Documentos vencidos/ })).toBeVisible()
     await conferir(page, 'avisos')
 
     await abrir(page, '/financas')
-    await page.locator('#financas-tipo').selectOption('despesa')
-    await page.locator('#financas-valor').fill('1250,50')
-    await page.locator('#financas-categoria').fill('Moradia')
-    await page.locator('#financas-descricao').fill('Aluguel')
-    await acionar(page.getByRole('button', { name: 'Registrar lançamento' }))
-    await expect(page.getByText('Lançamento registrado.', { exact: true })).toBeVisible()
+    await abrirFormulario(page, 'Novo lançamento')
+    await conferirFolha(page, 'lançamento')
+    await fecharFolha(page, 'Cancelar')
+    await registrarLancamento(page, {
+      valor: '1250,50',
+      categoria: 'Moradia',
+      descricao: 'Aluguel',
+    })
     await conferir(page, 'finanças')
+    await alturaNoCelular(page, 'finanças')
 
     await abrir(page, '/colecoes')
     await criarColecao(page, 'Livros')
@@ -311,22 +383,50 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
     await conferir(page, 'diário')
 
     await abrir(page, '/viagens')
-    const editor = page.getByRole('region', { name: /^(Nova|Editar) viagem$/ })
-    await editor.getByLabel('Nome da viagem').fill('Fim de ano no Porto')
-    await editor.getByLabel('Ida').fill(todayLisbon(5))
-    await editor.getByLabel(/^Volta/).fill(todayLisbon(7))
-    await acionar(editor.getByRole('button', { name: 'Criar viagem' }))
+    let folha = await abrirFormulario(page, 'Nova viagem')
+    await conferirFolha(page, 'viagem')
+    await folha.getByLabel('Nome da viagem').fill('Fim de ano no Porto')
+    await folha.getByLabel('Ida').fill(todayLisbon(5))
+    await folha.getByLabel(/^Volta/).fill(todayLisbon(7))
+    await enviarFolha(page, 'Criar viagem')
     await acionar(page.getByRole('button', { name: 'Roteiro de Fim de ano no Porto' }))
-    await expect(page.getByLabel('O que está planejado')).toBeVisible()
+    folha = await abrirFormulario(
+      page,
+      'Novo item no roteiro de Fim de ano no Porto',
+      'Novo item do roteiro',
+    )
+    await conferirFolha(page, 'item do roteiro')
+    await folha.getByLabel('O que está planejado').fill('Ribeira')
+    await enviarFolha(page, 'Adicionar ao roteiro')
+    await expect(page.getByText('Ribeira')).toBeVisible()
+    await alturaNoCelular(page, 'viagens')
     await conferir(page, 'viagem com roteiro')
 
     await abrir(page, '/mapas-mentais')
-    await page.getByLabel('Nome do novo mapa').fill('Reforma')
-    await acionar(page.getByRole('button', { name: 'Criar mapa' }))
+    folha = await abrirFormulario(page, 'Novo mapa')
+    await conferirFolha(page, 'mapa')
+    await folha.getByLabel('Nome do novo mapa').fill('Reforma')
+    await enviarFolha(page, 'Criar mapa')
     await page.getByLabel('Nova ideia', { exact: true }).fill('Cozinha')
     await page.getByLabel('Nova ideia', { exact: true }).press('Enter')
     await expect(page.getByRole('button', { name: 'Cozinha', exact: true })).toBeVisible()
     await conferir(page, 'mapa aberto')
+    await abrir(page, '/mapas-mentais')
+    await expect(page.getByText('Reforma').first()).toBeVisible()
+    await alturaNoCelular(page, 'mapas mentais')
+
+    await abrir(page, '/folgas')
+    folha = await abrirFormulario(page, 'Registrar período')
+    await conferirFolha(page, 'período')
+    await folha.getByLabel('Seu nome neste espaço').fill('Ana')
+    await folha.getByLabel('Primeiro dia').fill(todayLisbon())
+    await enviarFolha(page, 'Registrar')
+    await conferir(page, 'folgas com dados')
+    await alturaNoCelular(page, 'folgas')
+    await acaoDe(page, 'Folgas', 'Importar de texto ou planilha')
+    await expect(page.getByRole('dialog', { name: 'Importar folgas' })).toBeVisible()
+    await conferirFolha(page, 'importar folgas')
+    await fecharFolha(page, 'Cancelar')
 
     await abrir(page, '/musica')
     await novaMusica(page, 'Canção de teste')
@@ -342,5 +442,16 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
     await abrir(page, '/hoje')
     await expect(page.getByText('Comprar tinta para a sala')).toBeVisible()
     await conferir(page, 'hoje com dados')
+
+    // Por último: criar o espaço o torna ativo.
+    await criarEspaco(page, 'Família')
+    await conferir(page, 'espaço ativo')
+    await abrirFormulario(page, 'Convidar alguém', /^Convidar para/)
+    await conferirFolha(page, 'convite')
+    await fecharFolha(page, 'Cancelar')
+    await abrirFormulario(page, 'Novo espaço', 'Novo espaço compartilhado')
+    await conferirFolha(page, 'espaço')
+    await fecharFolha(page, 'Cancelar')
+    await alturaNoCelular(page, 'espaços')
   })
 })

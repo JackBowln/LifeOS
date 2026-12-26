@@ -27,7 +27,7 @@ test.describe('Fase 5: rotas de retorno das conexões', () => {
   })
 
   test('configurações oferece a conexão de cada conta externa', async ({ page }) => {
-    await page.goto('/configuracoes')
+    await page.goto('/configuracoes?grupo=conexoes')
     await expect(page.getByRole('button', { name: 'Conectar Spotify' })).toBeVisible()
     await expect(page.getByText('Last.fm')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Conectar Discogs' })).toBeVisible()
@@ -93,7 +93,7 @@ test.describe('Configurações: contas conectadas (LIFE-5)', () => {
       scopes: READ,
       lastSuccessAt: '2026-12-20T12:30:00.000Z',
     })
-    await page.goto('/configuracoes')
+    await page.goto('/configuracoes?grupo=conexoes')
     await expect(card(page, 'spotify').getByText('Conectada', { exact: true })).toBeVisible()
     await expect(card(page, 'spotify').getByText('20/12/2026, 12:30')).toBeVisible()
     await expect(card(page, 'listenbrainz').getByText('Não conectada')).toBeVisible()
@@ -125,7 +125,7 @@ test.describe('Configurações: contas conectadas (LIFE-5)', () => {
       { lastError: { code: 'reauth', at: '2026-12-21T08:00:00.000Z' } },
     ]) {
       await seedConnection(page, email, 'spotify', { scopes: READ, ...state })
-      await page.goto('/configuracoes')
+      await page.goto('/configuracoes?grupo=conexoes')
       await page.reload()
       await expect(spotify.getByText('Precisa de atenção')).toBeVisible()
       await expect(spotify.getByRole('alert')).toContainText('expirou ou foi recusada')
@@ -171,7 +171,7 @@ test.describe('Configurações: contas conectadas (LIFE-5)', () => {
         account: 'bia',
       }
     })
-    await page.goto('/configuracoes')
+    await page.goto('/configuracoes?grupo=conexoes')
     await expect(listenbrainz.getByRole('alert')).toContainText('não respondeu')
     await listenbrainz.getByRole('button', { name: /Tentar de novo/ }).click()
     await expect(listenbrainz.getByText('22/12/2026, 10:00')).toBeVisible()

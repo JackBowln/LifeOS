@@ -3,8 +3,13 @@ import AxeBuilder from '@axe-core/playwright'
 import {
   abrirTarefa,
   acaoDaTarefa,
+  acaoDe,
+  acionarBotao,
   aviso,
+  criarProjeto,
   criarTarefa,
+  enviarFolha,
+  fecharFolha,
   fecharTarefa,
   responder,
   signUpAndEnter,
@@ -134,11 +139,10 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   })
 
   test('projeto a partir de modelo cria as tarefas em "A fazer"', async ({ page }) => {
-    await page.goto('/projetos')
-    await page.locator('#projeto-titulo').fill('Férias de julho')
-    await page.locator('#projeto-modelo').selectOption('viagem')
-    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Projeto criado com 5 tarefas/)
+    await criarProjeto(page, 'Férias de julho', async (folha) => {
+      await folha.locator('#projeto-modelo').selectOption('viagem')
+    })
+    await expect(aviso(page)).toContainText('Projeto criado com 5 tarefas')
 
     await page.goto('/tarefas')
     const todo = page.locator('section[aria-labelledby="coluna-todo"]')
@@ -167,18 +171,23 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
 
   test('modelo próprio cria um projeto com as tarefas listadas', async ({ page }) => {
     await page.goto('/projetos')
+    await acaoDe(page, 'Projetos', 'Meus modelos')
+    await page.getByRole('button', { name: 'Novo modelo' }).click()
+    await expect(page.locator('#modelo-nome')).toBeFocused()
     await page.locator('#modelo-nome').fill('Festa em casa')
     await page
       .locator('#modelo-tarefas')
       .fill('Convidar amigos\nComprar bebidas\nMontar a playlist')
     await page.getByRole('button', { name: 'Criar modelo', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Modelo criado/)
     await expect(page.getByText('Festa em casa · 3 tarefas')).toBeVisible()
+    await fecharFolha(page)
 
-    await page.locator('#projeto-titulo').fill('Aniversário')
-    await page.locator('#projeto-modelo').selectOption({ label: 'Festa em casa' })
-    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Projeto criado com 3 tarefas/)
+    await criarProjeto(page, 'Aniversário', async (folha) => {
+      await folha.locator('#projeto-modelo').selectOption({ label: 'Festa em casa' })
+      // Com modelo, os campos que não seriam gravados somem.
+      await expect(folha.locator('#projeto-prazo')).toHaveCount(0)
+    })
+    await expect(aviso(page)).toContainText('Projeto criado com 3 tarefas')
 
     await page.goto('/tarefas')
     const todo = page.locator('section[aria-labelledby="coluna-todo"]')
@@ -187,19 +196,47 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   })
 
   test('histórico de projeto restaura o status anterior', async ({ page }) => {
-    await page.goto('/projetos')
-    await page.getByLabel('Nome', { exact: true }).fill('Reforma da cozinha')
-    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
+    await criarProjeto(page, 'Reforma da cozinha')
 
     await page.getByLabel('Status de Reforma da cozinha').selectOption('active')
-    await expect(page.getByRole('status')).toHaveText(/Status do projeto atualizado/)
+    await expect(aviso(page)).toContainText('Status do projeto atualizado')
 
     const card = page.locator('li', { has: page.getByLabel('Status de Reforma da cozinha') })
     await card.getByText('Histórico', { exact: true }).click()
     await expect(card.getByText('Versão 0 · Reforma da cozinha · Planejado')).toBeVisible()
     await card.getByRole('button', { name: 'Restaurar versão 0 de "Reforma da cozinha"' }).click()
     await expect(page.getByLabel('Status de Reforma da cozinha')).toHaveValue('planned')
+  })
+
+  test('projeto: abre pela lista, edita em folha e pergunta antes de descartar (LIFE-103)', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/projetos')
+    await expect(page.getByText('Nenhum projeto ainda.')).toBeVisible()
+    await expect(page.locator('main form, main input')).toHaveCount(0)
+    await criarProjeto(page, 'Horta')
+
+    await acaoDe(page, 'Horta', 'Editar projeto')
+    const folha = page.getByRole('dialog', { name: 'Editar projeto' })
+    await expect(folha.locator('#projeto-titulo')).toHaveValue('Horta')
+    // Sem nome, o erro aparece na folha, que continua aberta.
+    await folha.locator('#projeto-titulo').fill('')
+    await acionarBotao(folha.getByRole('button', { name: 'Salvar projeto' }))
+    await expect(folha.getByRole('alert')).toBeVisible()
+    await folha.locator('#projeto-titulo').fill('Horta da varanda')
+    await folha.locator('#projeto-descricao').fill('Começar pelos temperos')
+    await page.keyboard.press('Escape')
+    await responder(page, 'Cancelar')
+    await expect(folha.locator('#projeto-titulo')).toHaveValue('Horta da varanda')
+    await enviarFolha(page, 'Salvar projeto')
+    await expect(page.getByRole('heading', { name: 'Horta da varanda' })).toBeVisible()
+    await expect(page.getByText('Começar pelos temperos')).toBeVisible()
+
+    await acaoDe(page, 'Horta da varanda', 'Enviar para a lixeira')
+    await expect(page.getByRole('heading', { name: 'Horta da varanda' })).toHaveCount(0)
+    await aviso(page).getByRole('button', { name: 'Desfazer' }).click()
+    await expect(page.getByRole('heading', { name: 'Horta da varanda' })).toBeVisible()
   })
 
   test('dependência bloqueia a conclusão até a tarefa anterior ser concluída', async ({ page }) => {
@@ -238,10 +275,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   })
 
   test('projeto mostra progresso a partir das tarefas concluídas', async ({ page }) => {
-    await page.goto('/projetos')
-    await page.getByLabel('Nome', { exact: true }).fill('Carta de condução')
-    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
+    await criarProjeto(page, 'Carta de condução')
 
     await criarTarefa(page, 'Aula teórica 1', { projeto: 'Carta de condução' })
     await criarTarefa(page, 'Aula teórica 2', { projeto: 'Carta de condução' })
@@ -326,16 +360,13 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   }) => {
     // Transições de cor do botão de aba terminam antes do axe medir o contraste.
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/projetos')
-    await page.getByLabel('Nome', { exact: true }).fill('Reforma da sala')
-    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
+    await criarProjeto(page, 'Reforma da sala')
 
     await page.getByRole('tab', { name: 'Kanban' }).click()
     const planned = page.locator('section[aria-labelledby="projeto-coluna-planned"]')
     await expect(planned.getByRole('heading', { name: 'Reforma da sala' })).toBeVisible()
     await planned.getByLabel('Status de Reforma da sala').selectOption('active')
-    await expect(page.getByRole('status')).toHaveText(/Status do projeto atualizado/)
+    await expect(aviso(page)).toContainText('Status do projeto atualizado')
 
     const active = page.locator('section[aria-labelledby="projeto-coluna-active"]')
     await expect(active.getByRole('heading', { name: 'Reforma da sala' })).toBeVisible()
@@ -359,16 +390,11 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.goto('/projetos')
-    await page.getByLabel('Nome', { exact: true }).fill('Viagem ao norte')
-    await page.locator('#projeto-inicio').fill(todayLisbon(-3))
-    await page.locator('#projeto-prazo').fill(todayLisbon(10))
-    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
-
-    await page.getByLabel('Nome', { exact: true }).fill('Ideia sem data')
-    await page.getByRole('button', { name: 'Criar projeto', exact: true }).click()
-    await expect(page.getByRole('status')).toHaveText(/Projeto criado/)
+    await criarProjeto(page, 'Viagem ao norte', async (folha) => {
+      await folha.locator('#projeto-inicio').fill(todayLisbon(-3))
+      await folha.locator('#projeto-prazo').fill(todayLisbon(10))
+    })
+    await criarProjeto(page, 'Ideia sem data')
 
     await page.getByRole('tab', { name: 'Linha do tempo' }).click()
     const timeline = page.getByRole('list', { name: 'Linha do tempo dos projetos' })

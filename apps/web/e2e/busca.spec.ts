@@ -1,9 +1,10 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  criarEspaco,
   abrirColecao,
   abrirNovoItem,
-  acaoDaColecao,
+  acaoDe,
   accountDoc,
   acionarBotao,
   criarColecao,
@@ -64,7 +65,7 @@ async function criarConteudo(page: Page): Promise<void> {
   await enviarFolha(page, 'Adicionar item')
   await expect(page.getByRole('heading', { name: /Bichos: itens \(1\)/ })).toBeVisible()
 
-  await acaoDaColecao(page, 'Bichos', 'Cadastrar por foto')
+  await acaoDe(page, 'Bichos', 'Cadastrar por foto')
   // A coleção aberta é o destino; aqui o item fica avulso.
   await page
     .locator('#foto-arquivo')
@@ -164,10 +165,7 @@ test('Busca: outra conta e outro espaço não aparecem, e o endereço sozinho n�
   const id = await cartao.getAttribute('data-cartao')
 
   // Outro espaço da mesma pessoa.
-  await page.goto('/espacos')
-  await page.getByLabel('Nome do espaço').fill('Outro espaço')
-  await acionar(page.getByRole('button', { name: 'Criar espaço', exact: true }))
-  await expect(page.getByRole('status')).toHaveText(/Espaço criado/, { timeout: 15_000 })
+  await criarEspaco(page, 'Outro espaço')
   await buscar(page, 'zebra', 'Tarefas')
   await expect(dialogo(page).getByRole('status')).toHaveText(/Nenhum resultado/)
 
