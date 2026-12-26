@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { Plus } from 'lucide-vue-next'
 import { MIND_MAP_TITLE_MAX, type MindMap } from '@lifeos/contracts'
 import { useMindMapsStore } from '@/core/mindmaps/mindmaps.store'
 import { byUpdatedDesc } from '@/core/organization/organization.logic'
@@ -8,8 +9,9 @@ import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { ExpectedError } from '@/core/work/work.repo'
 import { ValidationError } from '@/core/work/work.store'
 import { useToastStore } from '@/core/ui/toast.store'
-import { useFormLock } from '@/shared/lib/useFormLock'
+import { useDraftSheet } from '@/core/ui/useSheet'
 import Button from '@/shared/ui/Button.vue'
+import FormSheet from '@/shared/ui/FormSheet.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
@@ -48,9 +50,15 @@ function open(id: string | undefined): Promise<unknown> {
 const view = ref<'active' | 'deleted'>('active')
 const visible = computed(() => byUpdatedDesc(store.maps.filter((map) => map.state === view.value)))
 
-const { locked, whileLocked } = useFormLock()
 const title = ref('')
-const message = ref<string | null>(null)
+const formError = ref<string | null>(null)
+const busy = ref(false)
+const { open: sheetOpen, dirty, dismiss, show, offline } = useDraftSheet(() => title.value)
+// O nome digitado é do espaço em que a folha abriu: trocar de espaço não pode gravá-lo no novo.
+watch(
+  () => spaces.activeSpace?.id,
+  () => (sheetOpen.value = false),
+)
 const problem = ref<string | null>(null)
 
 const errorText = (cause: unknown) =>
@@ -58,29 +66,39 @@ const errorText = (cause: unknown) =>
     ? cause.message
     : 'Não foi possível concluir agora.'
 
-async function run(action: () => Promise<unknown>, done: string | null): Promise<void> {
-  message.value = null
+function write(): void {
+  title.value = ''
+  formError.value = null
+  show()
+}
+
+async function create(): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  formError.value = null
+  try {
+    const id = await store.create({ title: title.value, nodes: [], edges: [] })
+    // Fecha antes de abrir o mapa: trocar o endereço com a folha aberta perguntaria se descarta.
+    sheetOpen.value = false
+    await open(id)
+  } catch (cause) {
+    formError.value = errorText(cause)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function restore(map: MindMap): Promise<void> {
   problem.value = null
   try {
-    await action()
-    message.value = done
+    await store.setState(map, 'active')
+    toast.show({ text: `${map.title}: restaurado.` })
   } catch (cause) {
     problem.value = errorText(cause)
   }
 }
 
-const create = () =>
-  run(async () => {
-    const id = await store.create({ title: title.value, nodes: [], edges: [] })
-    title.value = ''
-    await open(id)
-  }, null)
-
-const restore = (map: MindMap) =>
-  run(() => store.setState(map, 'active'), `${map.title}: restaurado.`)
-
 async function trash(map: MindMap): Promise<void> {
-  message.value = null
   problem.value = null
   const failure = { actionError: null as string | null }
   const save = async (record: MindMap, state: 'active' | 'deleted') => {
@@ -111,7 +129,16 @@ const countText = (map: MindMap) =>
     <PageHeader
       title="Mapas mentais"
       description="Ideias ligadas entre si, em desenho ou em lista. Quem participa do espaço ativo vê os mapas dele."
-    />
+    >
+      <template v-if="canWrite && !openMap" #actions>
+        <Button size="sm" :disabled="!store.loaded" @click="write">
+          <Plus class="size-4" aria-hidden="true" />Novo mapa
+        </Button>
+      </template>
+    </PageHeader>
+    <p v-if="spaces.activeSpace && !canWrite" class="text-sm text-muted-foreground">
+      Seu papel neste espaço é de leitor: você vê os mapas, mas não altera.
+    </p>
     <p v-if="store.error" role="alert" class="text-sm text-destructive">{{ store.error }}</p>
 
     <MapEditor
@@ -137,28 +164,17 @@ const countText = (map: MindMap) =>
         </Button>
       </div>
 
-      <form v-if="canWrite && view === 'active'" novalidate @submit.prevent="whileLocked(create)">
-        <fieldset :disabled="locked" class="min-w-0 space-y-1">
-          <label for="mapas-nome" class="text-sm font-medium">Nome do novo mapa</label>
-          <div class="flex max-w-xl gap-2">
-            <input
-              id="mapas-nome"
-              v-model="title"
-              type="text"
-              :maxlength="MIND_MAP_TITLE_MAX"
-              :class="fieldClass"
-              class="min-w-0"
-            />
-            <Button type="submit">Criar mapa</Button>
-          </div>
-        </fieldset>
-      </form>
       <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
-      <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
 
       <Skeleton v-if="!store.loaded && !store.error" label="Carregando mapas…" />
       <p v-else-if="visible.length === 0" :class="emptyClass">
-        {{ view === 'active' ? 'Nenhum mapa ainda.' : 'A lixeira está vazia.' }}
+        {{
+          view === 'deleted'
+            ? 'A lixeira está vazia.'
+            : canWrite
+              ? 'Nenhum mapa ainda. Toque em Novo mapa para criar o primeiro.'
+              : 'Nenhum mapa ainda.'
+        }}
       </p>
       <ul v-else aria-label="Mapas" :class="ruledListClass">
         <li
@@ -197,5 +213,28 @@ const countText = (map: MindMap) =>
         </li>
       </ul>
     </section>
+
+    <FormSheet
+      :open="sheetOpen"
+      title="Novo mapa"
+      submit-label="Criar mapa"
+      :dirty="dirty"
+      :busy="busy"
+      :offline="offline"
+      :error="formError"
+      @dismiss="dismiss"
+      @submit="create"
+    >
+      <div class="space-y-1">
+        <label for="mapas-nome" class="text-sm font-medium">Nome do novo mapa</label>
+        <input
+          id="mapas-nome"
+          v-model="title"
+          type="text"
+          :maxlength="MIND_MAP_TITLE_MAX"
+          :class="fieldClass"
+        />
+      </div>
+    </FormSheet>
   </div>
 </template>

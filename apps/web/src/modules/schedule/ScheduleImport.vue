@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { ScheduleEntry } from '@lifeos/contracts'
+import { computed, ref, watch } from 'vue'
+import { SCHEDULE_NAME_MAX, type ScheduleEntry } from '@lifeos/contracts'
 import { parseCsv } from '@/core/organization/csv'
 import { readXlsxTable, xlsxTooLarge } from '@/core/organization/xlsx-import'
 import { KIND_LABEL, periodText } from '@/core/schedule/schedule.logic'
 import { planSchedule, type SchedulePlan } from '@/core/schedule/schedule-import'
 import { useScheduleStore } from '@/core/schedule/schedule.store'
-import Button from '@/shared/ui/Button.vue'
-import { areaClass } from '@/shared/ui/field.variants'
-import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
+import { useSpacesStore } from '@/core/spaces/spaces.store'
+import { useToastStore } from '@/core/ui/toast.store'
+import { useDraftSheet } from '@/core/ui/useSheet'
+import FormSheet from '@/shared/ui/FormSheet.vue'
+import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import { ruledListClass } from '@/shared/ui/section.variants'
 
 /**
  * Importar folgas de um texto ou de uma planilha (ADR-123). Mostra o que foi entendido e só grava
@@ -16,13 +19,36 @@ import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/sec
  */
 const props = defineProps<{ mine: ScheduleEntry[]; personName: string; today: string }>()
 const store = useScheduleStore()
+const spaces = useSpacesStore()
+const toast = useToastStore()
 
 const text = ref('')
 const plan = ref<SchedulePlan | null>(null)
 /** Linhas marcadas para gravar. */
 const chosen = ref<number[]>([])
 const problem = ref<string | null>(null)
-const done = ref<string | null>(null)
+const name = ref('')
+
+const {
+  open: isOpen,
+  dirty,
+  dismiss,
+  show: showSheet,
+  offline,
+} = useDraftSheet(() => [text.value, plan.value !== null, name.value])
+// O que foi lido é do espaço em que a folha abriu: trocar de espaço não pode gravá-lo no novo.
+watch(
+  () => spaces.activeSpace?.id,
+  () => (isOpen.value = false),
+)
+
+function open(): void {
+  if (isOpen.value) return
+  clear()
+  text.value = ''
+  name.value = props.personName
+  showSheet()
+}
 
 const selected = computed(() =>
   (plan.value?.periods ?? []).filter((period) => chosen.value.includes(period.line)),
@@ -30,7 +56,7 @@ const selected = computed(() =>
 const countText = (count: number) => `${count} ${count === 1 ? 'período' : 'períodos'}`
 
 function show(table: string[][]): void {
-  const result = planSchedule(table, props.today, props.personName, props.mine)
+  const result = planSchedule(table, props.today, name.value, props.mine)
   if (typeof result === 'string') {
     problem.value = result
     return
@@ -45,12 +71,6 @@ function clear(): void {
   plan.value = null
   chosen.value = []
   problem.value = null
-  done.value = null
-}
-
-function cancel(): void {
-  clear()
-  text.value = ''
 }
 
 function readText(): void {
@@ -90,32 +110,52 @@ async function confirm(): Promise<void> {
       startDate,
       endDate,
       note,
-      personName: props.personName,
+      personName: name.value,
     })),
   )
   if (!ok) {
     problem.value = store.actionError
     return
   }
-  cancel()
-  done.value = `${countText(count)} ${count === 1 ? 'importado' : 'importados'}.`
+  isOpen.value = false
+  toast.show({ text: `${countText(count)} ${count === 1 ? 'importado' : 'importados'}.` })
 }
+
+defineExpose({ open })
 </script>
 
 <template>
-  <section aria-labelledby="folgas-importar" :class="sectionClass" class="space-y-4">
-    <h2 id="folgas-importar" :class="sectionTitleClass">Importar de um texto ou planilha</h2>
+  <FormSheet
+    :open="isOpen"
+    title="Importar folgas"
+    :submit-label="plan ? `Registrar ${countText(selected.length)}` : 'Ler o texto'"
+    :dirty="dirty"
+    :busy="store.isBusy"
+    :disabled="plan ? selected.length === 0 : text.trim() === ''"
+    :offline="offline"
+    :error="problem"
+    @dismiss="dismiss"
+    @submit="plan ? confirm() : readText()"
+  >
     <p class="text-sm text-muted-foreground">
       Escreva um período por linha, como “Folga de 24/12 a 26/12”. Sem tipo escrito, conta como
       folga. Tudo entra como seu: cada pessoa importa as próprias.
     </p>
     <div class="space-y-1">
-      <label for="folgas-texto" class="text-sm font-medium">Texto com as folgas</label>
-      <textarea id="folgas-texto" v-model="text" :class="areaClass" rows="4" />
+      <label for="folgas-importar-nome" class="text-sm font-medium">Seu nome neste espaço</label>
+      <input
+        id="folgas-importar-nome"
+        v-model="name"
+        type="text"
+        :maxlength="SCHEDULE_NAME_MAX"
+        :class="fieldClass"
+        @input="clear"
+      />
     </div>
-    <Button variant="outline" :disabled="text.trim() === '' || store.isBusy" @click="readText">
-      Ler o texto
-    </Button>
+    <div class="space-y-1">
+      <label for="folgas-texto" class="text-sm font-medium">Texto com as folgas</label>
+      <textarea id="folgas-texto" v-model="text" :class="areaClass" rows="4" @input="clear" />
+    </div>
     <div class="space-y-1">
       <label for="folgas-arquivo" class="block text-sm font-medium">
         Ou escolha um arquivo (XLSX, CSV ou TXT)
@@ -134,9 +174,6 @@ async function confirm(): Promise<void> {
         aparelho e não é enviado.
       </p>
     </div>
-
-    <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
-    <p v-if="done" role="status" class="text-sm text-muted-foreground">{{ done }}</p>
 
     <div v-if="plan" role="group" aria-labelledby="folgas-previa" class="space-y-3">
       <h3 id="folgas-previa" class="font-medium">Confira antes de salvar</h3>
@@ -183,12 +220,6 @@ async function confirm(): Promise<void> {
           </li>
         </ul>
       </template>
-      <div class="flex flex-wrap gap-2">
-        <Button :busy="store.isBusy" :disabled="selected.length === 0" @click="confirm">
-          Registrar {{ countText(selected.length) }}
-        </Button>
-        <Button variant="ghost" :disabled="store.isBusy" @click="cancel">Cancelar</Button>
-      </div>
     </div>
-  </section>
+  </FormSheet>
 </template>

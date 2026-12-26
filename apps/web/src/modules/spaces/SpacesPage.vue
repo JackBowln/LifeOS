@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { Plus } from 'lucide-vue-next'
 import {
   WorkspaceNameSchema,
   EmailSchema,
@@ -13,6 +14,8 @@ import { loadUnlinkedPeople } from '@/core/casa/casa.repo'
 import { useSpacesStore, type SpaceSummary } from '@/core/spaces/spaces.store'
 import { SpaceApiError, spacesApi, type CreatedInvite } from '@/core/spaces/spaces.api'
 import { useConfirmStore } from '@/core/ui/confirm.store'
+import { useDraftSheet } from '@/core/ui/useSheet'
+import FormSheet from '@/shared/ui/FormSheet.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import { compactFieldClass, fieldClass } from '@/shared/ui/field.variants'
 import Button from '@/shared/ui/Button.vue'
@@ -43,6 +46,25 @@ const casaPeople = ref<CasaPerson[]>([])
 const casaPeopleError = ref(false)
 const invitePersonId = ref('')
 
+const formError = ref<string | null>(null)
+const spaceSheet = useDraftSheet(() => newName.value)
+const inviteSheet = useDraftSheet(() => [inviteEmail.value, inviteRole.value, invitePersonId.value])
+
+function writeSpace(): void {
+  newName.value = ''
+  formError.value = null
+  spaceSheet.show()
+}
+
+/** `personId`: vindo da Casa, a pessoa já chega escolhida. */
+function writeInvite(_event?: Event, personId = ''): void {
+  inviteEmail.value = ''
+  inviteRole.value = 'viewer'
+  invitePersonId.value = personId
+  formError.value = null
+  inviteSheet.show()
+}
+
 const members = ref<Member[]>([])
 const membersError = ref<string | null>(null)
 
@@ -69,15 +91,16 @@ async function loadCasaPeople(): Promise<void> {
   const spaceId = active.value?.id
   casaPeople.value = []
   casaPeopleError.value = false
-  invitePersonId.value = ''
+  // O convite aberto é do espaço anterior.
+  inviteSheet.open.value = false
   if (!spaceId || !isOwnerOfActive.value) return
   try {
     const people = await loadUnlinkedPeople(spaceId)
     // Trocar de espaço durante a leitura descarta a resposta antiga.
     if (active.value?.id !== spaceId) return
     casaPeople.value = people
-    // Vindo da Casa, a pessoa já chega escolhida.
-    invitePersonId.value = people.find((person) => person.id === route.query.pessoa)?.id ?? ''
+    const invited = people.find((person) => person.id === route.query.pessoa)
+    if (invited) writeInvite(undefined, invited.id)
   } catch {
     if (active.value?.id === spaceId) casaPeopleError.value = true
   }
@@ -111,10 +134,16 @@ async function perform(action: () => Promise<unknown>, success: string): Promise
   }
 }
 
+/** O erro de criar ou convidar é da folha: na página, ficaria atrás dela. */
+function moveErrorToSheet(): void {
+  formError.value = error.value
+  error.value = null
+}
+
 async function createSpace(): Promise<void> {
   const parsed = WorkspaceNameSchema.safeParse(newName.value)
   if (!parsed.success) {
-    error.value = parsed.error.issues[0]?.message ?? 'Nome inválido.'
+    formError.value = parsed.error.issues[0]?.message ?? 'Nome inválido.'
     return
   }
   let createdId: string | null = null
@@ -122,9 +151,10 @@ async function createSpace(): Promise<void> {
     const result = await spacesApi.createSharedSpace(parsed.data)
     createdId = result.workspaceId
   }, 'Espaço criado e selecionado.')
-  if (ok && createdId) {
+  if (!ok) moveErrorToSheet()
+  else if (createdId) {
+    spaceSheet.open.value = false
     spaces.setActive(createdId)
-    newName.value = ''
   }
 }
 
@@ -132,7 +162,7 @@ async function createInvite(): Promise<void> {
   if (!active.value) return
   const parsed = EmailSchema.safeParse(inviteEmail.value)
   if (!parsed.success) {
-    error.value = 'Confira o formato do e-mail do convite.'
+    formError.value = 'Confira o formato do e-mail do convite.'
     return
   }
   let created: CreatedInvite | null = null
@@ -147,9 +177,8 @@ async function createInvite(): Promise<void> {
   if (ok && created) {
     const result = created as CreatedInvite
     invite.value = { ...result, link: `${window.location.origin}/convite/${result.token}` }
-    inviteEmail.value = ''
-    invitePersonId.value = ''
-  }
+    inviteSheet.open.value = false
+  } else moveErrorToSheet()
 }
 
 async function copyInviteLink(): Promise<void> {
@@ -229,7 +258,13 @@ function expiryLabel(iso: string): string {
     <PageHeader
       title="Espaços"
       description="Espaços separam o que é seu do que você compartilha. Espaços pessoais nunca são compartilhados."
-    />
+    >
+      <template v-if="auth.user" #actions>
+        <Button size="sm" @click="writeSpace">
+          <Plus class="size-4" aria-hidden="true" />Novo espaço
+        </Button>
+      </template>
+    </PageHeader>
 
     <p v-if="spaces.error" role="alert" class="text-sm text-destructive">{{ spaces.error }}</p>
     <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
@@ -287,25 +322,14 @@ function expiryLabel(iso: string): string {
       </p>
     </section>
 
-    <section aria-labelledby="novo-espaco" :class="sectionClass" class="space-y-3">
-      <h2 id="novo-espaco" :class="sectionTitleClass">Novo espaço compartilhado</h2>
-      <form class="flex flex-col gap-3 sm:flex-row" @submit.prevent="createSpace">
-        <label for="nome-espaco" class="sr-only">Nome do espaço</label>
-        <input
-          id="nome-espaco"
-          v-model="newName"
-          type="text"
-          placeholder="Ex.: Nossa casa"
-          maxlength="60"
-          :class="fieldClass"
-        />
-        <Button type="submit" :busy="busy" :disabled="!auth.user">Criar espaço</Button>
-      </form>
-    </section>
-
     <section v-if="active" aria-labelledby="membros" :class="sectionClass" class="space-y-4">
       <div class="space-y-1">
-        <h2 id="membros" :class="sectionTitleClass">Pessoas em "{{ active.name }}"</h2>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="membros" :class="sectionTitleClass">Pessoas em "{{ active.name }}"</h2>
+          <Button v-if="isOwnerOfActive" variant="outline" size="sm" @click="writeInvite">
+            Convidar alguém
+          </Button>
+        </div>
         <p v-if="!isSharedActive" class="text-sm text-muted-foreground">
           Espaços pessoais são só seus. Crie um espaço compartilhado para convidar alguém.
         </p>
@@ -349,79 +373,106 @@ function expiryLabel(iso: string): string {
           </li>
         </ul>
 
-        <div v-if="isOwnerOfActive" class="space-y-4 border-t border-border pt-4">
-          <h3 class="text-sm font-semibold">Convidar alguém</h3>
-          <form class="grid gap-3 sm:grid-cols-[1fr_auto_auto]" @submit.prevent="createInvite">
-            <div class="space-y-1">
-              <label for="convite-email" class="text-sm font-medium">E-mail da pessoa</label>
-              <input
-                id="convite-email"
-                v-model="inviteEmail"
-                type="email"
-                autocomplete="off"
-                :class="fieldClass"
-              />
+        <div
+          v-if="isOwnerOfActive && invite"
+          class="space-y-3 rounded-md border border-border bg-muted p-4"
+        >
+          <p class="text-sm font-medium">Link do convite</p>
+          <div class="flex flex-col gap-2 sm:flex-row">
+            <label for="link-convite" class="sr-only">Link do convite</label>
+            <input
+              id="link-convite"
+              :value="invite.link"
+              readonly
+              :class="fieldClass"
+              @focus="($event.target as HTMLInputElement).select()"
+            />
+            <div class="flex flex-wrap gap-2">
+              <Button variant="outline" @click="copyInviteLink">Copiar</Button>
+              <Button variant="ghost" :disabled="busy" @click="revokeInvite">Revogar</Button>
             </div>
-            <div class="space-y-1">
-              <label for="convite-papel" class="text-sm font-medium">Papel</label>
-              <select id="convite-papel" v-model="inviteRole" :class="fieldClass">
-                <option
-                  v-for="option in INVITE_ROLE_OPTIONS"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </option>
-              </select>
-            </div>
-
-            <div v-if="casaPeople.length" class="space-y-1 sm:order-last sm:col-span-3">
-              <label for="convite-pessoa" class="text-sm font-medium">Quem é na Casa</label>
-              <select id="convite-pessoa" v-model="invitePersonId" :class="fieldClass">
-                <option value="">Ninguém: só acesso ao espaço</option>
-                <option v-for="person in casaPeople" :key="person.id" :value="person.id">
-                  {{ person.name }}
-                </option>
-              </select>
-              <p class="text-xs text-muted-foreground">
-                Ao aceitar, a conta fica vinculada a essa pessoa. Compras e saldos não mudam.
-              </p>
-            </div>
-            <div class="flex items-end">
-              <Button type="submit" class="w-full sm:w-auto" :busy="busy">Criar convite</Button>
-            </div>
-          </form>
-          <p v-if="casaPeopleError" role="alert" class="text-sm text-destructive">
-            Não foi possível carregar as pessoas da Casa. O convite ainda dá acesso ao espaço.
-          </p>
-          <p class="text-xs text-muted-foreground">
-            O convite vale por 7 dias, funciona uma única vez e só é aceito pelo e-mail informado,
-            com e-mail confirmado. Envio automático por e-mail chega na Fase 3; por enquanto, copie
-            o link e envie você mesmo.
-          </p>
-
-          <div v-if="invite" class="space-y-3 rounded-md border border-border bg-muted p-4">
-            <p class="text-sm font-medium">Link do convite</p>
-            <div class="flex flex-col gap-2 sm:flex-row">
-              <label for="link-convite" class="sr-only">Link do convite</label>
-              <input
-                id="link-convite"
-                :value="invite.link"
-                readonly
-                :class="fieldClass"
-                @focus="($event.target as HTMLInputElement).select()"
-              />
-              <div class="flex flex-wrap gap-2">
-                <Button variant="outline" @click="copyInviteLink">Copiar</Button>
-                <Button variant="ghost" :disabled="busy" @click="revokeInvite">Revogar</Button>
-              </div>
-            </div>
-            <p class="text-xs text-muted-foreground">
-              Válido até {{ expiryLabel(invite.expiresAt) }}.
-            </p>
           </div>
+          <p class="text-xs text-muted-foreground">
+            Válido até {{ expiryLabel(invite.expiresAt) }}.
+          </p>
         </div>
       </template>
     </section>
+
+    <FormSheet
+      :open="spaceSheet.open.value"
+      title="Novo espaço compartilhado"
+      submit-label="Criar espaço"
+      :dirty="spaceSheet.dirty.value"
+      :busy="busy"
+      :offline="spaceSheet.offline.value"
+      :error="formError"
+      @dismiss="spaceSheet.dismiss"
+      @submit="createSpace"
+    >
+      <div class="space-y-1">
+        <label for="nome-espaco" class="text-sm font-medium">Nome do espaço</label>
+        <input
+          id="nome-espaco"
+          v-model="newName"
+          type="text"
+          placeholder="Ex.: Nossa casa"
+          maxlength="60"
+          :class="fieldClass"
+        />
+      </div>
+    </FormSheet>
+
+    <FormSheet
+      :open="inviteSheet.open.value"
+      :title="`Convidar para ${active?.name ?? 'o espaço'}`"
+      submit-label="Criar convite"
+      :dirty="inviteSheet.dirty.value"
+      :busy="busy"
+      :offline="inviteSheet.offline.value"
+      :error="formError"
+      @dismiss="inviteSheet.dismiss"
+      @submit="createInvite"
+    >
+      <div class="space-y-1">
+        <label for="convite-email" class="text-sm font-medium">E-mail da pessoa</label>
+        <input
+          id="convite-email"
+          v-model="inviteEmail"
+          type="email"
+          autocomplete="off"
+          :class="fieldClass"
+        />
+      </div>
+      <div class="space-y-1">
+        <label for="convite-papel" class="text-sm font-medium">Papel</label>
+        <select id="convite-papel" v-model="inviteRole" :class="fieldClass">
+          <option v-for="option in INVITE_ROLE_OPTIONS" :key="option.value" :value="option.value">
+            {{ option.label }}
+          </option>
+        </select>
+      </div>
+
+      <div v-if="casaPeople.length" class="space-y-1">
+        <label for="convite-pessoa" class="text-sm font-medium">Quem é na Casa</label>
+        <select id="convite-pessoa" v-model="invitePersonId" :class="fieldClass">
+          <option value="">Ninguém: só acesso ao espaço</option>
+          <option v-for="person in casaPeople" :key="person.id" :value="person.id">
+            {{ person.name }}
+          </option>
+        </select>
+        <p class="text-xs text-muted-foreground">
+          Ao aceitar, a conta fica vinculada a essa pessoa. Compras e saldos não mudam.
+        </p>
+      </div>
+      <p v-if="casaPeopleError" role="alert" class="text-sm text-destructive">
+        Não foi possível carregar as pessoas da Casa. O convite ainda dá acesso ao espaço.
+      </p>
+      <p class="text-xs text-muted-foreground">
+        O convite vale por 7 dias, funciona uma única vez e só é aceito pelo e-mail informado, com
+        e-mail confirmado. Envio automático por e-mail chega na Fase 3; por enquanto, copie o link e
+        envie você mesmo.
+      </p>
+    </FormSheet>
   </div>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { TRIP_PLACE_MAX, TRIP_TITLE_MAX, type Trip, type TripItem } from '@lifeos/contracts'
 import {
   centsToAmountText,
@@ -11,9 +11,10 @@ import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { itineraryOf, plannedCents } from '@/core/travel/travel.logic'
 import { useTravelStore } from '@/core/travel/travel.store'
 import { useToastStore } from '@/core/ui/toast.store'
+import { useDraftSheet } from '@/core/ui/useSheet'
 import { formatMoney } from '@/shared/lib/format'
-import { useFormLock } from '@/shared/lib/useFormLock'
 import Button from '@/shared/ui/Button.vue'
+import FormSheet from '@/shared/ui/FormSheet.vue'
 import LimitList from '@/shared/ui/LimitList.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { emptyClass, ruledListClass } from '@/shared/ui/section.variants'
@@ -24,7 +25,6 @@ const store = useTravelStore()
 const toast = useToastStore()
 const preferences = usePreferencesStore()
 const uid = useId()
-const { locked, whileLocked } = useFormLock()
 
 const money = (cents: number) => formatMoney(cents, props.trip.currency, preferences.prefs.locale)
 
@@ -50,29 +50,32 @@ const date = ref('')
 const time = ref('')
 const place = ref('')
 const cost = ref('')
-const message = ref<string | null>(null)
-const problem = ref<string | null>(null)
-const titleInput = useTemplateRef<HTMLInputElement>('titleInput')
+const formError = ref<string | null>(null)
+const { open, dirty, dismiss, show, offline } = useDraftSheet(() => [
+  title.value,
+  date.value,
+  time.value,
+  place.value,
+  cost.value,
+])
 
-function finish(ok: boolean, done: string): void {
-  message.value = ok ? done : null
-  problem.value = ok ? null : store.actionError
-}
-
-/** Mantém o dia: planejar vários itens do mesmo dia é o caso comum. */
-function reset(): void {
-  editing.value = null
-  title.value = ''
-  time.value = ''
-  place.value = ''
-  cost.value = ''
+/** Em item novo, mantém o dia do último: planejar vários no mesmo dia é o caso comum. */
+function write(item: TripItem | null = null): void {
+  editing.value = item
+  title.value = item?.title ?? ''
+  if (item) date.value = item.date ?? ''
+  time.value = item?.time ?? ''
+  place.value = item?.place ?? ''
+  cost.value = item?.costCents == null ? '' : centsToAmountText(item.costCents)
+  formError.value = null
+  show()
 }
 
 async function save(): Promise<void> {
+  formError.value = null
   const costCents = cost.value.trim() ? parseAmountToCents(cost.value) : null
   if (cost.value.trim() && !costCents) {
-    message.value = null
-    problem.value = 'Informe o custo, como 25 ou 25,90, ou deixe vazio.'
+    formError.value = 'Informe o custo, como 25 ou 25,90, ou deixe vazio.'
     return
   }
   // O item pode ter mudado em outro aparelho: vale a versão mais recente.
@@ -85,27 +88,16 @@ async function save(): Promise<void> {
     place: place.value,
     costCents,
   })
-  finish(ok, current ? 'Item salvo.' : 'Item adicionado ao roteiro.')
-  if (ok) reset()
-}
-
-async function edit(item: TripItem): Promise<void> {
-  editing.value = item
-  title.value = item.title
-  date.value = item.date ?? ''
-  time.value = item.time ?? ''
-  place.value = item.place
-  cost.value = item.costCents === null ? '' : centsToAmountText(item.costCents)
-  message.value = null
-  problem.value = null
-  await nextTick()
-  titleInput.value?.focus()
+  if (!ok) {
+    formError.value = store.actionError
+    return
+  }
+  open.value = false
+  toast.show({ text: current ? 'Item salvo.' : 'Item adicionado ao roteiro.' })
 }
 
 async function remove(item: TripItem): Promise<void> {
-  message.value = null
-  problem.value = null
-  const ok = await toast.removeWithUndo(item, {
+  await toast.removeWithUndo(item, {
     store,
     list: () => store.items,
     remove: () => store.setState('tripItems', item, 'deleted'),
@@ -113,7 +105,6 @@ async function remove(item: TripItem): Promise<void> {
     removed: `${item.title}: fora do roteiro.`,
     restored: `${item.title}: de volta ao roteiro.`,
   })
-  if (ok && editing.value?.id === item.id) reset()
 }
 </script>
 
@@ -131,7 +122,18 @@ async function remove(item: TripItem): Promise<void> {
     </section>
 
     <section :aria-labelledby="`${uid}-roteiro`" class="space-y-4">
-      <h4 :id="`${uid}-roteiro`" class="text-sm font-semibold">Roteiro</h4>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h4 :id="`${uid}-roteiro`" class="text-sm font-semibold">Roteiro</h4>
+        <Button
+          v-if="canWrite"
+          variant="outline"
+          size="sm"
+          :aria-label="`Novo item no roteiro de ${trip.title}`"
+          @click="write()"
+        >
+          Novo item
+        </Button>
+      </div>
       <p v-if="days.length === 0" :class="emptyClass">Nada no roteiro ainda.</p>
       <div v-for="day in days" :key="day.date ?? 'sem-dia'" class="space-y-1">
         <h5 class="text-sm font-medium">{{ day.label }}</h5>
@@ -158,7 +160,7 @@ async function remove(item: TripItem): Promise<void> {
                   size="sm"
                   :aria-label="`Editar: ${item.title}`"
                   :disabled="store.isBusy"
-                  @click="edit(item)"
+                  @click="write(item)"
                 >
                   Editar
                 </Button>
@@ -178,75 +180,72 @@ async function remove(item: TripItem): Promise<void> {
       </div>
     </section>
 
-    <template v-if="canWrite">
-      <form
-        :aria-label="`Item do roteiro de ${trip.title}`"
-        novalidate
-        @submit.prevent="whileLocked(save)"
-      >
-        <fieldset :disabled="locked" class="grid min-w-0 gap-3 sm:grid-cols-2">
-          <div class="space-y-1">
-            <label :for="`${uid}-titulo`" class="text-sm font-medium">O que está planejado</label>
+    <FormSheet
+      v-if="canWrite"
+      :open="open"
+      :title="editing ? 'Editar item do roteiro' : 'Novo item do roteiro'"
+      :submit-label="editing ? 'Salvar item' : 'Adicionar ao roteiro'"
+      :dirty="dirty"
+      :busy="store.isBusy"
+      :offline="offline"
+      :error="formError"
+      @dismiss="dismiss"
+      @submit="save"
+    >
+      <p class="text-sm text-muted-foreground wrap-anywhere">{{ trip.title }}</p>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1">
+          <label :for="`${uid}-titulo`" class="text-sm font-medium">O que está planejado</label>
+          <input
+            :id="`${uid}-titulo`"
+            v-model="title"
+            type="text"
+            :maxlength="TRIP_TITLE_MAX"
+            placeholder="Ex.: voo, museu, jantar"
+            :class="fieldClass"
+          />
+        </div>
+        <div class="space-y-1">
+          <label :for="`${uid}-local`" class="text-sm font-medium">Local (opcional)</label>
+          <input
+            :id="`${uid}-local`"
+            v-model="place"
+            type="text"
+            :maxlength="TRIP_PLACE_MAX"
+            :class="fieldClass"
+          />
+        </div>
+        <div class="grid min-w-0 grid-cols-2 gap-3">
+          <div class="min-w-0 space-y-1">
+            <label :for="`${uid}-dia`" class="text-sm font-medium">Dia (opcional)</label>
             <input
-              :id="`${uid}-titulo`"
-              ref="titleInput"
-              v-model="title"
-              type="text"
-              :maxlength="TRIP_TITLE_MAX"
-              placeholder="Ex.: voo, museu, jantar"
+              :id="`${uid}-dia`"
+              v-model="date"
+              type="date"
+              :min="trip.startDate"
+              :max="trip.endDate"
               :class="fieldClass"
             />
           </div>
-          <div class="space-y-1">
-            <label :for="`${uid}-local`" class="text-sm font-medium">Local (opcional)</label>
-            <input
-              :id="`${uid}-local`"
-              v-model="place"
-              type="text"
-              :maxlength="TRIP_PLACE_MAX"
-              :class="fieldClass"
-            />
+          <div class="min-w-0 space-y-1">
+            <label :for="`${uid}-hora`" class="text-sm font-medium">Hora (opcional)</label>
+            <input :id="`${uid}-hora`" v-model="time" type="time" :class="fieldClass" />
           </div>
-          <div class="grid min-w-0 grid-cols-2 gap-3">
-            <div class="min-w-0 space-y-1">
-              <label :for="`${uid}-dia`" class="text-sm font-medium">Dia (opcional)</label>
-              <input
-                :id="`${uid}-dia`"
-                v-model="date"
-                type="date"
-                :min="trip.startDate"
-                :max="trip.endDate"
-                :class="fieldClass"
-              />
-            </div>
-            <div class="min-w-0 space-y-1">
-              <label :for="`${uid}-hora`" class="text-sm font-medium">Hora (opcional)</label>
-              <input :id="`${uid}-hora`" v-model="time" type="time" :class="fieldClass" />
-            </div>
-          </div>
-          <div class="space-y-1">
-            <label :for="`${uid}-custo`" class="text-sm font-medium">
-              Custo previsto em {{ trip.currency }} (opcional)
-            </label>
-            <input
-              :id="`${uid}-custo`"
-              v-model="cost"
-              type="text"
-              inputmode="decimal"
-              placeholder="0,00"
-              :class="fieldClass"
-            />
-          </div>
-          <div class="flex flex-wrap gap-2 sm:col-span-2">
-            <Button type="submit" size="sm">
-              {{ editing ? 'Salvar item' : 'Adicionar ao roteiro' }}
-            </Button>
-            <Button v-if="editing" variant="ghost" size="sm" @click="reset">Desistir</Button>
-          </div>
-        </fieldset>
-      </form>
-      <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
-      <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
-    </template>
+        </div>
+        <div class="space-y-1">
+          <label :for="`${uid}-custo`" class="text-sm font-medium">
+            Custo previsto em {{ trip.currency }} (opcional)
+          </label>
+          <input
+            :id="`${uid}-custo`"
+            v-model="cost"
+            type="text"
+            inputmode="decimal"
+            placeholder="0,00"
+            :class="fieldClass"
+          />
+        </div>
+      </div>
+    </FormSheet>
   </div>
 </template>
