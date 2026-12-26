@@ -7,6 +7,7 @@ import {
   EMULATOR_ADMIN,
   TEST_PASSWORD,
   acionarBotao,
+  novaNota,
   signUpAndEnter,
   uniqueEmail,
 } from '../e2e/fixtures'
@@ -80,7 +81,7 @@ test('ensaio: salvar, perder tudo, restaurar e voltar a usar (LIFE-53)', async (
     await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
     await expect(page.getByText('Compra registrada.')).toBeVisible()
 
-    await page.goto('/notas')
+    await novaNota(page)
     await page.locator('#nota-titulo').fill('Viagem')
     await page.getByRole('textbox', { name: 'Texto', exact: true }).click()
     await page.keyboard.type('Levar pouco')
