@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   PRIORITIES,
   TASK_STATUSES,
@@ -32,8 +32,16 @@ const UNITS: Recurrence['unit'][] = ['day', 'week', 'month']
 
 const valueOf = (event: Event) => (event.target as HTMLInputElement | HTMLSelectElement).value
 
-function setEstimate(event: Event): void {
-  const value = valueOf(event).trim()
+/** O que está sendo digitado: sem isto, os dados que chegam no meio apagariam o campo. */
+const estimate = ref('')
+watch(
+  () => props.values.estimateMinutes,
+  (minutes) => (estimate.value = String(minutes ?? '')),
+  { immediate: true },
+)
+
+function setEstimate(): void {
+  const value = estimate.value.trim()
   emit('change', { estimateMinutes: value ? Number(value) : null })
 }
 
@@ -111,9 +119,10 @@ function setUnit(event: Event): void {
         min="0"
         max="100000"
         inputmode="numeric"
-        :value="values.estimateMinutes ?? ''"
+        :value="estimate"
         :class="fieldClass"
         :readonly="disabled"
+        @input="estimate = valueOf($event)"
         @change="setEstimate"
       />
     </div>
