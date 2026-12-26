@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { NoteDocument, noteExtensions } from './note-document'
-import { noteHtml, noteMarkdown } from './note-export'
+import { noteClipboard, noteHtml, noteMarkdown } from './note-export'
 
 const fields = (body: string) => ({ title: 'Pão: "café" <b>', tags: ['a', 'b c'], body })
 const read = (html: string) => new DOMParser().parseFromString(html, 'text/html')
@@ -61,6 +61,51 @@ describe('exportar nota (ADR-107)', () => {
     expect(html).toContain('[Imagem indisponível: dois]')
     expect(html).not.toContain('anexo:')
     expect(missingImages).toBe(1)
+  })
+})
+
+describe('copiar nota (ADR-137)', () => {
+  const copy = (body: string, title = '') => noteClipboard({ title, body })
+
+  it.each([
+    ['## Massa\n\n**Farinha** e *sal* a\\_b', 'Massa\n\nFarinha e sal a_b'],
+    ['- a\n  - b\n    - c\n- d', '• a\n  • b\n    • c\n• d'],
+    ['3. três\n4. quatro', '3. três\n4. quatro'],
+    ['- [x] feito\n- [ ] fazer', '☑ feito\n☐ fazer'],
+    ['Ver [o **site**](https://a.pt/x) já', 'Ver o site (https://a.pt/x) já'],
+    ['[https://a.pt](https://a.pt)', 'https://a.pt'],
+    ['[a@b.pt](mailto:a@b.pt) [fale](mailto:a@b.pt)', 'a@b.pt fale (a@b.pt)'],
+    ['[a](https://a.pt)[b](https://b.pt)', 'a (https://a.pt)b (https://b.pt)'],
+    ['| k | w |\n| --- | --- |\n| **v** | [l](https://a.pt) |', 'k\tw\nv\tl (https://a.pt)'],
+    ['```js\nif (a) *b*\n```', 'if (a) *b*'],
+    ['> um\n>\n> dois', 'um\n\ndois'],
+    ['[mau](javascript:alert(1))', 'mau'],
+    ['![f](https://a.pt/i.png)', '[Imagem: f] (https://a.pt/i.png)'],
+    ['<b>puro</b>', '<b>puro</b>'],
+  ])('só texto: %s', (body, expected) => {
+    expect(copy(body).text).toBe(expected)
+  })
+
+  it('leva o título e a formatação, sem links recusados nem caixas de marcar', () => {
+    const { html, text } = copy(
+      '# T\n\n- [x] feito\n\n[bom](https://a.pt) [mau](javascript:alert(1))',
+      ' Pão <b> ',
+    )
+    const page = read(html)
+    expect([...page.querySelectorAll('h1')].map((h) => h.textContent)).toEqual(['Pão <b>', 'T'])
+    expect(page.querySelector('li')?.textContent).toBe('☑ feito')
+    expect(page.querySelectorAll('input, script')).toHaveLength(0)
+    expect([...page.links].map((link) => link.getAttribute('href'))).toEqual(['https://a.pt'])
+    expect(text).toBe('Pão <b>\n\nT\n\n☑ feito\n\nbom (https://a.pt) mau')
+  })
+
+  it('imagem enviada vira a descrição; a de fora continua', () => {
+    const { html, text, skippedImages } = copy('![um](anexo:ok/a.png) ![f](https://a.pt/i.png)')
+    expect(skippedImages).toBe(1)
+    expect(html).toContain('[Imagem: um]')
+    expect(html).not.toContain('anexo:')
+    expect(read(html).images).toHaveLength(1)
+    expect(text).toBe('[Imagem: um] [Imagem: f] (https://a.pt/i.png)')
   })
 })
 

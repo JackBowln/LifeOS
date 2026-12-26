@@ -31,7 +31,7 @@ import {
   type NoteHeading,
   type TextRange,
 } from '@/core/notes/note-find'
-import { isSafeImage } from '@/core/notes/note-safety'
+import { isSafeImage, isSafeLink } from '@/core/notes/note-safety'
 import { useUiStore } from '@/core/ui/ui.store'
 import { NOTE_LINK, canLinkTo, notesByTitle } from '@/core/notes/note-links'
 import { byUpdatedDesc } from '@/core/organization/organization.logic'
@@ -48,7 +48,7 @@ import { NOTE_BLOCKS, findBlocks, type NoteBlock } from './note-blocks'
 const props = defineProps<{ inputId: string; labelledby: string }>()
 /** Aviso preso junto com a barra. */
 defineSlots<{ default?(): unknown }>()
-const emit = defineEmits<{ openLink: [title: string] }>()
+const emit = defineEmits<{ openLink: [title: string]; openMail: [href: string] }>()
 const body = defineModel<string>({ required: true })
 
 const id = useId()
@@ -217,9 +217,17 @@ const NoteLinking = Extension.create({
         props: {
           decorations: (state) => noteLinkKey.getState(state),
           handleClick: (_view, _position, event) => {
-            const link = (event.target as Element).closest<HTMLElement>('.note-link')
-            if (!link?.dataset.note) return false
-            emit('openLink', link.dataset.note)
+            const target = event.target as Element
+            const link = target.closest<HTMLElement>('.note-link')
+            if (link?.dataset.note) {
+              emit('openLink', link.dataset.note)
+              return true
+            }
+            // O atributo, e não `.href`: link recusado fica vazio, que viraria a própria página.
+            const href = target.closest('a')?.getAttribute('href') ?? ''
+            if (!isSafeLink(href)) return false
+            if (/^mailto:/i.test(href)) emit('openMail', href)
+            else window.open(href, '_blank', 'noopener,noreferrer')
             return true
           },
         },
@@ -905,8 +913,10 @@ onBeforeUnmount(() => {
   padding-left: 1rem;
   color: var(--muted-foreground);
 }
-.note-doc .note-link {
+.note-doc :is(a, .note-link) {
   cursor: pointer;
+  /* Alvo de toque de 24 px, sem mudar a altura da linha. */
+  padding-block: 0.25rem;
 }
 .note-doc :is(a, .note-link) {
   color: var(--primary);

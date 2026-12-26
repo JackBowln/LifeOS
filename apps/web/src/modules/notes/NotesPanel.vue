@@ -5,6 +5,7 @@ import {
   Bold,
   ChevronLeft,
   Code,
+  Copy,
   Download,
   Heading2,
   History,
@@ -40,6 +41,7 @@ import {
   type NoteSnapshot,
   type NoteSyncStatus,
 } from '@/core/notes/note-draft'
+import { noteClipboard } from '@/core/notes/note-export'
 import { notesByTitle } from '@/core/notes/note-links'
 import { browserStorage, createRecoveryStore, type RecoveryStore } from '@/core/notes/note-recovery'
 import {
@@ -584,7 +586,40 @@ function onBodyKeydown(event: KeyboardEvent): void {
   }
 }
 
+/** Copia o que está na tela, salvo ou não (ADR-137). */
+async function copyNote(): Promise<void> {
+  try {
+    const { html, text, skippedImages } = noteClipboard(form)
+    const plain = () => navigator.clipboard.writeText(text)
+    if (typeof ClipboardItem === 'undefined') await plain()
+    else {
+      const item = new ClipboardItem({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([text], { type: 'text/plain' }),
+      })
+      await navigator.clipboard.write([item]).catch(plain)
+    }
+    toast.show({
+      text: skippedImages ? 'Nota copiada. As imagens enviadas não foram junto.' : 'Nota copiada.',
+    })
+  } catch {
+    toast.show({ text: 'Não foi possível copiar a nota.', failed: true })
+  }
+}
+
+let openingMail = false
+/**
+ * Na mesma aba, para não deixar uma vazia. A página continua aberta, mas o Chrome avisa que ela vai
+ * fechar: com texto pendente, a pessoa veria "sair do site?" à toa.
+ */
+function openMail(href: string): void {
+  openingMail = true
+  window.open(href, '_self')
+  setTimeout(() => (openingMail = false), 500)
+}
+
 function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (openingMail) return
   const status = view.value.status
   if (status === 'pending' || status === 'saving') {
     event.preventDefault()
@@ -878,20 +913,30 @@ onBeforeUnmount(() => {
                 >Texto (Markdown)</label
               >
               <span v-else id="nota-corpo-rotulo" class="text-sm font-medium">Texto</span>
-              <div role="group" aria-label="Modo do editor" class="flex flex-wrap gap-1">
+              <div class="flex flex-wrap items-center gap-1">
+                <div role="group" aria-label="Modo do editor" class="flex flex-wrap gap-1">
+                  <Button
+                    v-for="option in [
+                      { value: 'visual', label: 'Visual' },
+                      { value: 'markdown', label: 'Markdown' },
+                    ] as const"
+                    :key="option.value"
+                    variant="ghost"
+                    size="sm"
+                    :aria-pressed="mode === option.value"
+                    class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                    @click="mode = option.value"
+                    >{{ option.label }}</Button
+                  >
+                </div>
                 <Button
-                  v-for="option in [
-                    { value: 'visual', label: 'Visual' },
-                    { value: 'markdown', label: 'Markdown' },
-                  ] as const"
-                  :key="option.value"
                   variant="ghost"
                   size="sm"
-                  :aria-pressed="mode === option.value"
-                  class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-                  @click="mode = option.value"
-                  >{{ option.label }}</Button
+                  :disabled="!form.title.trim() && !form.body.trim()"
+                  @click="copyNote"
                 >
+                  <Copy class="size-4" aria-hidden="true" />Copiar nota
+                </Button>
               </div>
             </div>
             <NoteEditor
@@ -901,6 +946,7 @@ onBeforeUnmount(() => {
               input-id="nota-corpo"
               labelledby="nota-corpo-rotulo"
               @open-link="openLinkedTitle"
+              @open-mail="openMail"
               ><NoteStatus :text="statusText" :attention="needsAttention"
             /></NoteEditor>
             <template v-else

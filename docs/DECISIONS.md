@@ -1334,3 +1334,13 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Criar música é uma folha com título e artista.** A edição, com a cifra, continua na página da música: o campo é grande demais para a folha.
 - **Limites:** no computador, voltar passa pelas notas abertas antes, como em qualquer página. O diário não mudou.
 - **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-137 — Link da nota abre com um toque, e a nota inteira pode ser copiada
+
+- **Um toque ou clique abre o link** no editor visual, como já acontecia com `[[nota]]`. Segurar ou arrastar seleciona. Para editar, toca-se logo depois do link e usa-se o botão Link da barra. O modo Markdown não muda.
+- **Clique próprio, e não `openOnClick` do Tiptap**, que abre a aba sem `noopener` e usa o endereço já resolvido: em link recusado, seria a própria página. Só abre o que `isSafeLink` aceita.
+- **E-mail abre na mesma aba**, para não deixar uma vazia. O Chrome trata isso como sair da página, então o aviso de texto não salvo se cala por meio segundo. Quem cuida disso é o `NotesPanel`, dono do aviso.
+- **Copiar nota grava HTML e texto limpo** (`noteClipboard`). No texto, listas usam •, tarefas usam ☐ e ☑, e o link leva o endereço entre parênteses. Se o navegador recusar os dois formatos, vai só o texto.
+- **Imagens enviadas viram a descrição**, e o aviso diz isso. Esperar o download faria o Safari recusar a cópia.
+- **Limites:** bloco que o editor não representa vai como está escrito, em Markdown. No computador, um clique duplo sobre o link também o abre.
+- **Publicação:** só o site; regras e funções não mudam.
