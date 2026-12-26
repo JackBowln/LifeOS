@@ -3,6 +3,7 @@ import { computed, nextTick, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import {
   ArrowLeft,
+  CalendarHeart,
   ChevronRight,
   Globe,
   Keyboard,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-vue-next'
 import type { ThemePreference, WeekStart } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
+import { COUNTRY_LABEL } from '@/core/calendar/holidays'
 import { deviceCopyOwner } from '@/core/offline/device-copy'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useFavoritesStore } from '@/core/ui/favorites.store'
@@ -22,6 +24,7 @@ import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import AccountSection from './AccountSection.vue'
+import HolidaysSection from './HolidaysSection.vue'
 import IntegrationsSection from './IntegrationsSection.vue'
 import OfflineSection from './OfflineSection.vue'
 
@@ -56,6 +59,14 @@ const timeZoneChoices = computed(() =>
     ? timeZoneOptions
     : [preferences.prefs.timeZone, ...timeZoneOptions],
 )
+const holidaySummary = computed(() => {
+  const { countries, local } = preferences.prefs.holidays
+  const parts = countries.map((country) => COUNTRY_LABEL[country])
+  if (local.length > 0)
+    parts.push(`${local.length} ${local.length === 1 ? 'municipal' : 'municipais'}`)
+  return parts.join(', ') || 'Desligados'
+})
+
 /** O grupo aberto vive no endereço: o voltar do navegador leva à lista. */
 const groups = computed(() => [
   {
@@ -81,6 +92,12 @@ const groups = computed(() => [
     label: 'Região e formatos',
     icon: Globe,
     summary: `${preferences.prefs.timeZone}, ${preferences.prefs.currency}`,
+  },
+  {
+    id: 'feriados',
+    label: 'Feriados',
+    icon: CalendarHeart,
+    summary: holidaySummary.value,
   },
   {
     id: 'conexoes',
@@ -154,6 +171,7 @@ watch(group, async (current, previous) => {
 
       <AccountSection v-if="group === 'conta'" />
       <OfflineSection v-else-if="group === 'sem-conexao'" />
+      <HolidaysSection v-else-if="group === 'feriados'" />
       <IntegrationsSection v-else-if="group === 'conexoes'" />
 
       <section

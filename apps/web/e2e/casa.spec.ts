@@ -614,7 +614,10 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     expect(pedidos).toBe(0)
     await page.getByRole('button', { name: 'Enviar por e-mail' }).click()
     await responder(page, 'Enviar e-mail')
-    await expect(page.getByRole('alert')).toContainText('ainda não está configurado')
+    // A primeira chamada procura a chave antes de responder: com a suíte completa, passa de 5 s.
+    await expect(page.getByRole('alert')).toContainText('ainda não está configurado', {
+      timeout: 15_000,
+    })
     expect(pedidos).toBe(1)
   })
 

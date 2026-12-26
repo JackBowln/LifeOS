@@ -1368,3 +1368,13 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Nenhum dado, contrato ou regra mudou.** O leitor continua barrado pelas regras; a tela só deixa de oferecer os botões.
 - **Limite:** a altura de até 3 telas no celular vale com um registro em cada tela; listas longas passam disso.
 - **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-140 — Feriados calculados no aparelho, com a escolha nas preferências da conta
+
+- **Cálculo próprio** (`core/calendar/holidays.ts`), sem API nem biblioteca: são menos de 30 regras, com dia fixo ou distância até a Páscoa. Funciona sem internet, e nada sai do aparelho.
+- **Portugal e Brasil.** O mesmo feriado nos dois países vira um item com os dois nomes. Carnaval, Cinzas e Corpus Christi no Brasil, e o Carnaval em Portugal, são ponto facultativo, nunca feriado.
+- **Municipal é digitado** (dia, mês e nome, até 5), em vez de vir de uma lista de cidades. Repete todo ano; 29/02 só aparece em ano bissexto.
+- **A escolha fica em `holidays`, nas preferências da conta.** Sem escolha, vale só Portugal; lista vazia continua vazia. O municipal pode revelar a cidade, então fica só no documento privado da pessoa.
+- **No Calendário, a marca é uma bandeira**, cheia para feriado e vazada para facultativo, com o nome no rótulo do dia. Em Folgas, o texto fica junto da data; feriado não vira folga.
+- **Limites:** nada nacional aparece antes de 2016, quando a lista de Portugal era outra. Lei nova exige mudar o código. Sair da página logo após mudar a escolha pode perder a mudança (LIFE-89).
+- **Publicação:** regras do Firestore antes do site. Com as regras antigas, o site novo não salva nenhuma preferência na conta. Para voltar atrás, basta reverter o site: as regras novas aceitam o formato antigo.

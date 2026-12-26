@@ -653,7 +653,7 @@ service cloud.firestore {
           && request.resource.data.schemaVersion == 1
           && request.resource.data.keys().hasOnly([
             'schemaVersion', 'locale', 'timeZone', 'currency', 'theme',
-            'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed', 'todayLayout', 'savedTaskFilters', 'disabledAlertRules', 'boardColumns', 'practiceGoals'
+            'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed', 'todayLayout', 'savedTaskFilters', 'disabledAlertRules', 'boardColumns', 'practiceGoals', 'holidays'
           ])
           && (!('todayLayout' in request.resource.data)
             || (request.resource.data.todayLayout is list && request.resource.data.todayLayout.size() <= 10))
@@ -666,7 +666,11 @@ service cloud.firestore {
           && (!('practiceGoals' in request.resource.data)
             || (request.resource.data.practiceGoals.keys().hasOnly(['leitura', 'violao'])
               && validPracticeGoal(request.resource.data.practiceGoals.get('leitura', null))
-              && validPracticeGoal(request.resource.data.practiceGoals.get('violao', null))));
+              && validPracticeGoal(request.resource.data.practiceGoals.get('violao', null))))
+          && (!('holidays' in request.resource.data)
+            || (request.resource.data.holidays.keys().hasOnly(['countries', 'local'])
+              && request.resource.data.holidays.countries is list && request.resource.data.holidays.countries.size() <= 2
+              && request.resource.data.holidays.local is list && request.resource.data.holidays.local.size() <= 5));
         allow delete: if false;
       }
 

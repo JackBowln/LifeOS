@@ -3,6 +3,7 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import { Plus, Upload } from 'lucide-vue-next'
 import type { ScheduleEntry } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
+import { holidaysOn, holidayText } from '@/core/calendar/holidays'
 import { env } from '@/core/config/env'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import {
@@ -65,6 +66,7 @@ const days = computed(() =>
     return {
       date,
       label: dayFormat.format(asDate(date)),
+      holidays: holidaysOn(date, preferences.prefs.holidays).map(holidayText),
       off: people.filter((person) => person.kind === 'folga'),
       working: people.filter((person) => person.kind === 'trabalho'),
     }
@@ -158,9 +160,12 @@ async function remove(entry: ScheduleEntry): Promise<void> {
           :key="day.date"
           class="grid gap-1 py-3 sm:grid-cols-[14rem_minmax(0,1fr)]"
         >
-          <h3 :class="day.date === today ? 'font-semibold' : 'font-medium'">
-            {{ day.label }}<template v-if="day.date === today"> (hoje)</template>
-          </h3>
+          <div class="min-w-0">
+            <h3 :class="day.date === today ? 'font-semibold' : 'font-medium'">
+              {{ day.label }}<template v-if="day.date === today"> (hoje)</template>
+            </h3>
+            <p v-for="text in day.holidays" :key="text" class="text-xs wrap-anywhere">{{ text }}</p>
+          </div>
           <div class="min-w-0 space-y-1 break-words">
             <p v-if="day.off.length > 0">
               <span class="font-medium">De folga:</span>

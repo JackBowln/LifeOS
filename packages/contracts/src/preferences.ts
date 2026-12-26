@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { normalizeHolidays } from './holidays'
 import { normalizePracticeGoals } from './practice'
 import { CurrencyCodeSchema, SCHEMA_VERSION, TimeZoneSchema } from './primitives'
 import {
@@ -205,6 +206,10 @@ export const UserPreferencesSchema = z.object({
     .unknown()
     .optional()
     .transform((raw) => normalizePracticeGoals(raw)),
+  holidays: z
+    .unknown()
+    .optional()
+    .transform((raw) => normalizeHolidays(raw)),
 })
 export type UserPreferences = z.infer<typeof UserPreferencesSchema>
 

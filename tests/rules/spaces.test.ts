@@ -354,6 +354,28 @@ describe('perfil e preferências do usuário', () => {
       await assertFails(save(invalid))
   })
 
+  it('feriados têm até 2 países e 5 municipais, e só esses campos (LIFE-107)', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    const save = (holidays: unknown) =>
+      setDoc(doc(db, 'users/alice/preferences/current'), { schemaVersion: 1, holidays })
+    const local = Array.from({ length: 6 }, (_, i) => ({ day: `0${i + 1}-10`, name: `F${i}` }))
+    await assertSucceeds(save({ countries: ['PT', 'BR'], local: local.slice(0, 5) }))
+    await assertSucceeds(save({ countries: [], local: [] }))
+    for (const invalid of [
+      { countries: ['PT'], local },
+      { countries: ['PT', 'BR', 'ES'], local: [] },
+      { countries: ['PT'], local: [], cidade: 'x' },
+      { countries: 'PT', local: [] },
+      { countries: ['PT'] },
+      ['PT'],
+      'PT',
+    ])
+      await assertFails(save(invalid))
+    // Outra conta não lê a escolha: o municipal pode revelar a cidade.
+    const other = env.authenticatedContext('bob').firestore()
+    await assertFails(getDoc(doc(other, 'users/alice/preferences/current')))
+  })
+
   it('colunas do Kanban são uma lista de até 5 itens', async () => {
     const db = env.authenticatedContext('alice').firestore()
     const column = { status: 'doing', color: 'info', hidden: false, wipLimit: 2 }

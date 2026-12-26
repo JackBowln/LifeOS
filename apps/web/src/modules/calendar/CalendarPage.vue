@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
-import { Plus } from 'lucide-vue-next'
+import { Flag, Plus } from 'lucide-vue-next'
 import { TITLE_MAX, type Task } from '@lifeos/contracts'
+import { holidaysOn, holidayText, type Holiday } from '@/core/calendar/holidays'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useSheet } from '@/core/ui/useSheet'
@@ -58,10 +59,25 @@ function countOn(date: string): number {
   return byDate.value.get(date)?.length ?? 0
 }
 
+/** Feriados do mês mostrado e do dia escolhido, que pode ser de outro mês. */
+const holidays = computed(() => {
+  const dates = [...weeks.value.flat(), selected.value].filter((date) => date !== null)
+  return new Map(dates.map((date) => [date, holidaysOn(date, preferences.prefs.holidays)]))
+})
+const holidaysIn = (date: string): Holiday[] => holidays.value.get(date) ?? []
+const isDayOff = (date: string): boolean =>
+  holidaysIn(date).some((holiday) => holiday.type !== 'facultativo')
+const monthHasHoliday = computed(() =>
+  weeks.value.flat().some((date) => date !== null && holidaysIn(date).length > 0),
+)
+
 function dayLabel(date: string): string {
   const count = countOn(date)
-  if (count === 0) return longDate(date)
-  return `${longDate(date)}, ${count} ${count === 1 ? 'tarefa' : 'tarefas'}`
+  return [
+    longDate(date),
+    ...holidaysIn(date).map(holidayText),
+    ...(count === 0 ? [] : [`${count} ${count === 1 ? 'tarefa' : 'tarefas'}`]),
+  ].join(', ')
 }
 
 function goTo(delta: number): void {
@@ -160,7 +176,15 @@ async function addOnDay(): Promise<void> {
                   ]"
                   @click="pick(cell)"
                 >
-                  <span>{{ Number(cell.slice(8)) }}</span>
+                  <span class="flex w-full items-center justify-between gap-1">
+                    {{ Number(cell.slice(8)) }}
+                    <Flag
+                      v-if="holidaysIn(cell).length > 0"
+                      class="size-3 shrink-0 text-foreground"
+                      :class="isDayOff(cell) ? 'fill-current' : ''"
+                      aria-hidden="true"
+                    />
+                  </span>
                   <span
                     v-if="countOn(cell) > 0"
                     class="rounded-sm bg-primary/10 px-1 text-xs text-primary"
@@ -172,6 +196,17 @@ async function addOnDay(): Promise<void> {
             </tr>
           </tbody>
         </table>
+        <p
+          v-if="monthHasHoliday"
+          class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground"
+        >
+          <span class="inline-flex items-center gap-1">
+            <Flag class="size-3 fill-current" aria-hidden="true" />Feriado
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <Flag class="size-3" aria-hidden="true" />Ponto facultativo
+          </span>
+        </p>
       </section>
 
       <aside aria-label="Tarefas do dia e sem prazo" class="space-y-6">
@@ -182,6 +217,11 @@ async function addOnDay(): Promise<void> {
           class="scroll-mt-20 scroll-mb-28 space-y-3"
         >
           <h2 id="dia-titulo-secao" :class="sectionTitleClass">{{ longDate(selected) }}</h2>
+          <ul v-if="holidaysIn(selected).length" aria-label="Feriados do dia" class="text-sm">
+            <li v-for="holiday in holidaysIn(selected)" :key="holidayText(holiday)">
+              {{ holidayText(holiday) }}
+            </li>
+          </ul>
 
           <ul v-if="selectedTasks.length" :class="ruledListClass" class="text-sm">
             <li v-for="task in selectedTasks" :key="task.id" class="space-y-1 py-2">

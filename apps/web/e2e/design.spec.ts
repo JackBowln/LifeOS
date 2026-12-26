@@ -192,9 +192,16 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
       '/automacoes',
       '/espacos',
       '/configuracoes',
-      ...['conta', 'aparencia', 'navegacao', 'regiao', 'conexoes', 'sem-conexao', 'atalhos'].map(
-        (grupo) => `/configuracoes?grupo=${grupo}`,
-      ),
+      ...[
+        'conta',
+        'aparencia',
+        'navegacao',
+        'regiao',
+        'feriados',
+        'conexoes',
+        'sem-conexao',
+        'atalhos',
+      ].map((grupo) => `/configuracoes?grupo=${grupo}`),
       '/estudos',
     ]) {
       await abrir(page, path)

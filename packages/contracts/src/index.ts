@@ -1,6 +1,7 @@
 export * from './primitives'
 export * from './records'
 export * from './preferences'
+export * from './holidays'
 export * from './spaces'
 export * from './attachments'
 export * from './work'
