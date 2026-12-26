@@ -1357,3 +1357,14 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **As abas ficam escondidas, e não desmontadas, durante a compra**, para não perder o que estava sendo digitado nelas.
 - **Limites:** no passo a passo, o voltar do aparelho sai da compra, com pergunta, em vez de ir à etapa anterior. Trocar de espaço com uma compra aberta a descarta. Itens avulsos continuam sem formulário de edição.
 - **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-139 — Demais módulos com listas primeiro, e Configurações por grupos
+
+- **Todo módulo abre pela lista ou pelo resumo.** Criar e editar fica em folha (`FormSheet`), um componente por formulário, com o rascunho cuidado por `useDraftSheet`. Ficam na página só os gestos do dia: capturar na caixa de entrada, marcar hábito, registrar sessão de prática e iniciar o foco.
+- **O erro de salvar aparece na folha, sem fechá-la**; o sucesso vira aviso (`toast`). Sem internet, a folha avisa antes do preenchimento. Projetos e caixa de entrada seguem usando a fila.
+- **Carreira tem três abas** no endereço (`?aba=`): Candidaturas, com resumo, follow-ups e funil antes da lista, Entrevistas e Currículos.
+- **Configurações mostra grupos com resumo**, e o aberto fica em `?grupo=`. Um grupo desconhecido mostra a lista. O atalho do Hoje abre Região e formatos, e o retorno de uma conexão abre Conexões.
+- **Trocar de espaço fecha a folha aberta** em Viagens, Folgas e Mapas mentais, e a de convite em Espaços, para não gravar o rascunho no espaço errado.
+- **Nenhum dado, contrato ou regra mudou.** O leitor continua barrado pelas regras; a tela só deixa de oferecer os botões.
+- **Limite:** a altura de até 3 telas no celular vale com um registro em cada tela; listas longas passam disso.
+- **Publicação:** só o site; regras e funções não mudam.
