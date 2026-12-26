@@ -228,3 +228,99 @@ export async function novaMusica(page: Page, titulo: string, artista = ''): Prom
   await acionarBotao(folha.getByRole('button', { name: 'Adicionar música' }))
   await expect(page.getByRole('heading', { name: titulo, level: 1 })).toBeVisible()
 }
+
+/** Volta à lista de coleções, se houver uma aberta. */
+async function listaDeColecoes(page: Page): Promise<void> {
+  if (new URL(page.url()).pathname !== '/colecoes') await page.goto('/colecoes')
+  if (new URL(page.url()).searchParams.has('colecao'))
+    await acionarBotao(page.getByRole('button', { name: 'Todas as coleções' }))
+  await expect(page.getByRole('heading', { name: /^Suas coleções/ })).toBeVisible()
+}
+
+/** Cria uma coleção pela folha (ADR-138). Cada campo é [nome, tipo, opções]. */
+export async function criarColecao(
+  page: Page,
+  nome: string,
+  campos: [rotulo: string, tipo?: string, opcoes?: string][] = [],
+): Promise<void> {
+  await listaDeColecoes(page)
+  await acionarBotao(page.getByRole('button', { name: 'Nova coleção', exact: true }))
+  const folha = page.getByRole('dialog', { name: 'Nova coleção' })
+  await folha.locator('#colecao-nome').fill(nome)
+  for (const [n, [rotulo, tipo, opcoes]] of campos.entries()) {
+    if (n > 0) await acionarBotao(folha.getByRole('button', { name: 'Adicionar campo' }))
+    await folha.locator(`#campo-rotulo-${n}`).fill(rotulo)
+    if (tipo) await folha.locator(`#campo-tipo-${n}`).selectOption(tipo)
+    if (opcoes) await folha.locator(`#campo-opcoes-${n}`).fill(opcoes)
+  }
+  await acionarBotao(folha.getByRole('button', { name: 'Criar coleção' }))
+  await expect(folha).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('link', { name: nome, exact: true })).toBeVisible()
+}
+
+export async function abrirColecao(page: Page, nome: string): Promise<void> {
+  await listaDeColecoes(page)
+  await page.getByRole('main').getByRole('link', { name: nome, exact: true }).press('Enter')
+  await expect(page.getByRole('heading', { name: new RegExp(`^${nome}: itens`) })).toBeVisible()
+}
+
+/** Abre a folha de item novo da coleção aberta. */
+export async function abrirNovoItem(page: Page): Promise<Locator> {
+  await acionarBotao(page.getByRole('button', { name: 'Novo item', exact: true }))
+  const folha = page.getByRole('dialog', { name: 'Novo item' })
+  await expect(folha).toBeVisible()
+  return folha
+}
+
+/** Envia a folha aberta (Adicionar item, Salvar item, Salvar cadastro) e espera ela fechar. */
+export async function enviarFolha(page: Page, botao: string): Promise<void> {
+  await acionarBotao(page.getByRole('dialog').getByRole('button', { name: botao, exact: true }))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+
+export async function fecharFolha(page: Page, botao = 'Fechar'): Promise<void> {
+  await enviarFolha(page, botao)
+}
+
+/** Escolhe uma ação do menu "…" da coleção aberta. */
+export async function acaoDaColecao(page: Page, nome: string, acao: string): Promise<void> {
+  await acionarBotao(page.getByRole('button', { name: `Mais ações de ${nome}`, exact: true }))
+  await page.getByRole('menuitem', { name: acao, exact: true }).press('Enter')
+}
+
+/** Abre a folha do cadastro por foto. */
+export async function abrirFoto(page: Page): Promise<void> {
+  await acionarBotao(page.getByRole('button', { name: 'Cadastrar por foto', exact: true }))
+  await expect(page.locator('#foto-arquivo')).toBeEnabled()
+}
+
+const ABAS_EM_MAIS = ['Pessoas', 'Acordos da casa', 'Acertos', 'Relatórios']
+
+/** Abre uma aba da Casa, passando por "Mais" quando ela mora lá (LIFE-102). */
+export async function abrirAbaDaCasa(page: Page, nome: string): Promise<void> {
+  const aba = page.getByRole('tab', { name: nome, exact: true })
+  if (ABAS_EM_MAIS.includes(nome) && !(await aba.isVisible()))
+    await acionarBotao(page.getByRole('tab', { name: 'Mais', exact: true }))
+  await acionarBotao(aba)
+  await expect(aba).toHaveAttribute('aria-selected', 'true')
+}
+
+export async function abrirNovaCompra(page: Page): Promise<void> {
+  await acionarBotao(page.getByRole('button', { name: 'Nova compra', exact: true }))
+  await expect(page.getByRole('heading', { name: 'Nova compra' })).toBeVisible()
+}
+
+/** Vai a uma etapa da compra; a tela recusa se a anterior tiver algo a corrigir. */
+export async function irParaEtapa(page: Page, nome: string): Promise<void> {
+  await acionarBotao(page.getByRole('button', { name: new RegExp(`^Etapa \\d: ${nome}$`) }))
+  await expect(
+    page.getByRole('heading', { name: new RegExp(`Etapa \\d de 4: ${nome}`) }),
+  ).toBeVisible()
+}
+
+/** Revisa, com o valor de cada pessoa à vista, e registra. */
+export async function registrarCompra(page: Page): Promise<void> {
+  await irParaEtapa(page, 'Revisão')
+  await expect(page.getByRole('region', { name: 'Quanto fica para cada um' })).toBeVisible()
+  await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+}

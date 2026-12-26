@@ -38,13 +38,13 @@ export const DOCUMENT_STATUS_LABEL: Record<DocumentStatus['kind'], string> = {
 
 /** Verdadeiro quando a chave de busca contém todas as palavras da consulta (sem acento, sem caixa). */
 /** Visão dos itens sem coleção. Não é id de coleção: é um filtro (ADR-066). */
-export const UNFILED_VIEW = '__sem-colecao__'
+export const UNFILED_VIEW = 'sem-colecao'
 
 /** Endereço que abre o item em Coleções (ADR-111). */
 export function itemLink(item: Pick<Item, 'id' | 'collectionId'>) {
   return {
     path: '/colecoes',
-    query: { ...(item.collectionId ? { colecao: item.collectionId } : {}), item: item.id },
+    query: { colecao: item.collectionId ?? UNFILED_VIEW, item: item.id },
   }
 }
 

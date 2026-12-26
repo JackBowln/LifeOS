@@ -30,6 +30,8 @@ const props = defineProps<{
   busy?: boolean
   disabled?: boolean
   error?: string | null
+  /** Diálogo largo no computador, para formulário longo ou com leitor de arquivo. */
+  wide?: boolean
 }>()
 /** `closed` recebe o evento de devolver o foco: quem usa pode cancelá-lo e escolher outro lugar. */
 const emit = defineEmits<{ dismiss: []; submit: []; closed: [event: Event] }>()
@@ -102,7 +104,10 @@ const FOOTER_CLASS = 'flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5'
             :class="
               drawer
                 ? 'folha motion-sheet pointer-events-auto max-h-full w-full rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)]'
-                : 'motion-dialog fixed inset-x-0 top-[8dvh] z-50 mx-auto max-h-[84dvh] w-[min(92vw,34rem)] rounded-2xl border'
+                : [
+                    'motion-dialog fixed inset-x-0 top-[8dvh] z-50 mx-auto max-h-[84dvh] rounded-2xl border',
+                    wide ? 'w-[min(92vw,56rem)]' : 'w-[min(92vw,34rem)]',
+                  ]
             "
             @open-auto-focus="onOpenFocus"
             @close-auto-focus="emit('closed', $event)"

@@ -6,8 +6,11 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   EMULATOR_ADMIN,
   TEST_PASSWORD,
+  abrirAbaDaCasa,
+  abrirNovaCompra,
   acionarBotao,
   novaNota,
+  registrarCompra,
   signUpAndEnter,
   uniqueEmail,
 } from '../e2e/fixtures'
@@ -68,17 +71,17 @@ test('ensaio: salvar, perder tudo, restaurar e voltar a usar (LIFE-53)', async (
     await page.goto('/casa')
     await expect(page.getByRole('heading', { name: 'Casa', level: 1 })).toBeVisible()
     await expect(page.getByText('Carregando a Casa…')).toBeHidden()
+    await abrirAbaDaCasa(page, 'Pessoas')
     for (const nome of ['Ana', 'Bruno']) {
       await page.locator('#casa-nova-pessoa').fill(nome)
       await acionarBotao(page.getByRole('button', { name: 'Adicionar pessoa' }))
       await expect(page.getByText(`${nome} foi adicionada.`)).toBeVisible()
     }
-    await acionarBotao(page.getByRole('tab', { name: 'Compras' }))
-    await acionarBotao(page.getByRole('tab', { name: 'Nova compra' }))
+    await abrirNovaCompra(page)
     await page.locator('#casa-compra-descricao').fill('Mercado')
     await page.locator('#casa-item-0-nome').fill('Cesta')
     await page.locator('#casa-item-0-preco').fill('10,01')
-    await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+    await registrarCompra(page)
     await expect(page.getByText('Compra registrada.')).toBeVisible()
 
     await novaNota(page)
@@ -150,7 +153,7 @@ test('ensaio: salvar, perder tudo, restaurar e voltar a usar (LIFE-53)', async (
     await expect(page.getByText('Levar pouco').last()).toBeVisible()
     await expect(page.getByRole('img', { name: 'praia' })).toHaveJSProperty('naturalWidth', 120)
     await page.goto('/casa')
-    await acionarBotao(page.getByRole('tab', { name: 'Acertos' }))
+    await abrirAbaDaCasa(page, 'Acertos')
     await expect(page.getByText(/Bruno paga .*5,00 a Ana/)).toBeVisible()
 
     // Um byte a mais e o backup deixa de ser aceito.

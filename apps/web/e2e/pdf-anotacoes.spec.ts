@@ -2,7 +2,15 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { acionarBotao, signUpAndEnter, uniqueEmail } from './fixtures'
+import {
+  abrirColecao,
+  abrirNovoItem,
+  acionarBotao,
+  criarColecao,
+  enviarFolha,
+  signUpAndEnter,
+  uniqueEmail,
+} from './fixtures'
 
 const leitorDe = (page: Page): Locator =>
   page.getByRole('region', { name: 'Leitor de dois-paginas.pdf' })
@@ -13,12 +21,9 @@ async function criarItemComPdf(page: Page, buffer = PDF): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await signUpAndEnter(page, uniqueEmail('pdf-anotacoes'))
   await page.goto('/colecoes')
-  await page.locator('#colecao-nome').fill('Documentos')
-  await page.locator('#campo-rotulo-0').fill('Documento')
-  await page.locator('#campo-tipo-0').selectOption('file')
-  await acionarBotao(page.getByRole('button', { name: 'Criar coleção' }))
-  await expect(page.getByText('Coleção criada.')).toBeVisible()
-  await acionarBotao(page.getByRole('button', { name: 'Documentos', exact: true }))
+  await criarColecao(page, 'Documentos', [['Documento', 'file']])
+  await abrirColecao(page, 'Documentos')
+  await abrirNovoItem(page)
   await page.locator('#item-titulo').fill('Contrato')
   const campo = page.getByRole('group', { name: 'Documento' })
   await campo.getByLabel('Escolher arquivo para Documento').setInputFiles({
@@ -90,7 +95,7 @@ test('PDF: anotações continuam ao reabrir, com edição, exclusão e desfazer 
   page,
 }) => {
   await criarItemComPdf(page)
-  await acionarBotao(page.getByRole('button', { name: 'Adicionar item' }))
+  await enviarFolha(page, 'Adicionar item')
   await expect(page.getByText('Item adicionado.')).toBeVisible()
   await acionarBotao(page.getByRole('button', { name: /^Editar Contrato/ }))
   await acionarBotao(page.getByRole('button', { name: 'Ler dois-paginas.pdf' }))
@@ -121,7 +126,7 @@ test('PDF: anotações continuam ao reabrir, com edição, exclusão e desfazer 
   expect(acessivel.violations).toEqual([])
 
   await page.reload()
-  await acionarBotao(page.getByRole('button', { name: 'Documentos', exact: true }))
+  await abrirColecao(page, 'Documentos')
   await acionarBotao(page.getByRole('button', { name: /^Editar Contrato/ }))
   await acionarBotao(page.getByRole('button', { name: 'Ler dois-paginas.pdf' }))
   await expect(lista.getByRole('listitem')).toHaveCount(2)

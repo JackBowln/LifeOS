@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { mockFunction, signUpAndEnter, uniqueEmail } from './fixtures'
+import {
+  abrirColecao,
+  abrirNovoItem,
+  criarColecao,
+  enviarFolha,
+  mockFunction,
+  signUpAndEnter,
+  uniqueEmail,
+} from './fixtures'
 
 const RELEASE = {
   id: 249504,
@@ -20,14 +28,9 @@ test.describe('Discogs como fonte de metadados (LIFE-28)', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await signUpAndEnter(page, uniqueEmail('discogs'))
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Discos')
-    await page.locator('#campo-rotulo-0').fill('Artista')
-    await page.getByRole('button', { name: 'Adicionar campo' }).click()
-    await page.locator('#campo-rotulo-1').fill('Código de barras')
-    await page.locator('#campo-tipo-1').selectOption('barcode')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Discos', exact: true }).click()
+    await criarColecao(page, 'Discos', [['Artista'], ['Código de barras', 'barcode']])
+    await abrirColecao(page, 'Discos')
+    await abrirNovoItem(page)
   })
 
   test('sem conta conectada, o servidor recusa e a tela diz o que fazer', async ({ page }) => {
@@ -70,22 +73,22 @@ test.describe('Discogs como fonte de metadados (LIFE-28)', () => {
     const row = page.getByRole('row', { name: /Disco de Teste/ })
     await expect(row).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await enviarFolha(page, 'Adicionar item')
     const credit = row.getByRole('link', { name: /Data provided by Discogs/ })
     await expect(credit).toHaveAttribute('href', 'https://www.discogs.com/release/249504')
 
     // Editar mantém a origem; trocar o código por outro a retira.
     await page.reload()
-    await page.getByRole('button', { name: 'Discos', exact: true }).click()
+    await abrirColecao(page, 'Discos')
     await expect(credit).toBeVisible()
     await page.getByRole('button', { name: 'Editar Disco de Teste' }).click()
     await page.locator('#item-artista').fill('Outro nome')
-    await page.getByRole('button', { name: 'Salvar item' }).click()
+    await enviarFolha(page, 'Salvar item')
     await expect(row.getByRole('cell', { name: 'Outro nome' })).toBeVisible()
     await expect(credit).toBeVisible()
     await page.getByRole('button', { name: 'Editar Disco de Teste' }).click()
     await page.locator('#item-codigo_de_barras').fill('4006381333931')
-    await page.getByRole('button', { name: 'Salvar item' }).click()
+    await enviarFolha(page, 'Salvar item')
     await expect(row.getByRole('cell', { name: '4006381333931' })).toBeVisible()
     await expect(credit).toHaveCount(0)
   })

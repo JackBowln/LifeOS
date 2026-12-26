@@ -2,8 +2,8 @@ import { onScopeDispose, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 /**
- * Abre o registro indicado no endereço (`?param=id`) assim que a lista chega, e limpa o endereço
- * (ADR-111). A tela procura o registro no que a conta já pode ler: o id sozinho não dá acesso.
+ * Abre o registro indicado no endereço (`?param=id`) assim que a lista chega, e tira o parâmetro
+ * do endereço (ADR-111). A tela procura o registro no que a conta já pode ler: o id sozinho não dá acesso.
  */
 export function useRecordLink(
   param: string,
@@ -17,7 +17,7 @@ export function useRecordLink(
     ([id, isReady]) => {
       if (typeof id !== 'string' || !isReady) return
       open(id)
-      void router.replace({ query: {} })
+      void router.replace({ query: { ...route.query, [param]: undefined } })
     },
     { immediate: true },
   )

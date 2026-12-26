@@ -9,7 +9,7 @@ import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { ruledListClass, subsectionClass } from '@/shared/ui/section.variants'
 
-/** Itens relacionados, de qualquer coleção do espaço (ADR-115). Grava na hora, fora do formulário. */
+/** Itens relacionados, de qualquer coleção do espaço (ADR-115). Grava na hora, sem esperar o formulário. */
 const props = defineProps<{ item: Item }>()
 const organization = useOrganizationStore()
 organization.loadSpaceItems()
@@ -53,7 +53,7 @@ async function relate(other: Item): Promise<void> {
 
 <template>
   <section aria-labelledby="relacionados-titulo" :class="subsectionClass" class="space-y-3">
-    <h4 id="relacionados-titulo" class="text-sm font-medium">Itens relacionados</h4>
+    <h3 id="relacionados-titulo" class="text-sm font-medium">Itens relacionados</h3>
     <Skeleton
       v-if="!organization.loaded.spaceItems"
       label="Carregando itens do espaço…"
@@ -100,6 +100,7 @@ async function relate(other: Item): Promise<void> {
           autocomplete="off"
           placeholder="Busque um item deste espaço"
           :class="fieldClass"
+          @keydown.enter.prevent
         />
       </div>
       <ul v-if="candidates.length" :class="ruledListClass" aria-label="Itens para relacionar">

@@ -151,7 +151,8 @@ function show(target: number): void {
 /** A lista de anotações fica abaixo da página: sem rolar, a troca passaria despercebida. */
 function openFromList(target: number): void {
   show(target)
-  outer.value?.scrollIntoView({ block: 'center' })
+  // No quadro seguinte: a folha rola até o botão que recebeu o foco e desfaria esta rolagem.
+  requestAnimationFrame(() => outer.value?.scrollIntoView({ block: 'center' }))
 }
 
 // ---------- Busca ----------

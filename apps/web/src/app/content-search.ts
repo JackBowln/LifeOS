@@ -9,7 +9,7 @@ import {
   type Task,
 } from '@lifeos/contracts'
 import { noteName } from '@/core/notes/note-draft'
-import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
+import { byUpdatedDesc, matchesSearch, itemLink } from '@/core/organization/organization.logic'
 import { STATUS_LABEL } from '@/core/work/work.logic'
 
 /** Busca de conteúdo da paleta (ADR-111). Funções puras sobre o que as regras já deixaram ler. */
@@ -117,10 +117,6 @@ function resultsOf(
   const items = pick(source.items).filter(
     (item) => item.collectionId === null || collections.has(item.collectionId),
   )
-  const toItem = (item: Item) => ({
-    path: '/colecoes',
-    query: { ...(item.collectionId ? { colecao: item.collectionId } : {}), item: item.id },
-  })
   if (kind === 'item')
     return items
       .filter((item) => matchesSearch(item.searchKey, query))
@@ -129,12 +125,12 @@ function resultsOf(
         kind,
         label: item.title,
         detail: (item.collectionId && collections.get(item.collectionId)) || 'Sem coleção',
-        to: toItem(item),
+        to: itemLink(item),
       }))
 
   const files = [
     ...items.flatMap((item) =>
-      attachmentsOf(item).map((file) => ({ file, detail: item.title, to: toItem(item) })),
+      attachmentsOf(item).map((file) => ({ file, detail: item.title, to: itemLink(item) })),
     ),
     ...pick(source.tasks).flatMap((task) =>
       task.cover ? [{ file: task.cover, detail: task.title, to: toTask(task) }] : [],

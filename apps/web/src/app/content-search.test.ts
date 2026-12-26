@@ -130,7 +130,7 @@ describe('searchContent', () => {
       'file',
     )
     expect(results.map((entry) => [entry.detail, entry.to])).toEqual([
-      ['Disco', { path: '/colecoes', query: { item: 'i' } }],
+      ['Disco', { path: '/colecoes', query: { colecao: 'sem-colecao', item: 'i' } }],
       ['Festa', { path: '/tarefas', query: { tarefa: 't' } }],
     ])
   })

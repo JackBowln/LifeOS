@@ -3,7 +3,13 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import {
+  abrirColecao,
+  abrirNovoItem,
+  acaoDaColecao,
   acionarBotao,
+  criarColecao,
+  enviarFolha,
+  fecharFolha,
   novaNota,
   signUpAndEnter,
   todayLisbon,
@@ -150,25 +156,20 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     page,
   }) => {
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('LPs da casa')
-    await page.locator('#campo-rotulo-0').fill('Artista')
-    await page.getByRole('button', { name: 'Adicionar campo' }).click()
-    await page.locator('#campo-rotulo-1').fill('Estado')
-    await page.locator('#campo-tipo-1').selectOption('enum')
-    await page.locator('#campo-opcoes-1').fill('novo, usado')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await criarColecao(page, 'LPs da casa', [['Artista'], ['Estado', 'enum', 'novo, usado']])
 
-    await page.getByRole('button', { name: 'LPs da casa', exact: true }).click()
+    await abrirColecao(page, 'LPs da casa')
+    await abrirNovoItem(page)
     await page.locator('#item-titulo').fill('Abbey Road')
     await page.locator('#item-artista').fill('The Beatles')
     await page.locator('#item-estado').selectOption('novo')
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await enviarFolha(page, 'Adicionar item')
     await expect(page.getByText('Item adicionado.')).toBeVisible()
     const row = page.getByRole('row', { name: /Abbey Road/ })
     await expect(row.getByRole('cell', { name: 'The Beatles' })).toBeVisible()
     await expect(row.getByRole('cell', { name: 'novo' })).toBeVisible()
 
+    await acaoDaColecao(page, 'LPs da casa', 'Importar e exportar')
     const download = page.waitForEvent('download')
     await page.getByRole('button', { name: 'CSV', exact: true }).click()
     expect((await download).suggestedFilename()).toBe('lps-da-casa.csv')
@@ -193,6 +194,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await expect(page.getByText('0 com erro · 0 já existem')).toBeVisible()
     await page.getByRole('button', { name: 'Importar 1 item', exact: true }).click()
     await expect(page.getByText('1 item importado.')).toBeVisible()
+    await fecharFolha(page)
     await expect(page.getByRole('row', { name: /Dark Side/ })).toBeVisible()
 
     const results = await new AxeBuilder({ page })
@@ -225,17 +227,10 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     })
 
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Livros')
-    await page.locator('#campo-rotulo-0').fill('Autor')
-    await page.getByRole('button', { name: 'Adicionar campo' }).click()
-    await page.locator('#campo-rotulo-1').fill('Editora')
-    await page.getByRole('button', { name: 'Adicionar campo' }).click()
-    await page.locator('#campo-rotulo-2').fill('Código de barras')
-    await page.locator('#campo-tipo-2').selectOption('barcode')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Livros', exact: true }).click()
+    await criarColecao(page, 'Livros', [['Autor'], ['Editora'], ['Código de barras', 'barcode']])
+    await abrirColecao(page, 'Livros')
 
+    await abrirNovoItem(page)
     const consult = page.getByRole('button', { name: 'Buscar no Open Library' })
     await page.locator('#item-codigo_de_barras').fill('123')
     await expect(consult).toBeDisabled()
@@ -257,7 +252,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await expect(page.locator('#item-editora')).toHaveValue('Editora X')
     await expect(page.getByRole('row', { name: /Fundamentos de Teste/ })).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await enviarFolha(page, 'Adicionar item')
     const row = page.getByRole('row', { name: /Fundamentos de Teste/ })
     await expect(row.getByRole('cell', { name: 'Ana Silva, Bruno Lima' })).toBeVisible()
     await expect(row.getByRole('cell', { name: '9780306406157' })).toBeVisible()
@@ -270,30 +265,25 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
 
   test('coleção: filtra por lista e ordena por número, com vazios no fim', async ({ page }) => {
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Discos de filtro')
-    await page.locator('#campo-rotulo-0').fill('Ano')
-    await page.locator('#campo-tipo-0').selectOption('number')
-    await page.getByRole('button', { name: 'Adicionar campo' }).click()
-    await page.locator('#campo-rotulo-1').fill('Estado')
-    await page.locator('#campo-tipo-1').selectOption('enum')
-    await page.locator('#campo-opcoes-1').fill('novo, usado')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Discos de filtro', exact: true }).click()
+    await criarColecao(page, 'Discos de filtro', [
+      ['Ano', 'number'],
+      ['Estado', 'enum', 'novo, usado'],
+    ])
+    await abrirColecao(page, 'Discos de filtro')
 
     const add = async (title: string, year: string, state: string): Promise<void> => {
+      await abrirNovoItem(page)
       await page.locator('#item-titulo').fill(title)
       await page.locator('#item-ano').fill(year)
       await page.locator('#item-estado').selectOption(state)
-      await page.getByRole('button', { name: 'Adicionar item' }).click()
-      // O formulário só é limpo depois de salvar; esperar isso evita apagar o próximo item.
-      await expect(page.locator('#item-titulo')).toHaveValue('')
+      await enviarFolha(page, 'Adicionar item')
       await expect(page.getByRole('row', { name: new RegExp(title) })).toBeVisible()
     }
     await add('Abbey Road', '1969', 'novo')
     await add('Kind of Blue', '1959', 'usado')
     await add('Dark Side', '1973', 'novo')
 
+    await page.getByText('Filtros e ordem').click()
     await page.locator('#filtro-estado').selectOption('novo')
     await expect(page.getByRole('row', { name: /Kind of Blue/ })).toHaveCount(0)
     await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
@@ -324,39 +314,32 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     page,
   }) => {
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Discos origem')
-    await page.locator('#campo-rotulo-0').fill('Estado')
-    await page.locator('#campo-tipo-0').selectOption('enum')
-    await page.locator('#campo-opcoes-0').fill('novo, usado')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.locator('#colecao-nome').fill('Discos destino')
-    await page.locator('#campo-rotulo-0').fill('Obs')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByRole('button', { name: 'Discos destino', exact: true })).toBeVisible()
+    await criarColecao(page, 'Discos origem', [['Estado', 'enum', 'novo, usado']])
+    await criarColecao(page, 'Discos destino', [['Obs']])
+    await expect(page.getByRole('link', { name: 'Discos destino', exact: true })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Discos origem', exact: true }).click()
+    await abrirColecao(page, 'Discos origem')
+    await abrirNovoItem(page)
     await page.locator('#item-titulo').fill('Abbey Road')
     await page.locator('#item-estado').selectOption('novo')
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
-    await expect(page.locator('#item-titulo')).toHaveValue('')
+    await enviarFolha(page, 'Adicionar item')
 
     await page.getByRole('button', { name: 'Editar Abbey Road' }).click()
     await page.locator('#item-colecao').selectOption({ label: 'Discos destino' })
     await expect(
       page.getByText('Ao salvar nesta coleção, estes valores saem do item: Estado.'),
     ).toBeVisible()
-    await page.getByRole('button', { name: 'Salvar item' }).click()
+    await enviarFolha(page, 'Salvar item')
     await expect(page.getByText('Item movido para Discos destino.')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Discos destino', exact: true }).click()
+    await abrirColecao(page, 'Discos destino')
     await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
 
     await page.getByRole('button', { name: 'Editar Abbey Road' }).click()
     await page.locator('#item-colecao').selectOption('')
-    await page.getByRole('button', { name: 'Salvar item' }).click()
+    await enviarFolha(page, 'Salvar item')
     await expect(page.getByText('Item movido para Sem coleção.')).toBeVisible()
-    await page.getByRole('button', { name: 'Sem coleção', exact: true }).click()
+    await abrirColecao(page, 'Sem coleção')
     await expect(page.getByText('Abbey Road', { exact: true })).toBeVisible()
 
     const results = await new AxeBuilder({ page })
@@ -369,10 +352,9 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     page,
   }) => {
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Muitos')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Muitos', exact: true }).click()
+    await criarColecao(page, 'Muitos')
+    await abrirColecao(page, 'Muitos')
+    await acaoDaColecao(page, 'Muitos', 'Importar e exportar')
     const linhas = Array.from(
       { length: 55 },
       (_, index) => `Item ${String(index + 1).padStart(2, '0')}`,
@@ -385,6 +367,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await page.getByRole('button', { name: 'Importar 55 itens', exact: true }).click()
     await expect(page.getByText('55 itens importados.')).toBeVisible()
 
+    await fecharFolha(page)
     await expect(page.getByText('Mostrando 50 de 55 itens.')).toBeVisible()
     await expect(page.getByText(/^Item \d{2}$/)).toHaveCount(50)
     await page.getByRole('button', { name: 'Mostrar mais', exact: true }).click()
@@ -396,14 +379,10 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     page,
   }) => {
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Lote xlsx')
-    await page.locator('#campo-rotulo-0').fill('Estado')
-    await page.locator('#campo-tipo-0').selectOption('enum')
-    await page.locator('#campo-opcoes-0').fill('novo, usado')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Lote xlsx', exact: true }).click()
+    await criarColecao(page, 'Lote xlsx', [['Estado', 'enum', 'novo, usado']])
+    await abrirColecao(page, 'Lote xlsx')
 
+    await acaoDaColecao(page, 'Lote xlsx', 'Importar e exportar')
     const buffer = readFileSync(join(process.cwd(), 'e2e/fixtures/lote-bom.xlsx'))
     await page.locator('#colecao-arquivo').setInputFiles({
       name: 'lote-bom.xlsx',
@@ -413,6 +392,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await expect(page.getByText('2 linhas lidas · 0 com erro')).toBeVisible()
     await page.getByRole('button', { name: 'Importar 2 itens', exact: true }).click()
     await expect(page.getByText('2 itens importados.')).toBeVisible()
+    await fecharFolha(page)
     await expect(page.getByRole('row', { name: /Kind of Blue/ })).toBeVisible()
     await expect(page.getByRole('row', { name: /Dark Side/ })).toBeVisible()
 
@@ -426,35 +406,28 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     page,
   }) => {
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Origem xlsx')
-    await page.locator('#campo-rotulo-0').fill('Estado')
-    await page.locator('#campo-tipo-0').selectOption('enum')
-    await page.locator('#campo-opcoes-0').fill('novo, usado')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Origem xlsx', exact: true }).click()
+    await criarColecao(page, 'Origem xlsx', [['Estado', 'enum', 'novo, usado']])
+    await abrirColecao(page, 'Origem xlsx')
     const add = async (title: string, state: string): Promise<void> => {
+      await abrirNovoItem(page)
       await page.locator('#item-titulo').fill(title)
       await page.locator('#item-estado').selectOption(state)
-      await page.getByRole('button', { name: 'Adicionar item' }).click()
-      await expect(page.locator('#item-titulo')).toHaveValue('')
+      await enviarFolha(page, 'Adicionar item')
     }
     await add('Abbey Road', 'novo')
     await add('Kind of Blue', 'usado')
 
+    await acaoDaColecao(page, 'Origem xlsx', 'Importar e exportar')
     const downloading = page.waitForEvent('download')
     await page.getByRole('button', { name: 'XLSX', exact: true }).click()
     const download = await downloading
     expect(download.suggestedFilename()).toBe('origem-xlsx.xlsx')
     const exported = readFileSync(await download.path())
 
-    await page.locator('#colecao-nome').fill('Destino xlsx')
-    await page.locator('#campo-rotulo-0').fill('Estado')
-    await page.locator('#campo-tipo-0').selectOption('enum')
-    await page.locator('#campo-opcoes-0').fill('novo, usado')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Destino xlsx', exact: true }).click()
+    await fecharFolha(page)
+    await criarColecao(page, 'Destino xlsx', [['Estado', 'enum', 'novo, usado']])
+    await abrirColecao(page, 'Destino xlsx')
+    await acaoDaColecao(page, 'Destino xlsx', 'Importar e exportar')
     await page.locator('#colecao-arquivo').setInputFiles({
       name: 'origem-xlsx.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -463,18 +436,17 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await expect(page.getByText('2 linhas lidas · 0 com erro')).toBeVisible()
     await page.getByRole('button', { name: 'Importar 2 itens', exact: true }).click()
     await expect(page.getByText('2 itens importados.')).toBeVisible()
+    await fecharFolha(page)
     await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
     await expect(page.getByRole('row', { name: /Kind of Blue/ })).toBeVisible()
   })
 
   test('importa .xlsx inválido: recusa com mensagem e não mostra prévia', async ({ page }) => {
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Lote inválido')
-    await page.locator('#campo-rotulo-0').fill('Estado')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Lote inválido', exact: true }).click()
+    await criarColecao(page, 'Lote inválido', [['Estado']])
+    await abrirColecao(page, 'Lote inválido')
 
+    await acaoDaColecao(page, 'Lote inválido', 'Importar e exportar')
     const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     // Texto qualquer: não é um pacote zip.
     await page.locator('#colecao-arquivo').setInputFiles({
@@ -508,24 +480,21 @@ test.describe('Leitor de coleções (ADR-073)', () => {
     const email = uniqueEmail('leitor-anexo')
     await signUpAndEnter(page, email)
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Capas')
-    await page.locator('#campo-rotulo-0').fill('Capa')
-    await page.locator('#campo-tipo-0').selectOption('image')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Capas', exact: true }).click()
+    await criarColecao(page, 'Capas', [['Capa', 'image']])
+    await abrirColecao(page, 'Capas')
+    await abrirNovoItem(page)
     await page.locator('#item-titulo').fill('Disco')
     const capa = page.getByRole('group', { name: 'Capa' })
     await capa
       .getByLabel('Escolher arquivo para Capa')
       .setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: READER_PNG })
     await expect(capa.getByRole('button', { name: 'Ver capa.png', exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await enviarFolha(page, 'Adicionar item')
     await expect(page.getByRole('row', { name: /Disco/ })).toBeVisible()
 
     await demoteOwnSpaceToViewer(email)
     await page.reload()
-    await page.getByRole('button', { name: 'Capas', exact: true }).click()
+    await abrirColecao(page, 'Capas')
     await expect(page.getByRole('button', { name: 'Editar Disco' })).toHaveCount(0)
 
     const download = page.waitForEvent('download')
@@ -540,29 +509,27 @@ test.describe('Leitor de coleções (ADR-073)', () => {
     const email = uniqueEmail('leitor')
     await signUpAndEnter(page, email)
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Leitura')
-    await page.locator('#campo-rotulo-0').fill('Estado')
-    await page.locator('#campo-tipo-0').selectOption('enum')
-    await page.locator('#campo-opcoes-0').fill('novo, usado')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Leitura', exact: true }).click()
+    await criarColecao(page, 'Leitura', [['Estado', 'enum', 'novo, usado']])
+    await abrirColecao(page, 'Leitura')
+    await abrirNovoItem(page)
     await page.locator('#item-titulo').fill('Abbey Road')
     await page.locator('#item-estado').selectOption('novo')
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await enviarFolha(page, 'Adicionar item')
     await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
 
     await demoteOwnSpaceToViewer(email)
     await page.reload()
-    await page.getByRole('button', { name: 'Leitura', exact: true }).click()
+    await abrirColecao(page, 'Leitura')
 
     await expect(page.getByRole('status').filter({ hasText: 'Você lê este espaço' })).toBeVisible()
     await expect(page.getByRole('row', { name: /Abbey Road/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Novo item' })).toHaveCount(0)
+    await acionarBotao(page.getByRole('button', { name: 'Mais ações de Leitura' }))
+    await expect(page.getByRole('menuitem')).toHaveText(['Exportar', 'Ver lixeira'])
+    await page.getByRole('menuitem', { name: 'Exportar' }).press('Enter')
     await expect(page.getByRole('button', { name: 'XLSX', exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Criar coleção' })).toHaveCount(0)
-    await expect(page.locator('#item-titulo')).toHaveCount(0)
     await expect(page.locator('#colecao-arquivo')).toHaveCount(0)
-    await expect(page.locator('#foto-arquivo')).toHaveCount(0)
+    await fecharFolha(page)
     await expect(page.getByRole('button', { name: 'Editar Abbey Road' })).toHaveCount(0)
 
     await page.mouse.move(0, 0)
@@ -570,5 +537,10 @@ test.describe('Leitor de coleções (ADR-073)', () => {
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze()
     expect(results.violations, 'violações na visão de leitor').toEqual([])
+
+    await acionarBotao(page.getByRole('button', { name: 'Todas as coleções' }))
+    await expect(page.getByRole('link', { name: 'Leitura' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Nova coleção' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Cadastrar por foto' })).toHaveCount(0)
   })
 })

@@ -1,10 +1,16 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  abrirColecao,
+  abrirNovoItem,
+  acaoDaColecao,
   accountDoc,
   acionarBotao,
+  criarColecao,
   criarTarefa,
   EMULATOR_ADMIN,
+  enviarFolha,
+  fecharFolha,
   fecharTarefa,
   novaNota,
   signUpAndEnter,
@@ -44,12 +50,9 @@ async function criarConteudo(page: Page): Promise<void> {
   await expect(page.getByText('Documento cadastrado.')).toBeVisible()
 
   await page.goto('/colecoes')
-  await page.locator('#colecao-nome').fill('Bichos')
-  await page.locator('#campo-rotulo-0').fill('Foto')
-  await page.locator('#campo-tipo-0').selectOption('image')
-  await acionar(page.getByRole('button', { name: 'Criar coleção' }))
-  await expect(page.getByText('Coleção criada.')).toBeVisible()
-  await acionar(page.getByRole('button', { name: 'Bichos', exact: true }))
+  await criarColecao(page, 'Bichos', [['Foto', 'image']])
+  await abrirColecao(page, 'Bichos')
+  await abrirNovoItem(page)
   await page.locator('#item-titulo').fill('Zebra no item')
   await page
     .getByLabel('Escolher arquivo para Foto')
@@ -58,15 +61,18 @@ async function criarConteudo(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Ver listras.png', exact: true })).toBeVisible({
     timeout: 15_000,
   })
-  await acionar(page.getByRole('button', { name: 'Adicionar item' }))
+  await enviarFolha(page, 'Adicionar item')
   await expect(page.getByRole('heading', { name: /Bichos: itens \(1\)/ })).toBeVisible()
 
+  await acaoDaColecao(page, 'Bichos', 'Cadastrar por foto')
+  // A coleção aberta é o destino; aqui o item fica avulso.
   await page
     .locator('#foto-arquivo')
     .setInputFiles({ name: 'avulsa.png', mimeType: 'image/png', buffer: PNG })
   await page.locator('#foto-titulo').fill('Girafa avulsa')
-  await acionar(page.getByRole('button', { name: 'Salvar cadastro' }))
-  await expect(page.locator('#foto-titulo')).toHaveCount(0)
+  await expect(page.locator('#foto-destino option:checked')).toHaveText('Bichos')
+  await page.locator('#foto-destino').selectOption('')
+  await enviarFolha(page, 'Salvar cadastro')
 }
 
 test('Busca: a paleta acha todo o conteúdo, filtra por tipo e abre o registro (LIFE-25)', async ({
@@ -121,9 +127,10 @@ test('Busca: a paleta acha todo o conteúdo, filtra por tipo e abre o registro (
   await buscar(page, 'listras', 'Arquivos')
   await expect(opcoes).toHaveCount(1)
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/\/colecoes$/)
+  await expect(page).toHaveURL(/\/colecoes\?colecao=[^&]+$/)
   await expect(page.locator('#item-titulo')).toHaveValue('Zebra no item')
   await expect(page.locator('#item-titulo')).toBeFocused()
+  await fecharFolha(page, 'Cancelar')
 
   await buscar(page, 'girafa', 'Itens')
   await expect(opcoes).toHaveCount(1)

@@ -1,6 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, uniqueEmail } from './fixtures'
+import {
+  abrirColecao,
+  abrirNovoItem,
+  criarColecao,
+  enviarFolha,
+  fecharFolha,
+  signUpAndEnter,
+  uniqueEmail,
+} from './fixtures'
 
 async function semViolacoes(page: Page, onde: string) {
   const results = await new AxeBuilder({ page })
@@ -14,26 +22,21 @@ test.describe('Estatísticas e relacionamentos de coleções (LIFE-29)', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await signUpAndEnter(page, uniqueEmail('relacoes'))
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Equipamentos')
-    await page.locator('#campo-rotulo-0').fill('Preço')
-    await page.locator('#campo-tipo-0').selectOption('number')
-    await page.getByRole('button', { name: 'Adicionar campo' }).click()
-    await page.locator('#campo-rotulo-1').fill('Estado')
-    await page.locator('#campo-tipo-1').selectOption('enum')
-    await page.locator('#campo-opcoes-1').fill('novo, usado')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Equipamentos', exact: true }).click()
+    await criarColecao(page, 'Equipamentos', [
+      ['Preço', 'number'],
+      ['Estado', 'enum', 'novo, usado'],
+    ])
+    await abrirColecao(page, 'Equipamentos')
     for (const [title, price, state] of [
       ['Violão', '1200', 'usado'],
       ['Capotraste', '50,5', 'novo'],
       ['Afinador', '', 'novo'],
     ] as const) {
+      await abrirNovoItem(page)
       await page.locator('#item-titulo').fill(title)
       await page.locator('#item-preco').fill(price)
       await page.locator('#item-estado').selectOption(state)
-      await page.getByRole('button', { name: 'Adicionar item' }).click()
-      await expect(page.locator('#item-titulo')).toHaveValue('')
+      await enviarFolha(page, 'Adicionar item')
     }
   })
 
@@ -49,6 +52,7 @@ test.describe('Estatísticas e relacionamentos de coleções (LIFE-29)', () => {
     await state.scrollIntoViewIfNeeded()
     await page.screenshot({ path: test.info().outputPath('estatisticas.png') })
 
+    await page.getByText('Filtros e ordem').click()
     await page.locator('#filtro-estado').selectOption('usado')
     await expect(state.getByRole('listitem')).toHaveCount(1)
     await expect(price).not.toContainText('1250,5')
@@ -65,11 +69,11 @@ test.describe('Estatísticas e relacionamentos de coleções (LIFE-29)', () => {
     await expect(related.getByRole('link', { name: /Capotraste/ })).toBeVisible()
     // Relacionar não perde o que está no formulário, e salvar depois não perde a relação.
     await expect(page.locator('#item-preco')).toHaveValue('1300')
-    await page.getByRole('button', { name: 'Salvar item' }).click()
+    await enviarFolha(page, 'Salvar item')
     await expect(page.getByRole('cell', { name: '1300' })).toBeVisible()
 
     await page.reload()
-    await page.getByRole('button', { name: 'Equipamentos', exact: true }).click()
+    await abrirColecao(page, 'Equipamentos')
     await page.getByRole('button', { name: 'Editar Capotraste' }).click()
     await expect(related.getByRole('link', { name: /Violão/ })).toBeVisible()
     await semViolacoes(page, 'violações nos relacionados')
@@ -79,6 +83,7 @@ test.describe('Estatísticas e relacionamentos de coleções (LIFE-29)', () => {
     await page.getByRole('button', { name: 'Desfazer relação com Violão' }).click()
     await expect(page.getByText('Relação com Violão desfeita.')).toBeVisible()
     await expect(related).toHaveCount(0)
+    await fecharFolha(page, 'Cancelar')
     await page.getByRole('button', { name: 'Editar Violão' }).click()
     await expect(page.getByText('Nenhum ainda.')).toBeVisible()
   })

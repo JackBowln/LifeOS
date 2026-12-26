@@ -2,7 +2,18 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, uniqueEmail } from './fixtures'
+import {
+  abrirColecao,
+  abrirFoto,
+  abrirNovoItem,
+  acaoDaColecao,
+  acionarBotao,
+  criarColecao,
+  enviarFolha,
+  fecharFolha,
+  signUpAndEnter,
+  uniqueEmail,
+} from './fixtures'
 
 // PNG 1x1 válido, de verdade.
 const PNG_1X1 = Buffer.from(
@@ -18,12 +29,9 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
 
   async function createCollectionWithImage(page: Page): Promise<void> {
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Fotos da casa')
-    await page.locator('#campo-rotulo-0').fill('Capa')
-    await page.locator('#campo-tipo-0').selectOption('image')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Fotos da casa', exact: true }).click()
+    await criarColecao(page, 'Fotos da casa', [['Capa', 'image']])
+    await abrirColecao(page, 'Fotos da casa')
+    await abrirNovoItem(page)
     await page.locator('#item-titulo').fill('Abbey Road')
   }
 
@@ -36,12 +44,16 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
       .getByLabel('Escolher arquivo para Capa')
       .setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: PNG_1X1 })
     await expect(capa.getByRole('button', { name: 'Ver capa.png', exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await enviarFolha(page, 'Adicionar item')
     await expect(page.getByText('Item adicionado.')).toBeVisible()
 
+    await acionarBotao(page.getByRole('button', { name: 'Todas as coleções' }))
+    await acaoDaColecao(page, 'Coleções', 'Armazenamento de arquivos')
     await expect(page.getByText(/Anexos neste espaço: [\d,]+ MB de 1,00 GB\./)).toBeVisible()
     await page.getByRole('button', { name: 'Limpar anexos sem item' }).click()
     await expect(page.getByText('Nenhum anexo sem item para remover.')).toBeVisible()
+    await fecharFolha(page)
+    await abrirColecao(page, 'Fotos da casa')
     await expect(
       page.getByRole('row', { name: /Abbey Road/ }).getByRole('cell', { name: 'capa.png' }),
     ).toBeVisible()
@@ -56,7 +68,7 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
     // O botão "Ver" só existe depois que o Storage confirmou o envio.
     await expect(capa.getByRole('button', { name: 'Ver capa.png', exact: true })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
+    await enviarFolha(page, 'Adicionar item')
     await expect(page.getByText('Item adicionado.')).toBeVisible()
     const row = page.getByRole('row', { name: /Abbey Road/ })
     await expect(row.getByRole('cell', { name: 'capa.png' })).toBeVisible()
@@ -89,17 +101,13 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
 
   test('galeria mostra a capa, lista mostra o resumo e agrupa por estado', async ({ page }) => {
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Discos com capa')
-    await page.locator('#campo-rotulo-0').fill('Capa')
-    await page.locator('#campo-tipo-0').selectOption('image')
-    await page.getByRole('button', { name: 'Adicionar campo' }).click()
-    await page.locator('#campo-rotulo-1').fill('Estado')
-    await page.locator('#campo-tipo-1').selectOption('enum')
-    await page.locator('#campo-opcoes-1').fill('novo, usado')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Discos com capa', exact: true }).click()
+    await criarColecao(page, 'Discos com capa', [
+      ['Capa', 'image'],
+      ['Estado', 'enum', 'novo, usado'],
+    ])
+    await abrirColecao(page, 'Discos com capa')
 
+    await abrirNovoItem(page)
     await page.locator('#item-titulo').fill('Abbey Road')
     await page
       .getByRole('group', { name: 'Capa' })
@@ -111,16 +119,16 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
         .getByRole('button', { name: 'Ver capa.png', exact: true }),
     ).toBeVisible()
     await page.locator('#item-estado').selectOption('novo')
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
-    await expect(page.locator('#item-titulo')).toHaveValue('')
+    await enviarFolha(page, 'Adicionar item')
 
+    await abrirNovoItem(page)
     await page.locator('#item-titulo').fill('Kind of Blue')
     await page.locator('#item-estado').selectOption('usado')
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
-    await expect(page.locator('#item-titulo')).toHaveValue('')
+    await enviarFolha(page, 'Adicionar item')
 
     await page.getByRole('button', { name: 'Galeria', exact: true }).click()
     await expect(page.getByRole('img', { name: 'capa.png' })).toBeVisible()
+    await page.getByText('Filtros e ordem').click()
     await page.locator('#itens-agrupar').selectOption('estado')
     await expect(page.getByRole('heading', { name: 'novo (1)' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'usado (1)' })).toBeVisible()
@@ -138,7 +146,7 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
   test('cadastro por foto: gira, salva sem coleção e salva em uma coleção', async ({ page }) => {
     await page.goto('/colecoes')
     // O campo só fica liberado depois que o espaço conecta.
-    await expect(page.locator('#foto-arquivo')).toBeEnabled()
+    await abrirFoto(page)
     await page
       .locator('#foto-arquivo')
       .setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: PNG_1X1 })
@@ -146,27 +154,24 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
     await page.locator('#foto-titulo').fill('Caneca azul')
     await page.getByRole('button', { name: 'Girar à direita' }).click()
     await expect(page.getByText('Foto enviada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Salvar cadastro' }).click()
+    await enviarFolha(page, 'Salvar cadastro')
     await expect(page.getByText('Cadastro salvo sem coleção.')).toBeVisible()
-    await page.getByRole('button', { name: 'Sem coleção', exact: true }).click()
+    await abrirColecao(page, 'Sem coleção')
     await expect(page.getByRole('heading', { name: /Sem coleção: itens \(1\)/ })).toBeVisible()
     await expect(page.getByText('Caneca azul', { exact: true })).toBeVisible()
 
-    await page.locator('#colecao-nome').fill('Canecas')
-    await page.locator('#campo-rotulo-0').fill('Obs')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
+    await criarColecao(page, 'Canecas', [['Obs']])
 
-    await expect(page.locator('#foto-arquivo')).toBeEnabled()
+    await abrirFoto(page)
     await page
       .locator('#foto-arquivo')
       .setInputFiles({ name: 'verde.png', mimeType: 'image/png', buffer: PNG_1X1 })
     await expect(page.getByText('Foto enviada.')).toBeVisible()
     await page.locator('#foto-titulo').fill('Caneca verde')
     await page.locator('#foto-destino').selectOption({ label: 'Canecas' })
-    await page.getByRole('button', { name: 'Salvar cadastro' }).click()
+    await enviarFolha(page, 'Salvar cadastro')
     await expect(page.getByText('Cadastro salvo em Canecas.')).toBeVisible()
-    await page.getByRole('button', { name: 'Canecas', exact: true }).click()
+    await abrirColecao(page, 'Canecas')
     await expect(page.getByRole('row', { name: /Caneca verde/ })).toBeVisible()
 
     const results = await new AxeBuilder({ page })
@@ -179,18 +184,12 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
     page,
   }) => {
     await page.goto('/colecoes')
-    await expect(page.locator('#colecao-nome')).toBeEnabled()
-    await page.locator('#colecao-nome').fill('Capas origem')
-    await page.locator('#campo-rotulo-0').fill('Capa')
-    await page.locator('#campo-tipo-0').selectOption('image')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.locator('#colecao-nome').fill('Capas destino')
-    await page.locator('#campo-rotulo-0').fill('Obs')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByRole('button', { name: 'Capas destino', exact: true })).toBeVisible()
+    await criarColecao(page, 'Capas origem', [['Capa', 'image']])
+    await criarColecao(page, 'Capas destino', [['Obs']])
+    await expect(page.getByRole('link', { name: 'Capas destino', exact: true })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Capas origem', exact: true }).click()
+    await abrirColecao(page, 'Capas origem')
+    await abrirNovoItem(page)
     await page.locator('#item-titulo').fill('Livro com capa')
     await page
       .getByRole('group', { name: 'Capa' })
@@ -201,15 +200,14 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
         .getByRole('group', { name: 'Capa' })
         .getByRole('button', { name: 'Ver capa.png', exact: true }),
     ).toBeVisible()
-    await page.getByRole('button', { name: 'Adicionar item' }).click()
-    await expect(page.locator('#item-titulo')).toHaveValue('')
+    await enviarFolha(page, 'Adicionar item')
 
     await page.getByRole('button', { name: 'Editar Livro com capa' }).click()
     await page.locator('#item-colecao').selectOption({ label: 'Capas destino' })
-    await page.getByRole('button', { name: 'Salvar item' }).click()
+    await enviarFolha(page, 'Salvar item')
     await expect(page.getByText('Item movido para Capas destino.')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Capas destino', exact: true }).click()
+    await abrirColecao(page, 'Capas destino')
     await page.getByRole('button', { name: 'Galeria', exact: true }).click()
     await expect(page.getByRole('img', { name: 'capa.png' })).toBeVisible()
   })
@@ -225,7 +223,7 @@ test.describe('Cadastrar por foto como ação global (ADR-070)', () => {
     await page.goto('/hoje')
     await page.getByRole('link', { name: 'Cadastrar por foto' }).click()
     await expect(page).toHaveURL(/\/colecoes$/)
-    await expect(page.getByRole('heading', { level: 2, name: 'Cadastrar por foto' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Cadastrar por foto' })).toBeVisible()
 
     await page.goto('/hoje')
     await page.keyboard.press('Control+K')
@@ -233,7 +231,7 @@ test.describe('Cadastrar por foto como ação global (ADR-070)', () => {
     await dialog.getByRole('combobox').fill('cadastrar por foto')
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/colecoes$/)
-    await expect(page.getByRole('heading', { level: 2, name: 'Cadastrar por foto' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Cadastrar por foto' })).toBeVisible()
   })
 })
 
@@ -242,12 +240,9 @@ test.describe('Recorte no cadastro por foto (ADR-071)', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await signUpAndEnter(page, uniqueEmail('pdf'))
     await page.goto('/colecoes')
-    await page.locator('#colecao-nome').fill('Documentos')
-    await page.locator('#campo-rotulo-0').fill('Documento')
-    await page.locator('#campo-tipo-0').selectOption('file')
-    await page.getByRole('button', { name: 'Criar coleção' }).click()
-    await expect(page.getByText('Coleção criada.')).toBeVisible()
-    await page.getByRole('button', { name: 'Documentos', exact: true }).click()
+    await criarColecao(page, 'Documentos', [['Documento', 'file']])
+    await abrirColecao(page, 'Documentos')
+    await abrirNovoItem(page)
     await page.locator('#item-titulo').fill('Contrato')
     const campo = page.getByRole('group', { name: 'Documento' })
     await campo.getByLabel('Escolher arquivo para Documento').setInputFiles({
@@ -279,7 +274,7 @@ test.describe('Recorte no cadastro por foto (ADR-071)', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await signUpAndEnter(page, uniqueEmail('miniatura'))
     await page.goto('/colecoes')
-    await expect(page.locator('#foto-arquivo')).toBeEnabled()
+    await abrirFoto(page)
     // Imagem de 800 px gerada no próprio navegador, sem fixture binária a mais.
     const bytes = await page.evaluate(async () => {
       const canvas = document.createElement('canvas')
@@ -296,9 +291,9 @@ test.describe('Recorte no cadastro por foto (ADR-071)', () => {
     })
     await expect(page.getByText('Foto enviada.')).toBeVisible()
     await page.locator('#foto-titulo').fill('Foto grande')
-    await page.getByRole('button', { name: 'Salvar cadastro' }).click()
+    await enviarFolha(page, 'Salvar cadastro')
     await expect(page.getByText('Cadastro salvo sem coleção.')).toBeVisible()
-    await page.getByRole('button', { name: 'Sem coleção', exact: true }).click()
+    await abrirColecao(page, 'Sem coleção')
     const thumb = page.getByRole('img', { name: 'grande.png' }).first()
     await expect.poll(() => thumb.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(320)
   })
@@ -309,7 +304,7 @@ test.describe('Recorte no cadastro por foto (ADR-071)', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await signUpAndEnter(page, uniqueEmail('recorte'))
     await page.goto('/colecoes')
-    await expect(page.locator('#foto-arquivo')).toBeEnabled()
+    await abrirFoto(page)
     await page.locator('#foto-arquivo').setInputFiles({
       name: 'recorte.png',
       mimeType: 'image/png',
@@ -327,9 +322,9 @@ test.describe('Recorte no cadastro por foto (ADR-071)', () => {
     await expect(page.getByText('Foto enviada.')).toBeVisible()
 
     await page.locator('#foto-titulo').fill('Faixa recortada')
-    await page.getByRole('button', { name: 'Salvar cadastro' }).click()
+    await enviarFolha(page, 'Salvar cadastro')
     await expect(page.getByText('Cadastro salvo sem coleção.')).toBeVisible()
-    await page.getByRole('button', { name: 'Sem coleção', exact: true }).click()
+    await abrirColecao(page, 'Sem coleção')
     const thumb = page.getByRole('img', { name: 'recorte.png' }).first()
     await expect.poll(() => thumb.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(120)
   })

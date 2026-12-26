@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useConfirmStore, type ConfirmRequest } from './confirm.store'
 
 /**
@@ -39,6 +39,12 @@ export function useSheet(
     // Ao voltar, o navegador já trocou o endereço; por link, só troca depois desta resposta.
     const back = window.history.state?.current !== from.fullPath
     return (await dismiss()) && !back
+  })
+  // Quando a tela guarda no endereço o que está aberto, voltar também não sai dela.
+  onBeforeRouteUpdate(async (_to, from) => {
+    if (!open.value || window.history.state?.current === from.fullPath) return true
+    await dismiss()
+    return false
   })
 
   return { open, dismiss }

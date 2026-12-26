@@ -3,7 +3,6 @@ import { onMounted, ref } from 'vue'
 import type { AttachmentUsage } from '@lifeos/contracts'
 import { cleanupOrphanAttachments, fetchAttachmentUsage } from '@/core/attachments/attachments.api'
 import Button from '@/shared/ui/Button.vue'
-import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 
 /**
  * Uso de anexos do espaço e limpeza de arquivos sem item (ADR-077). A limpeza é do servidor: só
@@ -54,8 +53,7 @@ onMounted(load)
 </script>
 
 <template>
-  <section aria-labelledby="armazenamento" :class="sectionClass" class="space-y-3">
-    <h2 id="armazenamento" :class="sectionTitleClass">Armazenamento de arquivos</h2>
+  <div class="space-y-3">
     <p v-if="usage" class="text-sm">
       Anexos neste espaço: {{ megabytes(usage.usedBytes) }} MB de
       {{ gigabytes(usage.limitBytes) }} GB.
@@ -72,5 +70,5 @@ onMounted(load)
       </p>
     </div>
     <p v-if="result" role="status" aria-live="polite" class="text-sm">{{ result }}</p>
-  </section>
+  </div>
 </template>

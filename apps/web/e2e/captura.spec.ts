@@ -2,22 +2,21 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { signUpAndEnter, uniqueEmail } from './fixtures'
+import {
+  abrirColecao,
+  abrirFoto,
+  abrirNovoItem,
+  criarColecao,
+  fecharFolha,
+  signUpAndEnter,
+  uniqueEmail,
+} from './fixtures'
 
 const FOTO = readFileSync(join(import.meta.dirname, 'fixtures/foto-200x100.png'))
 const EAN = '9780306406157'
 
-async function criarColecao(page: Page, nome: string, tipo: string): Promise<void> {
-  await page.locator('#colecao-nome').fill(nome)
-  await page.locator('#campo-rotulo-0').fill('Campo')
-  await page.locator('#campo-tipo-0').selectOption(tipo)
-  await page.getByRole('button', { name: 'Criar coleção' }).click()
-  await expect(page.getByRole('button', { name: nome, exact: true })).toBeVisible()
-  // O formulário é limpo depois de a coleção aparecer: preencher antes disso perderia o texto.
-  await expect(page.locator('#colecao-nome')).toHaveValue('')
-}
-
 async function escolherFoto(page: Page, name: string, buffer: Buffer, mimeType = 'image/png') {
+  await abrirFoto(page)
   await page.locator('#foto-arquivo').setInputFiles({ name, mimeType, buffer })
   await expect(page.getByText('Foto enviada.')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('Conferindo duplicatas…')).toHaveCount(0)
@@ -57,9 +56,8 @@ test('Cadastro por foto: sugere o destino e avisa de duplicata sem mesclar (LIFE
   }, EAN)
   await signUpAndEnter(page, uniqueEmail('captura'))
   await page.goto('/colecoes')
-  await expect(page.locator('#foto-arquivo')).toBeEnabled()
-  await criarColecao(page, 'Livros', 'barcode')
-  await criarColecao(page, 'Discos', 'text')
+  await criarColecao(page, 'Livros', [['Campo', 'barcode']])
+  await criarColecao(page, 'Discos', [['Campo']])
 
   // Código lido na foto: preenche o campo e leva à única coleção com código.
   const destino = page.locator('#foto-destino')
@@ -91,17 +89,17 @@ test('Cadastro por foto: sugere o destino e avisa de duplicata sem mesclar (LIFE
   await page.locator('#foto-codigo').fill('')
   await page.getByRole('button', { name: 'Salvar cadastro' }).click()
   await expect(page.getByText('Cadastro salvo em Discos.')).toBeVisible()
-  await page.getByRole('button', { name: 'Discos', exact: true }).click()
+  await abrirColecao(page, 'Discos')
   await expect(page.getByRole('heading', { name: /Discos: itens \(1\)/ })).toBeVisible()
 
   // O código foi gravado no item. Repeti-lo no formulário avisa; editar o próprio item, não.
-  await page.getByRole('button', { name: 'Livros', exact: true }).click()
+  await abrirColecao(page, 'Livros')
   await expect(page.getByRole('heading', { name: /Livros: itens \(1\)/ })).toBeVisible()
   await page.getByRole('button', { name: 'Editar Duna' }).click()
   await expect(page.locator('#item-campo')).toHaveValue(EAN)
   await expect(aviso).toHaveCount(0)
-  await page.getByRole('button', { name: 'Discos', exact: true }).click()
-  await page.getByRole('button', { name: 'Livros', exact: true }).click()
+  await fecharFolha(page, 'Cancelar')
+  await abrirNovoItem(page)
   await page.locator('#item-campo').fill('978-0-306-40615-7')
   await expect(page.getByText(/Duna \(Livros\): mesmo código de barras/)).toBeVisible()
   const link = page.getByRole('link', { name: 'Ver Duna em outra aba' })

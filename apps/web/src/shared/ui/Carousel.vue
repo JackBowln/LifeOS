@@ -37,12 +37,13 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
   <div class="@container min-w-0">
-    <!-- Rola também pelas setas do teclado; o contorno de foco fica para dentro porque a faixa corta. -->
+    <!-- Rola também pelas setas do teclado; o contorno de foco fica para dentro porque a faixa corta.
+      `relative`: sem ele, o texto só para leitor de tela escaparia da faixa e alargaria a página. -->
     <ul
       ref="track"
       :aria-label="label"
       :tabindex="atStart && atEnd ? undefined : 0"
-      class="flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain focus-visible:-outline-offset-2 motion-safe:scroll-smooth [&>li]:shrink-0 [&>li]:snap-start"
+      class="relative flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain focus-visible:-outline-offset-2 motion-safe:scroll-smooth [&>li]:shrink-0 [&>li]:snap-start"
       @scroll.passive="measure"
     >
       <slot />
