@@ -1,13 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
-import {
-  STUDY_COURSE_KINDS,
-  STUDY_LESSON_GOAL_MAX,
-  STUDY_NOTES_MAX,
-  STUDY_TITLE_MAX,
-  type StudyCourse,
-  type StudyCourseKind,
-} from '@lifeos/contracts'
+import { computed, ref, useTemplateRef } from 'vue'
+import { Archive, Plus, Trash2 } from 'lucide-vue-next'
+import type { StudyCourse } from '@lifeos/contracts'
 import { useStudiesStore } from '@/core/studies/studies.store'
 import { useStudiesData } from '@/core/studies/useStudiesData'
 import {
@@ -25,9 +19,10 @@ import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
 import { useToastStore } from '@/core/ui/toast.store'
+import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
-import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import {
   emptyClass,
   ruledListClass,
@@ -35,7 +30,7 @@ import {
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
 import CourseDetail from './CourseDetail.vue'
-import { useFormLock } from '@/shared/lib/useFormLock'
+import CourseSheet from './CourseSheet.vue'
 
 /** Estudos (ADR-119): cursos, faculdade e carta de condução. O progresso vem das etapas. */
 useStudiesData()
@@ -68,75 +63,13 @@ function progressText(course: StudyCourse): string {
   return total === 0 ? 'Sem etapas' : `${done} de ${total} etapas (${percent}%)`
 }
 
-// Formulário de curso
-const { locked, whileLocked } = useFormLock()
-const editing = ref<StudyCourse | null>(null)
-const kind = ref<StudyCourseKind>('curso')
-const title = ref('')
-const institution = ref('')
-const dueDate = ref('')
-const theoryGoal = ref<number | string>('')
-const practiceGoal = ref<number | string>('')
-const notes = ref('')
-const titleInput = useTemplateRef<HTMLInputElement>('titleInput')
-
-/** Cada mensagem aparece junto de onde a ação aconteceu. */
-const notice = ref<{ place: 'form' | 'list'; text: string; failed: boolean } | null>(null)
-function finish(place: 'form' | 'list', ok: boolean, done: string): void {
-  notice.value = { place, text: ok ? done : (store.actionError ?? ''), failed: !ok }
-}
-
-/** v-model em input type="number" entrega número ou texto vazio; vazio vira "sem meta". */
-function optionalNumber(value: number | string): number | null {
-  return value === '' ? null : Number(value)
-}
-
-function reset(): void {
-  editing.value = null
-  kind.value = 'curso'
-  title.value = ''
-  institution.value = ''
-  dueDate.value = ''
-  theoryGoal.value = ''
-  practiceGoal.value = ''
-  notes.value = ''
-}
-
-async function edit(course: StudyCourse): Promise<void> {
-  editing.value = course
-  kind.value = course.kind
-  title.value = course.title
-  institution.value = course.institution
-  dueDate.value = course.dueDate ?? ''
-  theoryGoal.value = course.theoryGoal ?? ''
-  practiceGoal.value = course.practiceGoal ?? ''
-  notes.value = course.notes
-  notice.value = null
-  await nextTick()
-  titleInput.value?.focus()
-}
-
-async function save(): Promise<void> {
-  const current = store.courses.find((course) => course.id === editing.value?.id) ?? null
-  const isDriving = kind.value === 'conducao'
-  const ok = await store.saveCourse(current, {
-    kind: kind.value,
-    title: title.value,
-    institution: institution.value,
-    dueDate: dueDate.value || null,
-    theoryGoal: isDriving ? optionalNumber(theoryGoal.value) : null,
-    practiceGoal: isDriving ? optionalNumber(practiceGoal.value) : null,
-    notes: notes.value,
-  })
-  finish('form', ok, current ? 'Curso salvo.' : 'Curso criado.')
-  if (ok) reset()
-}
+const sheet = useTemplateRef('sheet')
+const problem = ref<string | null>(null)
 
 async function setState(course: StudyCourse, state: View): Promise<void> {
-  notice.value = null
-  let ok: boolean
+  problem.value = null
   if (state === 'deleted') {
-    ok = await toast.removeWithUndo(course, {
+    await toast.removeWithUndo(course, {
       store,
       list: () => store.courses,
       remove: () => store.setState('studyCourses', course, 'deleted'),
@@ -145,12 +78,19 @@ async function setState(course: StudyCourse, state: View): Promise<void> {
       restored: `${course.title}: restaurado.`,
     })
   } else {
-    ok = await store.setState('studyCourses', course, state)
     const done = { active: 'de volta aos cursos em andamento', archived: 'arquivado' }
-    finish('list', ok, `${course.title}: ${done[state]}.`)
+    if (await store.setState('studyCourses', course, state))
+      toast.show({ text: `${course.title}: ${done[state]}.` })
+    else problem.value = store.actionError
   }
-  if (ok && editing.value?.id === course.id) reset()
 }
+
+const menuOf = (course: StudyCourse) => [
+  ...(course.state === 'active'
+    ? [{ label: 'Arquivar', icon: Archive, run: () => setState(course, 'archived') }]
+    : []),
+  { label: 'Enviar para a lixeira', icon: Trash2, run: () => setState(course, 'deleted') },
+]
 </script>
 
 <template>
@@ -158,7 +98,13 @@ async function setState(course: StudyCourse, state: View): Promise<void> {
     <PageHeader
       title="Estudos"
       description="Cursos, faculdade e carta de condução, com prazos e progresso. Tudo fica privado na sua conta."
-    />
+    >
+      <template #actions>
+        <Button size="sm" :disabled="!store.ready" @click="sheet?.open()">
+          <Plus class="size-4" aria-hidden="true" />Novo curso
+        </Button>
+      </template>
+    </PageHeader>
     <p v-if="store.error" role="alert" class="text-sm text-destructive">{{ store.error }}</p>
 
     <section aria-labelledby="estudos-prazos" :class="sectionClass" class="space-y-3">
@@ -204,16 +150,14 @@ async function setState(course: StudyCourse, state: View): Promise<void> {
           </Button>
         </div>
       </div>
-      <p
-        v-if="notice?.place === 'list'"
-        :role="notice.failed ? 'alert' : 'status'"
-        class="text-sm"
-        :class="notice.failed ? 'text-destructive' : 'text-muted-foreground'"
-      >
-        {{ notice.text }}
-      </p>
-      <p v-if="visible.length === 0" :class="emptyClass">
-        {{ view === 'active' ? 'Nenhum curso. Crie o primeiro no formulário.' : 'Nada por aqui.' }}
+      <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
+      <Skeleton v-if="!store.loaded && !store.error" label="Carregando cursos…" />
+      <p v-else-if="visible.length === 0" :class="emptyClass">
+        {{
+          view === 'active'
+            ? 'Nenhum curso. Toque em Novo curso para criar o primeiro.'
+            : 'Nada por aqui.'
+        }}
       </p>
       <ul v-else aria-label="Cursos" :class="ruledListClass">
         <li v-for="course in visible" :key="course.id" class="space-y-3 py-4">
@@ -256,23 +200,13 @@ async function setState(course: StudyCourse, state: View): Promise<void> {
                 size="sm"
                 :aria-label="`Editar curso ${course.title}`"
                 :disabled="store.isBusy"
-                @click="edit(course)"
+                @click="sheet?.open(course)"
               >
                 Editar
               </Button>
             </template>
             <Button
-              v-if="view === 'active'"
-              variant="ghost"
-              size="sm"
-              :aria-label="`Arquivar curso ${course.title}`"
-              :disabled="store.isBusy"
-              @click="setState(course, 'archived')"
-            >
-              Arquivar
-            </Button>
-            <Button
-              v-else
+              v-if="view !== 'active'"
               variant="outline"
               size="sm"
               :aria-label="`${view === 'archived' ? 'Reativar' : 'Restaurar'} curso ${course.title}`"
@@ -281,16 +215,12 @@ async function setState(course: StudyCourse, state: View): Promise<void> {
             >
               {{ view === 'archived' ? 'Reativar' : 'Restaurar' }}
             </Button>
-            <Button
+            <ActionMenu
               v-if="view !== 'deleted'"
-              variant="ghost"
-              size="sm"
-              :aria-label="`Enviar curso para a lixeira: ${course.title}`"
+              :label="`Mais ações de ${course.title}`"
               :disabled="store.isBusy"
-              @click="setState(course, 'deleted')"
-            >
-              Lixeira
-            </Button>
+              :items="menuOf(course)"
+            />
           </div>
           <CourseDetail
             v-if="openId === course.id && view !== 'deleted'"
@@ -301,117 +231,6 @@ async function setState(course: StudyCourse, state: View): Promise<void> {
       </ul>
     </section>
 
-    <section aria-labelledby="estudos-editor" :class="sectionClass" class="space-y-4">
-      <h2 id="estudos-editor" :class="sectionTitleClass">
-        {{ editing ? 'Editar curso' : 'Novo curso' }}
-      </h2>
-      <form novalidate @submit.prevent="whileLocked(save)">
-        <fieldset :disabled="locked" class="grid min-w-0 gap-3 sm:grid-cols-2">
-          <div class="space-y-1">
-            <label for="estudos-tipo" class="text-sm font-medium">Tipo</label>
-            <select
-              id="estudos-tipo"
-              v-model="kind"
-              :class="fieldClass"
-              :disabled="editing !== null"
-            >
-              <option v-for="option in STUDY_COURSE_KINDS" :key="option" :value="option">
-                {{ COURSE_KIND_LABEL[option] }}
-              </option>
-            </select>
-            <p v-if="editing" class="text-xs text-muted-foreground">
-              O tipo não muda depois de criado: as etapas dependem dele.
-            </p>
-          </div>
-          <div class="space-y-1">
-            <label for="estudos-nome" class="text-sm font-medium">Nome</label>
-            <input
-              id="estudos-nome"
-              ref="titleInput"
-              v-model="title"
-              type="text"
-              :maxlength="STUDY_TITLE_MAX"
-              placeholder="Ex.: Estatística, Carta B"
-              :class="fieldClass"
-            />
-          </div>
-          <div class="space-y-1">
-            <label for="estudos-instituicao" class="text-sm font-medium">
-              {{ kind === 'conducao' ? 'Escola de condução (opcional)' : 'Instituição (opcional)' }}
-            </label>
-            <input
-              id="estudos-instituicao"
-              v-model="institution"
-              type="text"
-              :maxlength="STUDY_TITLE_MAX"
-              :class="fieldClass"
-            />
-          </div>
-          <div class="space-y-1">
-            <label for="estudos-prazo" class="text-sm font-medium">Prazo final (opcional)</label>
-            <input id="estudos-prazo" v-model="dueDate" type="date" :class="fieldClass" />
-          </div>
-          <template v-if="kind === 'conducao'">
-            <div class="space-y-1">
-              <label for="estudos-teoricas" class="text-sm font-medium"
-                >Meta de aulas teóricas (opcional)</label
-              >
-              <input
-                id="estudos-teoricas"
-                v-model="theoryGoal"
-                type="number"
-                min="1"
-                :max="STUDY_LESSON_GOAL_MAX"
-                step="1"
-                aria-describedby="estudos-metas-ajuda"
-                :class="fieldClass"
-              />
-            </div>
-            <div class="space-y-1">
-              <label for="estudos-praticas" class="text-sm font-medium"
-                >Meta de aulas práticas (opcional)</label
-              >
-              <input
-                id="estudos-praticas"
-                v-model="practiceGoal"
-                type="number"
-                min="1"
-                :max="STUDY_LESSON_GOAL_MAX"
-                step="1"
-                aria-describedby="estudos-metas-ajuda"
-                :class="fieldClass"
-              />
-            </div>
-            <p id="estudos-metas-ajuda" class="text-xs text-muted-foreground sm:col-span-2">
-              Confirme com a sua escola quantas aulas são exigidas: o LifeOS não consulta essa
-              regra.
-            </p>
-          </template>
-          <div class="space-y-1 sm:col-span-2">
-            <label for="estudos-notas" class="text-sm font-medium">Notas (opcional)</label>
-            <textarea
-              id="estudos-notas"
-              v-model="notes"
-              :maxlength="STUDY_NOTES_MAX"
-              :class="areaClass"
-            />
-          </div>
-          <div class="flex flex-wrap gap-2 sm:col-span-2">
-            <Button type="submit" :busy="store.isBusy" :disabled="!store.ready">
-              {{ editing ? 'Salvar curso' : 'Criar curso' }}
-            </Button>
-            <Button v-if="editing" variant="ghost" @click="reset">Desistir</Button>
-          </div>
-        </fieldset>
-      </form>
-      <p
-        v-if="notice?.place === 'form'"
-        :role="notice.failed ? 'alert' : 'status'"
-        class="text-sm"
-        :class="notice.failed ? 'text-destructive' : 'text-muted-foreground'"
-      >
-        {{ notice.text }}
-      </p>
-    </section>
+    <CourseSheet ref="sheet" />
   </div>
 </template>

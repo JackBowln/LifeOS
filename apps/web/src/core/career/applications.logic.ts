@@ -7,6 +7,7 @@ import {
   type Application,
   type ApplicationStage,
   type Resume,
+  type WorkModel,
 } from '@lifeos/contracts'
 import { civilDaysBetween } from '@/core/organization/organization.logic'
 import { addDaysTo } from '@/core/work/work.logic'
@@ -24,6 +25,13 @@ export const RATE_DAYS = 90
 
 /** Etapas em que a candidatura espera resposta, e portanto podem pedir follow-up. */
 const AWAITING_STAGES: readonly ApplicationStage[] = ['aplicada', 'aguardando']
+
+export const WORK_MODEL_LABEL: Record<WorkModel, string> = {
+  remoto: 'Remoto',
+  hibrido: 'Híbrido',
+  presencial: 'Presencial',
+  indefinido: 'Não informado',
+}
 
 export const STAGE_LABEL: Record<ApplicationStage, string> = {
   salva: 'Salva',

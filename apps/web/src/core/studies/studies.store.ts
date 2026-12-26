@@ -34,6 +34,8 @@ export const useStudiesStore = defineStore('studies', () => {
   const actionError = ref<string | null>(null)
   const isBusy = ref(false)
   const ready = ref(false)
+  /** A lista já veio: antes disso, vazia não quer dizer que não há nada. */
+  const loaded = ref(false)
   let uid: string | null = null
   let subs: Subscription[] = []
 
@@ -50,6 +52,7 @@ export const useStudiesStore = defineStore('studies', () => {
       subscribeOrg({ uid: id }, 'studyCourses', StudyCourseSchema, {
         onData(list) {
           courses.value = list
+          loaded.value = true
         },
         onError: reportError,
       }),
@@ -67,6 +70,7 @@ export const useStudiesStore = defineStore('studies', () => {
     subs = []
     uid = null
     ready.value = false
+    loaded.value = false
     error.value = null
     courses.value = []
     entries.value = []
@@ -167,6 +171,7 @@ export const useStudiesStore = defineStore('studies', () => {
     actionError,
     isBusy,
     ready,
+    loaded,
     start,
     stop,
     saveCourse,

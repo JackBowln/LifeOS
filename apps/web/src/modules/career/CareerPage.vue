@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Archive, Plus, Trash2 } from 'lucide-vue-next'
 import {
   APPLICATION_STAGES,
-  WORK_MODELS,
   type Application,
   type ApplicationStage,
   type Resume,
-  type WorkModel,
 } from '@lifeos/contracts'
 import { useApplicationsStore } from '@/core/career/applications.store'
 import { useApplicationsData } from '@/core/career/useApplicationsData'
@@ -14,6 +14,7 @@ import {
   FOLLOW_UP_DAYS,
   RATE_DAYS,
   STAGE_LABEL,
+  WORK_MODEL_LABEL,
   daysWithoutContact,
   followUpsDue,
   funnel,
@@ -22,22 +23,25 @@ import {
   openApplications,
   resumeLabel,
   responseRate,
-  sortedResumes,
 } from '@/core/career/applications.logic'
 import { byUpdatedDesc } from '@/core/organization/organization.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { todayIn } from '@/core/work/work.logic'
 import { useToastStore } from '@/core/ui/toast.store'
+import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
-import { compactFieldClass, areaClass, fieldClass } from '@/shared/ui/field.variants'
+import Skeleton from '@/shared/ui/Skeleton.vue'
+import { compactFieldClass } from '@/shared/ui/field.variants'
 import {
   emptyClass,
   ruledListClass,
   sectionClass,
   sectionTitleClass,
+  tabListClass,
 } from '@/shared/ui/section.variants'
+import ApplicationSheet from './ApplicationSheet.vue'
 import InterviewsPanel from './InterviewsPanel.vue'
 import ResumesPanel from './ResumesPanel.vue'
 
@@ -52,12 +56,15 @@ const preferences = usePreferencesStore()
 const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 const today = computed(() => todayIn(timeZone.value))
 
-const WORK_MODEL_LABEL: Record<WorkModel, string> = {
-  remoto: 'Remoto',
-  hibrido: 'Híbrido',
-  presencial: 'Presencial',
-  indefinido: 'Não informado',
-}
+const TABS = [
+  { id: 'candidaturas', label: 'Candidaturas' },
+  { id: 'entrevistas', label: 'Entrevistas' },
+  { id: 'curriculos', label: 'Currículos' },
+] as const
+/** A aba vive no endereço, como na Casa (ADR-138). */
+const route = useRoute()
+const router = useRouter()
+const tab = computed(() => TABS.find(({ id }) => id === route.query.aba)?.id ?? TABS[0].id)
 
 const VIEW_LABEL = {
   open: 'Em aberto',
@@ -68,25 +75,8 @@ const VIEW_LABEL = {
 type View = keyof typeof VIEW_LABEL
 const view = ref<View>('open')
 
-const selectedId = ref<string | null>(null)
+const sheet = useTemplateRef('sheet')
 const feedback = ref<string | null>(null)
-
-const company = ref('')
-const role = ref('')
-const url = ref('')
-const location = ref('')
-const workModel = ref<WorkModel>('indefinido')
-const salaryText = ref('')
-const contact = ref('')
-const stage = ref<ApplicationStage>('salva')
-const appliedAt = ref('')
-const lastContactAt = ref('')
-const resumeId = ref('')
-const notes = ref('')
-
-const selected = computed(
-  () => store.applications.find((application) => application.id === selectedId.value) ?? null,
-)
 
 const openCount = computed(() => openApplications(store.applications).length)
 const due = computed(() => followUpsDue(store.applications, today.value))
@@ -125,13 +115,6 @@ function safeUrl(application: Application): string | null {
   return /^https?:\/\//i.test(application.url) ? application.url : null
 }
 
-/** Versões que dá para escolher: as ativas e a que a candidatura já usa, mesmo arquivada. */
-const resumeOptions = computed(() =>
-  sortedResumes(store.resumes).filter(
-    (resume) => resume.state === 'active' || resume.id === resumeId.value,
-  ),
-)
-
 function resumeOf(application: Application): Resume | undefined {
   return store.resumes.find((resume) => resume.id === application.resumeId)
 }
@@ -153,76 +136,16 @@ async function onStageChange(application: Application, event: Event): Promise<vo
   if (ok) feedback.value = `${application.company}: etapa atualizada para ${STAGE_LABEL[next]}.`
 }
 
-// Ao escolher uma etapa de envio sem data, a data de hoje vira o envio, para o follow-up contar.
-watch(stage, (next) => {
-  if (isSentStage(next) && !appliedAt.value) appliedAt.value = today.value
-})
-
-function open(application: Application): void {
-  selectedId.value = application.id
-  company.value = application.company
-  role.value = application.role
-  url.value = application.url
-  location.value = application.location
-  workModel.value = application.workModel
-  salaryText.value = application.salaryText
-  contact.value = application.contact
-  stage.value = application.stage
-  appliedAt.value = application.appliedAt ?? ''
-  lastContactAt.value = application.lastContactAt ?? ''
-  resumeId.value = application.resumeId ?? ''
-  notes.value = application.notes
-  feedback.value = null
-  store.clearActionError()
-}
-
-function reset(): void {
-  selectedId.value = null
-  company.value = ''
-  role.value = ''
-  url.value = ''
-  location.value = ''
-  workModel.value = 'indefinido'
-  salaryText.value = ''
-  contact.value = ''
-  stage.value = 'salva'
-  appliedAt.value = ''
-  lastContactAt.value = ''
-  resumeId.value = ''
-  notes.value = ''
-  store.clearActionError()
-}
-
-function draft() {
-  return {
-    company: company.value,
-    role: role.value,
-    url: url.value,
-    location: location.value,
-    workModel: workModel.value,
-    salaryText: salaryText.value,
-    contact: contact.value,
-    stage: stage.value,
-    appliedAt: appliedAt.value || null,
-    lastContactAt: lastContactAt.value || null,
-    resumeId: resumeId.value || null,
-    notes: notes.value,
-  }
-}
-
-async function save(): Promise<void> {
-  feedback.value = null
-  store.clearActionError()
-  const current = selected.value
-  const input = draft()
-  const ok = current
-    ? await store.updateApplication(current, input)
-    : await store.createApplication(input)
-  if (ok) {
-    feedback.value = current ? 'Candidatura salva.' : 'Candidatura criada.'
-    if (!current) reset()
-  }
-}
+const menuOf = (application: Application) => [
+  ...(application.state === 'active'
+    ? [{ label: 'Arquivar', icon: Archive, run: () => changeState(application, 'archived') }]
+    : []),
+  {
+    label: 'Enviar para a lixeira',
+    icon: Trash2,
+    run: () => changeState(application, 'deleted'),
+  },
+]
 
 async function changeState(
   application: Application,
@@ -240,14 +163,13 @@ async function changeState(
           restored: `${application.company} voltou da lixeira.`,
         })
       : await store.setApplicationState(application, state)
-  if (ok) {
-    if (state !== 'deleted')
-      feedback.value =
+  if (ok && state !== 'deleted')
+    toast.show({
+      text:
         state === 'archived'
           ? `${application.company} foi arquivada.`
-          : `${application.company} voltou para as em aberto.`
-    if (selectedId.value === application.id) reset()
-  }
+          : `${application.company} voltou para as em aberto.`,
+    })
 }
 </script>
 
@@ -256,7 +178,28 @@ async function changeState(
     <PageHeader
       title="Carreira"
       description="Candidaturas, follow-ups e taxa de retorno. Você registra o que aconteceu: nada é enviado para empresas."
-    />
+    >
+      <template v-if="tab === 'candidaturas'" #actions>
+        <Button size="sm" :disabled="!store.ready" @click="sheet?.open()">
+          <Plus class="size-4" aria-hidden="true" />Nova candidatura
+        </Button>
+      </template>
+    </PageHeader>
+
+    <div role="tablist" aria-label="Seções de Carreira" :class="tabListClass">
+      <Button
+        v-for="item in TABS"
+        :key="item.id"
+        role="tab"
+        :aria-selected="tab === item.id"
+        variant="tab"
+        size="sm"
+        class="max-sm:flex-1"
+        @click="router.replace({ query: item.id === TABS[0].id ? {} : { aba: item.id } })"
+      >
+        {{ item.label }}
+      </Button>
+    </div>
 
     <p v-if="store.error" role="alert" class="text-sm text-destructive">{{ store.error }}</p>
     <p v-if="store.actionError" role="alert" class="text-sm text-destructive">
@@ -264,66 +207,71 @@ async function changeState(
     </p>
     <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
 
-    <section aria-labelledby="carreira-resumo" :class="sectionClass" class="space-y-3">
-      <h2 id="carreira-resumo" :class="sectionTitleClass">Resumo</h2>
-      <ul class="grid gap-x-8 gap-y-4 sm:grid-cols-3">
-        <li>
-          <p class="text-xs text-muted-foreground">Em aberto</p>
-          <p
-            class="text-3xl font-bold tracking-tight"
-            :class="openCount === 0 ? 'text-muted-foreground' : ''"
-          >
-            {{ openCount }}
-          </p>
-        </li>
-        <li>
-          <p class="text-xs text-muted-foreground">Follow-ups devidos</p>
-          <p
-            class="text-3xl font-bold tracking-tight"
-            :class="due.length === 0 ? 'text-muted-foreground' : ''"
-          >
-            {{ due.length }}
-          </p>
-        </li>
-        <li>
-          <p class="text-xs text-muted-foreground">Taxa de retorno ({{ RATE_DAYS }} dias)</p>
-          <p class="text-lg font-semibold">{{ rateText() }}</p>
-        </li>
-      </ul>
-    </section>
-
-    <section aria-labelledby="carreira-followup" :class="sectionClass" class="space-y-3">
-      <h2 id="carreira-followup" :class="sectionTitleClass">Follow-up devido ({{ due.length }})</h2>
-      <p v-if="due.length === 0" :class="emptyClass">
-        Nenhum follow-up devido. Candidaturas enviadas há {{ FOLLOW_UP_DAYS }} dias ou mais sem
-        retorno aparecem aqui.
-      </p>
-      <ul v-else :class="ruledListClass">
-        <li
-          v-for="application in due"
-          :key="application.id"
-          class="flex flex-wrap items-center justify-between gap-3 px-3 py-3"
-        >
-          <div class="min-w-0">
-            <p class="truncate font-medium">{{ application.company }}: {{ application.role }}</p>
-            <p class="text-sm text-muted-foreground">
-              {{ STAGE_LABEL[application.stage] }} · sem retorno há {{ daysText(application) }}
+    <InterviewsPanel v-if="tab === 'entrevistas'" :applications="store.applications" />
+    <ResumesPanel v-else-if="tab === 'curriculos'" />
+    <Skeleton v-else-if="!store.loaded && !store.error" label="Carregando candidaturas…" />
+    <template v-else-if="store.loaded">
+      <section aria-labelledby="carreira-resumo" :class="sectionClass" class="space-y-3">
+        <h2 id="carreira-resumo" :class="sectionTitleClass">Resumo</h2>
+        <ul class="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3">
+          <li>
+            <p class="text-xs text-muted-foreground">Em aberto</p>
+            <p
+              class="text-3xl font-bold tracking-tight"
+              :class="openCount === 0 ? 'text-muted-foreground' : ''"
+            >
+              {{ openCount }}
             </p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            :aria-label="`Marcar contato hoje com ${application.company}`"
-            :disabled="store.isBusy || !store.ready"
-            @click="registerContact(application)"
-          >
-            Marcar contato hoje
-          </Button>
-        </li>
-      </ul>
-    </section>
+          </li>
+          <li>
+            <p class="text-xs text-muted-foreground">Follow-ups devidos</p>
+            <p
+              class="text-3xl font-bold tracking-tight"
+              :class="due.length === 0 ? 'text-muted-foreground' : ''"
+            >
+              {{ due.length }}
+            </p>
+          </li>
+          <li class="max-sm:col-span-2">
+            <p class="text-xs text-muted-foreground">Taxa de retorno ({{ RATE_DAYS }} dias)</p>
+            <p class="text-lg font-semibold">{{ rateText() }}</p>
+          </li>
+        </ul>
+      </section>
 
-    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <section aria-labelledby="carreira-followup" :class="sectionClass" class="space-y-3">
+        <h2 id="carreira-followup" :class="sectionTitleClass">
+          Follow-up devido ({{ due.length }})
+        </h2>
+        <p v-if="due.length === 0" :class="emptyClass">
+          Nenhum follow-up devido. Candidaturas enviadas há {{ FOLLOW_UP_DAYS }} dias ou mais sem
+          retorno aparecem aqui.
+        </p>
+        <ul v-else :class="ruledListClass">
+          <li
+            v-for="application in due"
+            :key="application.id"
+            class="flex flex-wrap items-center justify-between gap-3 px-3 py-3"
+          >
+            <div class="min-w-0">
+              <p class="truncate font-medium">{{ application.company }}: {{ application.role }}</p>
+              <p class="text-sm text-muted-foreground">
+                {{ STAGE_LABEL[application.stage] }} · sem retorno há {{ daysText(application) }}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              :aria-label="`Marcar contato hoje com ${application.company}`"
+              :disabled="store.isBusy || !store.ready"
+              @click="registerContact(application)"
+            >
+              Marcar contato hoje
+            </Button>
+          </li>
+        </ul>
+      </section>
+
       <section aria-labelledby="carreira-funil" :class="sectionClass" class="space-y-3">
         <h2 id="carreira-funil" :class="sectionTitleClass">Funil em aberto</h2>
         <p v-if="funnelRows.length === 0" :class="emptyClass">Nenhuma candidatura em aberto.</p>
@@ -335,306 +283,126 @@ async function changeState(
         </ul>
       </section>
 
-      <section aria-labelledby="carreira-editor" :class="sectionClass" class="space-y-4">
-        <h2 id="carreira-editor" :class="sectionTitleClass">
-          {{ selected ? 'Editar candidatura' : 'Nova candidatura' }}
-        </h2>
-        <form class="grid gap-3" novalidate @submit.prevent="save">
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="space-y-1">
-              <label for="carreira-empresa" class="text-sm font-medium">Empresa</label>
-              <input
-                id="carreira-empresa"
-                v-model="company"
-                type="text"
-                maxlength="120"
-                :class="fieldClass"
-              />
-            </div>
-            <div class="space-y-1">
-              <label for="carreira-vaga" class="text-sm font-medium">Vaga</label>
-              <input
-                id="carreira-vaga"
-                v-model="role"
-                type="text"
-                maxlength="120"
-                :class="fieldClass"
-              />
-            </div>
-          </div>
-
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="space-y-1">
-              <label for="carreira-etapa" class="text-sm font-medium">Etapa</label>
-              <select id="carreira-etapa" v-model="stage" :class="fieldClass">
-                <option v-for="option in APPLICATION_STAGES" :key="option" :value="option">
-                  {{ STAGE_LABEL[option] }}
-                </option>
-              </select>
-            </div>
-            <div class="space-y-1">
-              <label for="carreira-modelo" class="text-sm font-medium">Modelo de trabalho</label>
-              <select id="carreira-modelo" v-model="workModel" :class="fieldClass">
-                <option v-for="option in WORK_MODELS" :key="option" :value="option">
-                  {{ WORK_MODEL_LABEL[option] }}
-                </option>
-              </select>
-            </div>
-          </div>
-
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="space-y-1">
-              <label for="carreira-envio" class="text-sm font-medium">Data do envio</label>
-              <input id="carreira-envio" v-model="appliedAt" type="date" :class="fieldClass" />
-            </div>
-            <div class="space-y-1">
-              <label for="carreira-ultimo-contato" class="text-sm font-medium"
-                >Último contato</label
-              >
-              <input
-                id="carreira-ultimo-contato"
-                v-model="lastContactAt"
-                type="date"
-                :class="fieldClass"
-              />
-            </div>
-          </div>
-
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="space-y-1">
-              <label for="carreira-local" class="text-sm font-medium">Local</label>
-              <input
-                id="carreira-local"
-                v-model="location"
-                type="text"
-                maxlength="120"
-                :class="fieldClass"
-                placeholder="Ex.: Lisboa, Porto"
-              />
-            </div>
-            <div class="space-y-1">
-              <label for="carreira-faixa" class="text-sm font-medium">Faixa salarial</label>
-              <input
-                id="carreira-faixa"
-                v-model="salaryText"
-                type="text"
-                maxlength="120"
-                :class="fieldClass"
-                placeholder="Como está na vaga"
-              />
-            </div>
-          </div>
-
-          <div class="grid gap-3 sm:grid-cols-2">
-            <div class="space-y-1">
-              <label for="carreira-link" class="text-sm font-medium">Link da vaga</label>
-              <input
-                id="carreira-link"
-                v-model="url"
-                type="url"
-                maxlength="500"
-                :class="fieldClass"
-                placeholder="https://"
-              />
-            </div>
-            <div class="space-y-1">
-              <label for="carreira-contato" class="text-sm font-medium">Contato</label>
-              <input
-                id="carreira-contato"
-                v-model="contact"
-                type="text"
-                maxlength="120"
-                :class="fieldClass"
-                placeholder="Recrutadora, e-mail ou canal"
-              />
-            </div>
-          </div>
-
-          <div class="space-y-1">
-            <label for="carreira-curriculo" class="text-sm font-medium">Currículo usado</label>
-            <select id="carreira-curriculo" v-model="resumeId" :class="fieldClass">
-              <option value="">Não informado</option>
-              <option v-for="resume in resumeOptions" :key="resume.id" :value="resume.id">
-                {{ resumeLabel(resume) }}
-              </option>
-            </select>
-            <p v-if="resumeOptions.length === 0" class="text-xs text-muted-foreground">
-              Salve uma versão em “Currículos”, nesta página, para escolher aqui.
-            </p>
-          </div>
-
-          <div class="space-y-1">
-            <label for="carreira-notas" class="text-sm font-medium">Notas</label>
-            <textarea id="carreira-notas" v-model="notes" maxlength="2000" :class="areaClass" />
-          </div>
-
-          <p class="text-xs text-muted-foreground">
-            Escolher uma etapa de envio sem data usa a data de hoje como envio.
-          </p>
-
-          <div class="flex flex-wrap gap-2">
-            <Button type="submit" :busy="store.isBusy" :disabled="!store.ready">
-              {{ selected ? 'Salvar candidatura' : 'Criar candidatura' }}
+      <section aria-labelledby="carreira-lista" :class="sectionClass" class="space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="carreira-lista" :class="sectionTitleClass">
+            {{ VIEW_LABEL[view] }} ({{ visible.length }})
+          </h2>
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Mostrar">
+            <Button
+              v-for="option in Object.keys(VIEW_LABEL) as View[]"
+              :key="option"
+              :variant="view === option ? 'default' : 'ghost'"
+              size="sm"
+              :aria-pressed="view === option"
+              @click="view = option"
+            >
+              {{ VIEW_LABEL[option] }}
             </Button>
-            <Button variant="ghost" type="button" @click="reset">Nova candidatura</Button>
           </div>
-        </form>
-      </section>
-    </div>
-
-    <ResumesPanel />
-
-    <InterviewsPanel :applications="store.applications" />
-
-    <section aria-labelledby="carreira-lista" :class="sectionClass" class="space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="carreira-lista" :class="sectionTitleClass">
-          {{ VIEW_LABEL[view] }} ({{ visible.length }})
-        </h2>
-        <div class="flex flex-wrap gap-2" role="group" aria-label="Mostrar">
-          <Button
-            v-for="option in Object.keys(VIEW_LABEL) as View[]"
-            :key="option"
-            :variant="view === option ? 'default' : 'ghost'"
-            size="sm"
-            :aria-pressed="view === option"
-            @click="view = option"
-          >
-            {{ VIEW_LABEL[option] }}
-          </Button>
         </div>
-      </div>
 
-      <p v-if="visible.length === 0" :class="emptyClass">
-        {{
-          view === 'open'
-            ? 'Nenhuma candidatura em aberto. Cadastre a primeira no formulário.'
-            : 'Nada por aqui.'
-        }}
-      </p>
-      <ul v-else :class="ruledListClass">
-        <li
-          v-for="application in visible"
-          :key="application.id"
-          class="space-y-3 px-3 py-4"
-          :class="selectedId === application.id ? 'bg-accent text-accent-foreground' : ''"
-        >
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <p class="min-w-0 truncate font-medium">
-              {{ application.company }}: {{ application.role }}
+        <p v-if="visible.length === 0" :class="emptyClass">
+          {{
+            view === 'open'
+              ? 'Nenhuma candidatura em aberto. Toque em Nova candidatura para criar a primeira.'
+              : 'Nada por aqui.'
+          }}
+        </p>
+        <ul v-else :class="ruledListClass">
+          <li v-for="application in visible" :key="application.id" class="space-y-3 px-3 py-4">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <p class="min-w-0 truncate font-medium">
+                {{ application.company }}: {{ application.role }}
+              </p>
+              <span class="text-xs text-muted-foreground">
+                {{ WORK_MODEL_LABEL[application.workModel]
+                }}<template v-if="application.location"> · {{ application.location }}</template>
+              </span>
+            </div>
+            <p class="text-sm text-muted-foreground">
+              <template v-if="application.appliedAt"
+                >Enviada em {{ dateText(application.appliedAt) }}</template
+              >
+              <template v-else>Ainda não enviada</template>
+              <template v-if="application.lastContactAt">
+                · último contato {{ dateText(application.lastContactAt) }}</template
+              >
+              <template v-if="application.salaryText"> · {{ application.salaryText }}</template>
             </p>
-            <span class="text-xs text-muted-foreground">
-              {{ WORK_MODEL_LABEL[application.workModel]
-              }}<template v-if="application.location"> · {{ application.location }}</template>
-            </span>
-          </div>
-          <p class="text-sm text-muted-foreground">
-            <template v-if="application.appliedAt"
-              >Enviada em {{ dateText(application.appliedAt) }}</template
-            >
-            <template v-else>Ainda não enviada</template>
-            <template v-if="application.lastContactAt">
-              · último contato {{ dateText(application.lastContactAt) }}</template
-            >
-            <template v-if="application.salaryText"> · {{ application.salaryText }}</template>
-          </p>
-          <p v-if="resumeOf(application)" class="break-words text-sm text-muted-foreground">
-            Currículo: {{ resumeLabel(resumeOf(application)!) }}
-          </p>
+            <p v-if="resumeOf(application)" class="break-words text-sm text-muted-foreground">
+              Currículo: {{ resumeLabel(resumeOf(application)!) }}
+            </p>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <template v-if="view === 'open' || view === 'closed'">
-              <label :for="`etapa-${application.id}`" class="sr-only"
-                >Etapa de {{ application.company }}</label
-              >
-              <select
-                :id="`etapa-${application.id}`"
-                :value="application.stage"
-                :class="compactFieldClass"
-                :aria-label="`Etapa de ${application.company}`"
+            <div class="flex flex-wrap items-center gap-2">
+              <template v-if="view === 'open' || view === 'closed'">
+                <label :for="`etapa-${application.id}`" class="sr-only"
+                  >Etapa de {{ application.company }}</label
+                >
+                <select
+                  :id="`etapa-${application.id}`"
+                  :value="application.stage"
+                  :class="compactFieldClass"
+                  :aria-label="`Etapa de ${application.company}`"
+                  :disabled="store.isBusy || !store.ready"
+                  @change="onStageChange(application, $event)"
+                >
+                  <option v-for="option in APPLICATION_STAGES" :key="option" :value="option">
+                    {{ STAGE_LABEL[option] }}
+                  </option>
+                </select>
+              </template>
+              <span v-else class="text-sm">{{ STAGE_LABEL[application.stage] }}</span>
+
+              <Button
+                v-if="canTrack(application)"
+                variant="outline"
+                size="sm"
+                :aria-label="`Registrar contato hoje com ${application.company}`"
                 :disabled="store.isBusy || !store.ready"
-                @change="onStageChange(application, $event)"
+                @click="registerContact(application)"
               >
-                <option v-for="option in APPLICATION_STAGES" :key="option" :value="option">
-                  {{ STAGE_LABEL[option] }}
-                </option>
-              </select>
-            </template>
-            <span v-else class="text-sm">{{ STAGE_LABEL[application.stage] }}</span>
+                Contato hoje
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                :aria-label="`Editar candidatura ${application.company}`"
+                :disabled="store.isBusy || !store.ready"
+                @click="sheet?.open(application)"
+              >
+                Editar
+              </Button>
+              <a
+                v-if="safeUrl(application)"
+                :href="safeUrl(application) ?? undefined"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                >Vaga</a
+              >
+              <Button
+                v-if="view === 'archived' || view === 'deleted'"
+                variant="outline"
+                size="sm"
+                :aria-label="`${view === 'archived' ? 'Reativar' : 'Restaurar'} candidatura ${application.company}`"
+                :disabled="store.isBusy || !store.ready"
+                @click="changeState(application, 'active')"
+              >
+                {{ view === 'archived' ? 'Reativar' : 'Restaurar' }}
+              </Button>
+              <ActionMenu
+                v-if="view !== 'deleted'"
+                :label="`Mais ações de ${application.company}`"
+                :disabled="store.isBusy || !store.ready"
+                :items="menuOf(application)"
+              />
+            </div>
+          </li>
+        </ul>
+      </section>
+    </template>
 
-            <Button
-              v-if="canTrack(application)"
-              variant="outline"
-              size="sm"
-              :aria-label="`Registrar contato hoje com ${application.company}`"
-              :disabled="store.isBusy || !store.ready"
-              @click="registerContact(application)"
-            >
-              Contato hoje
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              :aria-label="`Editar candidatura ${application.company}`"
-              :disabled="store.isBusy || !store.ready"
-              @click="open(application)"
-            >
-              Editar
-            </Button>
-            <a
-              v-if="safeUrl(application)"
-              :href="safeUrl(application) ?? undefined"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-sm font-medium text-primary underline-offset-4 hover:underline"
-              >Vaga</a
-            >
-          </div>
-
-          <div class="flex flex-wrap gap-2">
-            <Button
-              v-if="view === 'open' || view === 'closed'"
-              variant="ghost"
-              size="sm"
-              :aria-label="`Arquivar candidatura ${application.company}`"
-              :disabled="store.isBusy || !store.ready"
-              @click="changeState(application, 'archived')"
-            >
-              Arquivar
-            </Button>
-            <Button
-              v-if="view === 'archived'"
-              variant="outline"
-              size="sm"
-              :aria-label="`Reativar candidatura ${application.company}`"
-              :disabled="store.isBusy || !store.ready"
-              @click="changeState(application, 'active')"
-            >
-              Reativar
-            </Button>
-            <Button
-              v-if="view !== 'deleted'"
-              variant="ghost"
-              size="sm"
-              :aria-label="`Enviar candidatura para a lixeira: ${application.company}`"
-              :disabled="store.isBusy || !store.ready"
-              @click="changeState(application, 'deleted')"
-            >
-              Lixeira
-            </Button>
-            <Button
-              v-else
-              variant="outline"
-              size="sm"
-              :aria-label="`Restaurar candidatura ${application.company}`"
-              :disabled="store.isBusy || !store.ready"
-              @click="changeState(application, 'active')"
-            >
-              Restaurar
-            </Button>
-          </div>
-        </li>
-      </ul>
-    </section>
+    <ApplicationSheet ref="sheet" />
   </div>
 </template>

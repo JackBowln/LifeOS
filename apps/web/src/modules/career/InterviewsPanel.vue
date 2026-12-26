@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import {
   INTERVIEW_FORMATS,
   INTERVIEW_KINDS,
@@ -22,7 +22,11 @@ import {
   pastInterviews,
   upcomingInterviews,
 } from '@/core/career/interviews.logic'
+import { useToastStore } from '@/core/ui/toast.store'
+import { useDraftSheet } from '@/core/ui/useSheet'
+import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import Button from '@/shared/ui/Button.vue'
+import FormSheet from '@/shared/ui/FormSheet.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 import {
   emptyClass,
@@ -36,12 +40,13 @@ const props = defineProps<{ applications: Application[] }>()
 
 useInterviewsData()
 const store = useInterviewsStore()
+const toast = useToastStore()
 
 const LOCAL_TIME = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 /** Referência de "agora" para as listas; atualizada a cada ação. */
 const nowIso = ref(new Date().toISOString())
 
-const feedback = ref<string | null>(null)
+const problem = ref<string | null>(null)
 const formError = ref<string | null>(null)
 
 const applicationId = ref('')
@@ -73,8 +78,29 @@ function refreshNow(): void {
   nowIso.value = new Date().toISOString()
 }
 
+const rescheduling = shallowRef<Interview | null>(null)
+const { open, dirty, dismiss, show, offline } = useDraftSheet(() => [
+  applicationId.value,
+  when.value,
+  kind.value,
+  format.value,
+  place.value,
+  notes.value,
+])
+
+function write(): void {
+  rescheduling.value = null
+  applicationId.value = ''
+  when.value = ''
+  kind.value = 'rh'
+  format.value = 'online'
+  place.value = ''
+  notes.value = ''
+  formError.value = null
+  show()
+}
+
 async function schedule(): Promise<void> {
-  feedback.value = null
   formError.value = null
   if (applicationId.value === '') {
     formError.value = 'Escolha a candidatura.'
@@ -99,24 +125,22 @@ async function schedule(): Promise<void> {
     formError.value = store.actionError
     return
   }
-  feedback.value = 'Entrevista agendada.'
-  when.value = ''
-  place.value = ''
-  notes.value = ''
+  open.value = false
+  toast.show({ text: 'Entrevista agendada.' })
+}
+
+function report(ok: boolean, done: string): void {
+  refreshNow()
+  problem.value = ok ? null : store.actionError
+  if (ok) toast.show({ text: done })
 }
 
 async function setStatus(interview: Interview, status: InterviewStatus): Promise<void> {
-  feedback.value = null
-  const ok = await store.setStatus(interview, status)
-  refreshNow()
-  feedback.value = ok
-    ? `Entrevista de ${companyOf(interview)} marcada como ${status === 'realizada' ? 'realizada' : 'cancelada'}.`
-    : (store.actionError ?? null)
+  report(
+    await store.setStatus(interview, status),
+    `Entrevista de ${companyOf(interview)} marcada como ${status === 'realizada' ? 'realizada' : 'cancelada'}.`,
+  )
 }
-
-const newDateId = useId()
-const rescheduling = ref<{ id: string; when: string } | null>(null)
-const rescheduleError = ref<string | null>(null)
 
 /** Nome da entrevista nos botões: a mesma candidatura pode ter várias. */
 function nameOf(interview: Interview): string {
@@ -124,36 +148,45 @@ function nameOf(interview: Interview): string {
 }
 
 function startReschedule(interview: Interview): void {
-  rescheduleError.value = null
-  rescheduling.value = { id: interview.id, when: localFromInstant(interview.scheduledAt) }
+  rescheduling.value = interview
+  when.value = localFromInstant(interview.scheduledAt)
+  formError.value = null
+  show()
 }
 
 async function reschedule(interview: Interview): Promise<void> {
-  feedback.value = null
-  rescheduleError.value = null
-  const scheduledAt = instantFromLocal(rescheduling.value?.when ?? '')
+  formError.value = null
+  const scheduledAt = instantFromLocal(when.value)
   if (!scheduledAt) {
-    rescheduleError.value = 'Informe a nova data e hora.'
+    formError.value = 'Informe a nova data e hora.'
     return
   }
   const ok = await store.reschedule(interview, scheduledAt)
   refreshNow()
   if (!ok) {
-    rescheduleError.value = store.actionError
+    formError.value = store.actionError
     return
   }
-  rescheduling.value = null
-  feedback.value = `Entrevista de ${companyOf(interview)} reagendada para ${whenText(scheduledAt)}.`
+  open.value = false
+  toast.show({
+    text: `Entrevista de ${companyOf(interview)} reagendada para ${whenText(scheduledAt)}.`,
+  })
 }
 
 async function setArchived(interview: Interview, value: boolean): Promise<void> {
-  feedback.value = null
-  const ok = await store.setArchived(interview, value)
-  refreshNow()
-  feedback.value = ok
-    ? `Entrevista de ${companyOf(interview)} ${value ? 'arquivada' : 'reativada'}.`
-    : (store.actionError ?? null)
+  report(
+    await store.setArchived(interview, value),
+    `Entrevista de ${companyOf(interview)} ${value ? 'arquivada' : 'reativada'}.`,
+  )
 }
+
+const menuOf = (interview: Interview, list: string) => [
+  ...(list === 'past' ? [] : [{ label: 'Reagendar', run: () => startReschedule(interview) }]),
+  ...(list === 'pending'
+    ? [{ label: 'Marcar como cancelada', run: () => setStatus(interview, 'cancelada') }]
+    : []),
+  { label: 'Arquivar', run: () => setArchived(interview, true) },
+]
 
 const lists = computed(() => [
   { key: 'pending', title: 'Aguardando o registro do desfecho', items: pending.value },
@@ -168,94 +201,25 @@ const FORMAT_OPTIONS = INTERVIEW_FORMATS
 
 <template>
   <section aria-labelledby="entrevistas-titulo" :class="sectionClass" class="space-y-4">
-    <h2 id="entrevistas-titulo" :class="sectionTitleClass">Entrevistas</h2>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="entrevistas-titulo" :class="sectionTitleClass">Entrevistas</h2>
+      <Button
+        variant="outline"
+        size="sm"
+        :disabled="!store.ready || activeApplications.length === 0"
+        @click="write"
+      >
+        Agendar entrevista
+      </Button>
+    </div>
     <p class="text-sm text-muted-foreground">
-      Agende entrevistas de candidaturas ativas. O horário fica no fuso do aparelho.
+      {{
+        activeApplications.length === 0
+          ? 'Cadastre uma candidatura para agendar entrevistas.'
+          : 'O horário fica no fuso do aparelho.'
+      }}
     </p>
-
-    <form class="grid gap-3 sm:grid-cols-2" novalidate @submit.prevent="schedule">
-      <div class="space-y-1 sm:col-span-2">
-        <label for="entrevista-candidatura" class="text-sm font-medium">Candidatura</label>
-        <select
-          id="entrevista-candidatura"
-          v-model="applicationId"
-          :class="fieldClass"
-          class="w-full"
-        >
-          <option value="">Escolha uma candidatura</option>
-          <option
-            v-for="application in activeApplications"
-            :key="application.id"
-            :value="application.id"
-          >
-            {{ application.company }} — {{ application.role }}
-          </option>
-        </select>
-      </div>
-      <div class="space-y-1">
-        <label for="entrevista-quando" class="text-sm font-medium">Data e hora</label>
-        <input
-          id="entrevista-quando"
-          v-model="when"
-          type="datetime-local"
-          :class="fieldClass"
-          class="w-full"
-        />
-      </div>
-      <div class="space-y-1">
-        <label for="entrevista-tipo" class="text-sm font-medium">Tipo</label>
-        <select id="entrevista-tipo" v-model="kind" :class="fieldClass" class="w-full">
-          <option v-for="option in KIND_OPTIONS" :key="option" :value="option">
-            {{ KIND_LABEL[option] }}
-          </option>
-        </select>
-      </div>
-      <div class="space-y-1">
-        <label for="entrevista-formato" class="text-sm font-medium">Formato</label>
-        <select id="entrevista-formato" v-model="format" :class="fieldClass" class="w-full">
-          <option v-for="option in FORMAT_OPTIONS" :key="option" :value="option">
-            {{ FORMAT_LABEL[option] }}
-          </option>
-        </select>
-      </div>
-      <div class="space-y-1">
-        <label for="entrevista-local" class="text-sm font-medium">Local ou link</label>
-        <input
-          id="entrevista-local"
-          v-model="place"
-          type="text"
-          maxlength="300"
-          :class="fieldClass"
-          class="w-full"
-        />
-      </div>
-      <div class="space-y-1 sm:col-span-2">
-        <label for="entrevista-notas" class="text-sm font-medium">Notas</label>
-        <textarea
-          id="entrevista-notas"
-          v-model="notes"
-          rows="2"
-          maxlength="2000"
-          :class="areaClass"
-          class="w-full"
-        />
-      </div>
-      <div class="sm:col-span-2">
-        <Button
-          type="submit"
-          size="sm"
-          :busy="store.isBusy"
-          :disabled="!store.ready || activeApplications.length === 0"
-        >
-          Agendar entrevista
-        </Button>
-        <p v-if="activeApplications.length === 0" class="mt-2 text-xs text-muted-foreground">
-          Cadastre uma candidatura para agendar entrevistas.
-        </p>
-      </div>
-    </form>
-    <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-    <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
+    <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
 
     <template v-for="list in lists" :key="list.key">
       <div
@@ -293,72 +257,119 @@ const FORMAT_OPTIONS = INTERVIEW_FORMATS
                   >{{ interview.notes }}</span
                 >
               </div>
-              <div class="flex flex-wrap gap-2">
-                <template v-if="list.key === 'pending'">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    :disabled="store.isBusy"
-                    @click="setStatus(interview, 'realizada')"
-                  >
-                    Marcar realizada
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    :disabled="store.isBusy"
-                    @click="setStatus(interview, 'cancelada')"
-                  >
-                    Cancelar
-                  </Button>
-                </template>
+              <div class="flex flex-wrap items-center gap-2">
                 <Button
-                  v-if="list.key === 'pending' || list.key === 'upcoming'"
-                  variant="ghost"
+                  v-if="list.key === 'pending'"
+                  variant="outline"
                   size="sm"
-                  :aria-label="`Reagendar entrevista: ${nameOf(interview)}`"
                   :disabled="store.isBusy"
-                  @click="startReschedule(interview)"
+                  @click="setStatus(interview, 'realizada')"
                 >
-                  Reagendar
+                  Marcar realizada
                 </Button>
                 <Button
-                  variant="ghost"
+                  v-if="list.key === 'archived'"
+                  variant="outline"
                   size="sm"
-                  :aria-label="`${list.key === 'archived' ? 'Reativar' : 'Arquivar'} entrevista: ${nameOf(interview)}`"
+                  :aria-label="`Reativar entrevista: ${nameOf(interview)}`"
                   :disabled="store.isBusy"
-                  @click="setArchived(interview, list.key !== 'archived')"
+                  @click="setArchived(interview, false)"
                 >
-                  {{ list.key === 'archived' ? 'Reativar' : 'Arquivar' }}
+                  Reativar
                 </Button>
+                <ActionMenu
+                  v-else
+                  :label="`Mais ações da entrevista: ${nameOf(interview)}`"
+                  :disabled="store.isBusy"
+                  :items="menuOf(interview, list.key)"
+                />
               </div>
             </div>
-            <form
-              v-if="rescheduling?.id === interview.id && list.key !== 'archived'"
-              class="space-y-2"
-              novalidate
-              @submit.prevent="reschedule(interview)"
-            >
-              <label :for="newDateId" class="text-sm font-medium">Nova data e hora</label>
-              <input
-                :id="newDateId"
-                v-model="rescheduling.when"
-                type="datetime-local"
-                :class="fieldClass"
-                class="max-w-xs"
-              />
-              <p v-if="rescheduleError" role="alert" class="text-sm text-destructive">
-                {{ rescheduleError }}
-              </p>
-              <div class="flex flex-wrap gap-2">
-                <Button type="submit" size="sm" :busy="store.isBusy">Salvar novo horário</Button>
-                <Button variant="ghost" size="sm" @click="rescheduling = null">Desistir</Button>
-              </div>
-            </form>
           </li>
         </ul>
         <p v-else :class="emptyClass">Nenhuma entrevista agendada.</p>
       </div>
     </template>
+
+    <FormSheet
+      :open="open"
+      :title="rescheduling ? 'Reagendar entrevista' : 'Agendar entrevista'"
+      :submit-label="rescheduling ? 'Salvar novo horário' : 'Agendar'"
+      :dirty="dirty"
+      :busy="store.isBusy"
+      :disabled="!store.ready"
+      :offline="offline"
+      :error="formError"
+      @dismiss="dismiss"
+      @submit="rescheduling ? reschedule(rescheduling) : schedule()"
+    >
+      <template v-if="rescheduling">
+        <p class="text-sm font-medium wrap-anywhere">{{ companyOf(rescheduling) }}</p>
+        <div class="space-y-1">
+          <label for="entrevista-novo-horario" class="text-sm font-medium">Nova data e hora</label>
+          <input
+            id="entrevista-novo-horario"
+            v-model="when"
+            type="datetime-local"
+            :class="fieldClass"
+          />
+        </div>
+      </template>
+      <div v-else class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1 sm:col-span-2">
+          <label for="entrevista-candidatura" class="text-sm font-medium">Candidatura</label>
+          <select id="entrevista-candidatura" v-model="applicationId" :class="fieldClass">
+            <option value="">Escolha uma candidatura</option>
+            <option
+              v-for="application in activeApplications"
+              :key="application.id"
+              :value="application.id"
+            >
+              {{ application.company }} — {{ application.role }}
+            </option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label for="entrevista-quando" class="text-sm font-medium">Data e hora</label>
+          <input id="entrevista-quando" v-model="when" type="datetime-local" :class="fieldClass" />
+        </div>
+        <div class="space-y-1">
+          <label for="entrevista-tipo" class="text-sm font-medium">Tipo</label>
+          <select id="entrevista-tipo" v-model="kind" :class="fieldClass">
+            <option v-for="option in KIND_OPTIONS" :key="option" :value="option">
+              {{ KIND_LABEL[option] }}
+            </option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label for="entrevista-formato" class="text-sm font-medium">Formato</label>
+          <select id="entrevista-formato" v-model="format" :class="fieldClass">
+            <option v-for="option in FORMAT_OPTIONS" :key="option" :value="option">
+              {{ FORMAT_LABEL[option] }}
+            </option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label for="entrevista-local" class="text-sm font-medium">Local ou link</label>
+          <input
+            id="entrevista-local"
+            v-model="place"
+            type="text"
+            maxlength="300"
+            :class="fieldClass"
+          />
+        </div>
+        <div class="space-y-1 sm:col-span-2">
+          <label for="entrevista-notas" class="text-sm font-medium">Notas</label>
+          <textarea
+            id="entrevista-notas"
+            v-model="notes"
+            rows="2"
+            maxlength="2000"
+            :class="areaClass"
+          />
+        </div>
+      </div>
+    </FormSheet>
   </section>
 </template>

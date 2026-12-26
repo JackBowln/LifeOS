@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, ref } from 'vue'
 import { RESUME_NOTES_MAX, RESUME_TITLE_MAX, type Resume } from '@lifeos/contracts'
 import { useApplicationsStore } from '@/core/career/applications.store'
 import { resumeLabel, sortedResumes } from '@/core/career/applications.logic'
+import { useToastStore } from '@/core/ui/toast.store'
+import { useDraftSheet } from '@/core/ui/useSheet'
 import Button from '@/shared/ui/Button.vue'
+import FormSheet from '@/shared/ui/FormSheet.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 import {
   emptyClass,
@@ -14,14 +17,20 @@ import {
 
 /** Versões de currículo (ADR-118). Uma versão salva não muda: corrigir é salvar outra. */
 const store = useApplicationsStore()
+const toast = useToastStore()
 
 const title = ref('')
 const url = ref('')
 const notes = ref('')
 const formError = ref<string | null>(null)
-const feedback = ref<string | null>(null)
+const problem = ref<string | null>(null)
+const versionOf = ref('')
 const showArchived = ref(false)
-const notesInput = useTemplateRef<HTMLTextAreaElement>('notesInput')
+const { open, dirty, dismiss, show, offline } = useDraftSheet(() => [
+  title.value,
+  url.value,
+  notes.value,
+])
 
 const archivedCount = computed(
   () => store.resumes.filter((resume) => resume.state === 'archived').length,
@@ -44,91 +53,50 @@ function createdText(resume: Resume): string {
   return new Date(resume.createdAt).toLocaleDateString('pt-BR')
 }
 
-/** Os erros daqui aparecem junto do formulário, não no topo da página. */
-function finish(ok: boolean, message: string): void {
-  feedback.value = ok ? message : null
-  formError.value = ok ? null : store.actionError
+/** O erro sai do store: no topo da página, ficaria repetido. */
+function takeError(): string | null {
+  const text = store.actionError
   store.clearActionError()
+  return text
 }
 
-async function save(): Promise<void> {
-  const ok = await store.createResume({ title: title.value, url: url.value, notes: notes.value })
-  finish(ok, 'Versão do currículo salva.')
-  if (!ok) return
-  title.value = ''
-  url.value = ''
-  notes.value = ''
-}
-
-function startVersion(resume: Resume): void {
-  title.value = resume.title
+/** Uma versão nova já chega com o nome do currículo de onde partiu. */
+function write(resumeTitle = ''): void {
+  versionOf.value = resumeTitle
+  title.value = resumeTitle
   url.value = ''
   notes.value = ''
   formError.value = null
-  feedback.value = null
-  notesInput.value?.focus()
+  show()
+}
+
+async function save(): Promise<void> {
+  formError.value = null
+  const ok = await store.createResume({ title: title.value, url: url.value, notes: notes.value })
+  if (!ok) {
+    formError.value = takeError()
+    return
+  }
+  open.value = false
+  toast.show({ text: 'Versão do currículo salva.' })
 }
 
 async function setArchived(resume: Resume, archived: boolean): Promise<void> {
   const ok = await store.setResumeArchived(resume, archived)
-  finish(ok, `${resumeLabel(resume)}: ${archived ? 'arquivado' : 'reativado'}.`)
+  problem.value = ok ? null : takeError()
+  if (ok) toast.show({ text: `${resumeLabel(resume)}: ${archived ? 'arquivado' : 'reativado'}.` })
 }
 </script>
 
 <template>
   <section aria-labelledby="curriculos-titulo" :class="sectionClass" class="space-y-4">
-    <h2 id="curriculos-titulo" :class="sectionTitleClass">Currículos</h2>
-    <p class="text-sm text-muted-foreground">
-      Repetir o nome cria a versão seguinte. Uma versão salva não muda, para a candidatura mostrar o
-      que você enviou.
-    </p>
-
-    <form class="grid gap-3 sm:grid-cols-2" novalidate @submit.prevent="save">
-      <div class="space-y-1">
-        <label for="curriculo-nome" class="text-sm font-medium">Nome do currículo</label>
-        <input
-          id="curriculo-nome"
-          v-model="title"
-          type="text"
-          :maxlength="RESUME_TITLE_MAX"
-          placeholder="Ex.: Frontend em inglês"
-          :class="fieldClass"
-        />
-      </div>
-      <div class="space-y-1">
-        <label for="curriculo-link" class="text-sm font-medium">Link do arquivo (opcional)</label>
-        <input
-          id="curriculo-link"
-          v-model="url"
-          type="url"
-          maxlength="500"
-          placeholder="https://"
-          aria-describedby="curriculo-link-ajuda"
-          :class="fieldClass"
-        />
-        <p id="curriculo-link-ajuda" class="text-xs text-muted-foreground">
-          Use um arquivo por versão: o LifeOS guarda só o link, não uma cópia.
-        </p>
-      </div>
-      <div class="space-y-1 sm:col-span-2">
-        <label for="curriculo-notas" class="text-sm font-medium">O que mudou (opcional)</label>
-        <textarea
-          id="curriculo-notas"
-          ref="notesInput"
-          v-model="notes"
-          rows="2"
-          :maxlength="RESUME_NOTES_MAX"
-          :class="areaClass"
-        />
-      </div>
-      <div class="sm:col-span-2">
-        <Button type="submit" size="sm" :busy="store.isBusy" :disabled="!store.ready">
-          Salvar versão
-        </Button>
-      </div>
-    </form>
-    <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-    <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="curriculos-titulo" :class="sectionTitleClass">Currículos</h2>
+      <Button variant="outline" size="sm" :disabled="!store.ready" @click="write()">
+        Novo currículo
+      </Button>
+    </div>
+    <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
 
     <p v-if="visible.length === 0" :class="emptyClass">Nenhuma versão de currículo ativa.</p>
     <ul v-else aria-label="Versões de currículo" :class="ruledListClass" class="text-sm">
@@ -161,7 +129,7 @@ async function setArchived(resume: Resume, archived: boolean): Promise<void> {
             variant="ghost"
             size="sm"
             :aria-label="`Nova versão de ${resume.title} a partir da v${resume.number}`"
-            @click="startVersion(resume)"
+            @click="write(resume.title)"
           >
             Nova versão
           </Button>
@@ -186,5 +154,59 @@ async function setArchived(resume: Resume, archived: boolean): Promise<void> {
     >
       Mostrar arquivados ({{ archivedCount }})
     </Button>
+
+    <FormSheet
+      :open="open"
+      :title="versionOf ? `Nova versão de ${versionOf}` : 'Novo currículo'"
+      submit-label="Salvar versão"
+      :dirty="dirty"
+      :busy="store.isBusy"
+      :disabled="!store.ready"
+      :offline="offline"
+      :error="formError"
+      @dismiss="dismiss"
+      @submit="save"
+    >
+      <div class="space-y-1">
+        <label for="curriculo-nome" class="text-sm font-medium">Nome do currículo</label>
+        <input
+          id="curriculo-nome"
+          v-model="title"
+          type="text"
+          :maxlength="RESUME_TITLE_MAX"
+          placeholder="Ex.: Frontend em inglês"
+          :class="fieldClass"
+        />
+      </div>
+      <div class="space-y-1">
+        <label for="curriculo-link" class="text-sm font-medium">Link do arquivo (opcional)</label>
+        <input
+          id="curriculo-link"
+          v-model="url"
+          type="url"
+          maxlength="500"
+          placeholder="https://"
+          aria-describedby="curriculo-link-ajuda"
+          :class="fieldClass"
+        />
+        <p id="curriculo-link-ajuda" class="text-xs text-muted-foreground">
+          Use um arquivo por versão: o LifeOS guarda só o link, não uma cópia.
+        </p>
+      </div>
+      <div class="space-y-1">
+        <label for="curriculo-notas" class="text-sm font-medium">O que mudou (opcional)</label>
+        <textarea
+          id="curriculo-notas"
+          v-model="notes"
+          rows="2"
+          :maxlength="RESUME_NOTES_MAX"
+          :class="areaClass"
+        />
+      </div>
+      <p class="text-xs text-muted-foreground">
+        Repetir o nome cria a versão seguinte. Uma versão salva não muda, para a candidatura mostrar
+        o que você enviou.
+      </p>
+    </FormSheet>
   </section>
 </template>

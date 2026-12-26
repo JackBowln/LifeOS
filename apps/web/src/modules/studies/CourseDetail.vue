@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
+import { computed, ref, useId } from 'vue'
 import {
   ENTRY_KINDS_OF,
   STUDY_ENTRY_STATUSES,
@@ -23,17 +23,17 @@ import {
   isGraded,
   lessonsText,
 } from '@/core/studies/studies.logic'
+import { useDraftSheet } from '@/core/ui/useSheet'
 import Button from '@/shared/ui/Button.vue'
+import FormSheet from '@/shared/ui/FormSheet.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { emptyClass, ruledListClass } from '@/shared/ui/section.variants'
-import { useFormLock } from '@/shared/lib/useFormLock'
 
 /** Etapas de um curso. Na carta de condução, também as aulas em relação à meta e os exames. */
 const props = defineProps<{ course: StudyCourse; progressClass: string }>()
 const store = useStudiesStore()
 const toast = useToastStore()
 const uid = useId()
-const { locked, whileLocked } = useFormLock()
 
 const kinds = computed(() => ENTRY_KINDS_OF[props.course.kind])
 const entries = computed(() => entriesOf(store.entries, props.course.id))
@@ -48,28 +48,33 @@ const date = ref('')
 const status = ref<StudyEntryStatus>('pendente')
 const lessons = ref<number | string>(1)
 const result = ref('')
-const message = ref<string | null>(null)
+const formError = ref<string | null>(null)
 const problem = ref<string | null>(null)
-const kindInput = useTemplateRef<HTMLSelectElement>('kindInput')
+const { open, dirty, dismiss, show, offline } = useDraftSheet(() => [
+  kind.value,
+  title.value,
+  date.value,
+  status.value,
+  lessons.value,
+  result.value,
+])
 
 const countsLessons = computed(() => kind.value === 'teorica' || kind.value === 'pratica')
 const statusOptions = computed(() =>
   STUDY_ENTRY_STATUSES.filter((option) => option !== 'reprovada' || isGraded(kind.value)),
 )
 
-function finish(ok: boolean, done: string): void {
-  message.value = ok ? done : null
-  problem.value = ok ? null : store.actionError
-}
-
-/** Mantém o tipo escolhido: lançar várias aulas seguidas é o caso comum. */
-function reset(): void {
-  editing.value = null
-  title.value = ''
-  date.value = ''
-  status.value = 'pendente'
-  lessons.value = 1
-  result.value = ''
+/** Em etapa nova, mantém o tipo da última: lançar várias aulas seguidas é o caso comum. */
+function write(entry: StudyEntry | null = null): void {
+  editing.value = entry
+  if (entry) kind.value = entry.kind
+  title.value = entry?.title ?? ''
+  date.value = entry?.date ?? ''
+  status.value = entry?.status ?? 'pendente'
+  lessons.value = entry?.lessons ?? 1
+  result.value = entry?.result ?? ''
+  formError.value = null
+  show()
 }
 
 function fixStatus(): void {
@@ -88,33 +93,22 @@ async function save(): Promise<void> {
     lessons: countsLessons.value ? Number(lessons.value) : 1,
     result: isGraded(kind.value) ? result.value : '',
   })
-  finish(ok, current ? 'Etapa salva.' : 'Etapa adicionada.')
-  if (ok) reset()
-}
-
-async function edit(entry: StudyEntry): Promise<void> {
-  editing.value = entry
-  kind.value = entry.kind
-  title.value = entry.title
-  date.value = entry.date ?? ''
-  status.value = entry.status
-  lessons.value = entry.lessons
-  result.value = entry.result
-  message.value = null
-  problem.value = null
-  await nextTick()
-  kindInput.value?.focus()
+  if (!ok) {
+    formError.value = store.actionError
+    return
+  }
+  open.value = false
+  toast.show({ text: current ? 'Etapa salva.' : 'Etapa adicionada.' })
 }
 
 async function setStatus(entry: StudyEntry, next: StudyEntryStatus): Promise<void> {
   const ok = await store.setEntryStatus(entry, next)
-  finish(ok, `${entryName(entry)}: ${entryStatusLabel(entry.kind, next).toLowerCase()}.`)
+  problem.value = ok ? null : store.actionError
 }
 
 async function remove(entry: StudyEntry): Promise<void> {
-  message.value = null
   problem.value = null
-  const ok = await toast.removeWithUndo(entry, {
+  await toast.removeWithUndo(entry, {
     store,
     list: () => store.entries,
     remove: () => store.setState('studyEntries', entry, 'deleted'),
@@ -122,7 +116,6 @@ async function remove(entry: StudyEntry): Promise<void> {
     removed: `${entryName(entry)}: excluída.`,
     restored: `${entryName(entry)}: de volta à lista.`,
   })
-  if (ok && editing.value?.id === entry.id) reset()
 }
 </script>
 
@@ -165,17 +158,105 @@ async function remove(entry: StudyEntry): Promise<void> {
       </div>
     </dl>
 
-    <form :aria-label="`Etapa de ${course.title}`" novalidate @submit.prevent="whileLocked(save)">
-      <fieldset :disabled="locked" class="grid min-w-0 gap-3 sm:grid-cols-2">
+    <Button
+      variant="outline"
+      size="sm"
+      :disabled="!store.ready"
+      :aria-label="`Nova etapa de ${course.title}`"
+      @click="write()"
+    >
+      Nova etapa
+    </Button>
+    <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
+
+    <p v-if="entries.length === 0" :class="emptyClass">Nenhuma etapa ainda.</p>
+    <ul v-else :aria-label="`Etapas de ${course.title}`" :class="ruledListClass" class="text-sm">
+      <li
+        v-for="entry in entries"
+        :key="entry.id"
+        class="flex flex-wrap items-center justify-between gap-2 py-2"
+      >
+        <div class="min-w-0 break-words">
+          <span class="font-medium">{{ entryName(entry) }}</span>
+          <span class="block text-xs text-muted-foreground">
+            <template v-if="entry.title">{{ ENTRY_KIND_LABEL[entry.kind] }} · </template
+            >{{ entryStatusLabel(entry.kind, entry.status)
+            }}<template v-if="entry.date"> · {{ dateText(entry.date) }}</template
+            ><template v-if="entry.lessons > 1"> · {{ entry.lessons }} aulas</template
+            ><template v-if="entry.result"> · {{ entry.result }}</template>
+          </span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <template v-if="entry.status === 'pendente'">
+            <Button
+              variant="outline"
+              size="sm"
+              :aria-label="`${entryStatusLabel(entry.kind, 'concluida')}: ${entryName(entry)}`"
+              :disabled="store.isBusy"
+              @click="setStatus(entry, 'concluida')"
+            >
+              {{ entryStatusLabel(entry.kind, 'concluida') }}
+            </Button>
+            <Button
+              v-if="isGraded(entry.kind)"
+              variant="ghost"
+              size="sm"
+              :aria-label="`${entryStatusLabel(entry.kind, 'reprovada')}: ${entryName(entry)}`"
+              :disabled="store.isBusy"
+              @click="setStatus(entry, 'reprovada')"
+            >
+              {{ entryStatusLabel(entry.kind, 'reprovada') }}
+            </Button>
+          </template>
+          <Button
+            v-else
+            variant="ghost"
+            size="sm"
+            :aria-label="`Reabrir: ${entryName(entry)}`"
+            :disabled="store.isBusy"
+            @click="setStatus(entry, 'pendente')"
+          >
+            Reabrir
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            :aria-label="`Editar: ${entryName(entry)}`"
+            :disabled="store.isBusy"
+            @click="write(entry)"
+          >
+            Editar
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            :aria-label="`Excluir: ${entryName(entry)}`"
+            :disabled="store.isBusy"
+            @click="remove(entry)"
+          >
+            Excluir
+          </Button>
+        </div>
+      </li>
+    </ul>
+
+    <FormSheet
+      :open="open"
+      :title="editing ? 'Editar etapa' : 'Nova etapa'"
+      :submit-label="editing ? 'Salvar etapa' : 'Adicionar etapa'"
+      :dirty="dirty"
+      :busy="store.isBusy"
+      :disabled="!store.ready"
+      :offline="offline"
+      :error="formError"
+      @dismiss="dismiss"
+      @submit="save"
+    >
+      <p class="text-sm text-muted-foreground wrap-anywhere">{{ course.title }}</p>
+      <div class="grid gap-3 sm:grid-cols-2">
         <div class="space-y-1">
           <label :for="`${uid}-tipo`" class="text-sm font-medium">Tipo de etapa</label>
-          <select
-            :id="`${uid}-tipo`"
-            ref="kindInput"
-            v-model="kind"
-            :class="fieldClass"
-            @change="fixStatus"
-          >
+          <select :id="`${uid}-tipo`" v-model="kind" :class="fieldClass" @change="fixStatus">
             <option v-for="option in kinds" :key="option" :value="option">
               {{ ENTRY_KIND_LABEL[option] }}
             </option>
@@ -234,86 +315,7 @@ async function remove(entry: StudyEntry): Promise<void> {
             :class="fieldClass"
           />
         </div>
-        <div class="flex flex-wrap gap-2 sm:col-span-2">
-          <Button type="submit" size="sm" :busy="store.isBusy" :disabled="!store.ready">
-            {{ editing ? 'Salvar etapa' : 'Adicionar etapa' }}
-          </Button>
-          <Button v-if="editing" variant="ghost" size="sm" @click="reset">Desistir</Button>
-        </div>
-      </fieldset>
-    </form>
-    <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
-    <p v-if="message" role="status" class="text-sm text-muted-foreground">{{ message }}</p>
-
-    <p v-if="entries.length === 0" :class="emptyClass">Nenhuma etapa ainda.</p>
-    <ul v-else :aria-label="`Etapas de ${course.title}`" :class="ruledListClass" class="text-sm">
-      <li
-        v-for="entry in entries"
-        :key="entry.id"
-        class="flex flex-wrap items-center justify-between gap-2 py-2"
-      >
-        <div class="min-w-0 break-words">
-          <span class="font-medium">{{ entryName(entry) }}</span>
-          <span class="block text-xs text-muted-foreground">
-            <template v-if="entry.title">{{ ENTRY_KIND_LABEL[entry.kind] }} · </template
-            >{{ entryStatusLabel(entry.kind, entry.status)
-            }}<template v-if="entry.date"> · {{ dateText(entry.date) }}</template
-            ><template v-if="entry.lessons > 1"> · {{ entry.lessons }} aulas</template
-            ><template v-if="entry.result"> · {{ entry.result }}</template>
-          </span>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <template v-if="entry.status === 'pendente'">
-            <Button
-              variant="outline"
-              size="sm"
-              :aria-label="`${entryStatusLabel(entry.kind, 'concluida')}: ${entryName(entry)}`"
-              :disabled="store.isBusy"
-              @click="setStatus(entry, 'concluida')"
-            >
-              {{ entryStatusLabel(entry.kind, 'concluida') }}
-            </Button>
-            <Button
-              v-if="isGraded(entry.kind)"
-              variant="ghost"
-              size="sm"
-              :aria-label="`${entryStatusLabel(entry.kind, 'reprovada')}: ${entryName(entry)}`"
-              :disabled="store.isBusy"
-              @click="setStatus(entry, 'reprovada')"
-            >
-              {{ entryStatusLabel(entry.kind, 'reprovada') }}
-            </Button>
-          </template>
-          <Button
-            v-else
-            variant="ghost"
-            size="sm"
-            :aria-label="`Reabrir: ${entryName(entry)}`"
-            :disabled="store.isBusy"
-            @click="setStatus(entry, 'pendente')"
-          >
-            Reabrir
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            :aria-label="`Editar: ${entryName(entry)}`"
-            :disabled="store.isBusy"
-            @click="edit(entry)"
-          >
-            Editar
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            :aria-label="`Excluir: ${entryName(entry)}`"
-            :disabled="store.isBusy"
-            @click="remove(entry)"
-          >
-            Excluir
-          </Button>
-        </div>
-      </li>
-    </ul>
+      </div>
+    </FormSheet>
   </div>
 </template>

@@ -38,6 +38,8 @@ export const useApplicationsStore = defineStore('applications', () => {
   const isBusy = ref(false)
   /** Verdadeiro quando a assinatura da conta está aberta. */
   const ready = ref(false)
+  /** A lista já veio: antes disso, vazia não quer dizer que não há nada. */
+  const loaded = ref(false)
   let uid: string | null = null
   let subs: Subscription[] = []
 
@@ -56,6 +58,7 @@ export const useApplicationsStore = defineStore('applications', () => {
       subscribeOrg(owner, 'applications', ApplicationSchema, {
         onData(list) {
           applications.value = list
+          loaded.value = true
         },
         onError: reportError,
       }),
@@ -73,6 +76,7 @@ export const useApplicationsStore = defineStore('applications', () => {
     subs = []
     uid = null
     ready.value = false
+    loaded.value = false
     applications.value = []
     resumes.value = []
   }
@@ -279,6 +283,7 @@ export const useApplicationsStore = defineStore('applications', () => {
     actionError,
     isBusy,
     ready,
+    loaded,
     start,
     stop,
     createApplication,
