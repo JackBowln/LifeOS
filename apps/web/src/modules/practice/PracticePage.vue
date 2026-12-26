@@ -1,12 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
+import { Archive, Plus, Trash2 } from 'lucide-vue-next'
 import { RouterLink } from 'vue-router'
-import {
-  PRACTICE_KINDS,
-  type PracticeItem,
-  type PracticeKind,
-  type PracticeSession,
-} from '@lifeos/contracts'
+import { PRACTICE_KINDS, type PracticeItem, type PracticeSession } from '@lifeos/contracts'
 import { useSongsData, useSongsStore } from '@/core/music/songs.store'
 import { usePracticeStore } from '@/core/practice/practice.store'
 import { usePracticeData } from '@/core/practice/usePracticeData'
@@ -26,9 +22,12 @@ import { useConfirmStore } from '@/core/ui/confirm.store'
 import { useToastStore } from '@/core/ui/toast.store'
 import { useFormLock } from '@/shared/lib/useFormLock'
 import PracticeGoal from './PracticeGoal.vue'
+import PracticeItemSheet from './PracticeItemSheet.vue'
+import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
-import { areaClass, fieldClass } from '@/shared/ui/field.variants'
+import Skeleton from '@/shared/ui/Skeleton.vue'
+import { fieldClass } from '@/shared/ui/field.variants'
 import {
   emptyClass,
   ruledListClass,
@@ -57,7 +56,7 @@ const view = ref<View>('active')
 
 const { locked, whileLocked } = useFormLock()
 const feedback = ref<string | null>(null)
-const selectedId = ref<string | null>(null)
+const sheet = useTemplateRef('sheet')
 
 // Registro de sessão
 const sessionItemId = ref('')
@@ -66,14 +65,6 @@ const sessionMinutes = ref<number | string>('')
 const sessionPages = ref<number | string>('')
 const sessionNote = ref('')
 
-// Editor de item
-const kind = ref<PracticeKind>('leitura')
-const title = ref('')
-const totalPages = ref<number | string>('')
-const songId = ref('')
-const notes = ref('')
-
-const selected = computed(() => practice.items.find((item) => item.id === selectedId.value) ?? null)
 const songs = computed(() =>
   songStore.songs
     .filter((song) => song.state === 'active')
@@ -160,49 +151,12 @@ async function removeSession(session: PracticeSession): Promise<void> {
   if (ok) feedback.value = `Sessão de ${titleOf(session)} excluída.`
 }
 
-function open(item: PracticeItem): void {
-  selectedId.value = item.id
-  kind.value = item.kind
-  title.value = item.title
-  totalPages.value = item.totalPages ?? ''
-  songId.value = item.songId ?? ''
-  notes.value = item.notes
-  feedback.value = null
-  practice.clearActionError()
-}
-
-function resetItem(): void {
-  selectedId.value = null
-  kind.value = 'leitura'
-  title.value = ''
-  totalPages.value = ''
-  songId.value = ''
-  notes.value = ''
-  practice.clearActionError()
-}
-
-/** Escolher a música já preenche o título, se ele ainda está vazio. */
-function useSongTitle(): void {
-  if (!title.value.trim()) title.value = songById.value.get(songId.value)?.title ?? ''
-}
-
-async function saveItem(): Promise<void> {
-  feedback.value = null
-  practice.clearActionError()
-  const current = selected.value
-  const input = {
-    kind: kind.value,
-    title: title.value,
-    totalPages: kind.value === 'leitura' ? optionalNumber(totalPages.value) : null,
-    songId: kind.value === 'violao' && songId.value ? songId.value : null,
-    notes: notes.value,
-  }
-  const ok = current ? await practice.updateItem(current, input) : await practice.createItem(input)
-  if (ok) {
-    feedback.value = current ? 'Item salvo.' : 'Item criado.'
-    if (!current) resetItem()
-  }
-}
+const menuOf = (item: PracticeItem) => [
+  ...(item.state === 'active'
+    ? [{ label: 'Arquivar', icon: Archive, run: () => changeState(item, 'archived') }]
+    : []),
+  { label: 'Enviar para a lixeira', icon: Trash2, run: () => changeState(item, 'deleted') },
+]
 
 async function changeState(
   item: PracticeItem,
@@ -220,14 +174,13 @@ async function changeState(
           restored: `${item.title} voltou da lixeira.`,
         })
       : await practice.setItemState(item, state)
-  if (ok) {
-    if (state !== 'deleted')
-      feedback.value =
+  if (ok && state !== 'deleted')
+    toast.show({
+      text:
         state === 'archived'
           ? `${item.title} foi arquivado.`
-          : `${item.title} voltou para em andamento.`
-    if (selectedId.value === item.id) resetItem()
-  }
+          : `${item.title} voltou para em andamento.`,
+    })
 }
 </script>
 
@@ -236,7 +189,13 @@ async function changeState(
     <PageHeader
       title="Prática"
       description="Leitura e violão com sessões e progresso. Tudo fica privado na sua conta."
-    />
+    >
+      <template #actions>
+        <Button size="sm" :disabled="!practice.ready" @click="sheet?.open()">
+          <Plus class="size-4" aria-hidden="true" />Novo item
+        </Button>
+      </template>
+    </PageHeader>
 
     <p v-if="practice.error" role="alert" class="text-sm text-destructive">{{ practice.error }}</p>
     <p v-if="practice.actionError" role="alert" class="text-sm text-destructive">
@@ -246,7 +205,7 @@ async function changeState(
 
     <section aria-labelledby="pratica-resumo" :class="sectionClass" class="space-y-3">
       <h2 id="pratica-resumo" :class="sectionTitleClass">Resumo</h2>
-      <ul class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+      <ul class="grid grid-cols-2 gap-x-8 gap-y-4">
         <li>
           <p class="text-xs text-muted-foreground">Minutos nos últimos {{ WINDOW_DAYS }} dias</p>
           <p
@@ -268,173 +227,70 @@ async function changeState(
       </ul>
     </section>
 
-    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <section aria-labelledby="pratica-registrar" :class="sectionClass" class="space-y-4">
-        <h2 id="pratica-registrar" :class="sectionTitleClass">Registrar sessão</h2>
-        <p v-if="activeItems.length === 0" :class="emptyClass">
-          Cadastre um livro ou um estudo de violão no formulário ao lado para registrar sessões.
-        </p>
-        <form v-else novalidate @submit.prevent="whileLocked(registerSession)">
-          <fieldset :disabled="locked" class="grid min-w-0 gap-3">
+    <section aria-labelledby="pratica-registrar" :class="sectionClass" class="space-y-4">
+      <h2 id="pratica-registrar" :class="sectionTitleClass">Registrar sessão</h2>
+      <Skeleton v-if="!practice.loaded && !practice.error" label="Carregando a prática…" />
+      <p v-else-if="activeItems.length === 0" :class="emptyClass">
+        Toque em Novo item e cadastre um livro ou um estudo de violão para registrar sessões.
+      </p>
+      <form v-else novalidate @submit.prevent="whileLocked(registerSession)">
+        <fieldset :disabled="locked" class="grid min-w-0 gap-3">
+          <div class="space-y-1">
+            <label for="pratica-item" class="text-sm font-medium">Item</label>
+            <select id="pratica-item" v-model="sessionItemId" :class="fieldClass">
+              <option value="" disabled>Escolha um item</option>
+              <option v-for="item in activeItems" :key="item.id" :value="item.id">
+                {{ item.title }} ({{ KIND_LABEL[item.kind] }})
+              </option>
+            </select>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-3">
             <div class="space-y-1">
-              <label for="pratica-item" class="text-sm font-medium">Item</label>
-              <select id="pratica-item" v-model="sessionItemId" :class="fieldClass">
-                <option value="" disabled>Escolha um item</option>
-                <option v-for="item in activeItems" :key="item.id" :value="item.id">
-                  {{ item.title }} ({{ KIND_LABEL[item.kind] }})
-                </option>
-              </select>
-            </div>
-            <div class="grid gap-3 sm:grid-cols-3">
-              <div class="space-y-1">
-                <label for="pratica-data" class="text-sm font-medium">Data</label>
-                <input id="pratica-data" v-model="sessionDate" type="date" :class="fieldClass" />
-              </div>
-              <div class="space-y-1">
-                <label for="pratica-minutos" class="text-sm font-medium">Minutos</label>
-                <input
-                  id="pratica-minutos"
-                  v-model="sessionMinutes"
-                  type="number"
-                  min="1"
-                  max="600"
-                  step="1"
-                  :class="fieldClass"
-                />
-              </div>
-              <div v-if="selectedSessionItem?.kind === 'leitura'" class="space-y-1">
-                <label for="pratica-paginas" class="text-sm font-medium">Páginas lidas</label>
-                <input
-                  id="pratica-paginas"
-                  v-model="sessionPages"
-                  type="number"
-                  min="0"
-                  step="1"
-                  :class="fieldClass"
-                />
-              </div>
+              <label for="pratica-data" class="text-sm font-medium">Data</label>
+              <input id="pratica-data" v-model="sessionDate" type="date" :class="fieldClass" />
             </div>
             <div class="space-y-1">
-              <label for="pratica-nota" class="text-sm font-medium">Observação (opcional)</label>
+              <label for="pratica-minutos" class="text-sm font-medium">Minutos</label>
               <input
-                id="pratica-nota"
-                v-model="sessionNote"
-                type="text"
-                maxlength="500"
+                id="pratica-minutos"
+                v-model="sessionMinutes"
+                type="number"
+                min="1"
+                max="600"
+                step="1"
                 :class="fieldClass"
-                placeholder="Ex.: capítulo 3, escala de Sol"
               />
             </div>
-            <div class="flex flex-wrap gap-2">
-              <Button type="submit" :busy="practice.isBusy" :disabled="!practice.ready">
-                Registrar sessão
-              </Button>
-            </div>
-          </fieldset>
-        </form>
-      </section>
-
-      <section aria-labelledby="pratica-editor" :class="sectionClass" class="space-y-4">
-        <h2 id="pratica-editor" :class="sectionTitleClass">
-          {{ selected ? 'Editar item' : 'Novo item' }}
-        </h2>
-        <form novalidate @submit.prevent="whileLocked(saveItem)">
-          <fieldset :disabled="locked" class="grid min-w-0 gap-3">
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="space-y-1">
-                <label for="pratica-tipo" class="text-sm font-medium">Tipo</label>
-                <select
-                  id="pratica-tipo"
-                  v-model="kind"
-                  :class="fieldClass"
-                  :disabled="selected !== null"
-                >
-                  <option v-for="option in PRACTICE_KINDS" :key="option" :value="option">
-                    {{ KIND_LABEL[option] }}
-                  </option>
-                </select>
-              </div>
-              <div v-if="kind === 'leitura'" class="space-y-1">
-                <label for="pratica-total" class="text-sm font-medium">Total de páginas</label>
-                <input
-                  id="pratica-total"
-                  v-model="totalPages"
-                  type="number"
-                  min="1"
-                  step="1"
-                  :class="fieldClass"
-                  placeholder="Opcional"
-                />
-              </div>
-            </div>
-            <div v-if="kind === 'violao'" class="space-y-1">
-              <label for="pratica-musica" class="text-sm font-medium">Música (opcional)</label>
-              <select
-                id="pratica-musica"
-                v-model="songId"
-                :aria-describedby="songs.length === 0 ? 'pratica-musica-ajuda' : undefined"
-                :class="fieldClass"
-                @change="useSongTitle"
-              >
-                <option value="">Nenhuma</option>
-                <option v-if="songId && !songById.has(songId)" :value="songId">
-                  {{ songStore.loaded ? 'Música na lixeira' : 'Carregando…' }}
-                </option>
-                <option v-for="song in songs" :key="song.id" :value="song.id">
-                  {{ song.title }}{{ song.artist ? ` (${song.artist})` : '' }}
-                </option>
-              </select>
-              <p
-                v-if="songStore.loaded && songs.length === 0"
-                id="pratica-musica-ajuda"
-                class="text-xs text-muted-foreground"
-              >
-                Guarde uma música em
-                <RouterLink :to="{ name: 'music' }" class="underline underline-offset-4"
-                  >Música</RouterLink
-                >
-                para escolher aqui.
-              </p>
-            </div>
-            <div class="space-y-1">
-              <label for="pratica-titulo" class="text-sm font-medium">Título</label>
+            <div v-if="selectedSessionItem?.kind === 'leitura'" class="space-y-1">
+              <label for="pratica-paginas" class="text-sm font-medium">Páginas lidas</label>
               <input
-                id="pratica-titulo"
-                v-model="title"
-                type="text"
-                maxlength="200"
+                id="pratica-paginas"
+                v-model="sessionPages"
+                type="number"
+                min="0"
+                step="1"
                 :class="fieldClass"
-                placeholder="Ex.: Dom Casmurro, Bossa nova em Sol"
               />
             </div>
-            <div class="space-y-1">
-              <label for="pratica-notas" class="text-sm font-medium">Notas</label>
-              <textarea id="pratica-notas" v-model="notes" maxlength="2000" :class="areaClass" />
-            </div>
-            <p v-if="selected" class="text-xs text-muted-foreground">
-              O tipo não muda depois de criado: as sessões dependem dele.
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <Button type="submit" :busy="practice.isBusy" :disabled="!practice.ready">
-                {{ selected ? 'Salvar item' : 'Criar item' }}
-              </Button>
-              <Button variant="ghost" type="button" @click="resetItem">Novo item</Button>
-            </div>
-          </fieldset>
-        </form>
-      </section>
-    </div>
-
-    <section aria-labelledby="pratica-metas" :class="sectionClass" class="space-y-4">
-      <h2 id="pratica-metas" :class="sectionTitleClass">Metas e evolução</h2>
-      <div class="grid gap-x-8 gap-y-8 lg:grid-cols-2">
-        <PracticeGoal
-          v-for="option in PRACTICE_KINDS"
-          :key="option"
-          :kind="option"
-          :today="today"
-        />
-      </div>
+          </div>
+          <div class="space-y-1">
+            <label for="pratica-nota" class="text-sm font-medium">Observação (opcional)</label>
+            <input
+              id="pratica-nota"
+              v-model="sessionNote"
+              type="text"
+              maxlength="500"
+              :class="fieldClass"
+              placeholder="Ex.: capítulo 3, escala de Sol"
+            />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <Button type="submit" :busy="practice.isBusy" :disabled="!practice.ready">
+              Registrar sessão
+            </Button>
+          </div>
+        </fieldset>
+      </form>
     </section>
 
     <section aria-labelledby="pratica-itens" :class="sectionClass" class="space-y-3">
@@ -458,12 +314,7 @@ async function changeState(
 
       <p v-if="visible.length === 0" :class="emptyClass">Nada por aqui.</p>
       <ul v-else :class="ruledListClass">
-        <li
-          v-for="item in visible"
-          :key="item.id"
-          class="space-y-2 px-3 py-4"
-          :class="selectedId === item.id ? 'bg-accent text-accent-foreground' : ''"
-        >
+        <li v-for="item in visible" :key="item.id" class="space-y-2 px-3 py-4">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <p class="min-w-0 truncate font-medium">{{ item.title }}</p>
             <span class="text-xs text-muted-foreground">{{ KIND_LABEL[item.kind] }}</span>
@@ -485,19 +336,9 @@ async function changeState(
               size="sm"
               :aria-label="`Editar ${item.title}`"
               :disabled="practice.isBusy || !practice.ready"
-              @click="open(item)"
+              @click="sheet?.open(item)"
             >
               Editar
-            </Button>
-            <Button
-              v-if="view === 'active'"
-              variant="ghost"
-              size="sm"
-              :aria-label="`Arquivar ${item.title}`"
-              :disabled="practice.isBusy || !practice.ready"
-              @click="changeState(item, 'archived')"
-            >
-              Arquivar
             </Button>
             <Button
               v-if="view === 'archived'"
@@ -509,16 +350,12 @@ async function changeState(
             >
               Reativar
             </Button>
-            <Button
+            <ActionMenu
               v-if="view !== 'deleted'"
-              variant="ghost"
-              size="sm"
-              :aria-label="`Enviar para a lixeira: ${item.title}`"
+              :label="`Mais ações de ${item.title}`"
               :disabled="practice.isBusy || !practice.ready"
-              @click="changeState(item, 'deleted')"
-            >
-              Lixeira
-            </Button>
+              :items="menuOf(item)"
+            />
             <Button
               v-else
               variant="outline"
@@ -532,6 +369,18 @@ async function changeState(
           </div>
         </li>
       </ul>
+    </section>
+
+    <section aria-labelledby="pratica-metas" :class="sectionClass" class="space-y-4">
+      <h2 id="pratica-metas" :class="sectionTitleClass">Metas e evolução</h2>
+      <div class="grid gap-x-8 gap-y-8 lg:grid-cols-2">
+        <PracticeGoal
+          v-for="option in PRACTICE_KINDS"
+          :key="option"
+          :kind="option"
+          :today="today"
+        />
+      </div>
     </section>
 
     <section aria-labelledby="pratica-sessoes" :class="sectionClass" class="space-y-3">
@@ -563,5 +412,7 @@ async function changeState(
         </li>
       </ul>
     </section>
+
+    <PracticeItemSheet ref="sheet" />
   </div>
 </template>

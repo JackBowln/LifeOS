@@ -36,6 +36,8 @@ export const usePracticeStore = defineStore('practice', () => {
   const actionError = ref<string | null>(null)
   const isBusy = ref(false)
   const ready = ref(false)
+  /** Os itens já vieram: antes disso, lista vazia não quer dizer que não há nada. */
+  const loaded = ref(false)
   let uid: string | null = null
   let subs: Subscription[] = []
 
@@ -53,6 +55,7 @@ export const usePracticeStore = defineStore('practice', () => {
       subscribeOrg(owner, 'practiceItems', PracticeItemSchema, {
         onData(list) {
           items.value = list
+          loaded.value = true
         },
         onError: reportError,
       }),
@@ -70,6 +73,7 @@ export const usePracticeStore = defineStore('practice', () => {
     subs = []
     uid = null
     ready.value = false
+    loaded.value = false
     items.value = []
     sessions.value = []
   }
@@ -204,6 +208,7 @@ export const usePracticeStore = defineStore('practice', () => {
     actionError,
     isBusy,
     ready,
+    loaded,
     start,
     stop,
     createItem,
