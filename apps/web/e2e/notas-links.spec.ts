@@ -91,21 +91,24 @@ test('Notas: um toque abre o link, e segurar ou arrastar não (LIFE-108)', async
   await link.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   const tocar = (alvo: typeof link) => (isMobile ? alvo.tap() : alvo.click())
 
-  // Com texto ainda não salvo, o e-mail não pode perguntar se a pessoa quer sair da página.
-  const avisos: string[] = []
-  page.on('dialog', (dialog) => {
-    avisos.push(dialog.type())
-    void dialog.dismiss()
-  })
-  await corpo(page)
-    .locator('p')
-    .first()
-    .click({ position: { x: 3, y: 5 } })
-  await page.keyboard.type('x')
-  await tocar(corpo(page).locator('a', { hasText: 'E-mail' }))
-  await page.waitForTimeout(500)
-  expect(avisos).toEqual([])
-  await page.keyboard.press('ControlOrMeta+z')
+  if (browserName === 'chromium') {
+    // Com texto ainda não salvo, o e-mail não pode perguntar se a pessoa quer sair da página.
+    // Só o Chromium pergunta. Sem aplicativo de e-mail, o Firefox abre uma janela própria que prende a página.
+    const avisos: string[] = []
+    page.on('dialog', (dialog) => {
+      avisos.push(dialog.type())
+      void dialog.dismiss()
+    })
+    await corpo(page)
+      .locator('p')
+      .first()
+      .click({ position: { x: 3, y: 5 } })
+    await page.keyboard.type('x')
+    await tocar(corpo(page).locator('a', { hasText: 'E-mail' }))
+    await page.waitForTimeout(500)
+    expect(avisos).toEqual([])
+    await page.keyboard.press('ControlOrMeta+z')
+  }
 
   await salvar(page)
   const texto = await corpo(page).innerText()
