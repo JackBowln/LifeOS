@@ -157,7 +157,10 @@ async function toggle(transaction: Transaction): Promise<void> {
     <section aria-labelledby="financas-resumo-titulo" :class="sectionClass" class="space-y-3">
       <h2 id="financas-resumo-titulo" :class="sectionTitleClass">Resumo do mês</h2>
       <Skeleton v-if="!store.loaded && !store.error" label="Carregando resumo…" :count="1" />
-      <dl v-else class="grid gap-x-8 gap-y-4 sm:grid-cols-3">
+      <dl
+        v-else
+        class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-x-8 gap-y-4 wrap-anywhere"
+      >
         <div>
           <dt class="text-xs text-muted-foreground">Receitas</dt>
           <dd class="text-3xl font-bold tracking-tight">

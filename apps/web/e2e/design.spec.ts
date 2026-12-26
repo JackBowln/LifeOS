@@ -68,7 +68,8 @@ function cartoes(page: Page): Promise<{ soltas: string[]; aninhados: string[] }>
 
 /**
  * O que passa da largura da tela. A página corta o excesso (`overflow-x: clip`), então
- * `scrollWidth` nunca acusa: mede a posição de cada elemento. Área com rolagem própria não conta.
+ * `scrollWidth` nunca acusa: mede a posição de cada elemento e de cada texto, que pode passar da
+ * própria caixa. Área com rolagem própria não conta.
  */
 function foraDaTela(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -78,12 +79,22 @@ function foraDaTela(page: Page): Promise<string[]> {
         if (getComputedStyle(atual).overflowX !== 'visible') return true
       return false
     }
-    return [...document.querySelectorAll('body *')]
+    const textos: string[] = []
+    const nos = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (nos.nextNode()) {
+      const trecho = document.createRange()
+      trecho.selectNodeContents(nos.currentNode)
+      const { right, width } = trecho.getBoundingClientRect()
+      if (width > 1 && right > largura + 1 && !temRolagem(nos.currentNode.parentElement))
+        textos.push(`texto ${(nos.currentNode.textContent ?? '').trim().slice(0, 40)}`)
+    }
+    const elementos = [...document.querySelectorAll('body *')]
       .filter((el) => {
         const { right, width } = el.getBoundingClientRect()
         return width > 1 && right > largura + 1 && !temRolagem(el.parentElement)
       })
       .map((el) => `${el.tagName} ${el.id} ${(el.textContent ?? '').trim().slice(0, 40)}`)
+    return [...textos, ...elementos]
   })
 }
 
