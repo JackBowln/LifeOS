@@ -1,16 +1,31 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import {
+  ArrowLeft,
+  ChevronRight,
+  Globe,
+  Keyboard,
+  Palette,
+  Plug,
+  Star,
+  UserRound,
+  WifiOff,
+} from 'lucide-vue-next'
 import type { ThemePreference, WeekStart } from '@lifeos/contracts'
+import { useAuthStore } from '@/core/auth/auth.store'
+import { deviceCopyOwner } from '@/core/offline/device-copy'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useFavoritesStore } from '@/core/ui/favorites.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
-import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
+import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import AccountSection from './AccountSection.vue'
 import IntegrationsSection from './IntegrationsSection.vue'
 import OfflineSection from './OfflineSection.vue'
 
+const auth = useAuthStore()
 const preferences = usePreferencesStore()
 const favorites = useFavoritesStore()
 
@@ -41,21 +56,112 @@ const timeZoneChoices = computed(() =>
     ? timeZoneOptions
     : [preferences.prefs.timeZone, ...timeZoneOptions],
 )
+/** O grupo aberto vive no endereço: o voltar do navegador leva à lista. */
+const groups = computed(() => [
+  {
+    id: 'conta',
+    label: 'Conta',
+    icon: UserRound,
+    summary: auth.user?.email ?? 'Indisponível neste modo',
+  },
+  {
+    id: 'aparencia',
+    label: 'Aparência',
+    icon: Palette,
+    summary: `Tema: ${themeOptions.find(({ value }) => value === preferences.prefs.theme)?.label}`,
+  },
+  {
+    id: 'navegacao',
+    label: 'Navegação',
+    icon: Star,
+    summary: `Telas favoritas: ${favorites.ids.length}`,
+  },
+  {
+    id: 'regiao',
+    label: 'Região e formatos',
+    icon: Globe,
+    summary: `${preferences.prefs.timeZone}, ${preferences.prefs.currency}`,
+  },
+  {
+    id: 'conexoes',
+    label: 'Conexões',
+    icon: Plug,
+    summary: 'Suas contas em outros serviços e o que está disponível',
+  },
+  ...(auth.user
+    ? [
+        {
+          id: 'sem-conexao',
+          label: 'Uso sem conexão',
+          icon: WifiOff,
+          summary: `Cópia neste aparelho: ${deviceCopyOwner() ? 'ligada' : 'desligada'}`,
+        },
+      ]
+    : []),
+  {
+    id: 'atalhos',
+    label: 'Atalhos de teclado',
+    icon: Keyboard,
+    summary: preferences.prefs.shortcutsEnabled ? 'Ligados' : 'Desligados',
+  },
+])
+const route = useRoute()
+const group = computed(() => groups.value.find(({ id }) => id === route.query.grupo)?.id)
+
+// O link tocado some da tela: o foco segue para o voltar e, na volta, para o grupo de onde veio.
+watch(group, async (current, previous) => {
+  await nextTick()
+  document.getElementById(current ? 'voltar-configuracoes' : `grupo-${previous}`)?.focus()
+})
 </script>
 
 <template>
   <div class="space-y-6">
     <PageHeader
       title="Configurações"
-      description="Preferências deste dispositivo. Salvas automaticamente."
+      description="Conta, aparência e conexões. As mudanças são salvas na hora."
     />
 
-    <form class="space-y-6" @submit.prevent>
-      <AccountSection />
+    <nav v-if="!group" aria-label="Grupos de configurações">
+      <ul :class="ruledListClass">
+        <li v-for="item in groups" :key="item.id">
+          <RouterLink
+            :id="`grupo-${item.id}`"
+            :to="{ query: { grupo: item.id } }"
+            class="flex min-h-14 items-center gap-3 py-2 hover:bg-accent hover:text-accent-foreground"
+          >
+            <component :is="item.icon" class="size-5 shrink-0" aria-hidden="true" />
+            <span class="min-w-0 flex-1">
+              <span class="block font-medium">{{ item.label }}</span>
+              <span class="block text-sm text-muted-foreground wrap-anywhere">{{
+                item.summary
+              }}</span>
+            </span>
+            <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </RouterLink>
+        </li>
+      </ul>
+    </nav>
 
-      <OfflineSection />
+    <template v-else>
+      <RouterLink
+        id="voltar-configuracoes"
+        :to="{ query: {} }"
+        class="inline-flex min-h-11 items-center gap-2 text-sm font-medium underline-offset-4 hover:underline"
+      >
+        <ArrowLeft class="size-4" aria-hidden="true" />Todas as configurações
+      </RouterLink>
 
-      <section aria-labelledby="aparencia" :class="sectionClass" class="space-y-4">
+      <AccountSection v-if="group === 'conta'" />
+      <OfflineSection v-else-if="group === 'sem-conexao'" />
+      <IntegrationsSection v-else-if="group === 'conexoes'" />
+
+      <section
+        v-else-if="group === 'aparencia'"
+        aria-labelledby="aparencia"
+        :class="sectionClass"
+        class="space-y-4"
+      >
         <h2 id="aparencia" :class="sectionTitleClass">Aparência</h2>
         <fieldset class="space-y-2">
           <legend class="text-sm font-medium">Tema</legend>
@@ -79,7 +185,12 @@ const timeZoneChoices = computed(() =>
         </fieldset>
       </section>
 
-      <section aria-labelledby="navegacao" :class="sectionClass" class="space-y-3">
+      <section
+        v-else-if="group === 'navegacao'"
+        aria-labelledby="navegacao"
+        :class="sectionClass"
+        class="space-y-3"
+      >
         <h2 id="navegacao" :class="sectionTitleClass">Navegação</h2>
         <p class="text-sm text-muted-foreground">
           Escolha as telas que ficam a um toque: na barra do celular e no topo do menu lateral.
@@ -87,7 +198,12 @@ const timeZoneChoices = computed(() =>
         <Button variant="outline" @click="favorites.editorOpen = true">Editar favoritas</Button>
       </section>
 
-      <section aria-labelledby="regiao" :class="sectionClass" class="space-y-4">
+      <section
+        v-else-if="group === 'regiao'"
+        aria-labelledby="regiao"
+        :class="sectionClass"
+        class="space-y-4"
+      >
         <h2 id="regiao" :class="sectionTitleClass">Região e formatos</h2>
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="space-y-1.5">
@@ -148,7 +264,12 @@ const timeZoneChoices = computed(() =>
         </div>
       </section>
 
-      <section aria-labelledby="atalhos" :class="sectionClass" class="space-y-4">
+      <section
+        v-else-if="group === 'atalhos'"
+        aria-labelledby="atalhos"
+        :class="sectionClass"
+        class="space-y-4"
+      >
         <h2 id="atalhos" :class="sectionTitleClass">Atalhos de teclado</h2>
         <label class="flex cursor-pointer items-start justify-between gap-4">
           <span class="space-y-1">
@@ -168,8 +289,6 @@ const timeZoneChoices = computed(() =>
           />
         </label>
       </section>
-    </form>
-
-    <IntegrationsSection />
+    </template>
   </div>
 </template>

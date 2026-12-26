@@ -64,7 +64,7 @@ onMounted(async () => {
     >
       {{ message }}
     </p>
-    <RouterLink to="/configuracoes" class="text-sm underline underline-offset-4">
+    <RouterLink to="/configuracoes?grupo=conexoes" class="text-sm underline underline-offset-4">
       Voltar para Configurações
     </RouterLink>
   </div>

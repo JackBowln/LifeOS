@@ -20,6 +20,7 @@ import {
   type MonthRef,
 } from '@/core/work/calendar.logic'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import PlanningPanel from './PlanningPanel.vue'
 import Button from '@/shared/ui/Button.vue'
 import FormSheet from '@/shared/ui/FormSheet.vue'
@@ -110,11 +111,9 @@ async function addOnDay(): Promise<void> {
     />
 
     <p v-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
-    <p v-else-if="!work.ready" role="status" class="text-sm text-muted-foreground">
-      Preparando seu espaço…
-    </p>
+    <Skeleton v-if="!work.ready && !work.error" label="Carregando o calendário…" />
 
-    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div v-else class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section aria-labelledby="mes-titulo" :class="sectionClass" class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 id="mes-titulo" :class="sectionTitleClass">

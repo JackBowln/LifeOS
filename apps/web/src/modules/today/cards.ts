@@ -87,6 +87,6 @@ export const TODAY_CARDS: Record<TodayWidgetId, TodayCardInfo> = {
     icon: Settings2,
     hue: 'sky',
     description: 'Fuso horário, moeda, início da semana e tema.',
-    link: { to: '/configuracoes', label: 'Alterar' },
+    link: { to: '/configuracoes?grupo=regiao', label: 'Alterar' },
   },
 }

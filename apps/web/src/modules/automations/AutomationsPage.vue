@@ -16,6 +16,7 @@ import { todayIn } from '@/core/work/work.logic'
 import { evaluateRules, type AlertContext } from '@/core/automations/alert-rules'
 import { env } from '@/core/config/env'
 import PageHeader from '@/shared/ui/PageHeader.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import {
   emptyClass,
   ruledListClass,
@@ -65,13 +66,11 @@ function setEnabled(ruleId: string, enabled: boolean): void {
   <div class="space-y-6">
     <PageHeader
       title="Automações e avisos"
-      description="Avisos calculados a partir das seus registros, como tarefas, projetos e orçamentos. Nada sai do app."
+      description="Avisos calculados a partir dos seus registros, como tarefas, projetos e orçamentos. Nada sai do app."
     />
 
     <p v-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
-    <p v-else-if="work.loading" role="status" class="text-sm text-muted-foreground">
-      Carregando seus dados…
-    </p>
+    <Skeleton v-else-if="work.loading" label="Carregando seus dados…" />
 
     <section v-else aria-labelledby="central-avisos" :class="sectionClass" class="space-y-4">
       <h2 id="central-avisos" :class="sectionTitleClass">Central de avisos</h2>
@@ -132,8 +131,10 @@ function setEnabled(ruleId: string, enabled: boolean): void {
         </li>
       </ul>
       <p class="text-xs text-muted-foreground">
-        Envio por e-mail e notificação no celular aguardam configuração. Veja Configurações ›
-        Integrações.
+        Envio por e-mail e notificação no celular aguardam configuração. Veja
+        <RouterLink to="/configuracoes?grupo=conexoes" class="underline underline-offset-4"
+          >Configurações, em Conexões</RouterLink
+        >.
       </p>
     </section>
   </div>
