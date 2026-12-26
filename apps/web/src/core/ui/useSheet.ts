@@ -1,5 +1,6 @@
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import { isOnline } from '@/core/offline/network'
 import { useConfirmStore, type ConfirmRequest } from './confirm.store'
 
 /**
@@ -48,4 +49,24 @@ export function useSheet(
   })
 
   return { open, dismiss }
+}
+
+/**
+ * Folha de formulário: compara o rascunho com o que havia ao abrir, para só perguntar quando há
+ * algo a perder. `draft` devolve os campos; quem usa os preenche antes de chamar `show`.
+ */
+export function useDraftSheet(draft: () => unknown) {
+  const initial = ref('')
+  const dirty = computed(() => JSON.stringify(draft()) !== initial.value)
+  const { open, dismiss } = useSheet(() => dirty.value)
+
+  function show(): void {
+    initial.value = JSON.stringify(draft())
+    open.value = true
+  }
+
+  /** Só para telas sem fila de envio: a folha avisa antes de a pessoa preencher. */
+  const offline = computed(() => !isOnline.value)
+
+  return { open, dirty, dismiss, show, offline }
 }

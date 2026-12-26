@@ -12,8 +12,8 @@ export interface LimitRow {
   note: string
 }
 
-defineProps<{ rows: LimitRow[]; canRemove: boolean; disabled: boolean }>()
-defineEmits<{ remove: [id: string] }>()
+defineProps<{ rows: LimitRow[]; canRemove: boolean; canEdit?: boolean; disabled: boolean }>()
+defineEmits<{ remove: [id: string]; edit: [id: string] }>()
 </script>
 
 <template>
@@ -39,16 +39,28 @@ defineEmits<{ remove: [id: string] }>()
           }"
           >{{ row.note }}</span
         >
-        <Button
-          v-if="canRemove"
-          variant="ghost"
-          size="sm"
-          :disabled="disabled"
-          :aria-label="`Remover orçamento de ${row.label}`"
-          @click="$emit('remove', row.id)"
-        >
-          Remover
-        </Button>
+        <span v-if="canEdit || canRemove" class="flex flex-wrap gap-1">
+          <Button
+            v-if="canEdit"
+            variant="ghost"
+            size="sm"
+            :disabled="disabled"
+            :aria-label="`Editar orçamento de ${row.label}`"
+            @click="$emit('edit', row.id)"
+          >
+            Editar
+          </Button>
+          <Button
+            v-if="canRemove"
+            variant="ghost"
+            size="sm"
+            :disabled="disabled"
+            :aria-label="`Remover orçamento de ${row.label}`"
+            @click="$emit('remove', row.id)"
+          >
+            Remover
+          </Button>
+        </span>
       </div>
     </li>
   </ul>

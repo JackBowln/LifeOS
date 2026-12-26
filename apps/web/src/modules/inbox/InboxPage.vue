@@ -4,10 +4,12 @@ import { RouterLink } from 'vue-router'
 import { INBOX_KINDS, INBOX_TEXT_MAX, type InboxKind } from '@lifeos/contracts'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
+import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useCreateLink } from '@/core/ui/useRecordLink'
 import { useToastStore } from '@/core/ui/toast.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
+import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass, areaClass } from '@/shared/ui/field.variants'
 import { buttonVariants } from '@/shared/ui/button.variants'
 import {
@@ -19,6 +21,8 @@ import {
 
 useWorkspaceData()
 const work = useWorkStore()
+const spaces = useSpacesStore()
+const canEdit = computed(() => spaces.activeSpace?.role !== 'viewer')
 const toast = useToastStore()
 
 const KIND_LABEL: Record<InboxKind, string> = {
@@ -107,7 +111,10 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
       description="Capture rápido e decida depois: vire tarefa, arquive ou descarte."
     />
 
-    <section aria-labelledby="capturar" :class="sectionClass" class="space-y-3">
+    <p v-if="!canEdit" role="status" class="rounded-lg bg-muted p-4 text-sm text-muted-foreground">
+      Você lê este espaço: pode ver o que foi capturado. Capturar e processar fica com quem edita.
+    </p>
+    <section v-else aria-labelledby="capturar" :class="sectionClass" class="space-y-3">
       <h2 id="capturar" :class="sectionTitleClass">Capturar</h2>
       <form class="grid gap-3" novalidate @submit.prevent="capture">
         <div class="space-y-1">
@@ -151,9 +158,9 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
 
     <section aria-labelledby="pendentes" :class="sectionClass" class="space-y-3">
       <h2 id="pendentes" :class="sectionTitleClass">Pendentes ({{ pending.length }})</h2>
-      <p v-if="work.loading" role="status" class="text-sm text-muted-foreground">Carregando…</p>
-      <p v-else-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
-      <p v-else-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
+      <p v-if="listError" role="alert" class="text-sm text-destructive">{{ listError }}</p>
+      <p v-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
+      <Skeleton v-else-if="!work.ready" label="Carregando a caixa de entrada…" />
       <p v-else-if="pending.length === 0" :class="emptyClass">
         Nada pendente. Quando você capturar algo, aparece aqui.
       </p>
@@ -176,7 +183,7 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
               </template>
             </p>
           </div>
-          <div class="flex flex-wrap gap-2">
+          <div v-if="canEdit" class="flex flex-wrap gap-2">
             <Button size="sm" :disabled="work.isBusy || !work.ready" @click="toTask(item.id)"
               >Virar tarefa</Button
             >

@@ -30,6 +30,8 @@ const props = defineProps<{
   busy?: boolean
   disabled?: boolean
   error?: string | null
+  /** Sem internet, e este formulário não tem fila: avisa antes de a pessoa preencher. */
+  offline?: boolean
   /** Diálogo largo no computador, para formulário longo ou com leitor de arquivo. */
   wide?: boolean
 }>()
@@ -131,6 +133,13 @@ const FOOTER_CLASS = 'flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5'
               @submit.prevent="emit('submit')"
             >
               <div :class="BODY_CLASS" @focusin="showWholeField" @pointerdown="keepSummaryClick">
+                <p
+                  v-if="offline"
+                  role="status"
+                  class="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground"
+                >
+                  Sem internet: dá para preencher, mas só salva quando a conexão voltar.
+                </p>
                 <slot />
               </div>
               <p v-if="error" role="alert" class="px-5 pt-3 text-sm text-destructive">
