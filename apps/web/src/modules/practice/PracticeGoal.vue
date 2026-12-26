@@ -37,6 +37,9 @@ const weeks = computed(() =>
     count: WEEKS,
   }),
 )
+const isEmpty = computed(
+  () => goal.value === null && weeks.value.every((week) => week.minutes === 0),
+)
 /** A escala inclui a meta, para a linha dela caber no gráfico. */
 const max = computed(() => Math.max(1, goal.value ?? 0, ...weeks.value.map((week) => week.minutes)))
 const percentOf = (minutes: number) => `${(minutes / max.value) * 100}%`
@@ -74,7 +77,11 @@ function save(): void {
       >
     </div>
 
-    <div class="space-y-2">
+    <!-- Sem meta nem minutos, oito barras vazias só alongariam a tela. -->
+    <p v-if="isEmpty" class="text-sm text-muted-foreground">
+      Nenhum minuto nas últimas {{ weeks.length }} semanas.
+    </p>
+    <div v-else class="space-y-2">
       <h4 :id="`meta-${kind}-semanas`" class="text-sm font-medium">Minutos por semana</h4>
       <ol :aria-labelledby="`meta-${kind}-semanas`" class="space-y-2 text-sm">
         <li

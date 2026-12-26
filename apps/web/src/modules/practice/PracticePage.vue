@@ -244,12 +244,12 @@ async function changeState(
               </option>
             </select>
           </div>
-          <div class="grid gap-3 sm:grid-cols-3">
-            <div class="space-y-1">
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div class="min-w-0 space-y-1">
               <label for="pratica-data" class="text-sm font-medium">Data</label>
               <input id="pratica-data" v-model="sessionDate" type="date" :class="fieldClass" />
             </div>
-            <div class="space-y-1">
+            <div class="min-w-0 space-y-1">
               <label for="pratica-minutos" class="text-sm font-medium">Minutos</label>
               <input
                 id="pratica-minutos"

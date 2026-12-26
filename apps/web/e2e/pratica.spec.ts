@@ -73,7 +73,9 @@ test.describe('Fase 5: prática de leitura e violão', () => {
       abrirFormulario(page, `${verbo} meta de Violão`, 'Meta de Violão')
     const campo = 'Meta por semana, em minutos'
     const semanas = violao.getByRole('list', { name: 'Minutos por semana' }).getByRole('listitem')
-    await expect(semanas).toHaveCount(8)
+    // Sem meta nem minutos, uma frase no lugar de oito barras vazias.
+    await expect(violao.getByText('Nenhum minuto nas últimas 8 semanas.')).toBeVisible()
+    await expect(semanas).toHaveCount(0)
     await expect(violao.getByText('0 min nesta semana, sem meta definida.')).toBeVisible()
     let folha = await folhaDaMeta('Definir')
     await folha.getByLabel(campo).fill('0')
@@ -82,6 +84,7 @@ test.describe('Fase 5: prática de leitura e violão', () => {
     await folha.getByLabel(campo).fill('60')
     await enviarFolha(page, 'Salvar meta')
     await expect(aviso(page)).toContainText('Meta salva.')
+    await expect(semanas).toHaveCount(8)
     await expect(violao.getByText('0 de 60 min nesta semana: faltam 60 min.')).toBeVisible()
 
     // Sem música guardada, a tela diz onde guardar.
