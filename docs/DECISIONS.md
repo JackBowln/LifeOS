@@ -1344,3 +1344,16 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Imagens enviadas viram a descrição**, e o aviso diz isso. Esperar o download faria o Safari recusar a cópia.
 - **Limites:** bloco que o editor não representa vai como está escrito, em Markdown. No computador, um clique duplo sobre o link também o abre.
 - **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-138 — Coleções e Casa com listas primeiro, formulários em folha e compra em etapas
+
+- **Coleções abre pela lista, e a coleção aberta vive no endereço** (`/colecoes?colecao=<id>`), como a nota na ADR-136. O voltar do aparelho fecha a coleção, e o link do item leva junto a coleção dele (`itemLink`). Itens avulsos ficam em `sem-colecao`.
+- **Nova coleção, campos, item, cadastro por foto, importação e armazenamento são folhas** (`FormSheet`). O item usa a largura maior no computador (`wide`), porque leva fotos, catálogo, código de barras e o leitor de PDF.
+- **Cadastrar por foto fecha ao salvar.** Com uma coleção aberta, ela já vem como destino.
+- **`useSheet` passou a tratar o voltar dentro da mesma tela** (`onBeforeRouteUpdate`): com a folha aberta, voltar pergunta e fecha a folha, sem fechar também a coleção ou a aba.
+- **Casa abre no Resumo**, com a lista de compras e os saldos. As abas são Resumo, Compras, Estoque, Cardápio e Mais (Pessoas, Acordos, Acertos e Relatórios), e a escolhida fica em `?aba=`. As compras registradas saíram de Acertos e estão em Compras; Acertos guarda os acertos.
+- **A compra é um passo a passo no lugar da página** (`PurchaseFlow`), e não uma folha: Itens, Quem pagou, Divisão e Revisão. Cada etapa só avança sem erro, com as mensagens do servidor, e registrar exige passar pela Revisão, que mostra o valor de cada pessoa. O segundo clique de um duplo não avança outra etapa.
+- **Nenhuma conta mudou.** A tela usa as mesmas funções de `core/casa` e de `contracts`, com um só identificador por compra. O servidor continua conferindo tudo.
+- **As abas ficam escondidas, e não desmontadas, durante a compra**, para não perder o que estava sendo digitado nelas.
+- **Limites:** no passo a passo, o voltar do aparelho sai da compra, com pergunta, em vez de ir à etapa anterior. Trocar de espaço com uma compra aberta a descarta. Itens avulsos continuam sem formulário de edição.
+- **Publicação:** só o site; regras e funções não mudam.

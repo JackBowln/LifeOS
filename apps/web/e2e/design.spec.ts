@@ -1,8 +1,12 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  abrirColecao,
+  abrirNovoItem,
   acionarBotao,
+  criarColecao,
   criarTarefa,
+  enviarFolha,
   novaMusica,
   novaNota,
   signUpAndEnter,
@@ -122,7 +126,7 @@ async function abrir(page: Page, path: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(
     page.locator('main p').filter({ hasText: /^\s*(Carregando|Preparando)/ }),
-  ).toHaveCount(0)
+  ).toHaveCount(0, { timeout: 15_000 })
   await expect(page.getByTestId('skeleton')).toHaveCount(0, { timeout: 15_000 })
 }
 
@@ -254,11 +258,11 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
     await conferir(page, 'finanças')
 
     await abrir(page, '/colecoes')
-    await page.locator('#colecao-nome').fill('Livros')
-    await acionar(page.getByRole('button', { name: 'Criar coleção' }))
-    await acionar(page.getByRole('button', { name: 'Livros', exact: true }))
+    await criarColecao(page, 'Livros')
+    await abrirColecao(page, 'Livros')
+    await abrirNovoItem(page)
     await page.locator('#item-titulo').fill('Dom Casmurro')
-    await acionar(page.getByRole('button', { name: 'Adicionar item' }))
+    await enviarFolha(page, 'Adicionar item')
     const visoes = page.getByRole('group', { name: 'Visão' }).getByRole('button')
     await expect(page.getByText('Dom Casmurro').first()).toBeVisible()
     for (const nome of await visoes.allInnerTexts()) {
@@ -266,7 +270,7 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
       await conferir(page, `coleções (${nome.trim()})`)
     }
 
-    await abrir(page, '/casa')
+    await abrir(page, '/casa?aba=pessoas')
     await page.locator('#casa-nova-pessoa').fill('Ana')
     await acionar(page.getByRole('button', { name: 'Adicionar pessoa' }))
     await expect(page.getByText('Ana foi adicionada.')).toBeVisible()
@@ -274,6 +278,11 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
     for (const nome of await secoes.allInnerTexts()) {
       await acionar(secoes.filter({ hasText: nome.trim() }))
       await conferir(page, `casa (${nome.trim()})`)
+    }
+    const mais = page.getByRole('tablist', { name: 'Mais seções' }).getByRole('tab')
+    for (const nome of await mais.allInnerTexts()) {
+      await acionar(mais.filter({ hasText: nome.trim() }))
+      await conferir(page, `casa (Mais: ${nome.trim()})`)
     }
   })
 
