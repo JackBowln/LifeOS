@@ -1,6 +1,14 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { fillSignUpForm, mockFunction, responder, signUpAndEnter, uniqueEmail } from './fixtures'
+import {
+  fillSignUpForm,
+  mockFunction,
+  novaMusica,
+  responder,
+  signUpAndEnter,
+  uniqueEmail,
+  usarTema,
+} from './fixtures'
 
 test.describe('Fase 5: música pelo ListenBrainz', () => {
   test.beforeEach(async ({ page }) => {
@@ -27,7 +35,7 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
 
   test('Spotify sem conexão oferece conectar, sem chamar o serviço externo', async ({ page }) => {
     await page.goto('/musica')
-    await expect(page.getByRole('heading', { name: 'Spotify', level: 2 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Spotify', level: 3 })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Conectar Spotify' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pausar' })).toHaveCount(0)
     await expect(page.getByText('Você é levado ao Spotify para confirmar')).toBeVisible()
@@ -119,10 +127,23 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
       'href',
       'https://open.spotify.com/artist/1',
     )
-    const recente = (nome: string) => spotify.getByRole('listitem').filter({ hasText: nome })
+    const recentes = page.getByRole('list', { name: 'Faixas recentes' })
+    const recente = (nome: string) => recentes.getByRole('listitem').filter({ hasText: nome })
     await expect(recente('Uma').getByRole('img', { name: 'Capa de Disco Uma' })).toBeVisible()
     await expect(recente('Duas').getByRole('img', { name: 'Sem capa' })).toBeVisible()
+    await expect(recente('Duas').getByText('Radiohead')).toBeVisible()
+    await expect(recente('Uma').getByRole('link')).toHaveAttribute('href', /open\.spotify\.com/)
+    // A capa aparece inteira e o nome fica embaixo dela, nunca por cima (ADR-090).
+    const capa = recente('Uma').getByRole('img')
+    await expect(capa).toHaveCSS('object-fit', 'contain')
+    const [imagem, nome] = [
+      await capa.boundingBox(),
+      await recente('Uma').getByText('Uma').first().boundingBox(),
+    ]
+    expect(nome!.y).toBeGreaterThanOrEqual(imagem!.y + imagem!.height)
     await expect(spotify.getByText('Dados, capas e fotos: Spotify.')).toBeVisible()
+    // Com o Spotify conectado, o destaque vem antes das músicas guardadas.
+    await expect(page.locator('main h2').first()).toHaveText('Spotify')
 
     const historico = page.getByRole('region', { name: 'Histórico' })
     const escuta = (nome: string) => historico.getByRole('listitem').filter({ hasText: nome })
@@ -133,14 +154,17 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     await expect(escuta('Army').getByRole('img', { name: 'Sem capa' })).toBeVisible()
     await expect(page.getByText(/ListenBrainz\. Capas: Cover Art Archive/)).toBeVisible()
 
-    const results = await new AxeBuilder({ page })
-      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
-      .analyze()
-    expect(results.violations).toEqual([])
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-      'sem rolagem lateral',
-    ).toBe(true)
+    for (const tema of ['light', 'dark'] as const) {
+      await usarTema(page, tema)
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze()
+      expect(results.violations, `violações no tema ${tema}`).toEqual([])
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        'sem rolagem lateral',
+      ).toBe(true)
+    }
 
     await page.goto('/hoje')
     const widget = page.getByTestId('widget-musica')
@@ -220,13 +244,12 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     await page.goto('/musica')
     const songs = page.getByRole('region', { name: 'Minhas músicas' })
     await expect(songs.getByText('Nenhuma música guardada.')).toBeVisible()
-    await songs.getByRole('button', { name: 'Adicionar música' }).click()
-    await expect(songs.getByRole('alert')).toHaveText('Informe o título')
-    await songs.getByLabel('Título').fill('Barco de papel')
-    await songs.getByLabel('Artista (opcional)').fill('Banda Teste')
-    await songs.getByRole('button', { name: 'Adicionar música' }).click()
-
-    await expect(page.getByRole('heading', { name: 'Barco de papel', level: 1 })).toBeVisible()
+    await songs.getByRole('button', { name: 'Nova música' }).click()
+    const folha = page.getByRole('dialog', { name: 'Nova música' })
+    await folha.getByRole('button', { name: 'Adicionar música' }).click()
+    await expect(folha.getByRole('alert')).toHaveText('Informe o título')
+    await folha.getByRole('button', { name: 'Cancelar' }).click()
+    await novaMusica(page, 'Barco de papel', 'Banda Teste')
     expect(requests, 'nada sai do app sem pedir').toEqual([])
 
     // Cifra: a origem é obrigatória.
@@ -306,10 +329,7 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
       return falhar ? route.abort() : route.continue()
     })
     await page.goto('/musica')
-    const songs = page.getByRole('region', { name: 'Minhas músicas' })
-    await songs.getByLabel('Título').fill('Vento leste')
-    await songs.getByRole('button', { name: 'Adicionar música' }).click()
-    await expect(page.getByRole('heading', { name: 'Vento leste', level: 1 })).toBeVisible()
+    await novaMusica(page, 'Vento leste')
     await page.getByRole('button', { name: 'Adicionar cifra' }).click()
     await page.getByLabel('Cifra ou letra').fill('F     Bb    C   F7/C\nVento que vem de lá')
     await page.getByLabel('Origem da cifra').fill('Tirei de ouvido')
@@ -382,7 +402,7 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
         name: 'Barco de papel',
         artist: 'Banda Teste',
         album: null,
-        imageUrl: null,
+        imageUrl: 'https://i.scdn.co/barco',
         url: `https://open.spotify.com/track/${ID}`,
         durationMs: 1000,
         progressMs: null,
@@ -394,6 +414,12 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     })
     await mockFunction(page, 'spotifyPlayback', async () => playback('last'))
     await mockFunction(page, 'spotifyControl', async () => playback('playing'))
+    await page.route('https://i.scdn.co/**', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>',
+      }),
+    )
 
     await page.goto('/musica')
     await page.getByRole('button', { name: 'Guardar Barco de papel' }).click()
@@ -418,6 +444,17 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
       }),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Guardar Barco de papel' })).toHaveCount(0)
+
+    // Favorita com a capa que o Spotify já mandou, e o link para lá (LIFE-101).
+    await expect(page.getByText(/Marque a estrela ao lado/)).toBeVisible()
+    await page.getByRole('button', { name: 'Favorita: Barco de papel' }).click()
+    const favoritas = page.getByRole('list', { name: 'Músicas favoritas' })
+    await expect(favoritas.getByRole('img', { name: 'Capa de Barco de papel' })).toBeVisible()
+    await expect(favoritas.getByText('Banda Teste')).toBeVisible()
+    await expect(favoritas.getByRole('link', { name: /Abrir no Spotify/ })).toHaveAttribute(
+      'href',
+      `https://open.spotify.com/track/${ID}`,
+    )
   })
 
   test('favoritos e listas sem conta de música conectada (LIFE-36)', async ({ page }) => {
@@ -425,6 +462,8 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     // Nenhum serviço conectado: tudo abaixo funciona só com o que a pessoa escreve.
     await expect(page.getByRole('button', { name: 'Conectar Spotify' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Conectar ListenBrainz' })).toBeVisible()
+    // A página começa pelas músicas, e as conexões dividem um cartão só (LIFE-101).
+    await expect(page.locator('main h2')).toHaveText(['Minhas músicas', 'Conectar contas'])
 
     const songs = page.getByRole('region', { name: 'Minhas músicas' })
     const heading = (name: string) => page.getByRole('heading', { name, level: 1 })
@@ -433,9 +472,7 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     const listName = lists.getByLabel('Nome de uma lista nova ou existente')
     const putInList = lists.getByRole('button', { name: 'Pôr na lista' })
     for (const title of ['Barco de papel', 'Casa amarela', 'Dia de chuva']) {
-      await songs.getByLabel('Título').fill(title)
-      await songs.getByRole('button', { name: 'Adicionar música' }).click()
-      await expect(heading(title)).toBeVisible()
+      await novaMusica(page, title)
       if (title !== 'Dia de chuva') await back.click()
     }
 

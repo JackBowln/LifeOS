@@ -46,6 +46,8 @@ import { NOTE_BLOCKS, findBlocks, type NoteBlock } from './note-blocks'
  * como estavam. O texto é lido só na montagem: para abrir outra nota, quem usa troca a `key`.
  */
 const props = defineProps<{ inputId: string; labelledby: string }>()
+/** Aviso preso junto com a barra. */
+defineSlots<{ default?(): unknown }>()
 const emit = defineEmits<{ openLink: [title: string] }>()
 const body = defineModel<string>({ required: true })
 
@@ -622,6 +624,7 @@ onBeforeUnmount(() => {
           ><Redo2 :size="16" aria-hidden="true"
         /></Button>
       </div>
+      <slot />
 
       <div
         v-if="panel === 'find'"

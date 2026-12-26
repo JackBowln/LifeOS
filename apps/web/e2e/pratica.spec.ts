@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { responder, signUpAndEnter, uniqueEmail } from './fixtures'
+import { novaMusica, responder, signUpAndEnter, uniqueEmail } from './fixtures'
 
 test.describe('Fase 5: prática de leitura e violão', () => {
   test.beforeEach(async ({ page }) => {
@@ -80,10 +80,7 @@ test.describe('Fase 5: prática de leitura e violão', () => {
     // Sem música guardada, a tela diz onde guardar.
     await page.locator('#pratica-tipo').selectOption('violao')
     await page.getByRole('link', { name: 'Música', exact: true }).last().click()
-    const songs = page.getByRole('region', { name: 'Minhas músicas' })
-    await songs.getByLabel('Título').fill('Barco de papel')
-    await songs.getByRole('button', { name: 'Adicionar música' }).click()
-    await expect(page.getByRole('heading', { name: 'Barco de papel', level: 1 })).toBeVisible()
+    await novaMusica(page, 'Barco de papel')
 
     // Recarregar traz a meta da conta, e a música preenche o título.
     await page.goto('/pratica')

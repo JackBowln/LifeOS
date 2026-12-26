@@ -4,6 +4,7 @@ import {
   copyOf,
   hasContent,
   noteName,
+  noteSnippet,
   type NoteFields,
   type NoteSaveOutcome,
 } from './note-draft'
@@ -277,5 +278,16 @@ describe('rascunho de nota: falhas, conflito e lixeira', () => {
     expect(hasContent(EMPTY)).toBe(false)
     expect(hasContent({ title: '  ', tags: [], body: '' })).toBe(false)
     expect(hasContent({ title: '', tags: [], body: 'x' })).toBe(true)
+  })
+})
+
+describe('noteSnippet', () => {
+  it.each([
+    [{ title: 'Viagem', body: '# Mala\n\n- [ ] **Casaco** e [[Pão]]' }, 'Mala Casaco e Pão'],
+    [{ title: 'Site', body: '![foto](a.png)\nVer [o site](https://x.pt)' }, 'Ver o site'],
+    [{ title: '', body: 'Primeira\n\nSegunda' }, 'Segunda'],
+    [{ title: 'Vazia', body: '' }, ''],
+  ])('mostra o texto sem marcação: %o', (fields, expected) => {
+    expect(noteSnippet(fields)).toBe(expected)
   })
 })

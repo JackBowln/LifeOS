@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { signUpAndEnter, uniqueEmail } from './fixtures'
+import { novaNota, signUpAndEnter, uniqueEmail } from './fixtures'
 
 /** Barra de formatação e atalhos das notas em Markdown (ADR-080). */
 test.describe('Notas: formatação em Markdown', () => {
@@ -9,7 +9,7 @@ test.describe('Notas: formatação em Markdown', () => {
   })
 
   test('botão Negrito marca o trecho selecionado', async ({ page }) => {
-    await page.goto('/notas')
+    await novaNota(page)
     await page.getByRole('button', { name: 'Markdown', exact: true }).click()
     const body = page.locator('#nota-corpo')
     await body.fill('compre pão hoje')
@@ -22,7 +22,7 @@ test.describe('Notas: formatação em Markdown', () => {
   })
 
   test('Ctrl/Cmd+B e Ctrl/Cmd+I marcam o texto selecionado', async ({ page }) => {
-    await page.goto('/notas')
+    await novaNota(page)
     await page.getByRole('button', { name: 'Markdown', exact: true }).click()
     const body = page.locator('#nota-corpo')
     await body.fill('abc')
@@ -36,7 +36,7 @@ test.describe('Notas: formatação em Markdown', () => {
   })
 
   test('Enter continua a lista e, num item vazio, sai dela', async ({ page }) => {
-    await page.goto('/notas')
+    await novaNota(page)
     await page.getByRole('button', { name: 'Markdown', exact: true }).click()
     const body = page.locator('#nota-corpo')
     await body.fill('- leite')

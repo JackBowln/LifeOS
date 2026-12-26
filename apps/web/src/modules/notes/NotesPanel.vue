@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   Bold,
+  ChevronLeft,
   Code,
-  FileText,
+  Download,
   Heading2,
+  History,
   Italic,
   Link as LinkIcon,
   List,
@@ -25,12 +28,12 @@ import { env } from '@/core/config/env'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useUiStore } from '@/core/ui/ui.store'
-import { useCreateLink, useRecordLink } from '@/core/ui/useRecordLink'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { byUpdatedDesc, matchesSearch } from '@/core/organization/organization.logic'
 import {
   NoteDraftSession,
   noteName,
+  noteSnippet,
   printOf,
   type NoteBase,
   type NoteFields,
@@ -50,6 +53,8 @@ import {
 import { outbox } from '@/core/offline/outbox'
 import { newRecordId } from '@/core/work/work.repo'
 import { useToastStore } from '@/core/ui/toast.store'
+import { formatDateTime } from '@/shared/lib/format'
+import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
@@ -58,16 +63,19 @@ import {
   ruledListClass,
   sectionClass,
   sectionTitleClass,
-  subsectionClass,
 } from '@/shared/ui/section.variants'
 import NoteEditor from './NoteEditor.vue'
 import NoteExport from './NoteExport.vue'
 import NoteHistory from './NoteHistory.vue'
 import NoteLinks from './NoteLinks.vue'
+import NoteStatus from './NoteStatus.vue'
 
 /**
  * Notas com salvamento automático (docs/PROMPT_EVOLUCAO_LIFEOS.md, seção 1). A regra de gravação fica
  * em core/notes/note-draft; aqui só ligamos o formulário, o relógio e a cópia de recuperação.
+ *
+ * A nota aberta vive no endereço (`?nota=<id>`, ou `nova`), para o voltar do aparelho fechá-la
+ * (ADR-136). Fechar só a esconde: o texto, a gravação e o desfazer continuam.
  */
 
 /** Intervalo do salvamento automático: a cada 5 s, só quando há mudança. */
@@ -88,18 +96,33 @@ const auth = useAuthStore()
 const preferences = usePreferencesStore()
 const spaces = useSpacesStore()
 const ui = useUiStore()
+const route = useRoute()
+const router = useRouter()
+
+const NEW = 'nova'
+const ownPath = route.path
+/** A nota pedida no endereço. */
+const wanted = computed(() => (typeof route.query.nota === 'string' ? route.query.nota : null))
 
 const query = ref('')
 const showTrash = ref(false)
 const formError = ref<string | null>(null)
 const form = reactive({ title: '', tags: '', body: '' })
-const view = ref<NoteSnapshot>({
+const NO_FIELDS: NoteFields = { title: '', tags: [], body: '' }
+const NO_NOTE: NoteSnapshot = {
   id: null,
   version: null,
-  fields: { title: '', tags: [], body: '' },
+  fields: NO_FIELDS,
   status: 'empty',
   savedAt: null,
-})
+}
+const view = ref<NoteSnapshot>(NO_NOTE)
+/** Há uma nota carregada no formulário, mesmo escondida. */
+const hasSession = ref(false)
+/** O formulário só aparece com a nota pedida dentro: antes disso, o que fosse digitado se perderia. */
+const editorReady = computed(
+  () => hasSession.value && (wanted.value === NEW || wanted.value === view.value.id),
+)
 const drafts = ref<PendingDraft[]>([])
 /** Visual ou Markdown (ADR-095): os dois editam o mesmo texto. */
 const mode = ref<'visual' | 'markdown'>('visual')
@@ -122,6 +145,8 @@ const visible = computed(() =>
     ),
   ),
 )
+
+const timeZone = computed(() => preferences.prefs.timeZone || env.defaultTimeZone)
 
 const editingExisting = computed(() => view.value.version !== null)
 
@@ -252,6 +277,7 @@ function startSession(base: NoteBase): void {
     base,
   )
   session = next
+  hasSession.value = true
   view.value = next.snapshot()
 }
 
@@ -264,6 +290,7 @@ let leaving: Promise<void> = Promise.resolve()
 function detach(): Promise<void> {
   const previous = session
   session = null
+  hasSession.value = false
   // Encadeado: uma saída nova não pode apagar a espera de uma saída anterior ainda em andamento.
   if (previous) leaving = leaving.then(() => previous.flush())
   return leaving
@@ -271,14 +298,13 @@ function detach(): Promise<void> {
 
 function newNote(): void {
   void detach()
-  setForm({ title: '', tags: [], body: '' })
+  setForm(NO_FIELDS)
   formError.value = null
-  startSession({ id: null, version: null, fields: { title: '', tags: [], body: '' }, synced: true })
+  startSession({ id: null, version: null, fields: NO_FIELDS, synced: true })
   refreshDrafts()
 }
 
-async function openNote(note: Note): Promise<void> {
-  await detach()
+function loadNote(note: Note): void {
   const known = savedHere.get(note.id)
   const latest =
     known && known.version > note.version
@@ -291,25 +317,76 @@ async function openNote(note: Note): Promise<void> {
 }
 
 const editorHeading = ref<HTMLElement | null>(null)
+const titleField = ref<HTMLInputElement | null>(null)
+/** Parte da nota a mostrar depois de abrir, pedida pelo menu da lista. */
+let section: string | null = null
 
-/** O link clicado some com a troca de nota: o foco vai para o início da que abriu. */
-async function followLink(note: Note): Promise<void> {
+function show(id: string): void {
   feedback.value = ''
-  await openNote(note)
+  if (id === NEW && wanted.value === NEW) void revealEditor(titleField.value)
+  else void router.push({ query: { nota: id } })
+}
+
+function showSection(note: Note, id: string): void {
+  section = id
+  if (editorReady.value && wanted.value === note.id) void revealEditor()
+  else show(note.id)
+}
+
+/** Volta à entrada anterior quando ela é a lista, para a rolagem voltar junto. */
+function closeNote(): void {
+  if (window.history.state?.back === route.path) router.back()
+  else void router.replace({ query: {} })
+}
+
+/** No celular a nota toma o lugar da lista: começa do topo e recebe o foco. */
+async function revealEditor(field: HTMLElement | null = editorHeading.value): Promise<void> {
+  const target = section
+  section = null
   await nextTick()
-  editorHeading.value?.focus()
+  if (!window.matchMedia('(min-width: 1024px)').matches) window.scrollTo({ top: 0 })
+  const part = target ? document.getElementById(target) : null
+  if (part instanceof HTMLDetailsElement) part.open = true
+  part?.scrollIntoView({ block: 'center' })
+  ;(part?.querySelector<HTMLElement>('summary, button') ?? field)?.focus()
 }
 
-/** Vindo da busca: a nota precisa estar ativa no espaço aberto. */
-async function openById(id: string): Promise<void> {
+/** O texto da tela está mais velho que a conta, sem nada a gravar aqui. */
+function isStale(id: string): boolean {
+  const note = organization.notes.find((entry) => entry.id === id)
+  const { status, version } = view.value
+  if (status === 'trashed') return true
+  return status === 'saved' && !!note && version !== null && note.version > version
+}
+
+async function openWanted(id: string): Promise<void> {
+  if (hasSession.value && view.value.id === id && !isStale(id)) return revealEditor()
+  await detach()
+  // Outra nota pode ter sido pedida enquanto a anterior terminava de gravar.
+  if (wanted.value !== id) return
   const note = organization.notes.find((entry) => entry.id === id && entry.state === 'active')
-  if (note) await followLink(note)
-  else feedback.value = 'Essa nota não está mais neste espaço.'
+  const draft = drafts.value.find((entry) => entry.key === id && entry.isNew)
+  if (note) loadNote(note)
+  else if (draft) await restoreDraft(draft)
+  else {
+    clearEditor()
+    feedback.value = 'Essa nota não está mais neste espaço.'
+    void router.replace({ query: {} })
+    return
+  }
+  await revealEditor()
 }
 
-async function openLinkedTitle(title: string): Promise<void> {
+/** Esvazia o formulário sem começar outra nota. */
+function clearEditor(): void {
+  void detach()
+  setForm(NO_FIELDS)
+  view.value = NO_NOTE
+}
+
+function openLinkedTitle(title: string): void {
   const note = notesByTitle(organization.notes).get(searchKeyOf(title))
-  if (note) await followLink(note)
+  if (note) show(note.id)
   else feedback.value = `Nenhuma nota com o título "${title}".`
 }
 
@@ -330,18 +407,19 @@ function refreshDrafts(): void {
 }
 
 async function restoreDraft(draft: PendingDraft): Promise<void> {
-  if (draft.isNew) {
-    void detach()
-    setForm(draft.fields)
-    startSession({ id: draft.key, version: null, fields: draft.fields, synced: false })
-  } else {
-    const note = organization.notes.find((item) => item.id === draft.key)
-    if (!note) return
-    await openNote(note)
+  const note = organization.notes.find((item) => item.id === draft.key)
+  if (!draft.isNew && !note) return
+  await detach()
+  if (note) {
+    loadNote(note)
     setForm(draft.fields)
     session?.edit(draft.fields)
+  } else {
+    setForm(draft.fields)
+    startSession({ id: draft.key, version: null, fields: draft.fields, synced: false })
   }
   refreshDrafts()
+  if (wanted.value !== draft.key) show(draft.key)
 }
 
 function discardDraft(draft: PendingDraft): void {
@@ -362,7 +440,8 @@ async function saveNow(): Promise<void> {
 async function changeState(note: Note, state: 'active' | 'deleted'): Promise<void> {
   if (state === 'deleted' && view.value.id === note.id) {
     await session?.flush()
-    newNote()
+    clearEditor()
+    if (wanted.value) closeNote()
   }
   feedback.value = ''
   if (state === 'deleted')
@@ -377,6 +456,17 @@ async function changeState(note: Note, state: 'active' | 'deleted'): Promise<voi
   else if (await organization.setNoteState(note, state)) feedback.value = 'Nota restaurada.'
   refreshDrafts()
 }
+
+const noteMenu = (note: Note) => [
+  { label: 'Exportar', icon: Download, run: () => showSection(note, 'nota-exportar-secao') },
+  { label: 'Versões anteriores', icon: History, run: () => showSection(note, 'nota-historico') },
+  {
+    label: 'Enviar para a lixeira',
+    icon: Trash2,
+    destructive: true,
+    run: () => changeState(note, 'deleted'),
+  },
+]
 
 /**
  * Conflito: a versão salva na conta vira o texto da tela. O texto local vai para a cópia de
@@ -403,6 +493,7 @@ function saveMineAsCopy(): void {
   startSession(base)
   if (base.id) recoveryStore().write(base.id, base.fields, new Date().toISOString())
   refreshDrafts()
+  if (base.id) void router.replace({ query: { nota: base.id } })
 }
 
 function onFormEdit(): void {
@@ -512,16 +603,44 @@ watch(
   { deep: true },
 )
 
-onMounted(() => {
-  newNote()
-  useRecordLink('nota', () => organization.loaded.notes, openById)
-  useCreateLink(
-    () => true,
-    () => {
+// A nota nova ganha identificador na primeira letra: o endereço passa a apontar para ela.
+watch(
+  () => view.value.id,
+  (id) => {
+    if (id && wanted.value === NEW) void router.replace({ query: { nota: id } })
+  },
+)
+
+watch(
+  [() => route.query.novo, wanted, () => organization.loaded.notes],
+  async ([create, id, ready], [, previous]) => {
+    // `?novo=1`, do botão + e da busca, é o mesmo que a nota nova.
+    if (create) return void router.replace({ query: { nota: NEW } })
+    if (id === NEW) {
+      if (previous === NEW) return
       newNote()
-      return 'nota-titulo'
-    },
-  )
+      return revealEditor(titleField.value)
+    }
+    if (id) {
+      if (!ready) return
+      refreshDrafts()
+      // A nota já estava na tela: ganhou endereço agora, ou só a lista chegou de novo.
+      if ((previous === NEW || previous === id) && editorReady.value) return
+      return openWanted(id)
+    }
+    void session?.flush()
+    // O foco esconde a lista: sem nota aberta, a tela ficaria vazia.
+    ui.setFocusMode(false)
+    if (!previous || route.path !== ownPath) return
+    await nextTick()
+    document
+      .querySelector<HTMLElement>(`[data-nota="${CSS.escape(view.value.id ?? '')}"]`)
+      ?.focus({ preventScroll: true })
+  },
+  { immediate: true },
+)
+
+onMounted(() => {
   timer = setInterval(() => {
     void session?.tick()
   }, AUTOSAVE_MS)
@@ -539,86 +658,130 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="grid grid-cols-1 items-start gap-6"
-    :class="ui.focusMode ? 'mx-auto max-w-3xl' : 'lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]'"
-  >
+  <div class="space-y-6">
+    <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
     <section
-      v-show="!ui.focusMode"
-      aria-labelledby="notas-lista"
+      v-if="visibleDrafts.length && !ui.focusMode"
+      aria-labelledby="notas-rascunhos"
       :class="sectionClass"
-      class="space-y-4"
+      class="space-y-2"
     >
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="notas-lista" :class="sectionTitleClass">
-          {{ showTrash ? 'Lixeira de notas' : 'Notas' }} ({{ visible.length }})
-        </h2>
-        <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
-        <div class="flex flex-wrap gap-2">
-          <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
-            <Trash2 v-if="!showTrash" class="size-4" aria-hidden="true" />
-            {{ showTrash ? 'Ver notas' : 'Ver lixeira' }}
-          </Button>
-          <Button variant="outline" size="sm" @click="newNote">
-            <Plus class="size-4" aria-hidden="true" />Nova nota
-          </Button>
-        </div>
-      </div>
-      <div class="space-y-1">
-        <label for="notas-busca" class="text-sm font-medium">Buscar</label>
-        <input
-          id="notas-busca"
-          v-model="query"
-          type="search"
-          :class="fieldClass"
-          placeholder="Título, etiqueta ou texto"
-        />
-      </div>
-
-      <p v-if="organization.error" role="alert" class="text-sm text-destructive">
-        {{ organization.error }}
-      </p>
-      <Skeleton v-else-if="!organization.loaded.notes" label="Carregando notas…" />
-      <p v-else-if="visible.length === 0" :class="emptyClass">
-        {{
-          showTrash
-            ? 'A lixeira de notas está vazia.'
-            : 'Nenhuma nota ainda. Crie a primeira ao lado.'
-        }}
-      </p>
-      <ul v-else :class="ruledListClass">
+      <h2 id="notas-rascunhos" class="text-sm font-semibold">Rascunhos neste dispositivo</h2>
+      <ul class="space-y-2 text-sm">
         <li
-          v-for="note in visible"
-          :key="note.id"
-          class="flex items-center justify-between gap-2 px-3 py-2.5"
-          :class="view.id === note.id ? 'bg-accent text-accent-foreground' : ''"
+          v-for="draft in visibleDrafts"
+          :key="draft.key"
+          class="flex flex-wrap items-center justify-between gap-2"
         >
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-medium" :title="noteName(note)">{{ noteName(note) }}</p>
-            <p v-if="note.tags.length" class="truncate text-xs text-muted-foreground">
-              {{ note.tags.map((tag) => `#${tag}`).join(' ') }}
-            </p>
+          <span class="min-w-0 truncate">
+            {{ noteName(draft.fields) }}
+            <span class="text-xs text-muted-foreground">
+              ({{ draft.isNew ? 'não salvo na conta' : 'mais recente que a versão salva' }})
+            </span>
+          </span>
+          <span class="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" @click="restoreDraft(draft)">Restaurar</Button>
+            <Button variant="ghost" size="sm" @click="discardDraft(draft)">Descartar</Button>
+          </span>
+        </li>
+      </ul>
+    </section>
+
+    <div
+      class="grid grid-cols-1 items-start gap-6"
+      :class="ui.focusMode ? 'mx-auto max-w-3xl' : 'lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]'"
+    >
+      <section
+        v-show="!ui.focusMode"
+        aria-labelledby="notas-lista"
+        :class="[sectionClass, { 'max-lg:hidden': wanted }]"
+        class="space-y-4"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="notas-lista" :class="sectionTitleClass">
+            {{ showTrash ? 'Lixeira de notas' : 'Notas' }} ({{ visible.length }})
+          </h2>
+          <div class="flex flex-wrap gap-2">
+            <Button variant="ghost" size="sm" @click="showTrash = !showTrash">
+              <Trash2 v-if="!showTrash" class="size-4" aria-hidden="true" />
+              {{ showTrash ? 'Ver notas' : 'Ver lixeira' }}
+            </Button>
+            <Button variant="outline" size="sm" @click="show(NEW)">
+              <Plus class="size-4" aria-hidden="true" />Nova nota
+            </Button>
           </div>
-          <div class="flex shrink-0 gap-1">
-            <template v-if="!showTrash">
-              <Button
-                variant="outline"
-                size="sm"
-                :aria-label="`Abrir nota ${noteName(note)}`"
-                :disabled="organization.isBusy || !organization.workspaceReady"
-                @click="openNote(note)"
-                ><FileText class="size-4" aria-hidden="true" />Abrir</Button
+        </div>
+        <div class="space-y-1">
+          <label for="notas-busca" class="text-sm font-medium">Buscar</label>
+          <input
+            id="notas-busca"
+            v-model="query"
+            type="search"
+            :class="fieldClass"
+            placeholder="Título, etiqueta ou texto"
+          />
+        </div>
+
+        <p v-if="organization.error" role="alert" class="text-sm text-destructive">
+          {{ organization.error }}
+        </p>
+        <Skeleton v-else-if="!organization.loaded.notes" label="Carregando notas…" />
+        <p v-else-if="visible.length === 0" :class="emptyClass">
+          {{
+            showTrash
+              ? 'A lixeira de notas está vazia.'
+              : query
+                ? 'Nenhuma nota com essa busca.'
+                : 'Nenhuma nota ainda. Crie a primeira em Nova nota.'
+          }}
+        </p>
+        <ul v-else :class="ruledListClass">
+          <li
+            v-for="note in visible"
+            :key="note.id"
+            class="relative flex items-start justify-between gap-2 px-3 py-2.5"
+            :class="wanted === note.id ? 'bg-accent text-accent-foreground' : ''"
+          >
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-medium" :title="noteName(note)">
+                <button
+                  v-if="!showTrash"
+                  type="button"
+                  class="max-w-full truncate text-left after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
+                  :data-nota="note.id"
+                  :aria-label="`Abrir nota ${noteName(note)}`"
+                  :aria-current="wanted === note.id ? 'true' : undefined"
+                  :disabled="!organization.workspaceReady"
+                  @click="show(note.id)"
+                >
+                  {{ noteName(note) }}
+                </button>
+                <template v-else>{{ noteName(note) }}</template>
+              </p>
+              <p
+                v-if="noteSnippet(note)"
+                class="truncate text-sm"
+                :class="wanted === note.id ? '' : 'text-muted-foreground'"
               >
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title="Lixeira"
-                :aria-label="`Enviar para a lixeira: ${noteName(note)}`"
-                :disabled="organization.isBusy || !organization.workspaceReady"
-                @click="changeState(note, 'deleted')"
-                ><Trash2 class="size-4" aria-hidden="true"
-              /></Button>
-            </template>
+                {{ noteSnippet(note) }}
+              </p>
+              <p
+                class="truncate text-xs"
+                :class="wanted === note.id ? '' : 'text-muted-foreground'"
+              >
+                {{ formatDateTime(note.updatedAt, timeZone) }}
+                <span v-if="note.tags.length" class="ml-2">{{
+                  note.tags.map((tag) => `#${tag}`).join(' ')
+                }}</span>
+              </p>
+            </div>
+            <ActionMenu
+              v-if="!showTrash"
+              class="relative z-10"
+              :label="`Mais ações de ${noteName(note)}`"
+              :disabled="organization.isBusy || !organization.workspaceReady"
+              :items="noteMenu(note)"
+            />
             <Button
               v-else
               variant="outline"
@@ -628,221 +791,217 @@ onBeforeUnmount(() => {
               @click="changeState(note, 'active')"
               ><RotateCcw class="size-4" aria-hidden="true" />Restaurar</Button
             >
-          </div>
-        </li>
-      </ul>
-    </section>
-
-    <section
-      aria-labelledby="notas-editor"
-      :class="sectionClass"
-      class="space-y-4"
-      @keydown="onShortcut"
-      @keydown.esc="onEscape"
-    >
-      <div class="flex items-center justify-between gap-2">
-        <h2
-          id="notas-editor"
-          ref="editorHeading"
-          tabindex="-1"
-          :class="sectionTitleClass"
-          class="scroll-mt-24"
-        >
-          <PenLine aria-hidden="true" />
-          {{ editingExisting ? 'Editar nota' : 'Nova nota' }}
-        </h2>
-        <Button variant="ghost" size="sm" @click="ui.setFocusMode(!ui.focusMode)">
-          <component :is="ui.focusMode ? Minimize2 : Maximize2" class="size-4" aria-hidden="true" />
-          {{ ui.focusMode ? 'Sair do foco' : 'Modo foco' }}
-        </Button>
-      </div>
-
-      <section
-        v-if="visibleDrafts.length && !ui.focusMode"
-        aria-labelledby="notas-rascunhos"
-        :class="subsectionClass"
-        class="space-y-2"
-      >
-        <h3 id="notas-rascunhos" class="text-sm font-semibold">Rascunhos neste dispositivo</h3>
-        <ul class="space-y-2 text-sm">
-          <li
-            v-for="draft in visibleDrafts"
-            :key="draft.key"
-            class="flex flex-wrap items-center justify-between gap-2"
-          >
-            <span class="min-w-0 truncate">
-              {{ noteName(draft.fields) }}
-              <span class="text-xs text-muted-foreground">
-                ({{ draft.isNew ? 'não salvo na conta' : 'mais recente que a versão salva' }})
-              </span>
-            </span>
-            <span class="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" @click="restoreDraft(draft)">Restaurar</Button>
-              <Button variant="ghost" size="sm" @click="discardDraft(draft)">Descartar</Button>
-            </span>
           </li>
         </ul>
       </section>
 
-      <form class="grid grid-cols-1 gap-3" novalidate @submit.prevent="saveNow">
-        <div class="space-y-1">
-          <label for="nota-titulo" class="text-sm font-medium">Título</label>
-          <input
-            id="nota-titulo"
-            v-model="form.title"
-            type="text"
-            :class="fieldClass"
-            class="font-semibold"
-            maxlength="200"
-          />
+      <section v-if="!wanted" :class="sectionClass" class="max-lg:hidden">
+        <div :class="emptyClass">
+          <p>Escolha uma nota na lista ou comece outra.</p>
+          <Button variant="outline" size="sm" @click="show(NEW)">
+            <Plus class="size-4" aria-hidden="true" />Nova nota
+          </Button>
         </div>
-        <div v-show="!ui.focusMode" class="space-y-1">
-          <label for="nota-etiquetas" class="text-sm font-medium">Etiquetas</label>
-          <input
-            id="nota-etiquetas"
-            v-model="form.tags"
-            type="text"
-            :class="fieldClass"
-            placeholder="Separe por vírgula, até 10"
-          />
+      </section>
+      <Skeleton v-else-if="!editorReady" label="Carregando a nota…" />
+
+      <section
+        v-show="editorReady"
+        aria-labelledby="notas-editor"
+        :class="sectionClass"
+        class="space-y-4"
+        @keydown="onShortcut"
+        @keydown.esc="onEscape"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            v-if="!ui.focusMode"
+            variant="ghost"
+            size="sm"
+            class="-ml-2 lg:hidden"
+            aria-label="Voltar para as notas"
+            @click="closeNote"
+          >
+            <ChevronLeft class="size-4" aria-hidden="true" />Notas
+          </Button>
+          <h2
+            id="notas-editor"
+            ref="editorHeading"
+            tabindex="-1"
+            :class="sectionTitleClass"
+            class="flex-1 scroll-mt-24"
+          >
+            <PenLine aria-hidden="true" class="max-lg:hidden" />
+            {{ editingExisting ? 'Editar nota' : 'Nova nota' }}
+          </h2>
+          <Button variant="ghost" size="sm" @click="ui.setFocusMode(!ui.focusMode)">
+            <component
+              :is="ui.focusMode ? Minimize2 : Maximize2"
+              class="size-4"
+              aria-hidden="true"
+            />
+            <span :class="{ 'max-sm:sr-only': !ui.focusMode }">{{
+              ui.focusMode ? 'Sair do foco' : 'Modo foco'
+            }}</span>
+          </Button>
         </div>
-        <div class="space-y-1">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <label v-if="mode === 'markdown'" for="nota-corpo" class="text-sm font-medium"
-              >Texto (Markdown)</label
-            >
-            <span v-else id="nota-corpo-rotulo" class="text-sm font-medium">Texto</span>
-            <div role="group" aria-label="Modo do editor" class="flex flex-wrap gap-1">
-              <Button
-                v-for="option in [
-                  { value: 'visual', label: 'Visual' },
-                  { value: 'markdown', label: 'Markdown' },
-                ] as const"
-                :key="option.value"
-                variant="ghost"
-                size="sm"
-                :aria-pressed="mode === option.value"
-                class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-                @click="mode = option.value"
-                >{{ option.label }}</Button
-              >
-            </div>
+
+        <form class="grid grid-cols-1 gap-3" novalidate @submit.prevent="saveNow">
+          <div class="space-y-1">
+            <label for="nota-titulo" class="sr-only">Título</label>
+            <input
+              id="nota-titulo"
+              ref="titleField"
+              v-model="form.title"
+              type="text"
+              class="w-full rounded-md bg-transparent py-1 text-2xl font-bold tracking-tight placeholder:text-muted-foreground"
+              placeholder="Título"
+              maxlength="200"
+            />
           </div>
-          <NoteEditor
-            v-if="mode === 'visual'"
-            :key="loadedText"
-            v-model="form.body"
-            input-id="nota-corpo"
-            labelledby="nota-corpo-rotulo"
-            @open-link="openLinkedTitle"
-          />
-          <template v-else>
-            <div
-              role="toolbar"
-              aria-label="Formatação do texto"
-              aria-controls="nota-corpo"
-              class="flex flex-wrap gap-1 rounded-md bg-muted p-1"
-            >
-              <Button
-                v-for="item in FORMAT_BUTTONS"
-                :key="item.label"
-                variant="ghost"
-                size="icon-sm"
-                :title="item.label"
-                :aria-label="item.label"
-                @click="editSelection(item.make)"
+          <details v-show="!ui.focusMode" class="space-y-1 text-sm">
+            <summary class="cursor-pointer py-1 text-muted-foreground">
+              Etiquetas<template v-if="form.tags.trim()">: {{ form.tags }}</template>
+            </summary>
+            <label for="nota-etiquetas" class="sr-only">Etiquetas</label>
+            <input
+              id="nota-etiquetas"
+              v-model="form.tags"
+              type="text"
+              :class="fieldClass"
+              placeholder="Separe por vírgula, até 10"
+            />
+          </details>
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label v-if="mode === 'markdown'" for="nota-corpo" class="text-sm font-medium"
+                >Texto (Markdown)</label
               >
-                <component :is="item.icon" :size="16" aria-hidden="true" />
+              <span v-else id="nota-corpo-rotulo" class="text-sm font-medium">Texto</span>
+              <div role="group" aria-label="Modo do editor" class="flex flex-wrap gap-1">
+                <Button
+                  v-for="option in [
+                    { value: 'visual', label: 'Visual' },
+                    { value: 'markdown', label: 'Markdown' },
+                  ] as const"
+                  :key="option.value"
+                  variant="ghost"
+                  size="sm"
+                  :aria-pressed="mode === option.value"
+                  class="aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                  @click="mode = option.value"
+                  >{{ option.label }}</Button
+                >
+              </div>
+            </div>
+            <NoteEditor
+              v-if="mode === 'visual'"
+              :key="loadedText"
+              v-model="form.body"
+              input-id="nota-corpo"
+              labelledby="nota-corpo-rotulo"
+              @open-link="openLinkedTitle"
+              ><NoteStatus :text="statusText" :attention="needsAttention"
+            /></NoteEditor>
+            <template v-else
+              ><NoteStatus :text="statusText" :attention="needsAttention" />
+              <div
+                role="toolbar"
+                aria-label="Formatação do texto"
+                aria-controls="nota-corpo"
+                class="flex flex-wrap gap-1 rounded-md bg-muted p-1"
+              >
+                <Button
+                  v-for="item in FORMAT_BUTTONS"
+                  :key="item.label"
+                  variant="ghost"
+                  size="icon-sm"
+                  :title="item.label"
+                  :aria-label="item.label"
+                  @click="editSelection(item.make)"
+                >
+                  <component :is="item.icon" :size="16" aria-hidden="true" />
+                </Button>
+              </div>
+              <textarea
+                id="nota-corpo"
+                ref="bodyField"
+                v-model="form.body"
+                :class="areaClass"
+                :maxlength="NOTE_BODY_MAX"
+                rows="16"
+                placeholder="# Título&#10;Use **negrito**, *itálico*, - listas e [links](https://)"
+                @keydown="onBodyKeydown"
+              />
+            </template>
+          </div>
+          <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
+          <div
+            v-if="view.status === 'conflict'"
+            class="space-y-2 rounded-md border border-destructive p-3 text-sm"
+          >
+            <p>
+              Esta nota mudou em outro lugar enquanto você editava. Sua versão está preservada neste
+              dispositivo e nada foi sobrescrito.
+            </p>
+            <details v-if="savedNote">
+              <summary class="cursor-pointer">Ver a versão salva</summary>
+              <pre class="mt-2 whitespace-pre-wrap text-xs">{{ savedNote.body }}</pre>
+            </details>
+            <div class="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" @click="loadSavedVersion">
+                Usar a versão salva
+              </Button>
+              <Button type="button" variant="outline" size="sm" @click="saveMineAsCopy">
+                Salvar minha versão como nota nova
               </Button>
             </div>
-            <textarea
-              id="nota-corpo"
-              ref="bodyField"
-              v-model="form.body"
-              :class="areaClass"
-              :maxlength="NOTE_BODY_MAX"
-              rows="16"
-              placeholder="# Título&#10;Use **negrito**, *itálico*, - listas e [links](https://)"
-              @keydown="onBodyKeydown"
-            />
-          </template>
-        </div>
-        <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
-        <div class="flex flex-wrap items-center gap-3">
+          </div>
+
+          <div v-if="view.status === 'failed'" class="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" @click="saveNow">
+              Tentar novamente
+            </Button>
+          </div>
+
+          <div v-if="view.status === 'trashed'" class="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" @click="saveMineAsCopy">
+              Salvar como nota nova
+            </Button>
+          </div>
+
           <Button
             type="submit"
+            class="justify-self-start"
             :busy="organization.isBusy || view.status === 'saving'"
             :disabled="!organization.workspaceReady"
             >Salvar agora</Button
           >
-          <p
-            v-if="statusText"
-            :role="needsAttention ? 'alert' : undefined"
-            class="text-sm"
-            :class="needsAttention ? 'text-destructive' : 'text-muted-foreground'"
-            data-testid="nota-estado"
-          >
-            {{ statusText }}
-          </p>
+        </form>
+
+        <div v-show="!ui.focusMode" class="space-y-4">
+          <NoteLinks
+            :note-id="view.id"
+            :body="form.body"
+            :notes="organization.notes"
+            @open="(note) => show(note.id)"
+          />
+
+          <NoteExport :fields="fieldsFromForm()" />
+
+          <NoteHistory
+            v-if="editingExisting && view.id"
+            :key="view.id"
+            :note-id="view.id"
+            :uid="auth.user?.uid ?? ''"
+            :time-zone="timeZone"
+            :can-restore="spaces.activeSpace?.role !== 'viewer'"
+            :busy="restoreBusy || view.status === 'conflict' || view.status === 'trashed'"
+            :revision="historyRevision"
+            @restore="restoreVersion"
+          />
         </div>
-
-        <div
-          v-if="view.status === 'conflict'"
-          class="space-y-2 rounded-md border border-destructive p-3 text-sm"
-        >
-          <p>
-            Esta nota mudou em outro lugar enquanto você editava. Sua versão está preservada neste
-            dispositivo e nada foi sobrescrito.
-          </p>
-          <details v-if="savedNote">
-            <summary class="cursor-pointer">Ver a versão salva</summary>
-            <pre class="mt-2 whitespace-pre-wrap text-xs">{{ savedNote.body }}</pre>
-          </details>
-          <div class="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" @click="loadSavedVersion">
-              Usar a versão salva
-            </Button>
-            <Button type="button" variant="outline" size="sm" @click="saveMineAsCopy">
-              Salvar minha versão como nota nova
-            </Button>
-          </div>
-        </div>
-
-        <div v-if="view.status === 'failed'" class="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" @click="saveNow">
-            Tentar novamente
-          </Button>
-        </div>
-
-        <div v-if="view.status === 'trashed'" class="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" @click="saveMineAsCopy">
-            Salvar como nota nova
-          </Button>
-        </div>
-      </form>
-
-      <div v-show="!ui.focusMode" class="space-y-4">
-        <NoteLinks
-          :note-id="view.id"
-          :body="form.body"
-          :notes="organization.notes"
-          @open="followLink"
-        />
-
-        <NoteExport :fields="fieldsFromForm()" />
-
-        <NoteHistory
-          v-if="editingExisting && view.id"
-          :key="view.id"
-          :note-id="view.id"
-          :uid="auth.user?.uid ?? ''"
-          :time-zone="preferences.prefs.timeZone || env.defaultTimeZone"
-          :can-restore="spaces.activeSpace?.role !== 'viewer'"
-          :busy="restoreBusy || view.status === 'conflict' || view.status === 'trashed'"
-          :revision="historyRevision"
-          @restore="restoreVersion"
-        />
-      </div>
-    </section>
+      </section>
+    </div>
   </div>
 </template>

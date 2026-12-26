@@ -40,7 +40,7 @@ watch(
 </script>
 
 <template>
-  <details class="text-sm" @toggle.self="onToggle">
+  <details id="nota-historico" class="text-sm" @toggle.self="onToggle">
     <summary class="cursor-pointer py-1 text-muted-foreground">Versões anteriores</summary>
     <p v-if="loading && !versions?.length" class="py-2 text-muted-foreground">Carregando…</p>
     <p v-else-if="!versions" role="alert" class="py-2 text-destructive">

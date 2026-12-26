@@ -1,20 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { acionarBotao, signUpAndEnter, uniqueEmail } from './fixtures'
+import { acionarBotao, novaNota, signUpAndEnter, uniqueEmail, usarTema } from './fixtures'
 
 const corpo = (page: Page) => page.getByRole('textbox', { name: 'Texto', exact: true })
 const modo = (page: Page, name: 'Visual' | 'Markdown') =>
   acionarBotao(page.getByRole('button', { name, exact: true }))
 async function semViolacoes(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
-    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
-    // Medir no meio da troca de tema compara o texto de um com o fundo do outro.
-    await page.waitForFunction(
-      (dark) =>
-        document.documentElement.classList.contains('dark') === dark &&
-        document.getAnimations().length === 0,
-      colorScheme === 'dark',
-    )
+    await usarTema(page, colorScheme)
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze()
@@ -25,7 +18,7 @@ async function semViolacoes(page: Page): Promise<void> {
 test('Notas: índice, busca dentro da nota e modo foco (LIFE-19)', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await signUpAndEnter(page, uniqueEmail('notas-busca'))
-  await page.goto('/notas')
+  await novaNota(page)
   await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled()
   await page.locator('#nota-titulo').fill('Viagem')
   const enchimento = Array.from({ length: 40 }, (_, i) => `Linha ${i + 1}`).join('\n\n')

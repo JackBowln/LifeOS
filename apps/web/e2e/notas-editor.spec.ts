@@ -1,14 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { signUpAndEnter, uniqueEmail } from './fixtures'
+import { abrirNota, novaNota, signUpAndEnter, uniqueEmail } from './fixtures'
 
 /** Editor visual por blocos (ADR-095). O Markdown gravado é conferido no modo Markdown. */
 test.describe('Notas: editor visual', () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await signUpAndEnter(page, uniqueEmail('notas-editor'))
-    await page.goto('/notas')
+    await novaNota(page)
     await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled()
   })
 
@@ -59,7 +59,7 @@ test.describe('Notas: editor visual', () => {
     await page.getByRole('button', { name: 'Salvar agora' }).click()
     await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/)
     await page.reload()
-    await page.getByRole('button', { name: 'Abrir nota Blocos' }).click()
+    await abrirNota(page, 'Blocos')
     await expect(editor(page).getByRole('heading', { name: 'Viagem', level: 1 })).toBeVisible()
     await expect(editor(page).getByRole('checkbox', { name: 'Concluir: Passagem' })).toBeChecked()
     await expect(editor(page).locator('blockquote')).toHaveText('Levar pouco')
@@ -69,7 +69,7 @@ test.describe('Notas: editor visual', () => {
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
       await page.reload()
-      await page.getByRole('button', { name: 'Abrir nota Blocos' }).click()
+      await abrirNota(page, 'Blocos')
       await editor(page).click({ position: { x: 5, y: 5 } })
       await page.keyboard.press('ControlOrMeta+End')
       await page.keyboard.press('Enter')
@@ -115,7 +115,7 @@ test.describe('Notas: editor visual', () => {
       writes += 1
       return route.continue()
     })
-    await page.getByRole('button', { name: 'Abrir nota Antiga' }).click()
+    await abrirNota(page, 'Antiga')
     await expect(editor(page).getByText('<div>html</div>')).toBeVisible()
     await editor(page).getByText('fim').click()
     await page.waitForTimeout(6000) // um ciclo do salvamento automático
@@ -168,7 +168,7 @@ test.describe('Notas: editor visual', () => {
   test('o desfazer não traz o texto da nota anterior', async ({ page }) => {
     await page.locator('#nota-titulo').fill('Primeira')
     await editor(page).fill('texto da primeira')
-    await page.getByRole('button', { name: 'Nova nota' }).click()
+    await novaNota(page)
     await expect(editor(page)).toHaveText('')
     await editor(page).click()
     await page.keyboard.press('ControlOrMeta+z')
@@ -220,7 +220,7 @@ test.describe('Notas: editor visual', () => {
     await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/)
 
     await page.reload()
-    await page.getByRole('button', { name: 'Abrir nota Com imagem' }).click()
+    await abrirNota(page, 'Com imagem')
     const saved = editor(page).getByRole('img', { name: 'Praia no verão' })
     await expect(saved).toBeVisible()
     await expect(saved).toHaveJSProperty('naturalWidth', 120)

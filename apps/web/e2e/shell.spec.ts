@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { signUpAndEnter, uniqueEmail, criarTarefa } from './fixtures'
+import { criarTarefa, novaNota, signUpAndEnter, uniqueEmail } from './fixtures'
 
 test.describe('Shell e navegação', () => {
   test.beforeEach(async ({ page }) => {
@@ -46,6 +46,7 @@ test.describe('Shell e navegação', () => {
     await page.goto('/notas')
     await page.keyboard.press('Control+Shift+S')
     await expect(page.getByRole('button', { name: 'Expandir menu lateral' })).toBeVisible()
+    await novaNota(page)
 
     await page.locator('#nota-corpo').focus()
     await page.keyboard.press('Control+Shift+S')

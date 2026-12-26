@@ -64,14 +64,32 @@ export function hasContent(fields: NoteFields): boolean {
   return fields.title.trim() !== '' || fields.body.trim() !== ''
 }
 
+/** Linhas com texto, sem os sinais de título, lista, citação e tarefa do começo. */
+function plainLines(body: string): string[] {
+  return body
+    .split('\n')
+    .map((line) => line.replace(/^[\s#>*+-]+(\[[ xX]\] )?/, '').trim())
+    .filter((line) => line !== '')
+}
+
 /** Nome para listas e botões. Sem título, o começo do texto diz qual é a nota. */
 export function noteName({ title, body }: Pick<NoteFields, 'title' | 'body'>): string {
   if (title.trim()) return title
-  const start = body
-    .split('\n')
-    .map((line) => line.replace(/^[\s#>*+-]+(\[[ xX]\] )?/, '').trim())
-    .find((line) => line !== '')
+  const start = plainLines(body)[0]
   return start ? `Sem título: ${start.slice(0, 60)}` : 'Sem título'
+}
+
+/** Trecho para a lista, sem a marcação. Nota sem título já mostra a primeira linha no nome. */
+export function noteSnippet({ title, body }: Pick<NoteFields, 'title' | 'body'>): string {
+  return plainLines(body.slice(0, 1000))
+    .slice(title.trim() ? 0 : 1)
+    .join(' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[\[|\]\]|\*\*|~~|[*`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140)
 }
 
 export class NoteDraftSession {

@@ -3,11 +3,12 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   accountDoc,
   acionarBotao,
+  criarTarefa,
   EMULATOR_ADMIN,
+  fecharTarefa,
+  novaNota,
   signUpAndEnter,
   uniqueEmail,
-  criarTarefa,
-  fecharTarefa,
 } from './fixtures'
 
 const PNG = Buffer.from(
@@ -30,7 +31,7 @@ async function buscar(page: Page, texto: string, tipo?: string): Promise<void> {
 }
 
 async function criarConteudo(page: Page): Promise<void> {
-  await page.goto('/notas')
+  await novaNota(page)
   await page.locator('#nota-titulo').fill('Zebra na nota')
   await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/, { timeout: 15_000 })
 
@@ -104,7 +105,7 @@ test('Busca: a paleta acha todo o conteúdo, filtra por tipo e abre o registro (
   await buscar(page, 'zebra', 'Notas')
   await expect(opcoes).toHaveCount(1)
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/\/notas$/)
+  await expect(page).toHaveURL(/\/notas\?nota=/)
   await expect(page.locator('#nota-titulo')).toHaveValue('Zebra na nota')
 
   await buscar(page, 'zebra', 'Tarefas')

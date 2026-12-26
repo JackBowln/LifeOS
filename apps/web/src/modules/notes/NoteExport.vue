@@ -96,7 +96,7 @@ onBeforeUnmount(() => frame?.remove())
 </script>
 
 <template>
-  <section aria-labelledby="nota-exportar" class="space-y-2">
+  <section id="nota-exportar-secao" aria-labelledby="nota-exportar" class="space-y-2">
     <h3 id="nota-exportar" class="text-sm font-semibold">Exportar</h3>
     <div class="flex flex-wrap gap-2">
       <Button variant="outline" size="sm" :disabled="busy || empty" @click="exportMarkdown">

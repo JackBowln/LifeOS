@@ -1319,3 +1319,18 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **`FormSheet` sem `submitLabel`** não é formulário: o rodapé só tem Fechar, e o foco inicial fica na folha, para não abrir o teclado do celular.
 - **Limites:** o título não se edita mais direto na tabela, porque tocar nele abre a folha. Projetos continua como estava (LIFE-103). As datas seguem em AAAA-MM-DD (LIFE-77).
 - **Publicação:** só o site; regras e funções não mudam.
+
+## ADR-136 — Notas com a nota no endereço, e Música com destaque e carrosséis
+
+- **A nota aberta vive no endereço** (`/notas?nota=<id>`, ou `nova`). O voltar do aparelho fecha a nota, recarregar a mantém aberta e a busca usa o mesmo link. Até 1024 px, lista e nota se revezam na tela, sem o título e as abas da página. Acima disso ficam lado a lado e, sem nota escolhida, não há formulário.
+- **Fechar só esconde a nota.** A gravação pendente é enviada, e o texto e o desfazer continuam até outra nota ser aberta. O formulário só aparece com a nota pedida já dentro dele. Senão, o que fosse digitado durante a carga se perderia.
+- **Nota que só existe neste dispositivo abre sozinha** ao recarregar o endereço dela. Rascunho mais novo que a nota da conta continua como pergunta, porque os dois textos valem.
+- **O estado da gravação fica na barra do editor**, presa no topo. Uma barra embaixo cobriria as caixas de tarefa do texto.
+- **Nota em tela, não em folha:** escrever pede espaço, e arrastar a folha fecharia a nota sem querer.
+- **Criação repetida não é conflito.** Se a resposta da primeira gravação se perde, a transação roda de novo e encontra a própria nota. `createOrgIfAbsent` a reconhece por autor, horário e versão.
+- **Música conectada começa pelo destaque** (`NowPlaying`), seguido de Recentes e Favoritas em `Carousel`. Sem Spotify, começa por Minhas músicas, e as contas a conectar dividem um cartão só, no fim.
+- **Favorita só tem capa quando a mesma faixa do Spotify já foi carregada pela página.** A música guardada não tem imagem, e nenhuma consulta a mais é feita. Nos outros casos, um símbolo com o nome.
+- **O `Carousel` não arredonda a faixa**, porque isso cortava o canto das capas, que os termos do Spotify pedem inteiras (ADR-090).
+- **Criar música é uma folha com título e artista.** A edição, com a cifra, continua na página da música: o campo é grande demais para a folha.
+- **Limites:** no computador, voltar passa pelas notas abertas antes, como em qualquer página. O diário não mudou.
+- **Publicação:** só o site; regras e funções não mudam.

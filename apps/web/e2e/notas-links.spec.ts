@@ -1,11 +1,11 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { acionarBotao, signUpAndEnter, uniqueEmail } from './fixtures'
+import { abrirNota, acionarBotao, novaNota, signUpAndEnter, uniqueEmail } from './fixtures'
 
 const corpo = (page: Page) => page.getByRole('textbox', { name: 'Texto', exact: true })
 
 async function criarNota(page: Page, titulo: string): Promise<void> {
-  await acionarBotao(page.getByRole('button', { name: 'Nova nota' }))
+  await novaNota(page)
   await page.locator('#nota-titulo').fill(titulo)
   await salvar(page)
 }
@@ -19,7 +19,7 @@ test('Notas: [[nota]] abre a nota ligada, que mostra quem aponta para ela (LIFE-
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await signUpAndEnter(page, uniqueEmail('notas-links'))
-  await page.goto('/notas')
+  await novaNota(page)
   await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled()
   await criarNota(page, 'Pão & café')
   await criarNota(page, 'Compras')
@@ -61,7 +61,7 @@ test('Notas: [[nota]] abre a nota ligada, que mostra quem aponta para ela (LIFE-
 
   // Volta pelo backlink, também depois de recarregar.
   await page.reload()
-  await acionarBotao(page.getByRole('button', { name: 'Abrir nota Pão & café' }))
+  await abrirNota(page, 'Pão & café')
   const apontam = page.getByRole('region', { name: 'Notas que apontam para esta' })
   await acionarBotao(apontam.getByRole('button', { name: 'Compras' }))
   await expect(page.locator('#nota-titulo')).toHaveValue('Compras')

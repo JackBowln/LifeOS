@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Lock, NotebookPen } from 'lucide-vue-next'
 import { useUiStore } from '@/core/ui/ui.store'
@@ -26,17 +26,25 @@ watch(
     if (link) tab.value = 'notas'
   },
 )
+/** Com uma nota aberta, a tela do celular é só dela. */
+const noteOpen = computed(() => tab.value === 'notas' && typeof route.query.nota === 'string')
 </script>
 
 <template>
   <div class="space-y-6">
     <PageHeader
       v-show="!ui.focusMode"
+      :class="{ 'max-lg:hidden': noteOpen }"
       title="Notas e diário"
       description="Notas em Markdown para o seu espaço e um diário que só você vê."
     />
 
-    <div v-show="!ui.focusMode" role="tablist" aria-label="Notas e diário" :class="tabListClass">
+    <div
+      v-show="!ui.focusMode"
+      role="tablist"
+      aria-label="Notas e diário"
+      :class="[tabListClass, { 'max-lg:hidden': noteOpen }]"
+    >
       <Button
         v-for="option in TABS"
         :id="`aba-${option.id}`"

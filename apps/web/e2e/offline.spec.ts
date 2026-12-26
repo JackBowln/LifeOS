@@ -1,13 +1,15 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  abrirNota,
+  acaoDaTarefa,
   acionarBotao as acionarJa,
+  criarTarefa,
+  novaNota,
   responder,
   signUpAndEnter,
   TEST_PASSWORD,
   uniqueEmail,
-  acaoDaTarefa,
-  criarTarefa,
   verColuna,
 } from './fixtures'
 
@@ -37,7 +39,7 @@ async function acionarBotao(alvo: Locator): Promise<void> {
 /** A lista só mostra o título: abre a nota num estado recém-lido da conta. */
 async function verNota(page: Page, texto: string): Promise<void> {
   await page.reload()
-  await acionarBotao(page.getByRole('button', { name: 'Abrir nota Viagem' }))
+  await abrirNota(page, 'Viagem')
   await expect(page.locator('#nota-corpo')).toHaveText(texto)
 }
 
@@ -142,7 +144,7 @@ test('Sem conexão: conflito mostra as duas versões e a pessoa decide (LIFE-27)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const email = uniqueEmail('conflito')
   await signUpAndEnter(page, email)
-  await page.goto('/notas')
+  await novaNota(page)
   await page.locator('#nota-titulo').fill('Viagem')
   await page.locator('#nota-corpo').fill('Levar casaco')
   await expect(page.getByTestId('nota-estado')).toHaveText(/ainda não enviadas|Salvando/)
@@ -152,7 +154,7 @@ test('Sem conexão: conflito mostra as duas versões e a pessoa decide (LIFE-27)
   const outro = await (await browser.newContext()).newPage()
   await entrar(outro, email)
   await outro.goto('/notas')
-  await acionarBotao(outro.getByRole('button', { name: 'Abrir nota Viagem' }))
+  await abrirNota(outro, 'Viagem')
   await expect(outro.locator('#nota-corpo')).toHaveText('Levar casaco')
 
   const editar = async (alvo: Page, texto: string, estado: RegExp) => {

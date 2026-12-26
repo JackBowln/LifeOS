@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { acionarBotao, signUpAndEnter, uniqueEmail } from './fixtures'
+import { acionarBotao, novaNota, signUpAndEnter, uniqueEmail } from './fixtures'
 
 async function baixar(page: Page, botao: string): Promise<{ nome: string; texto: string }> {
   const espera = page.waitForEvent('download')
@@ -26,10 +26,11 @@ test('Notas: colar limpa o conteúdo e exportar gera Markdown, HTML e PDF sem sc
     }
   })
   await signUpAndEnter(page, uniqueEmail('notas-exportar'))
-  await page.goto('/notas')
+  await novaNota(page)
   await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled()
   await expect(page.getByRole('button', { name: 'Gerar PDF' })).toBeDisabled()
   await page.locator('#nota-titulo').fill('Pão & café')
+  await page.locator('summary', { hasText: 'Etiquetas' }).click()
   await page.locator('#nota-etiquetas').fill('receita')
 
   const corpo = page.getByRole('textbox', { name: 'Texto', exact: true })

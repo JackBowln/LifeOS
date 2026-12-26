@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { acionarBotao, signUpAndEnter, uniqueEmail } from './fixtures'
+import { abrirNota, acionarBotao, novaNota, signUpAndEnter, uniqueEmail } from './fixtures'
 
 const JANELA = 10 * 60_000
 
@@ -23,7 +23,7 @@ test('Notas: ver e restaurar versões anteriores sem perder o texto atual (LIFE-
   const inicio = Math.floor(Date.now() / JANELA) * JANELA
   await page.clock.setFixedTime(inicio)
   await signUpAndEnter(page, uniqueEmail('notas-historico'))
-  await page.goto('/notas')
+  await novaNota(page)
   await page.locator('#nota-titulo').fill('Receita')
   await salvar(page, 'Primeira versão')
   await salvar(page, 'Primeira versão corrigida')
@@ -57,7 +57,7 @@ test('Notas: ver e restaurar versões anteriores sem perder o texto atual (LIFE-
   await expect(versoes.first().getByText('Terceira versão, não salva')).toBeVisible()
 
   await page.reload()
-  await acionarBotao(page.getByRole('button', { name: 'Abrir nota Receita' }))
+  await abrirNota(page, 'Receita')
   await expect(page.locator('#nota-corpo')).toHaveText('Primeira versão corrigida')
   await historico.click()
   await expect(versoes).toHaveCount(2)

@@ -42,7 +42,7 @@ onBeforeUnmount(() => observer?.disconnect())
       ref="track"
       :aria-label="label"
       :tabindex="atStart && atEnd ? undefined : 0"
-      class="flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain rounded-2xl focus-visible:-outline-offset-2 motion-safe:scroll-smooth [&>li]:shrink-0 [&>li]:snap-start"
+      class="flex snap-x snap-mandatory [scrollbar-width:none] gap-3 overflow-x-auto overscroll-x-contain focus-visible:-outline-offset-2 motion-safe:scroll-smooth [&>li]:shrink-0 [&>li]:snap-start"
       @scroll.passive="measure"
     >
       <slot />

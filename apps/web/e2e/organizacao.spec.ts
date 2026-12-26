@@ -2,7 +2,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { acionarBotao, signUpAndEnter, todayLisbon, uniqueEmail } from './fixtures'
+import {
+  acionarBotao,
+  novaNota,
+  signUpAndEnter,
+  todayLisbon,
+  uniqueEmail,
+  verNotas,
+} from './fixtures'
 
 const FIRESTORE_DOCS = 'http://127.0.0.1:8080/v1/projects/demo-lifeos/databases/(default)/documents'
 
@@ -54,8 +61,9 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
   test('nota em Markdown: leitura segura no editor visual, etiquetas, busca e lixeira', async ({
     page,
   }) => {
-    await page.goto('/notas')
+    await novaNota(page)
     await page.locator('#nota-titulo').fill('Ideias da semana')
+    await page.locator('summary', { hasText: 'Etiquetas' }).click()
     await page.locator('#nota-etiquetas').fill('Casa, Trabalho, casa')
     const markdown =
       '# Plano\n\nFaça **isto** e veja [o site](https://exemplo.com)\n\n<b>texto cru</b>'
@@ -76,15 +84,17 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
 
     await page.getByRole('button', { name: 'Salvar agora' }).click()
     await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/)
+    await verNotas(page)
     await expect(page.getByText('#casa #trabalho')).toBeVisible()
 
     await page.locator('#notas-busca').fill('trabalho')
     await expect(page.getByRole('heading', { name: /Notas \(1\)/ })).toBeVisible()
     await page.locator('#notas-busca').fill('nada disso')
-    await expect(page.getByText('Nenhuma nota ainda', { exact: false })).toBeVisible()
+    await expect(page.getByText('Nenhuma nota com essa busca.')).toBeVisible()
     await page.locator('#notas-busca').fill('')
 
-    await page.getByRole('button', { name: 'Enviar para a lixeira: Ideias da semana' }).click()
+    await acionarBotao(page.getByRole('button', { name: 'Mais ações de Ideias da semana' }))
+    await page.getByRole('menuitem', { name: 'Enviar para a lixeira' }).click()
     await expect(page.getByText('Nota enviada para a lixeira.')).toBeVisible()
     await page.getByRole('button', { name: 'Ver lixeira' }).click()
     await page.getByRole('button', { name: 'Restaurar nota Ideias da semana' }).click()

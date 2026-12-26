@@ -1,6 +1,13 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { acionarBotao, responder, signUpAndEnter, uniqueEmail, usarTema } from './fixtures'
+import {
+  acionarBotao,
+  responder,
+  signUpAndEnter,
+  uniqueEmail,
+  usarTema,
+  verNotas,
+} from './fixtures'
 
 /** Favoritas na navegação e botão + (ADR-133, LIFE-98). */
 test.beforeEach(async ({ page }) => {
@@ -165,7 +172,7 @@ test('no computador: favoritas no topo do menu, sem repetir, editadas em Configu
 
 const OPCOES: [string, RegExp, string][] = [
   ['Tarefa', /\/tarefas$/, '#tarefa-titulo'],
-  ['Nota', /\/notas$/, '#nota-titulo'],
+  ['Nota', /\/notas\?nota=nova$/, '#nota-titulo'],
   ['Captura', /\/caixa-de-entrada$/, '#captura-texto'],
   ['Lançamento', /\/financas$/, '#financas-valor'],
   ['Música', /\/musica$/, '#musica-titulo'],
@@ -197,8 +204,8 @@ for (const tamanho of [CELULAR, COMPUTADOR])
       await expect(page.locator(campo), opcao).toBeFocused({ timeout: 15_000 })
       await expect(page).toHaveURL(endereco)
       await expect(page.locator(campo), opcao).toBeInViewport({ ratio: 1 })
-      // A folha de Nova tarefa cobre a tela: fecha antes de seguir.
-      if (opcao === 'Tarefa') await page.keyboard.press('Escape')
+      // A folha cobre a tela: fecha antes de seguir.
+      if (['Tarefa', 'Música'].includes(opcao)) await page.keyboard.press('Escape')
       // Com a página rolada e o menu aberto, a barra do topo continua no lugar.
       if (tamanho === COMPUTADOR) {
         await page.getByRole('button', { name: 'Criar', exact: true }).click()
@@ -217,6 +224,7 @@ for (const tamanho of [CELULAR, COMPUTADOR])
     await expect(page.locator('#casa-compra-descricao')).toBeFocused()
 
     await criar('Nota')
+    await verNotas(page)
     await page.getByRole('tab', { name: 'Diário privado' }).click()
     await criar('Nota')
     await expect(page.locator('#nota-titulo')).toBeFocused()

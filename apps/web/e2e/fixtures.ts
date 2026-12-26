@@ -154,6 +154,9 @@ export async function criarTarefa(
   const adicionar = folha.getByRole('button', { name: 'Adicionar tarefa', exact: true })
   // O espaço demora um instante a ficar pronto em página recém-aberta.
   await expect(adicionar).toBeEnabled({ timeout: 15_000 })
+  // O que foi digitado antes de o espaço carregar continua no campo.
+  if (resto.estimativa)
+    await expect(folha.locator('#tarefa-estimativa')).toHaveValue(String(resto.estimativa))
   await acionarBotao(adicionar)
   await expect(folha).toHaveCount(0)
   await expect(page.getByText('Tarefa criada.', { exact: true })).toBeVisible()
@@ -189,4 +192,39 @@ export async function verColuna(page: Page, nome: string): Promise<void> {
     .getByRole('tab', { name: new RegExp(`^${nome} \\(`) })
   await expect(page.locator('section[data-status]').first()).toBeAttached()
   if (await aba.isVisible()) await aba.press('Enter')
+}
+
+/** Volta para a lista de notas, no celular; no computador ela já está ao lado. */
+export async function verNotas(page: Page): Promise<void> {
+  const voltar = page.getByRole('button', { name: 'Voltar para as notas' })
+  const busca = page.locator('#notas-busca')
+  await expect(voltar.or(busca).filter({ visible: true }).first()).toBeVisible()
+  if (await voltar.isVisible()) await voltar.click()
+  await expect(busca).toBeVisible()
+}
+
+/** Abre uma nota nova na tela de Notas. */
+export async function novaNota(page: Page): Promise<void> {
+  if (!/\/notas/.test(page.url())) await page.goto('/notas')
+  await verNotas(page)
+  await acionarBotao(page.getByRole('button', { name: 'Nova nota' }).first())
+  await expect(page.locator('#nota-titulo')).toBeFocused()
+  // O espaço demora um instante a ficar pronto em página recém-aberta.
+  await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled({ timeout: 15_000 })
+}
+
+export async function abrirNota(page: Page, nome: string): Promise<void> {
+  await verNotas(page)
+  await acionarBotao(page.getByRole('button', { name: `Abrir nota ${nome}`, exact: true }))
+  await expect(page.locator('#nota-titulo')).toBeVisible()
+}
+
+/** Guarda uma música pela folha de Música e espera a página dela. */
+export async function novaMusica(page: Page, titulo: string, artista = ''): Promise<void> {
+  await acionarBotao(page.getByRole('button', { name: 'Nova música' }))
+  const folha = page.getByRole('dialog', { name: 'Nova música' })
+  await folha.getByLabel('Título').fill(titulo)
+  await folha.getByLabel('Artista (opcional)').fill(artista)
+  await acionarBotao(folha.getByRole('button', { name: 'Adicionar música' }))
+  await expect(page.getByRole('heading', { name: titulo, level: 1 })).toBeVisible()
 }

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { acionarBotao, signUpAndEnter, uniqueEmail } from './fixtures'
+import { acionarBotao, novaNota, signUpAndEnter, uniqueEmail, verNotas } from './fixtures'
 
 test('Notas: rascunho sem título aparece em outro dispositivo e pode ganhar título lá (LIFE-21)', async ({
   page,
@@ -8,13 +8,14 @@ test('Notas: rascunho sem título aparece em outro dispositivo e pode ganhar tí
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await signUpAndEnter(page, uniqueEmail('notas-sem-titulo'))
-  await page.goto('/notas')
+  await novaNota(page)
   await expect(page.getByRole('button', { name: 'Salvar agora' })).toBeEnabled()
 
   // Sem clicar em salvar: o salvamento automático leva o rascunho para a conta.
   await page.locator('#nota-corpo').fill('Ligar para a escola')
   await expect(page.getByTestId('nota-estado')).toHaveText(/Salvo às/, { timeout: 15_000 })
   const abrir = { name: 'Abrir nota Sem título: Ligar para a escola' }
+  await verNotas(page)
   await expect(page.getByRole('button', abrir)).toBeVisible()
 
   // Outro dispositivo: a mesma conta, sem nada do que as notas guardam neste navegador.

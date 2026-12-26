@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { BookmarkPlus, ListMusic, Star } from 'lucide-vue-next'
+import { BookmarkPlus, ListMusic, Plus, Star } from 'lucide-vue-next'
 import type { Song, SpotifyTrack } from '@lifeos/contracts'
 import { spotifyTrackIdFrom } from '@/core/music/chart.logic'
 import { isInList, listNames } from '@/core/music/songs.logic'
 import { useSongsData, useSongsStore } from '@/core/music/songs.store'
 import { useCreateLink } from '@/core/ui/useRecordLink'
+import { useSheet } from '@/core/ui/useSheet'
 import Button from '@/shared/ui/Button.vue'
+import FormSheet from '@/shared/ui/FormSheet.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import {
@@ -26,9 +28,21 @@ const route = useRoute()
 const router = useRouter()
 const title = ref('')
 const artist = ref('')
+const { open: creating, dismiss } = useSheet(() => Boolean(title.value || artist.value))
+
+function openCreate(): void {
+  if (creating.value) return
+  title.value = artist.value = ''
+  store.actionError = null
+  creating.value = true
+}
 useCreateLink(
   () => store.loaded,
-  () => 'musica-titulo',
+  () => {
+    openCreate()
+    // A própria folha põe o foco no título.
+    return null
+  },
 )
 
 const byTitle = (a: Song, b: Song) => a.title.localeCompare(b.title, 'pt-BR')
@@ -69,7 +83,9 @@ function contentText(song: Song): string {
 
 async function add(input: Record<string, unknown>): Promise<void> {
   const id = await store.create(input)
-  if (id) await router.push({ name: 'song', params: { songId: id } })
+  if (!id) return
+  creating.value = false
+  await router.push({ name: 'song', params: { songId: id } })
 }
 
 function addTrack(): void {
@@ -88,17 +104,22 @@ function addTrack(): void {
       <h2 id="musica-guardadas" :class="sectionTitleClass">
         <ListMusic aria-hidden="true" />Minhas músicas
       </h2>
-      <Button
-        v-if="track && trackId && store.loaded && !trackSaved"
-        variant="outline"
-        size="sm"
-        class="max-w-full"
-        :busy="store.isBusy"
-        @click="addTrack"
-      >
-        <BookmarkPlus class="size-4" aria-hidden="true" />
-        <span class="truncate">Guardar {{ track.name }}</span>
-      </Button>
+      <div class="flex max-w-full flex-wrap gap-2">
+        <Button
+          v-if="track && trackId && store.loaded && !trackSaved"
+          variant="outline"
+          size="sm"
+          class="max-w-full"
+          :busy="store.isBusy"
+          @click="addTrack"
+        >
+          <BookmarkPlus class="size-4" aria-hidden="true" />
+          <span class="truncate">Guardar {{ track.name }}</span>
+        </Button>
+        <Button variant="outline" size="sm" :disabled="!store.loaded" @click="openCreate">
+          <Plus class="size-4" aria-hidden="true" />Nova música
+        </Button>
+      </div>
     </div>
 
     <p v-if="store.error" role="alert" class="text-sm text-destructive">{{ store.error }}</p>
@@ -151,22 +172,7 @@ function addTrack(): void {
       </ul>
     </div>
 
-    <form
-      class="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]"
-      novalidate
-      @submit.prevent="add({ title, artist })"
-    >
-      <div class="space-y-1">
-        <label for="musica-titulo" class="text-sm font-medium">Título</label>
-        <input id="musica-titulo" v-model="title" maxlength="200" :class="fieldClass" />
-      </div>
-      <div class="space-y-1">
-        <label for="musica-artista" class="text-sm font-medium">Artista (opcional)</label>
-        <input id="musica-artista" v-model="artist" maxlength="200" :class="fieldClass" />
-      </div>
-      <Button type="submit" :busy="store.isBusy" :disabled="!store.loaded">Adicionar música</Button>
-    </form>
-    <p v-if="store.actionError" role="alert" class="text-sm text-destructive">
+    <p v-if="store.actionError && !creating" role="alert" class="text-sm text-destructive">
       {{ store.actionError }}
     </p>
 
@@ -193,5 +199,25 @@ function addTrack(): void {
         </li>
       </ul>
     </details>
+
+    <FormSheet
+      :open="creating"
+      title="Nova música"
+      submit-label="Adicionar música"
+      :dirty="Boolean(title || artist)"
+      :busy="store.isBusy"
+      :error="store.actionError"
+      @dismiss="dismiss"
+      @submit="add({ title, artist })"
+    >
+      <div class="space-y-1">
+        <label for="musica-titulo" class="text-sm font-medium">Título</label>
+        <input id="musica-titulo" v-model="title" maxlength="200" :class="fieldClass" />
+      </div>
+      <div class="space-y-1">
+        <label for="musica-artista" class="text-sm font-medium">Artista (opcional)</label>
+        <input id="musica-artista" v-model="artist" maxlength="200" :class="fieldClass" />
+      </div>
+    </FormSheet>
   </section>
 </template>

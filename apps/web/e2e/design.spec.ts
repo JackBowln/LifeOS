@@ -2,11 +2,14 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   acionarBotao,
+  criarTarefa,
+  novaMusica,
+  novaNota,
   signUpAndEnter,
   todayLisbon,
   uniqueEmail,
   usarTema,
-  criarTarefa,
+  verNotas,
 } from './fixtures'
 
 /** Com `CAPTURA=<pasta>`, guarda a tela inteira em cada tema, para revisão a olho. */
@@ -285,12 +288,15 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
     }
 
     await abrir(page, '/notas')
+    await novaNota(page)
     await page.getByRole('button', { name: 'Markdown', exact: true }).click()
     await page.locator('#nota-titulo').fill('Obra')
     await page.locator('#nota-corpo').fill('# Sala\n\n- [ ] medir a parede\n\n> pintar de branco')
     await acionar(page.getByRole('button', { name: 'Salvar agora' }))
     await page.getByRole('button', { name: 'Visual', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Sala' })).toBeVisible()
+    await conferir(page, 'nota aberta')
+    await verNotas(page)
     await conferir(page, 'notas com dados')
     await acionar(page.getByRole('tab', { name: 'Diário privado' }))
     await conferir(page, 'diário')
@@ -314,9 +320,7 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
     await conferir(page, 'mapa aberto')
 
     await abrir(page, '/musica')
-    await page.locator('#musica-titulo').fill('Canção de teste')
-    await acionar(page.getByRole('button', { name: 'Adicionar música' }))
-    await expect(page.getByRole('heading', { name: 'Canção de teste', level: 1 })).toBeVisible()
+    await novaMusica(page, 'Canção de teste')
     await page.getByRole('button', { name: 'Adicionar cifra' }).click()
     await page.getByLabel('Cifra ou letra').fill('C     G7\nVerso inventado')
     await page.getByLabel('Origem da cifra').fill('Teste')
