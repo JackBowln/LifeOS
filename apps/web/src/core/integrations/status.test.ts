@@ -9,7 +9,10 @@ describe('estado das integrações', () => {
   })
 
   it('os serviços implementados estão disponíveis; os demais dizem o que falta', () => {
-    const available = INTEGRATIONS.filter((entry) => entry.state === 'disponivel').map((e) => e.id)
+    // O Google Calendar fica de fora: o estado dele depende da configuração de quem publica.
+    const available = INTEGRATIONS.filter(
+      (entry) => entry.state === 'disponivel' && entry.id !== 'google-calendar',
+    ).map((e) => e.id)
     expect(available).toEqual([
       'ics',
       'open-library',

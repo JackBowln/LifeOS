@@ -1389,3 +1389,15 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **A seção Vínculos** (`core/links/RecordLinks.vue`) fica fechada e só lê os registros dos outros módulos quando é aberta. Fica em `core/` porque seis módulos a usam.
 - **Limites:** documentos pessoais ficam de fora, porque são da conta e o vínculo no espaço revelaria que existem (LIFE-110). Vincular exige internet.
 - **Publicação:** regras do Firestore antes do site. Com as regras antigas, a seção mostra erro; o resto funciona.
+
+## ADR-142 — Google Calendar só para leitura, copiado para a conta
+
+- **Escopo mínimo:** `calendar.events.owned.readonly`, só a agenda principal. O pedido ao Google traz apenas título, horário, tipo e a própria resposta ao convite. Local, descrição e convidados não são pedidos nem guardados.
+- **Cópia no Firestore**, em `users/{uid}/googleEvents`: a tela abre rápido, funciona sem internet e usa a sincronização incremental do Google. Só o servidor grava; só a própria pessoa lê, nem outros membros do espaço.
+- **Sincronização:** a primeira leitura traz de 31 dias atrás a 183 dias à frente. As seguintes usam o `syncToken` e trazem só o que mudou. Uma vez por mês, ou quando o Google recusa o token (410), lê tudo de novo. O ponto de sincronização é gravado depois dos eventos: uma falha no meio só repete a leitura.
+- **Quando lê:** ao abrir o Calendário, se a última leitura tiver mais de 10 minutos, e no botão Atualizar. Sem rotina agendada, que rodaria mesmo sem ninguém usar.
+- **Ficam de fora da cópia:** cancelados, convites recusados e local de trabalho.
+- **Desconectar** revoga a permissão no Google e apaga conexão, tokens e eventos. Cada gravação confere, na mesma transação, se a conexão ainda é a mesma: uma leitura atrasada não recria dados apagados.
+- **Funções próprias** (`startGoogleCalendarAuth`, `completeGoogleCalendarAuth`, `syncGoogleCalendar`): um segredo que não existe impede publicar toda função que o lista. Juntas às demais, travariam Spotify e Discogs.
+- **Desligado até configurar:** sem `VITE_GOOGLE_CALENDAR=true` no build, a conexão não aparece e o serviço fica como "aguardando configuração".
+- **Limites:** só a agenda principal; os eventos não entram no Hoje nem no planejador do dia. Nunca testado com uma conta real do Google.

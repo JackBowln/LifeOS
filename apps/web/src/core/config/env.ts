@@ -15,6 +15,8 @@ const EnvSchema = z.object({
     .enum(['true', 'false'])
     .default(import.meta.env.DEV ? 'true' : 'false')
     .transform((value) => value === 'true'),
+  // Depende de segredos e funções que o dono publica (ADR-142): sem isso, o botão só daria erro.
+  VITE_GOOGLE_CALENDAR: z.enum(['true', 'false']).optional(),
 })
 
 const parsed = EnvSchema.safeParse(import.meta.env)
@@ -32,6 +34,9 @@ export const env = {
   defaultTimeZone: values.VITE_DEFAULT_TIMEZONE,
   defaultCurrency: values.VITE_DEFAULT_CURRENCY,
   useFirebaseEmulators: values.VITE_USE_FIREBASE_EMULATORS,
+  googleCalendar: values.VITE_GOOGLE_CALENDAR
+    ? values.VITE_GOOGLE_CALENDAR === 'true'
+    : values.VITE_USE_FIREBASE_EMULATORS,
 } as const
 
 export type AppEnv = typeof env

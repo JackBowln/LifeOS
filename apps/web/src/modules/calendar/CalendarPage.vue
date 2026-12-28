@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
-import { Flag, Plus } from 'lucide-vue-next'
+import { CalendarClock, Flag, Plus, RefreshCw } from 'lucide-vue-next'
 import { TITLE_MAX, type Task } from '@lifeos/contracts'
+import { eventsOn, eventTimeText } from '@/core/calendar/google-events'
 import { holidaysOn, holidayText, type Holiday } from '@/core/calendar/holidays'
+import { useGoogleEvents } from '@/core/calendar/useGoogleEvents'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useSheet } from '@/core/ui/useSheet'
@@ -20,6 +22,7 @@ import {
   weekdayHeaders,
   type MonthRef,
 } from '@/core/work/calendar.logic'
+import { formatDateTime } from '@/shared/lib/format'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import PlanningPanel from './PlanningPanel.vue'
@@ -71,12 +74,27 @@ const monthHasHoliday = computed(() =>
   weeks.value.flat().some((date) => date !== null && holidaysIn(date).length > 0),
 )
 
+/** Google Calendar: o mês mostrado e o do dia escolhido, que pode ser outro. */
+const google = useGoogleEvents(() => [
+  `${month.value.year}-${String(month.value.month).padStart(2, '0')}`,
+  selected.value.slice(0, 7),
+])
+const googleByDate = computed(() => {
+  const dates = [...weeks.value.flat(), selected.value].filter((date) => date !== null)
+  return new Map(
+    dates.map((date) => [date, eventsOn(google.events.value, date, timeZone.value)] as const),
+  )
+})
+const googleOn = (date: string) => googleByDate.value.get(date) ?? []
+
 function dayLabel(date: string): string {
   const count = countOn(date)
+  const events = googleOn(date).length
   return [
     longDate(date),
     ...holidaysIn(date).map(holidayText),
     ...(count === 0 ? [] : [`${count} ${count === 1 ? 'tarefa' : 'tarefas'}`]),
+    ...(events === 0 ? [] : [`${events} ${events === 1 ? 'evento' : 'eventos'} do Google`]),
   ].join(', ')
 }
 
@@ -185,11 +203,18 @@ async function addOnDay(): Promise<void> {
                       aria-hidden="true"
                     />
                   </span>
-                  <span
-                    v-if="countOn(cell) > 0"
-                    class="rounded-sm bg-primary/10 px-1 text-xs text-primary"
-                  >
-                    {{ countOn(cell) }}
+                  <span class="flex w-full items-center justify-between gap-1">
+                    <span
+                      v-if="countOn(cell) > 0"
+                      class="rounded-sm bg-primary/10 px-1 text-xs text-primary"
+                    >
+                      {{ countOn(cell) }}
+                    </span>
+                    <CalendarClock
+                      v-if="googleOn(cell).length > 0"
+                      class="ml-auto size-3 shrink-0 text-foreground"
+                      aria-hidden="true"
+                    />
                   </span>
                 </button>
               </td>
@@ -207,6 +232,35 @@ async function addOnDay(): Promise<void> {
             <Flag class="size-3" aria-hidden="true" />Ponto facultativo
           </span>
         </p>
+        <div
+          v-if="google.status.value"
+          class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+        >
+          <span class="inline-flex items-center gap-1">
+            <CalendarClock class="size-3" aria-hidden="true" />Google Calendar
+          </span>
+          <span v-if="google.status.value.lastSuccessAt">
+            Atualizado em {{ formatDateTime(google.status.value.lastSuccessAt, timeZone) }}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Atualizar Google Calendar"
+            :busy="google.syncing.value"
+            @click="google.sync"
+          >
+            <RefreshCw class="size-3" aria-hidden="true" />
+            Atualizar
+          </Button>
+          <p v-if="google.problem.value" role="alert" class="w-full text-destructive">
+            {{ google.problem.value }}
+            <RouterLink
+              to="/configuracoes?grupo=conexoes"
+              class="underline underline-offset-4 pointer-coarse:py-2"
+              >Ver conexão</RouterLink
+            >
+          </p>
+        </div>
       </section>
 
       <aside aria-label="Tarefas do dia e sem prazo" class="space-y-6">
@@ -241,6 +295,18 @@ async function addOnDay(): Promise<void> {
             </li>
           </ul>
           <p v-else :class="emptyClass">Nenhuma tarefa neste dia.</p>
+
+          <div v-if="googleOn(selected).length" class="space-y-1">
+            <h3 id="dia-google" class="text-sm font-medium">Google Calendar</h3>
+            <ul aria-labelledby="dia-google" :class="ruledListClass" class="text-sm">
+              <li v-for="event in googleOn(selected)" :key="event.id" class="py-2">
+                <p class="break-words font-medium">{{ event.title }}</p>
+                <p class="text-xs text-muted-foreground">
+                  {{ eventTimeText(event, selected, timeZone) }}
+                </p>
+              </li>
+            </ul>
+          </div>
 
           <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
           <Button v-if="canEdit" variant="outline" size="sm" @click="openSheet">

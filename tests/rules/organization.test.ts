@@ -754,6 +754,21 @@ describe('conexões externas (ADR-047)', () => {
   })
 })
 
+describe('eventos do Google Calendar (ADR-142)', () => {
+  it('só a própria pessoa lê, e ninguém grava pelo cliente', async () => {
+    const path = 'users/alice/googleEvents/e1'
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), path), { id: 'e1', title: 'Consulta' }),
+    )
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(getDoc(doc(alice, path)))
+    await assertFails(getDoc(doc(bob, path)))
+    await assertFails(setDoc(doc(alice, path), { id: 'e1', title: 'Outro' }))
+    await assertFails(deleteDoc(doc(alice, path)))
+  })
+})
+
 describe('estudos (ADR-119)', () => {
   const course = (id: string, overrides: Record<string, unknown> = {}) => ({
     ...personalControl('alice', id),

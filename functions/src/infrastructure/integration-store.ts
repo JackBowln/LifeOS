@@ -3,10 +3,11 @@ import { IntegrationStatusSchema, type IntegrationStatus } from '@lifeos/contrac
 import type { IntegrationStore, PendingAuth } from '../integrations/service'
 
 /**
- * Armazenamento das conexões (ADR-047). Quatro lugares, todos fora do alcance do cliente pelas regras:
+ * Armazenamento das conexões (ADR-047). O cliente não grava em nenhum destes lugares:
  * - integrationPending/{id}: autorizações em andamento (estado ou token de requisição), com validade.
  * - users/{uid}/integrations/{provider}: só o status público, que o cliente pode ler.
  * - integrationSecrets/{uid}_{provider}: tokens. Só o backend lê ou escreve.
+ * - users/{uid}/googleEvents/{id}: eventos copiados do Google, que o cliente pode ler (ADR-142).
  * - integrationPauses/{provider}: até quando o serviço pediu para não ser chamado (ADR-110).
  */
 /**
@@ -20,6 +21,12 @@ interface StoredPending extends Omit<PendingAuth, 'expiresAt'> {
 
 /** Campos de controle gravados junto com os tokens; não são segredos. */
 const METADATA_FIELDS = new Set(['uid', 'provider', 'updatedAt'])
+
+/** Gravações por transação, para nenhuma ficar grande demais. */
+const EVENTS_PER_WRITE = 400
+
+/** O id do Google só tem letras, números e "_"; codificar garante que nenhum outro quebre o caminho. */
+const eventDocId = (id: string) => encodeURIComponent(id)
 
 export function createFirestoreIntegrationStore(db: Firestore): IntegrationStore {
   return {
@@ -86,12 +93,40 @@ export function createFirestoreIntegrationStore(db: Firestore): IntegrationStore
       await batch.commit()
     },
 
+    async writeGoogleEvents(uid, current, change): Promise<void> {
+      const statusRef = db.doc(`users/${uid}/integrations/${current.provider}`)
+      const events = db.collection(`users/${uid}/googleEvents`)
+      const kept = new Set(change.events.map((event) => eventDocId(event.id)))
+      const gone = change.replace
+        ? (await events.listDocuments()).map((ref) => ref.id).filter((id) => !kept.has(id))
+        : change.removed.map(eventDocId)
+      const writes = [
+        ...change.events.map((event) => ({ id: eventDocId(event.id), event })),
+        ...gone.map((id) => ({ id, event: null })),
+      ]
+      for (let index = 0; index < writes.length; index += EVENTS_PER_WRITE) {
+        await db.runTransaction(async (transaction) => {
+          const snapshot = await transaction.get(statusRef)
+          if (!snapshot.exists || snapshot.get('connectedAt') !== current.connectedAt) return
+          for (const { id, event } of writes.slice(index, index + EVENTS_PER_WRITE)) {
+            if (event) transaction.set(events.doc(id), event)
+            else transaction.delete(events.doc(id))
+          }
+        })
+      }
+    },
+
+    async clearGoogleEvents(uid): Promise<void> {
+      await db.recursiveDelete(db.collection(`users/${uid}/googleEvents`))
+    },
+
     async updateConnection(uid, current, patch, secret): Promise<void> {
       const statusRef = db.doc(`users/${uid}/integrations/${current.provider}`)
       await db.runTransaction(async (transaction) => {
         const snapshot = await transaction.get(statusRef)
         if (!snapshot.exists || snapshot.get('connectedAt') !== current.connectedAt) return
-        transaction.update(statusRef, patch)
+        // O Firestore recusa atualização sem campos: renovar o token só muda o segredo.
+        if (Object.keys(patch).length > 0) transaction.update(statusRef, patch)
         if (secret) {
           transaction.set(db.doc(`integrationSecrets/${uid}_${current.provider}`), secret, {
             merge: true,

@@ -16,7 +16,7 @@ Colunas da matriz (conforme a especificação, seção 16):
 | Sign in with Apple                   | 1     | Não (botão desativado)                        | Não                                           | Não  | Apple Developer Program (pago) e configuração no console                | Indisponível até configuração real; exibido como desativado                                        |
 | Firestore e Storage                  | 1 / 4 | Regras, backend de espaços e anexos (ADR-063) | Sim (emulador, 115 testes)                    | Não  | Projeto Firebase e região europeia escolhida                            | Região é difícil de alterar depois                                                                 |
 | Arquivo ICS (exportar e importar)    | 3     | Sim (`core/calendar/ics`)                     | Sim (unitário, 7 testes)                      | Não  | Nenhuma                                                                 | Importação só pré-visualiza, não grava; sem sincronização                                          |
-| Google Calendar                      | 3     | Não                                           | Não                                           | Não  | OAuth client, escopos mínimos, consentimento (aguardando)               | Escopos restritos e fluxo de verificação de app                                                    |
+| Google Calendar                      | 3     | Sim (`syncGoogleCalendar`)                    | Sim (unitário e E2E, com resposta de exemplo) | Não  | Cliente OAuth e dois segredos (passos abaixo)                           | Só leitura da agenda principal; nunca testado no serviço real (ADR-142)                            |
 | iCloud Calendar (CalDAV)             | 3     | Não                                           | Não                                           | Não  | Senha específica de app, fornecida pelo usuário e guardada cifrada      | Depende de compatibilidade real do iCloud; ICS como alternativa                                    |
 | Gmail (leitura e rascunhos)          | 7     | Não                                           | Não                                           | Não  | OAuth com `gmail.readonly` e `gmail.compose`, consentimento             | Escopos restritos; uso de IA sobre e-mail exige checagem de política                               |
 | GitHub                               | 7     | Não                                           | Não                                           | Não  | GitHub App ou OAuth com permissões mínimas                              | Sem escrita automática nesta versão                                                                |
@@ -45,7 +45,7 @@ Nota: a integração de Firebase Hosting está configurada em `firebase.json` ap
 
 ## Segredos do backend (ADR-046)
 
-- Tokens e chaves de integração ficam no Secret Manager do projeto (`defineSecret` em `functions/src/infrastructure/integrations.ts`): `DISCOGS_TOKEN`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` e `RESEND_API_KEY`. Last.fm está fora (ADR-049).
+- Tokens e chaves de integração ficam no Secret Manager do projeto (`defineSecret` em `functions/src/infrastructure/integrations.ts`): `DISCOGS_TOKEN`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET` e `RESEND_API_KEY`. Last.fm está fora (ADR-049).
 - As funções de conexão recebem só os quatro segredos de Spotify e Discogs (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`). `RESEND_API_KEY` é usado só por `sendCasaMenu` (ADR-101). `DISCOGS_TOKEN` está declarado, mas nenhuma função o usa ainda.
 - Para criar um valor: `firebase functions:secrets:set NOME`. Nunca colocar o valor em arquivo versionado nem em variável `VITE_`.
 - Uma função só recebe um segredo se listá-lo na opção `secrets`. Enquanto o valor não existir, a função que o usa não é implantada.
@@ -56,8 +56,25 @@ Nota: a integração de Firebase Hosting está configurada em `firebase.json` ap
 ## Conexões por conta: rotas de retorno (ADR-047)
 
 - ListenBrainz (ADR-050) não tem rota de retorno: a conexão é pelo nome de usuário público, sem OAuth. Funções `connectListenBrainz` e `listenBrainzRecent`, sem segredo.
-- Spotify e Discogs têm rota de retorno em `/integracoes/{provider}/callback`. A conexão começa em Configurações, em "Contas conectadas".
+- Spotify, Discogs e Google Calendar têm rota de retorno em `/integracoes/{provider}/callback`. A conexão começa em Configurações, em "Contas conectadas".
 - Retornos cobertos por teste: origem fora da lista (recusada), estado de outro usuário, autorização expirada, reutilização, troca que falha, retorno incompleto e recusa do usuário.
 - **Estado real:** nada foi testado contra os serviços, porque não há credenciais. Antes de liberar, é preciso criar os apps nos três serviços, cadastrar as rotas de retorno, criar os segredos e fazer uma conexão real em cada um.
 - Enquanto os segredos não existirem, o botão responde que a integração não está configurada, e nada é gravado.
 - Rotas de retorno cadastradas: `http://127.0.0.1:5173/integracoes/{provider}/callback` (desenvolvimento) e `https://life-os-c856a.web.app/integracoes/{provider}/callback` (produção). Spotify não aceita `localhost`.
+
+## Google Calendar: como ligar (ADR-142)
+
+Passos do dono do projeto. Nenhum valor vai para o repositório nem para o chat.
+
+1. No [Google Cloud Console](https://console.cloud.google.com/), no projeto `life-os-c856a`, ative a **Google Calendar API**.
+2. Em **Google Auth Platform**, configure a tela de consentimento como **Externo** e adicione só o escopo `https://www.googleapis.com/auth/calendar.events.owned.readonly`.
+3. Mude o estado de publicação para **Em produção**. Em **Teste**, o Google encerra o acesso a cada 7 dias, e seria preciso reconectar toda semana. Sem a verificação do Google, aparece um aviso de app não verificado ao conectar.
+4. Crie um cliente OAuth do tipo **Aplicativo da Web** com estes URIs de redirecionamento:
+   - `https://life-os-c856a.web.app/integracoes/google-calendar/callback`
+   - `https://life-os-c856a.firebaseapp.com/integracoes/google-calendar/callback`
+   - `http://127.0.0.1:5173/integracoes/google-calendar/callback`, para desenvolvimento
+5. Guarde os dois valores com `firebase functions:secrets:set GOOGLE_CALENDAR_CLIENT_ID` e `firebase functions:secrets:set GOOGLE_CALENDAR_CLIENT_SECRET`.
+6. Publique as regras do Firestore, depois as funções `startGoogleCalendarAuth`, `completeGoogleCalendarAuth`, `syncGoogleCalendar` e `disconnectIntegration`.
+7. Por último, gere o site com `VITE_GOOGLE_CALENDAR=true` e publique.
+
+Até o passo 5, um `firebase deploy --only functions` sem nomes falha por falta dos segredos: publique as funções pelo nome.

@@ -1,5 +1,7 @@
 import {
   DISCOGS_RESULTS_MAX,
+  GOOGLE_CALENDAR_SCOPE,
+  type GoogleEvent,
   integrationCallbackPath,
   SPOTIFY_CONTROL_SCOPE,
   SPOTIFY_READ_SCOPES,
@@ -30,6 +32,17 @@ import {
   type OAuthNonce,
 } from './providers'
 import { parseDiscogsSearch } from './discogs'
+import {
+  googleAuthorizeUrl,
+  googleEventsUrl,
+  googleRefreshRequest,
+  googleRevokeRequest,
+  googleTokenRequest,
+  isGoogleRateLimit,
+  needsFullSync,
+  parseGooglePage,
+  syncWindowAt,
+} from './google-calendar'
 import { hasListensPayload, listensHeaders, listensUrl, parseListens } from './listenbrainz'
 import {
   disconnectedPlayback,
@@ -99,6 +112,7 @@ export class IntegrationError extends Error {
 export interface IntegrationConfig {
   spotify: { clientId: string; clientSecret: string }
   discogs: { consumerKey: string; consumerSecret: string }
+  google: { clientId: string; clientSecret: string }
 }
 
 /** Autorização iniciada e ainda não concluída. Guarda só o necessário para a troca. */
@@ -142,6 +156,17 @@ export interface IntegrationStore {
   savePause(provider: string, until: string): Promise<void>
   /** Remove status e segredos. */
   deleteConnection(uid: string, provider: string): Promise<void>
+  /**
+   * Grava eventos do Google e apaga os removidos, só enquanto a conexão for a mesma. Com `replace`,
+   * apaga também todo evento que não veio na lista.
+   */
+  writeGoogleEvents(
+    uid: string,
+    current: Pick<IntegrationStatus, 'provider' | 'connectedAt'>,
+    change: { events: GoogleEvent[]; removed: string[]; replace: boolean },
+  ): Promise<void>
+  /** Apaga todos os eventos copiados do Google. */
+  clearGoogleEvents(uid: string): Promise<void>
 }
 
 export interface HttpResponseLike {
@@ -439,6 +464,24 @@ export function createIntegrationService(deps: IntegrationDeps) {
       }
     }
 
+    if (input.provider === 'google-calendar') {
+      requireSet([config.google.clientId, config.google.clientSecret])
+      const state = deps.randomId()
+      await deps.store.savePending(`google_${state}`, {
+        uid,
+        provider: 'google-calendar',
+        data: { redirectUri: callback },
+        expiresAt: expiry(now),
+      })
+      return {
+        url: googleAuthorizeUrl({
+          clientId: config.google.clientId,
+          redirectUri: callback,
+          state,
+        }),
+      }
+    }
+
     requireSet([config.discogs.consumerKey, config.discogs.consumerSecret])
     const text = await send(
       discogsRequestTokenRequest({
@@ -503,6 +546,48 @@ export function createIntegrationService(deps: IntegrationDeps) {
           refreshToken: stringField(body, 'refresh_token') ?? '',
           expiresAt: expiresAt(now, body),
         },
+      )
+    }
+
+    if (input.provider === 'google-calendar') {
+      const pending = await takeValid(`google_${input.state}`, uid, 'google-calendar', now)
+      requireSet([config.google.clientId, config.google.clientSecret])
+      const body = await sendJson(
+        googleTokenRequest({
+          code: input.code,
+          redirectUri: pending.data['redirectUri'] ?? '',
+          ...config.google,
+        }),
+      )
+      const accessToken = stringField(body, 'access_token')
+      const refreshToken = stringField(body, 'refresh_token')
+      if (!accessToken || !refreshToken) throw new IntegrationError('integration.exchange_failed')
+      const scopes = scopesFrom(body['scope'], [])
+      // No Google, a pessoa pode concluir a autorização com a permissão desmarcada.
+      if (!scopes.includes(GOOGLE_CALENDAR_SCOPE)) {
+        await revokeGoogle(refreshToken)
+        throw new IntegrationError(
+          'integration.scope_missing',
+          'A permissão para ver os eventos não foi marcada no Google. Conecte de novo e marque-a.',
+        )
+      }
+      // Antes de gravar: a tela aberta em outra aba lê assim que a conexão aparece. O que uma leitura
+      // atrasada da conta anterior deixar, a primeira leitura completa apaga.
+      await deps.store.clearGoogleEvents(uid)
+      return save(
+        uid,
+        {
+          provider: 'google-calendar',
+          connected: true,
+          connectedAt,
+          account: null,
+          scopes,
+          issue: null,
+          lastSuccessAt: null,
+          lastError: null,
+        },
+        // Substitui tudo, inclusive o ponto de sincronização de uma conta anterior.
+        { accessToken, refreshToken, expiresAt: expiresAt(now, body) },
       )
     }
 
@@ -851,8 +936,183 @@ export function createIntegrationService(deps: IntegrationDeps) {
     })
   }
 
-  /** Remove o status e os tokens. Não revoga no serviço: a API do Spotify não oferece essa chamada. */
+  // ---------- Google Calendar: leitura de eventos (ADR-142) ----------
+
+  const googleError = {
+    reauth: () =>
+      new IntegrationError(
+        'integration.reauth',
+        'A conexão com o Google Calendar expirou ou foi recusada. Conecte de novo em Configurações.',
+      ),
+    limited: () =>
+      new IntegrationError(
+        'integration.rate_limited',
+        'O Google Calendar limitou as consultas. Tente de novo em alguns minutos.',
+      ),
+    unavailable: () =>
+      new IntegrationError(
+        'integration.exchange_failed',
+        'O Google Calendar não respondeu. Tente de novo.',
+      ),
+  }
+
+  async function googleFetch(url: string, init: Parameters<FetchLike>[1]) {
+    try {
+      const response = await deps.fetch(url, init)
+      return { ok: response.ok, status: response.status, body: await response.text() }
+    } catch {
+      throw googleError.unavailable()
+    }
+  }
+
+  function googleJson(text: string): Record<string, unknown> {
+    try {
+      const parsed: unknown = JSON.parse(text)
+      if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>
+    } catch {
+      // Fora do formato: falha abaixo.
+    }
+    throw googleError.unavailable()
+  }
+
+  /** Revoga no Google. Falha não impede desconectar: os tokens daqui são apagados de qualquer jeito. */
+  async function revokeGoogle(token: string): Promise<void> {
+    try {
+      await send(googleRevokeRequest(token))
+    } catch {
+      // Token já revogado ou Google fora do ar.
+    }
+  }
+
+  async function googleToken(
+    uid: string,
+    status: IntegrationStatus,
+    secret: Record<string, string>,
+  ): Promise<string> {
+    const { accessToken, refreshToken } = secret
+    if (status.issue === 'reauth' || !accessToken || !refreshToken) throw googleError.reauth()
+    if (Date.parse(secret['expiresAt'] ?? '') - REFRESH_MARGIN_MS > deps.now().getTime()) {
+      return accessToken
+    }
+    const config = deps.config().google
+    requireSet([config.clientId, config.clientSecret])
+    const request = googleRefreshRequest({ refreshToken, ...config })
+    const response = await googleFetch(request.url, {
+      method: request.method,
+      headers: request.headers,
+      ...(request.body === undefined ? {} : { body: request.body }),
+    })
+    if (!response.ok) {
+      // Só `invalid_grant` diz que o acesso acabou. Outro 400 ou 401 é problema do cliente OAuth.
+      if (!response.body.includes('invalid_grant')) throw googleError.unavailable()
+      await deps.store.updateConnection(uid, status, { issue: 'reauth' })
+      throw googleError.reauth()
+    }
+    const body = googleJson(response.body)
+    const renewed = stringField(body, 'access_token')
+    if (!renewed) throw googleError.unavailable()
+    await deps.store.updateConnection(
+      uid,
+      status,
+      {},
+      { accessToken: renewed, expiresAt: expiresAt(deps.now(), body) },
+    )
+    return renewed
+  }
+
+  /** Páginas por leitura. Passar disso indica resposta em laço, não uma agenda grande. */
+  const GOOGLE_PAGES_MAX = 20
+
+  /**
+   * Copia os eventos para a conta. A primeira leitura traz o período inteiro; as seguintes, só o que
+   * mudou. O ponto de sincronização é gravado por último: uma falha no meio repete a mesma leitura.
+   */
+  async function googleCalendarSync(uid: string): Promise<{ connected: boolean }> {
+    const status = await deps.store.getConnection(uid, 'google-calendar')
+    if (!status) return { connected: false }
+    return tracked(uid, status, async () => {
+      const secret = (await deps.store.getSecret(uid, 'google-calendar')) ?? {}
+      const token = await googleToken(uid, status, secret)
+      const now = deps.now()
+      const full = !secret['syncToken'] || needsFullSync(secret['fullSyncAt'], now)
+      const changed =
+        (full ? null : await readGoogle(token, secret['syncToken'], secret)) ??
+        (await readGoogle(token, undefined, syncWindowAt(now)))
+      // Nulo só acontece com ponto de sincronização vencido, que a leitura completa não usa.
+      if (!changed) throw googleError.unavailable()
+      await deps.store.writeGoogleEvents(uid, status, changed)
+      await deps.store.updateConnection(
+        uid,
+        status,
+        changed.account ? { account: changed.account } : {},
+        {
+          syncToken: changed.syncToken,
+          ...(changed.replace
+            ? { fullSyncAt: now.toISOString(), from: changed.window.from, to: changed.window.to }
+            : {}),
+        },
+      )
+      return { connected: true }
+    })
+  }
+
+  /** Uma leitura com todas as páginas. Nula quando o Google recusa o ponto de sincronização (410). */
+  async function readGoogle(
+    token: string,
+    syncToken: string | undefined,
+    period: { from?: string; to?: string },
+  ) {
+    const window = { from: period.from ?? '', to: period.to ?? '' }
+    // Um evento pode mudar entre páginas: a última versão recebida vale.
+    const latest = new Map<string, GoogleEvent | null>()
+    let account: string | null = null
+    let pageToken: string | undefined
+    for (let count = 0; count < GOOGLE_PAGES_MAX; count += 1) {
+      const response = await googleFetch(googleEventsUrl({ window, syncToken, pageToken }), {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (response.status === 410 && syncToken) return null
+      if (response.status === 401) throw googleError.reauth()
+      if (isGoogleRateLimit(response.status, response.body)) throw googleError.limited()
+      if (!response.ok) throw googleError.unavailable()
+      const page = parseGooglePage(googleJson(response.body), window)
+      if (!page) throw googleError.unavailable()
+      account = page.account ?? account
+      for (const event of page.events) latest.set(event.id, event)
+      for (const id of page.removed) latest.set(id, null)
+      if (page.nextSyncToken) {
+        const entries = [...latest]
+        return {
+          account,
+          window,
+          syncToken: page.nextSyncToken,
+          replace: !syncToken,
+          events: entries.flatMap(([, event]) => (event ? [event] : [])),
+          removed: entries.flatMap(([id, event]) => (event ? [] : [id])),
+        }
+      }
+      if (!page.nextPageToken) break
+      pageToken = page.nextPageToken
+    }
+    throw googleError.unavailable()
+  }
+
+  /**
+   * Remove o status, os tokens e os dados copiados. Só o Google permite revogar daqui: a API do
+   * Spotify não oferece essa chamada.
+   */
   async function disconnect(uid: string, input: DisconnectIntegrationInput): Promise<void> {
+    if (input.provider === 'google-calendar') {
+      const secret = await deps.store.getSecret(uid, input.provider)
+      if (secret?.['refreshToken']) await revokeGoogle(secret['refreshToken'])
+      // Antes do status: se falhar, a conta continua conectada e dá para tentar de novo.
+      await deps.store.clearGoogleEvents(uid)
+      await deps.store.deleteConnection(uid, input.provider)
+      // Uma leitura em andamento pode ter gravado entre os dois passos. Agora ela não grava mais.
+      await deps.store.clearGoogleEvents(uid)
+      return
+    }
     await deps.store.deleteConnection(uid, input.provider)
     if (input.provider === 'spotify') forget(uid)
   }
@@ -866,6 +1126,7 @@ export function createIntegrationService(deps: IntegrationDeps) {
     spotifyRecent,
     spotifyControl,
     discogsSearch,
+    googleCalendarSync,
     disconnect,
   }
 }

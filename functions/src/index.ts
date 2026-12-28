@@ -26,6 +26,7 @@ export {
   sendCasaMenu,
 } from './endpoints/casa'
 export {
+  completeGoogleCalendarAuth,
   completeIntegrationAuth,
   connectListenBrainz,
   discogsSearch,
@@ -34,5 +35,7 @@ export {
   spotifyControl,
   spotifyPlayback,
   spotifyRecent,
+  startGoogleCalendarAuth,
   startIntegrationAuth,
+  syncGoogleCalendar,
 } from './endpoints/integrations'

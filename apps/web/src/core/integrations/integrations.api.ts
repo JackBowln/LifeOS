@@ -1,5 +1,5 @@
 import { httpsCallable } from 'firebase/functions'
-import { doc, getDoc } from 'firebase/firestore'
+import { doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore'
 import { FirebaseError } from 'firebase/app'
 import {
   DiscogsSearchSchema,
@@ -66,7 +66,11 @@ export async function startIntegrationAuth(
   const { url } = await call<
     { provider: IntegrationProvider; origin: string; access: 'read' | 'control' },
     { url: string }
-  >('startIntegrationAuth', { provider, origin: window.location.origin, access })
+  >(provider === 'google-calendar' ? 'startGoogleCalendarAuth' : 'startIntegrationAuth', {
+    provider,
+    origin: window.location.origin,
+    access,
+  })
   if (!url.startsWith('https://')) throw new IntegrationApiError(GENERIC)
   return url
 }
@@ -75,7 +79,10 @@ export async function startIntegrationAuth(
 export async function completeIntegrationAuth(
   input: CompleteIntegrationInput,
 ): Promise<IntegrationStatus> {
-  const data = await call<CompleteIntegrationInput, unknown>('completeIntegrationAuth', input)
+  const data = await call<CompleteIntegrationInput, unknown>(
+    input.provider === 'google-calendar' ? 'completeGoogleCalendarAuth' : 'completeIntegrationAuth',
+    input,
+  )
   const parsed = IntegrationStatusSchema.safeParse(data)
   if (!parsed.success) throw new IntegrationApiError(GENERIC)
   return parsed.data
@@ -120,6 +127,27 @@ export async function readIntegrationStatus(
   return parsed.success ? parsed.data : null
 }
 
+/** Acompanha o status de uma conexão. Falha de leitura vira "sem conexão": quem usa só deixa de mostrar. */
+export function subscribeIntegrationStatus(
+  uid: string,
+  provider: IntegrationProvider,
+  onStatus: (status: IntegrationStatus | null) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(getFirebase().db, 'users', uid, 'integrations', provider),
+    (snapshot) => {
+      const parsed = IntegrationStatusSchema.safeParse(snapshot.data())
+      onStatus(parsed.success ? parsed.data : null)
+    },
+    () => onStatus(null),
+  )
+}
+
+/** Pede ao backend que copie o que mudou no Google Calendar. Os eventos chegam pelo Firestore. */
+export async function syncGoogleCalendar(): Promise<void> {
+  await call<Record<string, never>, unknown>('syncGoogleCalendar', {})
+}
+
 /** Estado atual da reprodução no Spotify: tocando, pausada, última ouvida ou sem dados. */
 export async function spotifyPlayback(): Promise<SpotifyPlayback> {
   const data = await call<Record<string, never>, unknown>('spotifyPlayback', {})
@@ -158,7 +186,7 @@ export async function discogsSearch(barcode: string): Promise<DiscogsRelease[]> 
   return parsed.data.releases
 }
 
-/** Apaga o status e os tokens no backend. Não revoga no serviço externo. */
+/** Apaga no backend o status, os tokens e os dados copiados. Só o Google é revogado também no serviço. */
 export async function disconnectIntegration(input: DisconnectIntegrationInput): Promise<void> {
   await call<DisconnectIntegrationInput, unknown>('disconnectIntegration', input)
 }

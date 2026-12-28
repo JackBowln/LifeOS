@@ -3,6 +3,8 @@
  * do status de cada conexão. Sem credencial ou implementação, fica "aguardando configuração".
  */
 
+import { env } from '@/core/config/env'
+
 export type IntegrationState = 'disponivel' | 'aguardando-configuracao'
 
 export interface IntegrationEntry {
@@ -60,11 +62,12 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
   },
   {
     id: 'google-calendar',
-    label: 'Google Calendar',
+    label: 'Eventos no Calendário (Google Calendar)',
     phase: 3,
-    state: 'aguardando-configuracao',
-    requirement:
-      'Cliente OAuth no console do Google, escopos mínimos e consentimento. A sincronização ainda não foi implementada.',
+    state: env.googleCalendar ? 'disponivel' : 'aguardando-configuracao',
+    requirement: env.googleCalendar
+      ? ''
+      : 'Cliente OAuth criado no console do Google e guardado no servidor. Os passos estão em docs/INTEGRATIONS.md.',
   },
   {
     id: 'icloud',

@@ -17,6 +17,8 @@ import { REGION } from './callables'
 import {
   DISCOGS_CONSUMER_KEY,
   DISCOGS_CONSUMER_SECRET,
+  GOOGLE_CALENDAR_CLIENT_ID,
+  GOOGLE_CALENDAR_CLIENT_SECRET,
   SPOTIFY_CLIENT_ID,
   SPOTIFY_CLIENT_SECRET,
 } from '../infrastructure/integrations'
@@ -39,7 +41,7 @@ export const ALLOWED_APP_ORIGINS = [
   'https://life-os-c856a.firebaseapp.com',
 ] as const
 
-/** Todos os segredos de integração. Nenhum deploy destas funções sem eles criados no Secret Manager. */
+/** Segredos de Spotify e Discogs. Nenhum deploy destas funções sem eles criados no Secret Manager. */
 const INTEGRATION_SECRETS = [
   SPOTIFY_CLIENT_ID,
   SPOTIFY_CLIENT_SECRET,
@@ -70,12 +72,23 @@ const ERROR_MAP: Record<
   'integration.premium_required': 'failed-precondition',
 }
 
+/** Lidos só quando usados: cada função recebe apenas os segredos do serviço dela. */
 function config(): IntegrationConfig {
   return {
-    spotify: { clientId: SPOTIFY_CLIENT_ID.value(), clientSecret: SPOTIFY_CLIENT_SECRET.value() },
-    discogs: {
-      consumerKey: DISCOGS_CONSUMER_KEY.value(),
-      consumerSecret: DISCOGS_CONSUMER_SECRET.value(),
+    get spotify() {
+      return { clientId: SPOTIFY_CLIENT_ID.value(), clientSecret: SPOTIFY_CLIENT_SECRET.value() }
+    },
+    get discogs() {
+      return {
+        consumerKey: DISCOGS_CONSUMER_KEY.value(),
+        consumerSecret: DISCOGS_CONSUMER_SECRET.value(),
+      }
+    },
+    get google() {
+      return {
+        clientId: GOOGLE_CALENDAR_CLIENT_ID.value(),
+        clientSecret: GOOGLE_CALENDAR_CLIENT_SECRET.value(),
+      }
     },
   }
 }
@@ -128,16 +141,36 @@ async function run<T>(operation: string, work: () => Promise<T>): Promise<T> {
 
 const options = { region: REGION, secrets: INTEGRATION_SECRETS } as const
 
-export const startIntegrationAuth = onCall(options, (request) => {
+function start(request: CallableRequest<unknown>) {
   const uid = requireUid(request)
   const input = parseInput(StartIntegrationInputSchema, request.data)
   return run('startIntegrationAuth', () => service().start(uid, input))
-})
+}
 
-export const completeIntegrationAuth = onCall(options, (request) => {
+function complete(request: CallableRequest<unknown>) {
   const uid = requireUid(request)
   const input = parseInput(CompleteIntegrationInputSchema, request.data)
   return run('completeIntegrationAuth', () => service().complete(uid, input))
+}
+
+export const startIntegrationAuth = onCall(options, start)
+export const completeIntegrationAuth = onCall(options, complete)
+
+/**
+ * Google Calendar (ADR-142). Funções próprias porque um segredo que ainda não existe impede publicar
+ * toda função que o lista: juntas, a falta destes travaria Spotify e Discogs.
+ */
+const googleOptions = {
+  region: REGION,
+  secrets: [GOOGLE_CALENDAR_CLIENT_ID, GOOGLE_CALENDAR_CLIENT_SECRET],
+}
+
+export const startGoogleCalendarAuth = onCall(googleOptions, start)
+export const completeGoogleCalendarAuth = onCall(googleOptions, complete)
+
+export const syncGoogleCalendar = onCall(googleOptions, (request) => {
+  const uid = requireUid(request)
+  return run('syncGoogleCalendar', () => service().googleCalendarSync(uid))
 })
 
 /**
@@ -183,7 +216,7 @@ export const discogsSearch = onCall(options, (request) => {
   return run('discogsSearch', () => service().discogsSearch(uid, input.barcode))
 })
 
-/** Desconectar não usa segredo: só apaga o status e os tokens guardados. */
+/** Desconectar não usa segredo: apaga o que está guardado e, no Google, revoga com o próprio token. */
 export const disconnectIntegration = onCall(publicOptions, (request) => {
   const uid = requireUid(request)
   const input = parseInput(DisconnectIntegrationInputSchema, request.data)

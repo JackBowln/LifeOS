@@ -12,6 +12,7 @@ export const CONNECTION_LABEL: Record<ConnectionProvider, string> = {
   spotify: 'Spotify',
   listenbrainz: 'ListenBrainz',
   discogs: 'Discogs',
+  'google-calendar': 'Google Calendar',
 }
 
 export interface ConnectionProblem {

@@ -5,8 +5,13 @@ import {
   SPOTIFY_READ_SCOPES,
   type IntegrationStatus,
 } from '@lifeos/contracts'
+import { env } from '@/core/config/env'
 import { INTEGRATIONS, type IntegrationEntry } from '@/core/integrations/status'
-import { listenBrainzRecent, spotifyPlayback } from '@/core/integrations/integrations.api'
+import {
+  listenBrainzRecent,
+  spotifyPlayback,
+  syncGoogleCalendar,
+} from '@/core/integrations/integrations.api'
 import Button from '@/shared/ui/Button.vue'
 import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import ConnectionCard from './ConnectionCard.vue'
@@ -32,7 +37,8 @@ function hasControl(status: IntegrationStatus): boolean {
     <p class="text-sm text-muted-foreground">
       Suas contas em outros serviços. Nada é conectado sem a sua confirmação, e os tokens ficam só
       no servidor. O que elas trazem aparece em
-      <RouterLink to="/musica" class="underline underline-offset-4">Música</RouterLink>.
+      <RouterLink to="/musica" class="underline underline-offset-4">Música</RouterLink>, Coleções e
+      <RouterLink to="/calendario" class="underline underline-offset-4">Calendário</RouterLink>.
     </p>
 
     <ConnectionCard
@@ -77,6 +83,19 @@ function hasControl(status: IntegrationStatus): boolean {
       provider="discogs"
       description="Busca dados de discos pelo código de barras, em Coleções. Nada é lido da sua coleção no Discogs nem gravado lá."
     />
+
+    <ConnectionCard
+      v-if="env.googleCalendar"
+      provider="google-calendar"
+      description="Mostra no Calendário os eventos da sua agenda principal, só para você. Copia título e horário de um mês atrás até seis meses à frente, e nunca altera nada no Google."
+      :refresh="syncGoogleCalendar"
+    >
+      <template #note>
+        <p class="text-xs text-muted-foreground">
+          Desconectar apaga os eventos copiados e retira a permissão no Google.
+        </p>
+      </template>
+    </ConnectionCard>
   </section>
 
   <section aria-labelledby="integracoes" :class="sectionClass" class="space-y-4">

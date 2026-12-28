@@ -976,6 +976,12 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // Eventos copiados do Google Calendar (ADR-142). Só o servidor grava; só a própria pessoa lê.
+      match /googleEvents/{eventId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
+
       // Índice de espaços do usuário. Escrito somente pelo servidor.
       match /memberships/{workspaceId} {
         allow read: if signedIn() && request.auth.uid == uid;

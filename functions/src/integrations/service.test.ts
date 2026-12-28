@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { GOOGLE_CALENDAR_SCOPE, type GoogleEvent } from '@lifeos/contracts'
 import {
   createIntegrationService,
   IntegrationError,
@@ -12,13 +13,16 @@ const NOW = new Date('2026-12-17T10:00:00.000Z')
 const CONFIG = {
   spotify: { clientId: 'sp-client', clientSecret: 'sp-secret' },
   discogs: { consumerKey: 'dc-key', consumerSecret: 'dc-secret' },
+  google: { clientId: 'gg-client', clientSecret: 'gg-secret' },
 }
 
 function memoryStore() {
   const pending = new Map<string, PendingAuth>()
   const connections = new Map<string, { status: unknown; secret: Record<string, string> }>()
   const pauses = new Map<string, string>()
+  const googleEvents = new Map<string, GoogleEvent>()
   return {
+    googleEvents,
     pending,
     connections,
     pauses,
@@ -65,6 +69,21 @@ function memoryStore() {
       },
       async deleteConnection(uid: string, provider: string) {
         connections.delete(`${uid}:${provider}`)
+      },
+      async writeGoogleEvents(
+        uid: string,
+        current: { provider: string; connectedAt: string },
+        change: { events: GoogleEvent[]; removed: string[]; replace: boolean },
+      ) {
+        const found = connections.get(`${uid}:${current.provider}`)
+        const status = found?.status as { connectedAt: string } | undefined
+        if (status?.connectedAt !== current.connectedAt) return
+        if (change.replace) googleEvents.clear()
+        for (const event of change.events) googleEvents.set(event.id, event)
+        for (const id of change.removed) googleEvents.delete(id)
+      },
+      async clearGoogleEvents() {
+        googleEvents.clear()
       },
     },
   }
@@ -1091,5 +1110,179 @@ describe('última atualização e erro da conexão (ADR-088)', () => {
     seedSpotify(memory as ReturnType<typeof build>['memory'], { expiresAt: PAST })
     await service.spotifyPlayback('alice')
     expect(memory.connections.size).toBe(0)
+  })
+})
+
+describe('Google Calendar (LIFE-42)', () => {
+  const EVENTS = 'https://www.googleapis.com/calendar/v3/calendars/primary/events'
+  const TOKEN = 'https://oauth2.googleapis.com/token'
+  const REVOKE = 'https://oauth2.googleapis.com/revoke'
+  const timed = (id: string, day: string, extra: object = {}) => ({
+    id,
+    status: 'confirmed',
+    summary: `Evento ${id}`,
+    start: { dateTime: `${day}T10:00:00+01:00` },
+    end: { dateTime: `${day}T11:00:00+01:00` },
+    ...extra,
+  })
+  const page = (items: object[], rest: object = { nextSyncToken: 'sync-1' }) => ({
+    body: JSON.stringify({ summary: 'ana@example.com', items, ...rest }),
+  })
+  const token = (extra: object = {}) => ({
+    body: JSON.stringify({
+      access_token: 'AT',
+      refresh_token: 'RT',
+      expires_in: 3600,
+      scope: GOOGLE_CALENDAR_SCOPE,
+      ...extra,
+    }),
+  })
+
+  /** Conta conectada pelo fluxo real, com as rotas trocáveis durante o teste. */
+  async function connected(routes: Parameters<typeof fakeFetch>[0] = {}) {
+    const table: Parameters<typeof fakeFetch>[0] = {
+      [TOKEN]: token(),
+      [REVOKE]: { body: '' },
+      ...routes,
+    }
+    const clock = { now: NOW }
+    const built = build({ routes: table, now: () => clock.now })
+    await built.service.start('alice', {
+      provider: 'google-calendar',
+      origin: ORIGIN,
+      access: 'read',
+    })
+    await built.service.complete('alice', {
+      provider: 'google-calendar',
+      code: 'c',
+      state: 'state-abc',
+    })
+    const secret = () => built.memory.connections.get('alice:google-calendar')?.secret
+    const status = () => built.memory.connections.get('alice:google-calendar')?.status
+    const reads = () => built.http.calls.filter((call) => call.url.startsWith(EVENTS))
+    return { ...built, table, clock, secret, status, reads }
+  }
+
+  it('pede só o escopo de leitura das agendas próprias, com acesso contínuo', async () => {
+    const { service } = build()
+    const { url } = await service.start('alice', {
+      provider: 'google-calendar',
+      origin: ORIGIN,
+      access: 'read',
+    })
+    const query = new URL(url).searchParams
+    expect(query.get('scope')).toBe(GOOGLE_CALENDAR_SCOPE)
+    expect(query.get('access_type')).toBe('offline')
+    expect(query.get('redirect_uri')).toBe(`${ORIGIN}/integracoes/google-calendar/callback`)
+  })
+
+  it('permissão desmarcada no Google não conecta e devolve o acesso', async () => {
+    const attempt = connected({ [TOKEN]: token({ scope: 'openid' }) })
+    await expect(attempt).rejects.toMatchObject({ code: 'integration.scope_missing' })
+  })
+
+  it('primeira leitura traz o período; a seguinte, só o que mudou, sem repetir o período', async () => {
+    const { service, table, memory, reads, secret, status } = await connected({
+      [EVENTS]: page([timed('a', '2026-12-20'), timed('b', '2026-12-21')]),
+    })
+    await service.googleCalendarSync('alice')
+    expect([...memory.googleEvents.keys()]).toEqual(['a', 'b'])
+    expect(status()).toMatchObject({ account: 'ana@example.com' })
+    const first = new URL(reads()[0]!.url).searchParams
+    expect(first.get('timeMin')).toBe('2026-11-16T10:00:00.000Z')
+    expect(first.has('syncToken')).toBe(false)
+
+    table[EVENTS] = page([{ id: 'a', status: 'cancelled' }, timed('c', '2026-12-22')], {
+      nextSyncToken: 'sync-2',
+    })
+    await service.googleCalendarSync('alice')
+    expect([...memory.googleEvents.keys()]).toEqual(['b', 'c'])
+    const second = new URL(reads()[1]!.url).searchParams
+    expect(second.get('syncToken')).toBe('sync-1')
+    expect(second.has('timeMin') || second.has('timeMax')).toBe(false)
+    expect(secret()).toMatchObject({ syncToken: 'sync-2' })
+  })
+
+  it('segue as páginas até o fim antes de guardar o ponto de sincronização', async () => {
+    const { service, memory, reads } = await connected({
+      [`${EVENTS}?`]: page([timed('a', '2026-12-20')], { nextPageToken: 'p2' }),
+    })
+    // Sem fim: a leitura desiste e nada é gravado.
+    await expect(service.googleCalendarSync('alice')).rejects.toMatchObject({
+      code: 'integration.exchange_failed',
+    })
+    expect(new URL(reads()[1]!.url).searchParams.get('pageToken')).toBe('p2')
+    expect(reads()).toHaveLength(20)
+    expect(memory.googleEvents.size).toBe(0)
+  })
+
+  it('ponto de sincronização vencido (410) e período antigo releem tudo e apagam o que sobrou', async () => {
+    const { service, table, memory, reads, clock } = await connected({
+      [EVENTS]: page([timed('a', '2026-12-20')]),
+    })
+    await service.googleCalendarSync('alice')
+    // Só a chamada com syncToken é recusada; a rota mais específica vem primeiro.
+    const previous = table[EVENTS]!
+    delete table[EVENTS]
+    Object.assign(table, {
+      [reads()[0]!.url.split('&timeMin')[0] + '&syncToken']: { status: 410, ok: false, body: '{}' },
+      [EVENTS]: page([timed('b', '2026-12-21')]),
+    })
+    await service.googleCalendarSync('alice')
+    expect([...memory.googleEvents.keys()]).toEqual(['b'])
+
+    Object.assign(table, { [EVENTS]: previous })
+    clock.now = new Date(NOW.getTime() + 31 * 86_400_000)
+    await service.googleCalendarSync('alice')
+    expect([...memory.googleEvents.keys()]).toEqual(['a'])
+    expect(new URL(reads().at(-1)!.url).searchParams.get('timeMin')).toBe(
+      '2026-12-17T10:00:00.000Z',
+    )
+  })
+
+  it('renova o token vencido; acesso revogado pede nova conexão, falha do cliente não', async () => {
+    const { service, table, clock, secret, status } = await connected({ [EVENTS]: page([]) })
+    clock.now = new Date(NOW.getTime() + 2 * 3_600_000)
+    table[TOKEN] = { ok: false, status: 401, body: '{"error":"invalid_client"}' }
+    await expect(service.googleCalendarSync('alice')).rejects.toMatchObject({
+      code: 'integration.exchange_failed',
+    })
+    expect(status()).toMatchObject({ issue: null })
+
+    table[TOKEN] = { body: '{"access_token":"AT2","expires_in":3600}' }
+    await service.googleCalendarSync('alice')
+    expect(secret()).toMatchObject({ accessToken: 'AT2', refreshToken: 'RT' })
+
+    clock.now = new Date(NOW.getTime() + 5 * 3_600_000)
+    table[TOKEN] = { ok: false, status: 400, body: '{"error":"invalid_grant"}' }
+    await expect(service.googleCalendarSync('alice')).rejects.toMatchObject({
+      code: 'integration.reauth',
+    })
+    expect(status()).toMatchObject({ issue: 'reauth' })
+  })
+
+  it('limite de uso do Google vem como 403 e vira aviso de esperar', async () => {
+    const { service, status } = await connected({
+      [EVENTS]: { ok: false, status: 403, body: '{"reason":"rateLimitExceeded"}' },
+    })
+    await expect(service.googleCalendarSync('alice')).rejects.toMatchObject({
+      code: 'integration.rate_limited',
+    })
+    expect(status()).toMatchObject({ lastError: { code: 'rate_limited' } })
+  })
+
+  it('desconectar revoga no Google e apaga conexão, tokens e eventos, mesmo se a revogação falhar', async () => {
+    for (const revoked of [true, false]) {
+      const { service, memory, http } = await connected({
+        [EVENTS]: page([timed('a', '2026-12-20')]),
+        [REVOKE]: { ok: revoked, body: '' },
+      })
+      await service.googleCalendarSync('alice')
+      await service.disconnect('alice', { provider: 'google-calendar' })
+      expect(http.calls.find((call) => call.url === REVOKE)?.init.body).toBe('token=RT')
+      expect(memory.connections.size).toBe(0)
+      expect(memory.googleEvents.size).toBe(0)
+      expect(await service.googleCalendarSync('alice')).toEqual({ connected: false })
+    }
   })
 })

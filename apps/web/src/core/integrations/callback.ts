@@ -27,9 +27,9 @@ export function callbackInput(
     }
   }
   const candidate =
-    provider === 'spotify'
-      ? { provider, code: query['code'], state: query['state'] }
-      : { provider, oauthToken: query['oauth_token'], oauthVerifier: query['oauth_verifier'] }
+    provider === 'discogs'
+      ? { provider, oauthToken: query['oauth_token'], oauthVerifier: query['oauth_verifier'] }
+      : { provider, code: query['code'], state: query['state'] }
   const parsed = CompleteIntegrationInputSchema.safeParse(candidate)
   if (!parsed.success) {
     return { ok: false, message: 'O retorno do serviço veio incompleto. Tente conectar de novo.' }
