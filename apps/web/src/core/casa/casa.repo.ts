@@ -44,6 +44,7 @@ import {
   type SendMenuInput,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
+import { functionMessage } from '@/core/firebase/function-error'
 import { OFFLINE_MESSAGE } from '@/core/offline/errors'
 import { assertOnline, isOnline } from '@/core/offline/network'
 
@@ -164,7 +165,8 @@ async function callCasa<I, O>(name: string, input: I): Promise<O> {
     const result = await httpsCallable<I, O>(functions, name)(input)
     return result.data
   } catch (error) {
-    if (error instanceof FirebaseError && error.message) throw new CasaApiError(error.message)
+    if (error instanceof FirebaseError && error.message)
+      throw new CasaApiError(functionMessage(error))
     throw new CasaApiError('Não foi possível gravar agora. Tente novamente.')
   }
 }

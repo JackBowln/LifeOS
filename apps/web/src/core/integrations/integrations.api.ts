@@ -23,6 +23,7 @@ import {
   type SpotifyPlayback,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
+import { functionMessage } from '@/core/firebase/function-error'
 
 /** Erro exibível: mensagem já segura em PT-BR, sem tokens nem códigos. */
 export class IntegrationApiError extends Error {
@@ -36,12 +37,17 @@ const GENERIC = 'Não foi possível concluir agora. Tente novamente.'
 
 function messageFor(error: unknown): string {
   if (error instanceof FirebaseError) {
-    if (error.code === 'functions/unavailable' || error.code === 'functions/deadline-exceeded') {
+    // Com detalhes, a função respondeu: quem falhou foi o serviço externo, e a mensagem dela diz isso.
+    const answered = (error as { details?: unknown }).details !== undefined
+    if (
+      !answered &&
+      (error.code === 'functions/unavailable' || error.code === 'functions/deadline-exceeded')
+    ) {
       return 'Sem conexão. Verifique a internet e tente de novo.'
     }
     if (error.code === 'functions/unauthenticated') return 'Sua sessão expirou. Entre novamente.'
     if (error.code === 'functions/internal') return GENERIC
-    if (error.message) return error.message
+    if (error.message) return functionMessage(error)
   }
   return GENERIC
 }

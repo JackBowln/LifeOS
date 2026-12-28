@@ -2,6 +2,7 @@ import { httpsCallable } from 'firebase/functions'
 import { FirebaseError } from 'firebase/app'
 import type { InvitableRole } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
+import { functionMessage } from '@/core/firebase/function-error'
 
 /** Erro exibível: a mensagem já vem em PT-BR do servidor ou é uma mensagem genérica segura. */
 export class SpaceApiError extends Error {
@@ -23,7 +24,7 @@ function messageFor(error: unknown): string {
     if (error.code === 'functions/internal')
       return 'Não foi possível concluir agora. Tente novamente.'
     if (error.code === 'functions/unauthenticated') return 'Sua sessão expirou. Entre novamente.'
-    if (error.message) return error.message
+    if (error.message) return functionMessage(error)
   }
   return 'Não foi possível concluir agora. Tente novamente.'
 }
