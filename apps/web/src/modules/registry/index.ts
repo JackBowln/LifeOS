@@ -25,6 +25,7 @@ import {
   Wallet,
   Zap,
 } from 'lucide-vue-next'
+import { env } from '@/core/config/env'
 import type { ModuleHue } from '@/shared/ui/ModuleIcon.vue'
 
 /**
@@ -147,6 +148,10 @@ export const MODULES: readonly ModuleDefinition[] = [
     hue: 'teal',
     group: 'principal',
     phase: 3,
+    // Sem a chave do serviço de mapas não dá para achar nenhum endereço (ADR-144).
+    ...(env.maps && {
+      loader: () => import('@/modules/locations/LocationsPage.vue').then((m) => m.default),
+    }),
   },
   {
     id: 'collections',

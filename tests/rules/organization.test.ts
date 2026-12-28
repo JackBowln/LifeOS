@@ -1595,6 +1595,49 @@ describe('viagens do espaço (LIFE-39)', () => {
   })
 })
 
+describe('locais do espaço (LIFE-44)', () => {
+  const at = (uid: string, id: string) =>
+    doc(env.authenticatedContext(uid).firestore(), `workspaces/ws1/places/${id}`)
+  const place = (id: string, by: string, overrides: Record<string, unknown> = {}) => ({
+    ...control('ws1', id, by),
+    name: 'Casa',
+    address: 'Rua de Exemplo 1, Porto, Portugal',
+    lat: 41.15,
+    lng: -8,
+    ...overrides,
+  })
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'workspaces/ws1/places/p1'), place('p1', 'alice'))
+    })
+  })
+
+  it('membros leem; quem edita grava; leitor e quem é de fora não; ninguém apaga', async () => {
+    await assertSucceeds(getDoc(at('carol', 'p1')))
+    await assertFails(getDoc(at('mallory', 'p1')))
+    await assertSucceeds(setDoc(at('bob', 'n1'), place('n1', 'bob')))
+    await assertSucceeds(
+      setDoc(at('bob', 'p1'), place('p1', 'alice', { version: 1, updatedBy: 'bob' })),
+    )
+    for (const uid of ['carol', 'mallory'])
+      await assertFails(setDoc(at(uid, 'n2'), place('n2', uid)))
+    await assertFails(deleteDoc(at('alice', 'p1')))
+  })
+
+  it('recusa local inválido', async () => {
+    for (const change of [
+      { name: '' },
+      { address: '' },
+      { lat: 91 },
+      { lng: '-8' },
+      { extra: true },
+      { version: 1 },
+    ])
+      await assertFails(setDoc(at('alice', 'n1'), place('n1', 'alice', change)))
+  })
+})
+
 describe('mapas mentais do espaço (LIFE-40)', () => {
   const at = (uid: string, id: string) =>
     doc(env.authenticatedContext(uid).firestore(), `workspaces/ws1/mindMaps/${id}`)

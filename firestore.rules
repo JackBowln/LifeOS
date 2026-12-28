@@ -265,6 +265,18 @@ service cloud.firestore {
         && d.note is string && d.note.size() <= 200;
     }
 
+    // Local com o endereço e o ponto devolvidos pelo serviço de mapas (ADR-144).
+    function validPlace(ws, placeId) {
+      let d = request.resource.data;
+      let fields = ['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'name', 'address', 'lat', 'lng', 'searchKey', 'deletedAt'];
+      return commonOk(ws, placeId)
+        && d.keys().hasOnly(fields) && d.keys().hasAll(fields)
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.address is string && d.address.size() >= 1 && d.address.size() <= 300
+        && d.lat is number && d.lat >= -90 && d.lat <= 90
+        && d.lng is number && d.lng >= -180 && d.lng <= 180;
+    }
+
     // Viagem e item do roteiro (ADR-127).
     function validCost(value) {
       return value == null || (value is int && value >= 1 && value <= 100000000000);
@@ -1308,6 +1320,22 @@ service cloud.firestore {
           && request.resource.data.deletedAt == null;
         allow update: if canWrite(workspaceId) && validTripItem(workspaceId, itemId)
           && request.resource.data.tripId == resource.data.tripId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      match /places/{placeId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validPlace(workspaceId, placeId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if canWrite(workspaceId) && validPlace(workspaceId, placeId)
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedBy == request.auth.uid

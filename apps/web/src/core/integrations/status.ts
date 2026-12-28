@@ -17,6 +17,9 @@ export interface IntegrationEntry {
   requirement: string
 }
 
+const MAPS_REQUIREMENT =
+  'Chave do openrouteservice guardada no servidor. Os passos estão em docs/INTEGRATIONS.md.'
+
 export const INTEGRATIONS: readonly IntegrationEntry[] = [
   {
     id: 'ics',
@@ -82,16 +85,15 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     id: 'mapas',
     label: 'Mapas e locais',
     phase: 3,
-    state: 'aguardando-configuracao',
-    requirement: 'Provedor de mapas escolhido por você, com atribuição. Ainda não implementado.',
+    state: env.maps ? 'disponivel' : 'aguardando-configuracao',
+    requirement: env.maps ? '' : MAPS_REQUIREMENT,
   },
   {
     id: 'eta',
     label: 'Rotas e tempo de deslocamento',
     phase: 3,
-    state: 'aguardando-configuracao',
-    requirement:
-      'Provedor de roteamento escolhido por você (pode ter custo). Só mostra tempo quando o provedor responder.',
+    state: env.maps ? 'disponivel' : 'aguardando-configuracao',
+    requirement: env.maps ? '' : MAPS_REQUIREMENT,
   },
   {
     id: 'email',

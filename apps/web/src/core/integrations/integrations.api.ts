@@ -5,8 +5,10 @@ import {
   DiscogsSearchSchema,
   IntegrationStatusSchema,
   ListenBrainzRecentSchema,
+  SearchPlacesSchema,
   SpotifyPlaybackSchema,
   SpotifyRecentSchema,
+  TravelTimeSchema,
   type SpotifyRecent,
   type CompleteIntegrationInput,
   type ConnectICloudInput,
@@ -18,9 +20,12 @@ import {
   type IntegrationStatus,
   type ListenBrainzRecent,
   type ListenBrainzRecentInput,
+  type PlaceMatch,
   type SpotifyAction,
   type SpotifyControlInput,
   type SpotifyPlayback,
+  type TravelRoute,
+  type TravelTimeInput,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
 import { functionMessage } from '@/core/firebase/function-error'
@@ -201,6 +206,20 @@ export async function discogsSearch(barcode: string): Promise<DiscogsRelease[]> 
   const parsed = DiscogsSearchSchema.safeParse(data)
   if (!parsed.success) throw new IntegrationApiError(GENERIC)
   return parsed.data.releases
+}
+
+/** Endereços que combinam com o texto, pelo openrouteservice (ADR-144). Só o texto é enviado. */
+export async function searchPlaces(text: string): Promise<PlaceMatch[]> {
+  const parsed = SearchPlacesSchema.safeParse(await call('searchPlaces', { text }))
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data.matches
+}
+
+/** Tempo e distância entre dois pontos; nulo quando não há rota. Falha do serviço vira erro. */
+export async function travelTime(input: TravelTimeInput): Promise<TravelRoute | null> {
+  const parsed = TravelTimeSchema.safeParse(await call('travelTime', input))
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data.route
 }
 
 /** Apaga no backend o status, os tokens e os dados copiados. Só o Google é revogado também no serviço. */

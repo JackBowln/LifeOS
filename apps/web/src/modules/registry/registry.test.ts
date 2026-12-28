@@ -17,7 +17,10 @@ describe('registro de módulos', () => {
   })
 
   it('marca como disponível apenas o que tem página real (Fases 0 a 3, parte da 4 e hábitos, foco, carreira, prática, música e finanças da 6 e da 5)', () => {
-    const available = MODULES.filter(isAvailable).map((m) => m.id)
+    // Locais fica de fora: depende da configuração de quem publica.
+    const available = MODULES.filter(isAvailable)
+      .map((m) => m.id)
+      .filter((id) => id !== 'locations')
     expect(available.sort()).toEqual([
       'automations',
       'calendar',

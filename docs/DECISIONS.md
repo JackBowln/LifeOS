@@ -1415,3 +1415,17 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Desconectar** apaga a senha e os eventos. Não há como revogar daqui: a tela explica que isso é feito em account.apple.com.
 - **Desligado até configurar:** sem `VITE_ICLOUD_CALENDAR=true`, a conexão não aparece. Trocar ou perder a chave obriga cada pessoa a conectar de novo.
 - **Limites:** nunca testado com uma conta real; contas da China usam outro endereço e não funcionam; uma mudança em "este e os próximos" dentro da mesma série só vale para a ocorrência alterada.
+
+## ADR-144 — Locais, mapas e tempo de deslocamento pelo openrouteservice
+
+- **Provedor escolhido pelo dono:** openrouteservice (HeiGIT), no plano gratuito, para achar endereços e calcular rotas. O mapa é o do OpenStreetMap, desenhado com Leaflet (BSD-2), carregado só quando alguém o abre. O endereço da API é `api.heigit.org`; o antigo, `api.openrouteservice.org`, foi desligado em novembro de 2026.
+- **A chave fica no servidor.** `searchPlaces` e `travelTime` são funções próprias, porque um segredo que não existe impede publicar toda função que o lista.
+- **O tempo só aparece quando o serviço responde.** Falha, limite atingido ou resposta incompleta viram aviso, nunca zero nem estimativa própria. "Sem rota" é uma resposta e aparece como tal. Mudar um local ou o modo apaga o tempo anterior.
+- **Uma consulta por trecho**, e não uma rota com todas as paradas: um ponto sem acesso tira só o tempo daquele trecho.
+- **Locais são do espaço ativo** (`workspaces/{id}/places`), com nome, endereço e ponto. O endereço é sempre um resultado escolhido pela pessoa.
+- **No roteiro de viagem** nada é gravado: o texto do local, junto do destino, é procurado ao abrir "Mapa e tempos". Vale o primeiro resultado, e a tela mostra o endereço achado para conferência. Só dias com data têm trajeto.
+- **Atribuição** com o texto dos termos do openrouteservice junto dos resultados, e a do OpenStreetMap dentro do mapa. Os resultados do openrouteservice têm licença CC BY-SA 4.0.
+- **Privacidade:** saem só o texto do endereço e as coordenadas. Nada é pedido ao OpenStreetMap antes de a pessoa abrir o mapa.
+- **Desligado até configurar:** sem `VITE_MAPS=true`, a página de Locais segue como "ainda não disponível" e Viagens não muda.
+- **Limites:** sem trânsito, transporte público, localização atual nem mapa sem internet. A cota é do projeto inteiro, sem limite por pessoa. Local excluído só volta pelo Desfazer. Nunca testado com uma chave real.
+- **Publicação:** regras do Firestore, funções e só então o site.

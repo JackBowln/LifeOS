@@ -53,6 +53,7 @@ export type OrgName =
   | 'scheduleEntries'
   | 'trips'
   | 'tripItems'
+  | 'places'
   | 'mindMaps'
   | 'recordLinks'
 

@@ -35,7 +35,7 @@ describe('favoritas (ADR-133)', () => {
 
   it('o padrão existe, e módulo desconhecido ou em breve fica de fora', () => {
     expect(idsOf(favoriteModules(DEFAULT_FAVORITES))).toEqual(DEFAULT_FAVORITES)
-    expect(idsOf(favoriteModules(['locations', 'assistant', 'antigo', 'casa']))).toEqual(['casa'])
+    expect(idsOf(favoriteModules(['assistant', 'antigo', 'casa']))).toEqual(['casa'])
     expect(idsOf(favoriteModules(['antigo']))).toEqual(DEFAULT_FAVORITES)
     expect(favoriteModules([])).toEqual([])
   })

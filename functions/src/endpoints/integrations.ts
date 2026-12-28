@@ -10,10 +10,12 @@ import {
   DisconnectIntegrationInputSchema,
   DiscogsSearchInputSchema,
   ListenBrainzRecentInputSchema,
+  SearchPlacesInputSchema,
   SpotifyControlInputSchema,
   SpotifyRecentInputSchema,
   StartIntegrationInputSchema,
   SyncICloudInputSchema,
+  TravelTimeInputSchema,
 } from '@lifeos/contracts'
 import { REGION } from './callables'
 import {
@@ -22,6 +24,7 @@ import {
   GOOGLE_CALENDAR_CLIENT_ID,
   GOOGLE_CALENDAR_CLIENT_SECRET,
   ICLOUD_CREDENTIAL_KEY,
+  OPENROUTESERVICE_API_KEY,
   SPOTIFY_CLIENT_ID,
   SPOTIFY_CLIENT_SECRET,
 } from '../infrastructure/integrations'
@@ -31,6 +34,7 @@ import {
   openCredential,
   sealCredential,
 } from '../infrastructure/credential-cipher'
+import { createOpenRouteService } from '../integrations/openrouteservice'
 import { newOAuthNonce } from '../integrations/providers'
 import {
   createIntegrationService,
@@ -242,6 +246,25 @@ export const discogsSearch = onCall(options, (request) => {
   const uid = requireUid(request)
   const input = parseInput(DiscogsSearchInputSchema, request.data)
   return run('discogsSearch', () => service().discogsSearch(uid, input.barcode))
+})
+
+/** Endereços e tempo de deslocamento (ADR-144). Funções próprias: o segredo é só delas. */
+const mapsOptions = { region: REGION, secrets: [OPENROUTESERVICE_API_KEY] }
+const maps = createOpenRouteService({
+  fetch: (url, init) => fetch(url, init),
+  key: () => OPENROUTESERVICE_API_KEY.value(),
+})
+
+export const searchPlaces = onCall(mapsOptions, (request) => {
+  requireUid(request)
+  const { text } = parseInput(SearchPlacesInputSchema, request.data)
+  return run('searchPlaces', async () => ({ matches: await maps.searchPlaces(text) }))
+})
+
+export const travelTime = onCall(mapsOptions, (request) => {
+  requireUid(request)
+  const input = parseInput(TravelTimeInputSchema, request.data)
+  return run('travelTime', async () => ({ route: await maps.travelTime(input) }))
 })
 
 /** Desconectar não usa segredo: apaga o que está guardado e, no Google, revoga com o próprio token. */

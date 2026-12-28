@@ -7,9 +7,10 @@ import {
   limitUsage,
   parseAmountToCents,
 } from '@/core/finance/finance.logic'
+import { env } from '@/core/config/env'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import RecordLinks from '@/core/links/RecordLinks.vue'
-import { itineraryOf, plannedCents } from '@/core/travel/travel.logic'
+import { itineraryOf, plannedCents, type ItineraryDay } from '@/core/travel/travel.logic'
 import { useTravelStore } from '@/core/travel/travel.store'
 import { useToastStore } from '@/core/ui/toast.store'
 import { useDraftSheet } from '@/core/ui/useSheet'
@@ -19,6 +20,7 @@ import FormSheet from '@/shared/ui/FormSheet.vue'
 import LimitList from '@/shared/ui/LimitList.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { emptyClass, ruledListClass } from '@/shared/ui/section.variants'
+import DayRoute from './DayRoute.vue'
 
 /** Roteiro por dia e custos previstos de uma viagem (ADR-127). */
 const props = defineProps<{ trip: Trip; canWrite: boolean }>()
@@ -30,6 +32,10 @@ const uid = useId()
 const money = (cents: number) => formatMoney(cents, props.trip.currency, preferences.prefs.locale)
 
 const days = computed(() => itineraryOf(props.trip, store.items))
+/** Só dia com data: sem ela, a ordem dos itens não diz nada sobre o trajeto. */
+const hasRoute = (day: ItineraryDay) =>
+  env.maps && day.date !== null && day.items.some((item) => item.place.trim())
+const routeDay = ref<string | null>(null)
 const planned = computed(() => plannedCents(props.trip.id, store.items))
 const budgetRows = computed(() => {
   const limit = props.trip.budgetCents
@@ -137,7 +143,19 @@ async function remove(item: TripItem): Promise<void> {
       </div>
       <p v-if="days.length === 0" :class="emptyClass">Nada no roteiro ainda.</p>
       <div v-for="day in days" :key="day.date ?? 'sem-dia'" class="space-y-1">
-        <h5 class="text-sm font-medium">{{ day.label }}</h5>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h5 class="text-sm font-medium">{{ day.label }}</h5>
+          <Button
+            v-if="hasRoute(day)"
+            variant="ghost"
+            size="sm"
+            :aria-expanded="routeDay === day.date"
+            :aria-label="`Mapa e tempos de ${day.label}`"
+            @click="routeDay = routeDay === day.date ? null : day.date"
+          >
+            {{ routeDay === day.date ? 'Fechar mapa' : 'Mapa e tempos' }}
+          </Button>
+        </div>
         <ul :aria-label="day.label" :class="ruledListClass" class="text-sm">
           <li
             v-for="item in day.items"
@@ -178,6 +196,11 @@ async function remove(item: TripItem): Promise<void> {
             </div>
           </li>
         </ul>
+        <DayRoute
+          v-if="hasRoute(day) && routeDay === day.date"
+          :items="day.items"
+          :destination="trip.destination"
+        />
       </div>
     </section>
 

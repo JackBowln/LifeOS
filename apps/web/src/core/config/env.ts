@@ -19,6 +19,8 @@ const EnvSchema = z.object({
   VITE_GOOGLE_CALENDAR: z.enum(['true', 'false']).optional(),
   // Mesmo caso, com a chave que cifra as senhas de app (ADR-143).
   VITE_ICLOUD_CALENDAR: z.enum(['true', 'false']).optional(),
+  // Mesmo caso, com a chave do openrouteservice (ADR-144).
+  VITE_MAPS: z.enum(['true', 'false']).optional(),
 })
 
 const parsed = EnvSchema.safeParse(import.meta.env)
@@ -42,6 +44,7 @@ export const env = {
   icloudCalendar: values.VITE_ICLOUD_CALENDAR
     ? values.VITE_ICLOUD_CALENDAR === 'true'
     : values.VITE_USE_FIREBASE_EMULATORS,
+  maps: values.VITE_MAPS ? values.VITE_MAPS === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
 } as const
 
 export type AppEnv = typeof env

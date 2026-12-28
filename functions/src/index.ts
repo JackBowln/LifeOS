@@ -32,6 +32,7 @@ export {
   discogsSearch,
   disconnectIntegration,
   listenBrainzRecent,
+  searchPlaces,
   spotifyControl,
   spotifyPlayback,
   spotifyRecent,
@@ -40,4 +41,5 @@ export {
   syncGoogleCalendar,
   connectICloud,
   syncICloudCalendar,
+  travelTime,
 } from './endpoints/integrations'

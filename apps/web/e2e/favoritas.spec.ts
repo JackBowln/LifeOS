@@ -110,7 +110,7 @@ test('editor pelo teclado em Mais: ordena, tira, põe e continua depois de recar
   await expect(editor(page).getByRole('checkbox', { name: 'Casa' })).toBeChecked()
 
   // Em breve não pode ser favorita; ao chegar a oito, as outras ficam bloqueadas.
-  await expect(editor(page).getByRole('checkbox', { name: /Locais|Assistente/ })).toHaveCount(0)
+  await expect(editor(page).getByRole('checkbox', { name: /Assistente/ })).toHaveCount(0)
   for (const nome of ['Projetos', 'Finanças', 'Viagens'])
     await editor(page).getByRole('checkbox', { name: nome }).check()
   await expect(editor(page).getByRole('checkbox', { name: 'Hoje' })).toBeDisabled()
