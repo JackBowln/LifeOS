@@ -27,16 +27,22 @@ export {
 } from './endpoints/casa'
 export { sendDailyDigests, sendInviteEmail } from './endpoints/emails'
 export {
+  completeGitHubAuth,
   completeGoogleCalendarAuth,
   completeIntegrationAuth,
   connectListenBrainz,
   discogsSearch,
+  disconnectGitHub,
   disconnectIntegration,
+  githubOverview,
+  githubRepositories,
   listenBrainzRecent,
+  saveGitHubRepositories,
   searchPlaces,
   spotifyControl,
   spotifyPlayback,
   spotifyRecent,
+  startGitHubAuth,
   startGoogleCalendarAuth,
   startIntegrationAuth,
   syncGoogleCalendar,

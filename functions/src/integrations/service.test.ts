@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { GOOGLE_CALENDAR_SCOPE, type CalendarEvent } from '@lifeos/contracts'
 import {
@@ -21,6 +21,11 @@ const CONFIG = {
   discogs: { consumerKey: 'dc-key', consumerSecret: 'dc-secret' },
   google: { clientId: 'gg-client', clientSecret: 'gg-secret' },
   icloud: { credentialKey: randomBytes(32).toString('base64') },
+  github: {
+    clientId: 'gh-client',
+    clientSecret: 'gh-secret',
+    credentialKey: randomBytes(32).toString('base64'),
+  },
 }
 
 function memoryStore() {
@@ -1413,5 +1418,249 @@ describe('iCloud: leitura de eventos (ADR-143)', () => {
     await service.disconnect('alice', { provider: 'icloud' })
     expect(memory.connections.size + memory.copiedEvents.size).toBe(0)
     expect(await service.icloudSync('alice', 'UTC')).toEqual({ connected: false })
+  })
+})
+
+describe('GitHub: issues e PRs, só leitura (ADR-146)', () => {
+  const AUTH = 'https://github.com/login/oauth/access_token'
+  const API = 'https://api.github.com'
+  type Reply = { status?: number; body?: unknown; headers?: Record<string, string> }
+
+  const item = (number: number, extra: object = {}) => ({
+    number,
+    title: `Item ${number}`,
+    html_url: `https://github.com/ana/app/issues/${number}`,
+    updated_at: `2026-12-0${number}T10:00:00Z`,
+    user: { login: 'ana' },
+    ...extra,
+  })
+
+  /** Respostas por endereço, trocáveis durante o teste. */
+  function setup(first: Record<string, Reply | (() => Reply)> = {}) {
+    const replies: Record<string, Reply | (() => Reply)> = {
+      [AUTH]: {
+        body: { access_token: 'gh-1', refresh_token: 'rt-1', expires_in: 28800, scope: 'repo' },
+      },
+      [`${API}/user/repos`]: { body: [] },
+      [`${API}/user`]: { body: { login: 'ana' } },
+      [`${API}/applications/gh-client/grant`]: { status: 204 },
+      ...first,
+    }
+    const calls: { url: string; method: string; headers: Record<string, string>; body?: string }[] =
+      []
+    let clock = NOW
+    const built = build({
+      now: () => clock,
+      fetch: async (url, init) => {
+        calls.push({ url, ...init })
+        const key = Object.keys(replies).find((prefix) => url.startsWith(prefix))
+        if (!key) throw new Error(`rota inesperada: ${url}`)
+        const route = replies[key]!
+        const { status = 200, body, headers = {} } = typeof route === 'function' ? route() : route
+        return {
+          ok: status < 400,
+          status,
+          headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+          text: async () => (body === undefined ? '' : JSON.stringify(body)),
+        }
+      },
+    })
+    const stored = () => built.memory.connections.get('alice:github')
+    return {
+      ...built,
+      calls,
+      replies,
+      stored,
+      later: (hours: number) => (clock = new Date(NOW.getTime() + hours * 3_600_000)),
+      connect: async (repositories: string[] = []) => {
+        await built.service.start('alice', { provider: 'github', origin: ORIGIN })
+        const status = await built.service.complete('alice', {
+          provider: 'github',
+          code: 'c1',
+          state: 'state-abc',
+        })
+        if (repositories.length) await built.service.saveGitHubRepositories('alice', repositories)
+        return status
+      },
+    }
+  }
+
+  it('conecta com PKCE e guarda os tokens só cifrados', async () => {
+    const { service, connect, calls, stored } = setup()
+    const { url } = await service.start('alice', { provider: 'github', origin: ORIGIN })
+    const query = new URL(url).searchParams
+    expect(query.get('scope')).toBe('repo')
+    expect(query.get('code_challenge_method')).toBe('S256')
+    expect(query.get('redirect_uri')).toBe(`${ORIGIN}/integracoes/github/callback`)
+
+    expect(await connect()).toMatchObject({ provider: 'github', account: 'ana', scopes: ['repo'] })
+    const verifier = new URLSearchParams(calls[0]!.body).get('code_verifier')!
+    expect(createHash('sha256').update(verifier).digest('base64url')).toBe(
+      query.get('code_challenge'),
+    )
+    expect(JSON.stringify(stored())).not.toMatch(/gh-1|rt-1/)
+  })
+
+  it('sem a permissão, ou sem ler a conta, não grava nada e devolve o acesso', async () => {
+    for (const first of [
+      { [AUTH]: { body: { access_token: 'gh-1', scope: '' } } },
+      { [`${API}/user`]: { status: 500 } },
+    ]) {
+      const { connect, calls, stored } = setup(first)
+      await expect(connect()).rejects.toBeInstanceOf(IntegrationError)
+      expect(calls.at(-1)).toMatchObject({ method: 'DELETE' })
+      expect(stored()).toBeUndefined()
+    }
+  })
+
+  it('sem chave de cifra válida, nem começa', async () => {
+    const { service } = build({
+      config: () => ({ ...CONFIG, github: { ...CONFIG.github, credentialKey: 'curta' } }),
+    })
+    await expect(
+      service.start('alice', { provider: 'github', origin: ORIGIN }),
+    ).rejects.toMatchObject({ code: 'integration.not_configured' })
+  })
+
+  it('separa issues de PRs, junta os repositórios e só faz GET na API de dados', async () => {
+    const { service, connect, calls } = setup({
+      [`${API}/repos/ana/app/`]: {
+        body: [item(3, { pull_request: { url: 'x' }, draft: true }), item(1), { lixo: true }],
+      },
+      [`${API}/repos/ana/site/`]: { body: [item(2, { user: null })] },
+    })
+    await connect(['ana/app', 'ana/site'])
+    const before = calls.length
+    await service.githubRepositories('alice')
+    const overview = await service.githubOverview('alice')
+    expect(
+      overview.items.map(({ kind, repository, number, draft, author }) => ({
+        kind,
+        repository,
+        number,
+        draft,
+        author,
+      })),
+    ).toEqual([
+      { kind: 'pull', repository: 'ana/app', number: 3, draft: true, author: 'ana' },
+      { kind: 'issue', repository: 'ana/site', number: 2, draft: false, author: null },
+      { kind: 'issue', repository: 'ana/app', number: 1, draft: false, author: 'ana' },
+    ])
+    expect(calls.length).toBeGreaterThan(before)
+    expect(calls.slice(before).every(({ method }) => method === 'GET')).toBe(true)
+  })
+
+  it('sem conexão ou sem repositório escolhido, não chama o GitHub', async () => {
+    const { service, connect, calls } = setup()
+    expect(await service.githubOverview('alice')).toMatchObject({ connected: false })
+    await connect()
+    const before = calls.length
+    expect(await service.githubOverview('alice')).toMatchObject({ connected: true, items: [] })
+    expect(calls).toHaveLength(before)
+  })
+
+  it('segue as páginas até o limite e avisa quando sobra', async () => {
+    const page = Array.from({ length: 100 }, () => item(1))
+    const { service, connect, calls } = setup({ [`${API}/repos/ana/app/`]: { body: page } })
+    await connect(['ana/app'])
+    const overview = await service.githubOverview('alice')
+    expect(overview.items).toHaveLength(300)
+    expect(overview.partial).toEqual(['ana/app'])
+    expect(calls.at(-1)!.url).toContain('page=3')
+  })
+
+  it('repositório negado não derruba os outros; limite de uso, sim', async () => {
+    const { service, connect, replies } = setup({
+      [`${API}/repos/ana/app/`]: { body: [item(1)] },
+      [`${API}/repos/org/fechado/`]: { status: 403, headers: { 'x-ratelimit-remaining': '41' } },
+    })
+    await connect(['ana/app', 'org/fechado'])
+    expect(await service.githubOverview('alice')).toMatchObject({
+      items: [{ number: 1 }],
+      denied: ['org/fechado'],
+    })
+    replies[`${API}/repos/org/fechado/`] = {
+      status: 403,
+      headers: { 'x-ratelimit-remaining': '0' },
+    }
+    await expect(service.githubOverview('alice')).rejects.toMatchObject({
+      code: 'integration.rate_limited',
+    })
+  })
+
+  it('renova o token vencido uma vez só, mesmo com duas telas, e guarda o novo', async () => {
+    const { service, connect, calls, replies, later } = setup({
+      [`${API}/repos/ana/app/`]: { body: [item(1)] },
+    })
+    await connect(['ana/app'])
+    replies[AUTH] = { body: { access_token: 'gh-2', refresh_token: 'rt-2', expires_in: 28800 } }
+    later(9)
+    calls.length = 0
+    await Promise.all([service.githubOverview('alice'), service.githubOverview('alice')])
+    const renewals = () => calls.filter(({ url }) => url === AUTH)
+    expect(renewals()).toHaveLength(1)
+    expect(calls.at(-1)!.headers['Authorization']).toBe('Bearer gh-2')
+    later(18)
+    await service.githubOverview('alice')
+    expect(new URLSearchParams(renewals().at(-1)!.body).get('refresh_token')).toBe('rt-2')
+  })
+
+  it('renovação recusada, que vem com 200, pede nova conexão; GitHub fora do ar, não', async () => {
+    const { service, connect, calls, replies, stored, later } = setup()
+    await connect(['ana/app'])
+    later(9)
+    replies[AUTH] = { status: 503, body: {} }
+    await expect(service.githubOverview('alice')).rejects.toMatchObject({
+      code: 'integration.exchange_failed',
+    })
+    expect(stored()?.status).toMatchObject({ issue: null })
+    replies[AUTH] = { body: { error: 'bad_refresh_token' } }
+    await expect(service.githubOverview('alice')).rejects.toMatchObject({
+      code: 'integration.reauth',
+    })
+    expect(stored()?.status).toMatchObject({ issue: 'reauth' })
+    const before = calls.length
+    await expect(service.githubOverview('alice')).rejects.toMatchObject({
+      code: 'integration.reauth',
+    })
+    expect(calls).toHaveLength(before)
+  })
+
+  it('token sem renovação não expira', async () => {
+    const { service, connect, calls, later } = setup({
+      [AUTH]: { body: { access_token: 'gh-1', scope: 'repo' } },
+      [`${API}/repos/ana/app/`]: { body: [] },
+    })
+    await connect(['ana/app'])
+    later(24 * 30)
+    await service.githubOverview('alice')
+    expect(calls.filter(({ url }) => url === AUTH)).toHaveLength(1)
+  })
+
+  it('reconectar a mesma conta mantém a escolha; outra conta começa do zero', async () => {
+    const { service, connect, replies } = setup({ [`${API}/repos/`]: { body: [] } })
+    await connect(['ana/app'])
+    await connect()
+    expect((await service.githubOverview('alice')).repositories).toEqual(['ana/app'])
+    replies[`${API}/user`] = { body: { login: 'bia' } }
+    await connect()
+    expect((await service.githubOverview('alice')).repositories).toEqual([])
+  })
+
+  it('desconectar renova o token vencido para revogar, e apaga tudo mesmo se falhar', async () => {
+    for (const status of [204, 500]) {
+      const { service, connect, calls, replies, stored, later } = setup({
+        [`${API}/applications/gh-client/grant`]: { status },
+      })
+      await connect(['ana/app'])
+      replies[AUTH] = { body: { access_token: 'gh-2', refresh_token: 'rt-2', expires_in: 28800 } }
+      later(9)
+      await service.disconnect('alice', { provider: 'github' })
+      expect(calls.at(-1)).toMatchObject({
+        method: 'DELETE',
+        body: JSON.stringify({ access_token: 'gh-2' }),
+      })
+      expect(stored()).toBeUndefined()
+    }
   })
 })

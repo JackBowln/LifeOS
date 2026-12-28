@@ -8,7 +8,7 @@ import { UtcInstantSchema } from './primitives'
  * cliente não lê. O cliente vê só o status em users/{uid}/integrations/{provider}.
  */
 
-export const INTEGRATION_PROVIDERS = ['spotify', 'discogs', 'google-calendar'] as const
+export const INTEGRATION_PROVIDERS = ['spotify', 'discogs', 'google-calendar', 'github'] as const
 export type IntegrationProvider = (typeof INTEGRATION_PROVIDERS)[number]
 
 /** Caminho da rota de retorno no app. Usado pelo cliente e cadastrado nos painéis dos serviços. */
@@ -36,6 +36,11 @@ export const CompleteIntegrationInputSchema = z.discriminatedUnion('provider', [
   }),
   z.object({
     provider: z.literal('google-calendar'),
+    code: z.string().min(1).max(1024),
+    state: z.string().min(1).max(256),
+  }),
+  z.object({
+    provider: z.literal('github'),
     code: z.string().min(1).max(1024),
     state: z.string().min(1).max(256),
   }),
@@ -124,7 +129,7 @@ export const IntegrationStatusSchema = z.object({
 })
 export type IntegrationStatus = z.infer<typeof IntegrationStatusSchema>
 
-/** Desconecta: apaga o status, os tokens e os dados copiados. Só o Google permite revogar daqui. */
+/** Desconecta: apaga o status, os tokens e os dados copiados. Google e GitHub são revogados também no serviço. */
 export const DisconnectIntegrationInputSchema = z.object({
   provider: z.enum([...INTEGRATION_PROVIDERS, 'listenbrainz', 'icloud']),
 })

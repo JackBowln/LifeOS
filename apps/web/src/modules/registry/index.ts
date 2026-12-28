@@ -7,6 +7,7 @@ import {
   CheckSquare,
   FileText,
   FolderKanban,
+  GitPullRequest,
   GraduationCap,
   House,
   Inbox,
@@ -41,6 +42,7 @@ export const MODULE_IDS = [
   'tasks',
   'calendar',
   'locations',
+  'github',
   'collections',
   'studies',
   'career',
@@ -151,6 +153,20 @@ export const MODULES: readonly ModuleDefinition[] = [
     // Sem a chave do serviço de mapas não dá para achar nenhum endereço (ADR-144).
     ...(env.maps && {
       loader: () => import('@/modules/locations/LocationsPage.vue').then((m) => m.default),
+    }),
+  },
+  {
+    id: 'github',
+    label: 'GitHub',
+    description: 'Issues e PRs abertos dos seus repositórios.',
+    path: '/github',
+    icon: GitPullRequest,
+    hue: 'indigo',
+    group: 'principal',
+    phase: 7,
+    // Sem o OAuth App configurado, não dá para conectar nenhuma conta (ADR-146).
+    ...(env.github && {
+      loader: () => import('@/modules/github/GitHubPage.vue').then((m) => m.default),
     }),
   },
   {

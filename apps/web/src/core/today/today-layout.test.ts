@@ -5,7 +5,7 @@ import { placeWidget, setWidgetVisible, setWidgetWidth, TODAY_WIDGET_LABEL } fro
 const ids = (layout: { id: string }[]) => layout.map((item) => item.id)
 
 describe('disposição do Hoje', () => {
-  it('padrão mostra todos os blocos na ordem original', () => {
+  it('padrão mostra os blocos na ordem original, menos o do GitHub, que é opcional', () => {
     expect(ids(DEFAULT_TODAY_LAYOUT)).toEqual([
       'urgentes',
       'atrasadas',
@@ -17,8 +17,9 @@ describe('disposição do Hoje', () => {
       'despesas',
       'folgas',
       'preferencias',
+      'github',
     ])
-    expect(DEFAULT_TODAY_LAYOUT.every((item) => item.visible)).toBe(true)
+    expect(ids(DEFAULT_TODAY_LAYOUT.filter((item) => !item.visible))).toEqual(['github'])
   })
 
   it('todo bloco tem rótulo', () => {
@@ -36,7 +37,11 @@ describe('disposição do Hoje', () => {
     expect(ids(placeWidget(DEFAULT_TODAY_LAYOUT, 'urgentes', last)).at(-1)).toBe('urgentes')
     expect(placeWidget(DEFAULT_TODAY_LAYOUT, 'hoje', 2)).toEqual(DEFAULT_TODAY_LAYOUT)
     expect(placeWidget(DEFAULT_TODAY_LAYOUT, 'urgentes', -1)).toEqual(DEFAULT_TODAY_LAYOUT)
-    expect(placeWidget(DEFAULT_TODAY_LAYOUT, 'preferencias', 99)).toEqual(DEFAULT_TODAY_LAYOUT)
+    // Depois de Preferências só há o cartão escondido: a ordem do que se vê não muda.
+    const seen = (layout: typeof DEFAULT_TODAY_LAYOUT) => ids(layout.filter((item) => item.visible))
+    expect(seen(placeWidget(DEFAULT_TODAY_LAYOUT, 'preferencias', 99))).toEqual(
+      seen(DEFAULT_TODAY_LAYOUT),
+    )
   })
 
   it('conta só os blocos visíveis: um passo pula os escondidos', () => {
@@ -58,7 +63,9 @@ describe('disposição do Hoje', () => {
   it('oculta e mostra um bloco sem alterar os demais', () => {
     const hidden = setWidgetVisible(DEFAULT_TODAY_LAYOUT, 'caixa', false)
     expect(hidden.find((item) => item.id === 'caixa')?.visible).toBe(false)
-    expect(hidden.filter((item) => item.visible)).toHaveLength(DEFAULT_TODAY_LAYOUT.length - 1)
+    expect(hidden.filter((item) => item.id !== 'caixa')).toEqual(
+      DEFAULT_TODAY_LAYOUT.filter((item) => item.id !== 'caixa'),
+    )
     expect(DEFAULT_TODAY_LAYOUT.find((item) => item.id === 'caixa')?.visible).toBe(true)
   })
 

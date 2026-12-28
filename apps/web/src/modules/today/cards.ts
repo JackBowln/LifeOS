@@ -3,6 +3,7 @@ import {
   CalendarOff,
   CircleAlert,
   FolderKanban,
+  GitPullRequest,
   Inbox,
   Music,
   Repeat,
@@ -11,6 +12,7 @@ import {
   TriangleAlert,
   Wallet,
 } from 'lucide-vue-next'
+import { env } from '@/core/config/env'
 import type { TodayWidgetId } from '@/core/today/today-layout'
 import type { ModuleHue } from '@/shared/ui/ModuleIcon.vue'
 
@@ -89,4 +91,13 @@ export const TODAY_CARDS: Record<TodayWidgetId, TodayCardInfo> = {
     description: 'Fuso horário, moeda, início da semana e tema.',
     link: { to: '/configuracoes?grupo=regiao', label: 'Alterar' },
   },
+  github: {
+    icon: GitPullRequest,
+    hue: 'indigo',
+    description: 'Issues e PRs abertos que mudaram por último.',
+    link: { to: '/github', label: 'Abrir GitHub' },
+  },
 }
+
+/** Cartão de serviço ainda não configurado não aparece nem para adicionar. */
+export const isCardAvailable = (id: TodayWidgetId) => id !== 'github' || env.github

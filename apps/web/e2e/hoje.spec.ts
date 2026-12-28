@@ -111,6 +111,9 @@ test('organiza só com o teclado: Cancelar volta, Concluído salva na conta', as
 test('adicionar cartões lista só os escondidos; sem nenhum cartão, explica', async ({ page }) => {
   await editar(page).click()
   await botao(page, 'Adicionar cartões').click()
+  // O do GitHub depende de uma conta: é o único que começa escondido (LIFE-46).
+  await expect(galeria(page).getByRole('listitem')).toHaveText([/GitHub.*Issues e PRs/])
+  await botao(page, 'Adicionar GitHub').click()
   await expect(galeria(page)).toContainText('Todos os cartões já estão no Hoje.')
   await botao(page, 'Fechar').click()
 
@@ -140,7 +143,7 @@ test('adicionar cartões lista só os escondidos; sem nenhum cartão, explica', 
   await expect(page.getByText('Todos os cartões do Hoje estão escondidos.')).toBeVisible()
   await conferir(page, 'vazio')
   await botao(page, 'Adicionar cartões').click()
-  await expect(galeria(page).getByRole('listitem')).toHaveCount(10)
+  await expect(galeria(page).getByRole('listitem')).toHaveCount(11)
 })
 
 test('sair no meio da organização pergunta antes de descartar', async ({ page }) => {

@@ -3,6 +3,8 @@ import { doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore'
 import { FirebaseError } from 'firebase/app'
 import {
   DiscogsSearchSchema,
+  GitHubOverviewSchema,
+  GitHubRepositoriesSchema,
   IntegrationStatusSchema,
   ListenBrainzRecentSchema,
   SearchPlacesSchema,
@@ -16,6 +18,8 @@ import {
   type DisconnectIntegrationInput,
   type DiscogsRelease,
   type DiscogsSearchInput,
+  type GitHubOverview,
+  type GitHubRepositories,
   type IntegrationProvider,
   type IntegrationStatus,
   type ListenBrainzRecent,
@@ -67,6 +71,16 @@ async function call<I, O>(name: string, input: I): Promise<O> {
   }
 }
 
+/** Serviços com segredo próprio têm funções próprias: a falta de um não impede publicar os outros. */
+const START: Partial<Record<IntegrationProvider, string>> = {
+  'google-calendar': 'startGoogleCalendarAuth',
+  github: 'startGitHubAuth',
+}
+const COMPLETE: Partial<Record<IntegrationProvider, string>> = {
+  'google-calendar': 'completeGoogleCalendarAuth',
+  github: 'completeGitHubAuth',
+}
+
 /**
  * Pede ao backend a URL de autorização do serviço. A origem atual vai junto: o backend só aceita
  * origens da própria lista, e a rota de retorno é montada a partir dela.
@@ -78,7 +92,7 @@ export async function startIntegrationAuth(
   const { url } = await call<
     { provider: IntegrationProvider; origin: string; access: 'read' | 'control' },
     { url: string }
-  >(provider === 'google-calendar' ? 'startGoogleCalendarAuth' : 'startIntegrationAuth', {
+  >(START[provider] ?? 'startIntegrationAuth', {
     provider,
     origin: window.location.origin,
     access,
@@ -92,7 +106,7 @@ export async function completeIntegrationAuth(
   input: CompleteIntegrationInput,
 ): Promise<IntegrationStatus> {
   const data = await call<CompleteIntegrationInput, unknown>(
-    input.provider === 'google-calendar' ? 'completeGoogleCalendarAuth' : 'completeIntegrationAuth',
+    COMPLETE[input.provider] ?? 'completeIntegrationAuth',
     input,
   )
   const parsed = IntegrationStatusSchema.safeParse(data)
@@ -222,7 +236,29 @@ export async function travelTime(input: TravelTimeInput): Promise<TravelRoute | 
   return parsed.data.route
 }
 
-/** Apaga no backend o status, os tokens e os dados copiados. Só o Google é revogado também no serviço. */
+/** Issues e PRs abertos dos repositórios escolhidos (ADR-146). Lê o GitHub a cada chamada. */
+export async function githubOverview(): Promise<GitHubOverview> {
+  const parsed = GitHubOverviewSchema.safeParse(await call('githubOverview', {}))
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data
+}
+
+/** Repositórios que a conta conectada alcança, e os já escolhidos. */
+export async function githubRepositories(): Promise<GitHubRepositories> {
+  const parsed = GitHubRepositoriesSchema.safeParse(await call('githubRepositories', {}))
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data
+}
+
+/** Guarda só os nomes, na conexão. Nada muda no GitHub. */
+export async function saveGitHubRepositories(repositories: string[]): Promise<void> {
+  await call('saveGitHubRepositories', { repositories })
+}
+
+/** Apaga no backend o status, os tokens e os dados copiados. Google e GitHub são revogados também no serviço. */
 export async function disconnectIntegration(input: DisconnectIntegrationInput): Promise<void> {
-  await call<DisconnectIntegrationInput, unknown>('disconnectIntegration', input)
+  await call<DisconnectIntegrationInput, unknown>(
+    input.provider === 'github' ? 'disconnectGitHub' : 'disconnectIntegration',
+    input,
+  )
 }

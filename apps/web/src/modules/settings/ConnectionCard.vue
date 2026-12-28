@@ -13,6 +13,7 @@ import {
   readIntegrationStatus,
   startIntegrationAuth,
 } from '@/core/integrations/integrations.api'
+import { useGitHubStore } from '@/core/github/github.store'
 import { useMusicStore } from '@/core/music/music.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { formatDateTime } from '@/shared/lib/format'
@@ -43,6 +44,7 @@ const slots = defineSlots<{
 
 const preferences = usePreferencesStore()
 const music = useMusicStore()
+const github = useGitHubStore()
 const label = computed(() => CONNECTION_LABEL[props.provider])
 const status = ref<IntegrationStatus | null>(null)
 const phase = ref<'loading' | 'ready' | 'failed'>('loading')
@@ -122,6 +124,7 @@ async function disconnect(): Promise<void> {
   await run('disconnect', async () => {
     await disconnectIntegration({ provider: props.provider })
     music.reset()
+    github.reset()
     await load()
     feedback.value = `${label.value} desconectado.`
   })

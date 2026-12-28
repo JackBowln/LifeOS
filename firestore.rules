@@ -701,7 +701,7 @@ service cloud.firestore {
             'firstDayOfWeek', 'shortcutsEnabled', 'sidebarCollapsed', 'todayLayout', 'savedTaskFilters', 'disabledAlertRules', 'boardColumns', 'practiceGoals', 'holidays'
           ])
           && (!('todayLayout' in request.resource.data)
-            || (request.resource.data.todayLayout is list && request.resource.data.todayLayout.size() <= 10))
+            || (request.resource.data.todayLayout is list && request.resource.data.todayLayout.size() <= 20))
           && (!('savedTaskFilters' in request.resource.data)
             || (request.resource.data.savedTaskFilters is list && request.resource.data.savedTaskFilters.size() <= 20))
           && (!('disabledAlertRules' in request.resource.data)

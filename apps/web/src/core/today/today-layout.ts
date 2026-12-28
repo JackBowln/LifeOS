@@ -22,6 +22,7 @@ export const TODAY_WIDGET_LABEL: Record<TodayWidgetId, string> = {
   despesas: 'Despesas do mês',
   folgas: 'Quem está de folga',
   preferencias: 'Preferências ativas',
+  github: 'GitHub',
 }
 
 /**

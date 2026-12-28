@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { INTEGRATIONS } from './status'
 
 describe('estado das integrações', () => {
-  it('ids são únicos e cada um diz a fase do roteiro (3, 4 ou 5)', () => {
+  it('ids são únicos e cada um diz a fase do roteiro (3, 4, 5 ou 7)', () => {
     const ids = INTEGRATIONS.map((entry) => entry.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(INTEGRATIONS.every((entry) => [3, 4, 5].includes(entry.phase))).toBe(true)
+    expect(INTEGRATIONS.every((entry) => [3, 4, 5, 7].includes(entry.phase))).toBe(true)
   })
 
   it('os serviços implementados estão disponíveis; os demais dizem o que falta', () => {
-    // Calendários, mapas e e-mail ficam de fora: o estado deles depende da configuração de quem publica.
+    // Calendários, GitHub, mapas e e-mail ficam de fora: o estado deles depende da configuração de quem publica.
     const available = INTEGRATIONS.filter(
       (entry) =>
         entry.state === 'disponivel' &&
-        !['google-calendar', 'icloud', 'mapas', 'eta', 'email'].includes(entry.id),
+        !['google-calendar', 'icloud', 'github', 'mapas', 'eta', 'email'].includes(entry.id),
     ).map((e) => e.id)
     expect(available).toEqual([
       'ics',

@@ -17,5 +17,10 @@ export async function saveRemotePreferences(uid: string, prefs: UserPreferences)
   const { db } = getFirebase()
   // Valida antes de enviar: o contrato e as regras do Firestore usam o mesmo conjunto de campos.
   const payload = UserPreferencesSchema.parse(prefs)
-  await setDoc(doc(db, 'users', uid, 'preferences', 'current'), payload)
+  await setDoc(doc(db, 'users', uid, 'preferences', 'current'), {
+    ...payload,
+    // Escondido é o padrão deste cartão. Enviá-lo passaria do limite de 10 das regras antigas, que
+    // recusariam qualquer preferência até as novas serem publicadas (ADR-146).
+    todayLayout: payload.todayLayout.filter(({ id, visible }) => id !== 'github' || visible),
+  })
 }

@@ -21,6 +21,8 @@ const EnvSchema = z.object({
   VITE_ICLOUD_CALENDAR: z.enum(['true', 'false']).optional(),
   // Mesmo caso, com a chave do openrouteservice (ADR-144).
   VITE_MAPS: z.enum(['true', 'false']).optional(),
+  // Mesmo caso, com o OAuth App e a chave que cifra os tokens (ADR-146).
+  VITE_GITHUB: z.enum(['true', 'false']).optional(),
   // Mesmo caso, com o domínio verificado no Resend (ADR-145).
   VITE_EMAIL: z.enum(['true', 'false']).optional(),
 })
@@ -47,6 +49,7 @@ export const env = {
     ? values.VITE_ICLOUD_CALENDAR === 'true'
     : values.VITE_USE_FIREBASE_EMULATORS,
   email: values.VITE_EMAIL ? values.VITE_EMAIL === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
+  github: values.VITE_GITHUB ? values.VITE_GITHUB === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
   maps: values.VITE_MAPS ? values.VITE_MAPS === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
 } as const
 

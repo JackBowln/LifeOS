@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 
 export interface HttpRequest {
   url: string
-  method: 'GET' | 'POST'
+  method: 'GET' | 'POST' | 'DELETE'
   headers: Record<string, string>
   body?: string
 }

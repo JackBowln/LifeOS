@@ -21,6 +21,10 @@ export const GOOGLE_CALENDAR_CLIENT_SECRET = defineSecret('GOOGLE_CALENDAR_CLIEN
 export const ICLOUD_CREDENTIAL_KEY = defineSecret('ICLOUD_CREDENTIAL_KEY')
 /** Endereços e tempo de deslocamento (ADR-144). */
 export const OPENROUTESERVICE_API_KEY = defineSecret('OPENROUTESERVICE_API_KEY')
+/** OAuth App do GitHub e chave que cifra os tokens dele (ADR-146): 32 bytes em base64. */
+export const GITHUB_CLIENT_ID = defineSecret('GITHUB_CLIENT_ID')
+export const GITHUB_CLIENT_SECRET = defineSecret('GITHUB_CLIENT_SECRET')
+export const GITHUB_CREDENTIAL_KEY = defineSecret('GITHUB_CREDENTIAL_KEY')
 export const RESEND_API_KEY = defineSecret('RESEND_API_KEY')
 
 /** Nomes dos segredos, iguais aos de apps/web/.env.example. Um teste confere essa correspondência. */
@@ -34,5 +38,8 @@ export const INTEGRATION_SECRET_NAMES = [
   'GOOGLE_CALENDAR_CLIENT_SECRET',
   'ICLOUD_CREDENTIAL_KEY',
   'OPENROUTESERVICE_API_KEY',
+  'GITHUB_CLIENT_ID',
+  'GITHUB_CLIENT_SECRET',
+  'GITHUB_CREDENTIAL_KEY',
   'RESEND_API_KEY',
 ] as const

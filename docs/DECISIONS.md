@@ -1443,3 +1443,16 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Desligado até configurar:** sem `VITE_EMAIL=true`, o botão do convite e o resumo não aparecem. O cardápio continua na tela de E-mails, porque a função dele já existia.
 - **Limites:** a cota de 100 e-mails por dia do plano gratuito é de todas as pessoas. Desligar é pelo link do rodapé, com a conta aberta. Nenhum e-mail real foi enviado.
 - **Publicação:** regras do Firestore, funções e só então o site.
+
+## ADR-146 — Issues e PRs do GitHub, só leitura, por OAuth App
+
+- **Escolhas do dono (2026-12-28):** OAuth App, todas as issues e PRs abertos dos repositórios escolhidos, em uma página própria, com cartão opcional no Hoje.
+- **O token pode mais do que o LifeOS faz.** O OAuth App não tem permissão só de leitura para repositório privado: `repo` também dá escrita. Um GitHub App teria leitura restrita, mas não foi a escolha. Para compensar: a única função que monta chamadas à API de dados é sempre `GET`, e um teste confere isso; os tokens ficam cifrados (AES-256-GCM, como no ADR-143), com chave própria em `GITHUB_CREDENTIAL_KEY`; e desconectar revoga a autorização no GitHub.
+- **Nada da lista é gravado.** A conta guarda a conexão, os tokens e os nomes dos repositórios escolhidos (até 20), que ficam junto dos tokens e somem ao desconectar. Reconectar a mesma conta mantém a escolha; outra conta começa do zero.
+- **Leitura:** `GET /repos/{dono}/{nome}/issues` traz issues e PRs juntos; só os PRs têm `pull_request`. Até 300 itens por repositório, com aviso quando há mais. Repositório negado é listado à parte e não derruba os outros. A tela relê ao abrir se a última leitura tiver mais de 5 minutos, e no botão Atualizar.
+- **Tokens de 8 horas:** o GitHub invalida o token de renovação a cada uso e responde às recusas com HTTP 200. A renovação é dividida entre as leituras da mesma instância da função. Em instâncias diferentes ao mesmo tempo, uma leitura pode falhar uma vez.
+- **PKCE e `state`** na autorização. Sem a permissão `repo`, ou sem conseguir ler a conta, nada é gravado e o acesso é devolvido.
+- **Cartão do Hoje:** é o 11º, e a regra do Firestore aceitava 10. O limite passou a 20. Escondido, o cartão não é enviado à conta, para as preferências continuarem gravando com as regras antigas.
+- **Funções próprias:** `startGitHubAuth`, `completeGitHubAuth`, `githubRepositories`, `githubOverview`, `disconnectGitHub`, com os três segredos, e `saveGitHubRepositories`, sem segredo.
+- **Desligado até configurar:** sem `VITE_GITHUB=true`, a página, a conexão e o cartão não aparecem.
+- **Limites:** nunca testado com uma conta real. Repositórios arquivados não entram. Organizações podem exigir que um dono aprove o aplicativo.

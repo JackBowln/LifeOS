@@ -19,7 +19,7 @@ Colunas da matriz (conforme a especificação, seção 16):
 | Google Calendar                      | 3     | Sim (`syncGoogleCalendar`)                    | Sim (unitário e E2E, com resposta de exemplo) | Não  | Cliente OAuth e dois segredos (passos abaixo)                                  | Só leitura da agenda principal; nunca testado no serviço real (ADR-142)                                     |
 | iCloud Calendar (CalDAV)             | 3     | Sim (`syncICloudCalendar`)                    | Sim (unitário e E2E, com resposta de exemplo) | Não  | Chave de cifra no Secret Manager (passos abaixo) e senha de app de cada pessoa | Só leitura; nunca testado no serviço real (ADR-143)                                                         |
 | Gmail (leitura e rascunhos)          | 7     | Não                                           | Não                                           | Não  | OAuth com `gmail.readonly` e `gmail.compose`, consentimento                    | Escopos restritos; uso de IA sobre e-mail exige checagem de política                                        |
-| GitHub                               | 7     | Não                                           | Não                                           | Não  | GitHub App ou OAuth com permissões mínimas                                     | Sem escrita automática nesta versão                                                                         |
+| GitHub                               | 7     | Sim (`githubOverview`)                        | Sim (unitário e E2E, com resposta de exemplo) | Não  | OAuth App e três segredos (passos abaixo)                                      | O LifeOS só lê, mas a permissão do GitHub também dá escrita; nunca testado no serviço real (ADR-146)        |
 | OpenAI / Anthropic (chat)            | 7     | Não                                           | Não                                           | Não  | Chave de API (cobrança separada de assinatura)                                 | Desativado por padrão: `AI_ENABLED=false`, orçamento zero                                                   |
 | Servidor MCP                         | 7     | Não                                           | Não                                           | Não  | URL pública HTTPS e autenticação por usuário                                   | Depende do plano e da disponibilidade de conectores no cliente                                              |
 | Importação/exportação de coleções    | 4     | Sim (`core/organization`)                     | Sim (unitário: CSV, JSON, MD)                 | N/A  | Nenhuma                                                                        | CSV, JSON e Markdown; XLSX pendente (biblioteca não escolhida)                                              |
@@ -45,7 +45,7 @@ Nota: a integração de Firebase Hosting está configurada em `firebase.json` ap
 
 ## Segredos do backend (ADR-046)
 
-- Tokens e chaves de integração ficam no Secret Manager do projeto (`defineSecret` em `functions/src/infrastructure/integrations.ts`): `DISCOGS_TOKEN`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `ICLOUD_CREDENTIAL_KEY`, `OPENROUTESERVICE_API_KEY` e `RESEND_API_KEY`. Last.fm está fora (ADR-049).
+- Tokens e chaves de integração ficam no Secret Manager do projeto (`defineSecret` em `functions/src/infrastructure/integrations.ts`): `DISCOGS_TOKEN`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `ICLOUD_CREDENTIAL_KEY`, `OPENROUTESERVICE_API_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_CREDENTIAL_KEY` e `RESEND_API_KEY`. Last.fm está fora (ADR-049).
 - As funções de conexão recebem só os quatro segredos de Spotify e Discogs (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`). `RESEND_API_KEY` é usado por `sendCasaMenu` (ADR-101), `sendInviteEmail` e `sendDailyDigests` (ADR-145). `DISCOGS_TOKEN` está declarado, mas nenhuma função o usa ainda.
 - Para criar um valor: `firebase functions:secrets:set NOME`. Nunca colocar o valor em arquivo versionado nem em variável `VITE_`.
 - Uma função só recebe um segredo se listá-lo na opção `secrets`. Enquanto o valor não existir, a função que o usa não é implantada.
@@ -56,7 +56,7 @@ Nota: a integração de Firebase Hosting está configurada em `firebase.json` ap
 ## Conexões por conta: rotas de retorno (ADR-047)
 
 - ListenBrainz (ADR-050) não tem rota de retorno: a conexão é pelo nome de usuário público, sem OAuth. Funções `connectListenBrainz` e `listenBrainzRecent`, sem segredo.
-- Spotify, Discogs e Google Calendar têm rota de retorno em `/integracoes/{provider}/callback`. A conexão começa em Configurações, em "Contas conectadas".
+- Spotify, Discogs, Google Calendar e GitHub têm rota de retorno em `/integracoes/{provider}/callback`. A conexão começa em Configurações, em "Contas conectadas".
 - Retornos cobertos por teste: origem fora da lista (recusada), estado de outro usuário, autorização expirada, reutilização, troca que falha, retorno incompleto e recusa do usuário.
 - **Estado real:** nada foi testado contra os serviços, porque não há credenciais. Antes de liberar, é preciso criar os apps nos três serviços, cadastrar as rotas de retorno, criar os segredos e fazer uma conexão real em cada um.
 - Enquanto os segredos não existirem, o botão responde que a integração não está configurada, e nada é gravado.
@@ -117,3 +117,24 @@ Passos do dono do projeto. O segredo `RESEND_API_KEY` já existe.
 **Atenção:** ao publicar `sendCasaMenu`, o cardápio deixa de ir a todos os membros e passa a ir só a quem o ligou em Configurações, em E-mails. Publique o site junto, para que as pessoas possam ligar.
 
 **Privacidade:** o Resend recebe o endereço de quem recebe e o texto. O resumo leva só contagens, sem títulos. O convite leva o e-mail de quem convidou, o papel e o link.
+
+## GitHub: como ligar (ADR-146)
+
+Passos do dono do projeto. Não há custo.
+
+1. No GitHub, abra Settings, Developer settings, OAuth apps e [New OAuth App](https://github.com/settings/applications/new).
+2. Em "Homepage URL", use `https://life-os-c856a.web.app`. Em "Authorization callback URL", cadastre os três endereços:
+   - `https://life-os-c856a.web.app/integracoes/github/callback`
+   - `https://life-os-c856a.firebaseapp.com/integracoes/github/callback`
+   - `http://127.0.0.1:5173/integracoes/github/callback`, para desenvolvimento
+3. Deixe "Expire user access tokens" ligado e "Enable Device Flow" desligado. Registre o aplicativo e gere um "client secret".
+4. Guarde os dois valores com `firebase functions:secrets:set GITHUB_CLIENT_ID` e `firebase functions:secrets:set GITHUB_CLIENT_SECRET`.
+5. Crie a chave de cifra. O comando a gera e guarda sem mostrar o valor: `openssl rand -base64 32 | firebase functions:secrets:set GITHUB_CREDENTIAL_KEY --data-file -`
+6. Publique as regras do Firestore. Sem elas, quem adicionar o cartão do GitHub ao Hoje não consegue mais gravar preferências.
+7. Publique as funções `startGitHubAuth`, `completeGitHubAuth`, `githubRepositories`, `saveGitHubRepositories`, `githubOverview` e `disconnectGitHub`.
+8. Por último, gere o site com `VITE_GITHUB=true` e publique.
+9. Confira com uma conta real: conecte, escolha um repositório, compare a lista com a do GitHub, desconecte e veja se o LifeOS saiu de [Authorized OAuth Apps](https://github.com/settings/applications).
+
+**Atenção:** a permissão pedida (`repo`) também permite escrever nos repositórios. O LifeOS só lê, mas quem obtivesse o token e a chave de cifra poderia escrever. Não troque a chave sem necessidade: quem já conectou terá de conectar de novo.
+
+**Organizações:** as novas bloqueiam OAuth Apps por padrão. Para ver repositórios privados delas, um dono da organização precisa aprovar o LifeOS.

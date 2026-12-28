@@ -1,5 +1,6 @@
 import {
   DISCOGS_RESULTS_MAX,
+  GITHUB_SCOPE,
   GOOGLE_CALENDAR_SCOPE,
   type CalendarEvent,
   type CalendarProvider,
@@ -13,6 +14,9 @@ import {
   type ConnectListenBrainzInput,
   type DisconnectIntegrationInput,
   type DiscogsSearch,
+  type GitHubItem,
+  type GitHubOverview,
+  type GitHubRepositories,
   type IntegrationFailure,
   type IntegrationProvider,
   type IntegrationStatus,
@@ -34,6 +38,20 @@ import {
   type OAuthNonce,
 } from './providers'
 import { parseDiscogsSearch } from './discogs'
+import {
+  GITHUB_PAGE_SIZE,
+  githubAuthorizeUrl,
+  githubItemsPath,
+  githubRead,
+  githubRefreshRequest,
+  githubRepositoriesPath,
+  githubRevokeRequest,
+  githubTokenRequest,
+  isGitHubRateLimit,
+  parseGitHubAccount,
+  parseGitHubItems,
+  parseGitHubRepositories,
+} from './github'
 import {
   googleAuthorizeUrl,
   googleEventsUrl,
@@ -133,6 +151,8 @@ export interface IntegrationConfig {
   google: { clientId: string; clientSecret: string }
   /** Chave que cifra as senhas de app do iCloud. */
   icloud: { credentialKey: string }
+  /** A chave cifra os tokens, que também permitem escrever nos repositórios. */
+  github: { clientId: string; clientSecret: string; credentialKey: string }
 }
 
 /** Autorização iniciada e ainda não concluída. Guarda só o necessário para a troca. */
@@ -200,7 +220,7 @@ export interface HttpResponseLike {
 export type FetchLike = (
   url: string,
   init: {
-    method: 'GET' | 'POST' | 'PUT' | DavRequest['method']
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE' | DavRequest['method']
     headers: Record<string, string>
     body?: string
     redirect?: 'manual'
@@ -216,7 +236,7 @@ export interface IntegrationDeps {
   nonce: () => OAuthNonce
   allowedOrigins: readonly string[]
   config: () => IntegrationConfig
-  /** Cifra das credenciais que o serviço não troca por um token (ADR-143). */
+  /** Cifra das credenciais com acesso amplo demais para ficarem legíveis no banco (ADR-143 e 146). */
   cipher: {
     isKey: (key: string) => boolean
     seal: (text: string, key: string, context: string) => string
@@ -513,6 +533,20 @@ export function createIntegrationService(deps: IntegrationDeps) {
       }
     }
 
+    if (input.provider === 'github') {
+      const { clientId } = githubConfig()
+      const state = deps.randomId()
+      // O PKCE exige pelo menos 43 caracteres; um identificador só tem 32.
+      const verifier = `${deps.randomId()}${deps.randomId()}`
+      await deps.store.savePending(`github_${state}`, {
+        uid,
+        provider: 'github',
+        data: { redirectUri: callback, verifier },
+        expiresAt: expiry(now),
+      })
+      return { url: githubAuthorizeUrl({ clientId, redirectUri: callback, state, verifier }) }
+    }
+
     requireSet([config.discogs.consumerKey, config.discogs.consumerSecret])
     const text = await send(
       discogsRequestTokenRequest({
@@ -621,6 +655,8 @@ export function createIntegrationService(deps: IntegrationDeps) {
         { accessToken, refreshToken, expiresAt: expiresAt(now, body) },
       )
     }
+
+    if (input.provider === 'github') return completeGitHub(uid, input, now)
 
     const pending = await takeValid(`discogs_${input.oauthToken}`, uid, 'discogs', now)
     requireSet([config.discogs.consumerKey, config.discogs.consumerSecret])
@@ -1296,9 +1332,291 @@ export function createIntegrationService(deps: IntegrationDeps) {
     await deps.store.updateConnection(uid, status, {}, { fingerprint, readAt: now.toISOString() })
   }
 
+  // ---------- GitHub: issues e PRs, só leitura (ADR-146) ----------
+
+  /** Páginas de 100 por leitura: 500 repositórios para escolher e 300 itens abertos em cada um. */
+  const GITHUB_REPOSITORY_PAGES = 5
+  const GITHUB_ITEM_PAGES = 3
+
+  const githubError = {
+    connect: () =>
+      new IntegrationError(
+        'integration.not_connected',
+        'Conecte o GitHub em Configurações para escolher os repositórios.',
+      ),
+    reauth: () =>
+      new IntegrationError(
+        'integration.reauth',
+        'A conexão com o GitHub expirou ou foi recusada. Conecte de novo em Configurações.',
+      ),
+    limited: () =>
+      new IntegrationError(
+        'integration.rate_limited',
+        'O GitHub limitou as consultas. Tente de novo em alguns minutos.',
+      ),
+    unavailable: () =>
+      new IntegrationError('integration.exchange_failed', 'O GitHub não respondeu. Tente de novo.'),
+  }
+
+  function githubConfig(): IntegrationConfig['github'] {
+    const config = deps.config().github
+    requireSet([config.clientId, config.clientSecret])
+    if (!deps.cipher.isKey(config.credentialKey)) {
+      throw new IntegrationError('integration.not_configured')
+    }
+    return config
+  }
+
+  const githubContext = (uid: string, connectedAt: string) => `${uid}|github|${connectedAt}`
+
+  /** Tokens cifrados. Sem token de renovação, o acesso não expira. */
+  function sealGitHub(uid: string, connectedAt: string, body: Record<string, unknown>) {
+    const accessToken = stringField(body, 'access_token')
+    if (!accessToken) throw githubError.unavailable()
+    const refreshToken = stringField(body, 'refresh_token') ?? ''
+    return {
+      accessToken,
+      secret: {
+        credential: deps.cipher.seal(
+          JSON.stringify({ accessToken, refreshToken }),
+          githubConfig().credentialKey,
+          githubContext(uid, connectedAt),
+        ),
+        expiresAt: expiresAt(deps.now(), body),
+      },
+    }
+  }
+
+  async function githubSend({ url, ...init }: HttpRequest) {
+    try {
+      const response = await deps.fetch(url, init)
+      const { ok, status, headers } = response
+      return { ok, status, headers, content: await response.text() }
+    } catch {
+      throw githubError.unavailable()
+    }
+  }
+
+  function githubJson(content: string): unknown {
+    try {
+      return JSON.parse(content) as unknown
+    } catch {
+      throw githubError.unavailable()
+    }
+  }
+
+  /** Lê um endereço da API. Nulo quando o GitHub nega só aquele endereço. */
+  async function githubGet(path: string, token: string): Promise<unknown> {
+    const response = await githubSend(githubRead(path, token))
+    if (response.status === 401) throw githubError.reauth()
+    if (isGitHubRateLimit(response.status, response.headers)) throw githubError.limited()
+    if ([403, 404, 410, 451].includes(response.status ?? 0)) return null
+    if (!response.ok) throw githubError.unavailable()
+    return githubJson(response.content)
+  }
+
+  /** Páginas até acabar ou chegar ao limite. Nula quando o GitHub nega o acesso. */
+  async function githubPages(
+    path: (page: number) => string,
+    token: string,
+    limit: number,
+  ): Promise<{ entries: unknown[]; truncated: boolean } | null> {
+    const entries: unknown[] = []
+    for (let page = 1; page <= limit; page += 1) {
+      const body = await githubGet(path(page), token)
+      if (body === null) return null
+      if (!Array.isArray(body)) throw githubError.unavailable()
+      entries.push(...(body as unknown[]))
+      if (body.length < GITHUB_PAGE_SIZE) return { entries, truncated: false }
+    }
+    return { entries, truncated: true }
+  }
+
+  /** Falha não impede desconectar: os tokens daqui são apagados de qualquer jeito. */
+  async function revokeGitHub(accessToken: string): Promise<void> {
+    try {
+      await githubSend(githubRevokeRequest({ ...githubConfig(), accessToken }))
+    } catch {
+      // Já revogado, GitHub fora do ar ou aplicativo sem configuração.
+    }
+  }
+
+  async function completeGitHub(
+    uid: string,
+    input: { code: string; state: string },
+    now: Date,
+  ): Promise<IntegrationStatus> {
+    const pending = await takeValid(`github_${input.state}`, uid, 'github', now)
+    const body = await sendJson(
+      githubTokenRequest({
+        ...githubConfig(),
+        code: input.code,
+        redirectUri: pending.data['redirectUri'] ?? '',
+        verifier: pending.data['verifier'] ?? '',
+      }),
+    )
+    const connectedAt = now.toISOString()
+    const { accessToken, secret } = sealGitHub(uid, connectedAt, body)
+    const granted = body['scope']
+    const scopes = typeof granted === 'string' ? granted.split(/[\s,]+/).filter(Boolean) : []
+    let account: string | null
+    try {
+      if (!scopes.includes(GITHUB_SCOPE)) {
+        throw new IntegrationError(
+          'integration.scope_missing',
+          'O GitHub não liberou a leitura dos repositórios. Conecte de novo.',
+        )
+      }
+      account = parseGitHubAccount(await githubGet('/user', accessToken))
+      if (!account) throw githubError.unavailable()
+    } catch (error) {
+      // Não deixa para trás um acesso que o LifeOS não vai usar.
+      await revokeGitHub(accessToken)
+      throw error
+    }
+    // Reconectar a mesma conta mantém a escolha; outra conta começa do zero.
+    const before = await deps.store.getConnection(uid, 'github')
+    const chosen =
+      before?.account === account
+        ? (await deps.store.getSecret(uid, 'github'))?.['repositories']
+        : ''
+    return save(
+      uid,
+      {
+        provider: 'github',
+        connected: true,
+        connectedAt,
+        account,
+        scopes,
+        issue: null,
+        lastSuccessAt: null,
+        lastError: null,
+      },
+      { ...secret, repositories: chosen ?? '' },
+    )
+  }
+
+  function openGitHub(uid: string, status: IntegrationStatus, secret: Record<string, string>) {
+    const opened = deps.cipher.open(
+      secret['credential'] ?? '',
+      githubConfig().credentialKey,
+      githubContext(uid, status.connectedAt),
+    )
+    return opened ? (JSON.parse(opened) as { accessToken: string; refreshToken: string }) : null
+  }
+
+  async function refuseGitHub(uid: string, status: IntegrationStatus): Promise<IntegrationError> {
+    await deps.store.updateConnection(uid, status, { issue: 'reauth' })
+    return githubError.reauth()
+  }
+
   /**
-   * Remove o status, os tokens e os dados copiados. Só o Google permite revogar daqui: a API do
-   * Spotify não oferece essa chamada.
+   * Cada renovação invalida o token de renovação anterior: a página e o cartão do Hoje abertos juntos
+   * dividem a mesma chamada.
+   * shortcut: vale por instância da função; em outra, a leitura que perder a corrida falha uma vez, e
+   * a gravação da que venceu limpa o aviso. Usar uma trava no Firestore se isso aparecer no uso.
+   */
+  const githubRenewals = new Map<string, Promise<string>>()
+
+  async function githubToken(uid: string, status: IntegrationStatus): Promise<string> {
+    if (status.issue === 'reauth') throw githubError.reauth()
+    const key = githubContext(uid, status.connectedAt)
+    const running = githubRenewals.get(key)
+    if (running) return running
+    const secret = (await deps.store.getSecret(uid, 'github')) ?? {}
+    const tokens = openGitHub(uid, status, secret)
+    if (!tokens) throw await refuseGitHub(uid, status)
+    const fresh = Date.parse(secret['expiresAt'] ?? '') - REFRESH_MARGIN_MS > deps.now().getTime()
+    if (fresh || !tokens.refreshToken) return tokens.accessToken
+    const renewal =
+      githubRenewals.get(key) ??
+      renewGitHub(uid, status, tokens.refreshToken).finally(() => githubRenewals.delete(key))
+    githubRenewals.set(key, renewal)
+    return renewal
+  }
+
+  async function renewGitHub(
+    uid: string,
+    status: IntegrationStatus,
+    refreshToken: string,
+  ): Promise<string> {
+    const response = await githubSend(githubRefreshRequest({ ...githubConfig(), refreshToken }))
+    const body = githubJson(response.content) as Record<string, unknown> | null
+    // O GitHub responde às recusas com 200 e o motivo no corpo.
+    if (body?.['error'] === 'bad_refresh_token') {
+      const latest = openGitHub(uid, status, (await deps.store.getSecret(uid, 'github')) ?? {})
+      if (latest && latest.refreshToken !== refreshToken) return latest.accessToken
+      throw await refuseGitHub(uid, status)
+    }
+    if (!response.ok || !body) throw githubError.unavailable()
+    const { accessToken, secret } = sealGitHub(uid, status.connectedAt, body)
+    await deps.store.updateConnection(uid, status, { issue: null }, secret)
+    return accessToken
+  }
+
+  async function chosenRepositories(uid: string): Promise<string[]> {
+    const stored = (await deps.store.getSecret(uid, 'github'))?.['repositories']
+    return stored ? (JSON.parse(stored) as string[]) : []
+  }
+
+  async function githubRepositories(uid: string): Promise<GitHubRepositories> {
+    const status = await deps.store.getConnection(uid, 'github')
+    if (!status) throw githubError.connect()
+    return tracked(uid, status, async () => {
+      const token = await githubToken(uid, status)
+      const read = await githubPages(githubRepositoriesPath, token, GITHUB_REPOSITORY_PAGES)
+      if (!read) throw githubError.unavailable()
+      return {
+        available: parseGitHubRepositories(read.entries),
+        selected: await chosenRepositories(uid),
+        truncated: read.truncated,
+      }
+    })
+  }
+
+  /** Só guarda os nomes. O que a conta não alcança é recusado pelo GitHub na leitura. */
+  async function saveGitHubRepositories(uid: string, repositories: string[]): Promise<void> {
+    const status = await deps.store.getConnection(uid, 'github')
+    if (!status) throw githubError.connect()
+    await deps.store.updateConnection(
+      uid,
+      status,
+      {},
+      { repositories: JSON.stringify(repositories) },
+    )
+  }
+
+  /** Issues e PRs abertos dos repositórios escolhidos. Um repositório negado não derruba os outros. */
+  async function githubOverview(uid: string): Promise<GitHubOverview> {
+    const status = await deps.store.getConnection(uid, 'github')
+    const empty = { repositories: [], items: [], partial: [], denied: [] }
+    if (!status) return { connected: false, ...empty }
+    return tracked(uid, status, async () => {
+      const repositories = await chosenRepositories(uid)
+      if (repositories.length === 0) return { connected: true, ...empty }
+      const token = await githubToken(uid, status)
+      const reads = await Promise.all(
+        repositories.map(async (name) => ({
+          name,
+          read: await githubPages((page) => githubItemsPath(name, page), token, GITHUB_ITEM_PAGES),
+        })),
+      )
+      const items: GitHubItem[] = reads.flatMap(({ name, read }) =>
+        read ? parseGitHubItems(name, read.entries) : [],
+      )
+      return {
+        connected: true,
+        repositories,
+        items: items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+        partial: reads.filter(({ read }) => read?.truncated).map(({ name }) => name),
+        denied: reads.filter(({ read }) => !read).map(({ name }) => name),
+      }
+    })
+  }
+
+  /**
+   * Remove o status, os tokens e os dados copiados. Google e GitHub são revogados também no serviço: a
+   * API do Spotify não oferece essa chamada.
    */
   async function disconnect(uid: string, input: DisconnectIntegrationInput): Promise<void> {
     const { provider } = input
@@ -1313,6 +1631,12 @@ export function createIntegrationService(deps: IntegrationDeps) {
       // Uma leitura em andamento pode ter gravado entre os dois passos. Agora ela não grava mais.
       await deps.store.clearEvents(uid, provider)
       return
+    }
+    if (provider === 'github') {
+      const status = await deps.store.getConnection(uid, provider)
+      // Com o token vencido o GitHub não revoga: `githubToken` renova antes.
+      const token = status && (await githubToken(uid, status).catch(() => null))
+      if (token) await revokeGitHub(token)
     }
     await deps.store.deleteConnection(uid, input.provider)
     if (input.provider === 'spotify') forget(uid)
@@ -1330,6 +1654,9 @@ export function createIntegrationService(deps: IntegrationDeps) {
     googleCalendarSync,
     connectICloud,
     icloudSync,
+    githubRepositories,
+    saveGitHubRepositories,
+    githubOverview,
     disconnect,
   }
 }

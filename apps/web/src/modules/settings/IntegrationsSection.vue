@@ -10,6 +10,7 @@ import { CONNECTION_LABEL } from '@/core/integrations/connection.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { INTEGRATIONS, type IntegrationEntry } from '@/core/integrations/status'
 import {
+  githubOverview,
   listenBrainzRecent,
   spotifyPlayback,
   syncGoogleCalendar,
@@ -49,8 +50,12 @@ function hasControl(status: IntegrationStatus): boolean {
     <p class="text-sm text-muted-foreground">
       Nada é conectado sem a sua confirmação, e os tokens ficam só no servidor. O que as contas
       trazem aparece em
-      <RouterLink to="/musica" class="underline underline-offset-4">Música</RouterLink>, Coleções e
-      <RouterLink to="/calendario" class="underline underline-offset-4">Calendário</RouterLink>.
+      <RouterLink to="/musica" class="underline underline-offset-4">Música</RouterLink>, Coleções,
+      <RouterLink to="/calendario" class="underline underline-offset-4">Calendário</RouterLink
+      ><template v-if="env.github"
+        >&nbsp;e
+        <RouterLink to="/github" class="underline underline-offset-4">GitHub</RouterLink></template
+      >.
     </p>
 
     <ConnectionCard
@@ -115,6 +120,20 @@ function hasControl(status: IntegrationStatus): boolean {
       <template #note>
         <p class="text-xs text-muted-foreground">
           Para encerrar o acesso também na Apple, revogue a senha de app em account.apple.com.
+        </p>
+      </template>
+    </ConnectionCard>
+
+    <ConnectionCard
+      v-if="env.github"
+      provider="github"
+      description="Lê issues e PRs abertos dos repositórios que você escolher. O GitHub só oferece esse acesso junto com o de escrita; o LifeOS nunca escreve lá."
+      :refresh="githubOverview"
+    >
+      <template #note>
+        <p class="text-xs text-muted-foreground">
+          Desconectar também retira o acesso no GitHub. Para conferir, veja Authorized OAuth Apps
+          nas configurações da sua conta lá.
         </p>
       </template>
     </ConnectionCard>

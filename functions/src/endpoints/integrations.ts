@@ -10,6 +10,7 @@ import {
   DisconnectIntegrationInputSchema,
   DiscogsSearchInputSchema,
   ListenBrainzRecentInputSchema,
+  SaveGitHubRepositoriesInputSchema,
   SearchPlacesInputSchema,
   SpotifyControlInputSchema,
   SpotifyRecentInputSchema,
@@ -21,6 +22,9 @@ import { REGION } from './callables'
 import {
   DISCOGS_CONSUMER_KEY,
   DISCOGS_CONSUMER_SECRET,
+  GITHUB_CLIENT_ID,
+  GITHUB_CLIENT_SECRET,
+  GITHUB_CREDENTIAL_KEY,
   GOOGLE_CALENDAR_CLIENT_ID,
   GOOGLE_CALENDAR_CLIENT_SECRET,
   ICLOUD_CREDENTIAL_KEY,
@@ -105,6 +109,13 @@ function config(): IntegrationConfig {
     },
     get icloud() {
       return { credentialKey: ICLOUD_CREDENTIAL_KEY.value() }
+    },
+    get github() {
+      return {
+        clientId: GITHUB_CLIENT_ID.value(),
+        clientSecret: GITHUB_CLIENT_SECRET.value(),
+        credentialKey: GITHUB_CREDENTIAL_KEY.value(),
+      }
     },
   }
 }
@@ -246,6 +257,37 @@ export const discogsSearch = onCall(options, (request) => {
   const uid = requireUid(request)
   const input = parseInput(DiscogsSearchInputSchema, request.data)
   return run('discogsSearch', () => service().discogsSearch(uid, input.barcode))
+})
+
+/** GitHub (ADR-146). Funções próprias: os segredos são só delas. */
+const githubOptions = {
+  region: REGION,
+  secrets: [GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GITHUB_CREDENTIAL_KEY],
+}
+
+export const startGitHubAuth = onCall(githubOptions, start)
+export const completeGitHubAuth = onCall(githubOptions, complete)
+
+export const githubRepositories = onCall(githubOptions, (request) => {
+  const uid = requireUid(request)
+  return run('githubRepositories', () => service().githubRepositories(uid))
+})
+
+export const saveGitHubRepositories = onCall(publicOptions, (request) => {
+  const uid = requireUid(request)
+  const { repositories } = parseInput(SaveGitHubRepositoriesInputSchema, request.data)
+  return run('saveGitHubRepositories', () => service().saveGitHubRepositories(uid, repositories))
+})
+
+export const githubOverview = onCall(githubOptions, (request) => {
+  const uid = requireUid(request)
+  return run('githubOverview', () => service().githubOverview(uid))
+})
+
+/** Separada da desconexão comum porque revogar no GitHub exige o segredo do aplicativo. */
+export const disconnectGitHub = onCall(githubOptions, (request) => {
+  const uid = requireUid(request)
+  return run('disconnectGitHub', () => service().disconnect(uid, { provider: 'github' }))
 })
 
 /** Endereços e tempo de deslocamento (ADR-144). Funções próprias: o segredo é só delas. */

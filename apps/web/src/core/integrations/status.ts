@@ -82,6 +82,15 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
       : 'Chave de cifra criada e guardada no servidor. Os passos estão em docs/INTEGRATIONS.md. Enquanto isso, use o arquivo ICS.',
   },
   {
+    id: 'github',
+    label: 'Issues e PRs (GitHub)',
+    phase: 7,
+    state: env.github ? 'disponivel' : 'aguardando-configuracao',
+    requirement: env.github
+      ? ''
+      : 'OAuth App criado no GitHub e guardado no servidor. Os passos estão em docs/INTEGRATIONS.md.',
+  },
+  {
     id: 'mapas',
     label: 'Mapas e locais',
     phase: 3,

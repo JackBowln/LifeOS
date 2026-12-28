@@ -43,10 +43,11 @@ describe('disposição do Hoje nas preferências', () => {
       { id: 'despesas', visible: true, width: 2 },
       { id: 'folgas', visible: true, width: 2 },
       { id: 'preferencias', visible: true, width: 2 },
+      { id: 'github', visible: false, width: 2 },
     ])
   })
 
-  it('disposição gravada antes da mudança do padrão (LIFE-99) abre igual', () => {
+  it('disposição antiga abre igual, e o cartão do GitHub entra escondido (LIFE-99 e LIFE-46)', () => {
     const before = (
       [
         'atrasadas',
@@ -61,7 +62,10 @@ describe('disposição do Hoje nas preferências', () => {
         'preferencias',
       ] as const
     ).map((id) => ({ id, visible: id !== 'folgas', width: 1 as const }))
-    expect(normalizeTodayLayout(before)).toEqual(before)
+    expect(normalizeTodayLayout(before)).toEqual([
+      ...before,
+      { id: 'github', visible: false, width: 2 },
+    ])
   })
 
   it('largura inválida ou ausente volta ao padrão do bloco', () => {

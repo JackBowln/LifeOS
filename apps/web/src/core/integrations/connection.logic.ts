@@ -14,6 +14,7 @@ export const CONNECTION_LABEL: Record<ConnectionProvider, string> = {
   discogs: 'Discogs',
   'google-calendar': 'Google Calendar',
   icloud: 'iCloud',
+  github: 'GitHub',
 }
 
 export interface ConnectionProblem {

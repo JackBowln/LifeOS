@@ -32,6 +32,7 @@ export const TODAY_WIDGET_IDS = [
   'despesas',
   'folgas',
   'preferencias',
+  'github',
 ] as const
 export type TodayWidgetId = (typeof TODAY_WIDGET_IDS)[number]
 
@@ -57,11 +58,15 @@ export const DEFAULT_TODAY_WIDTH: Record<TodayWidgetId, TodayWidth> = {
   despesas: 2,
   folgas: 2,
   preferencias: 2,
+  github: 2,
 }
+
+/** Depende de uma conta conectada: só aparece para quem o adicionar (ADR-146). */
+const startsVisible = (id: TodayWidgetId) => id !== 'github'
 
 export const DEFAULT_TODAY_LAYOUT: TodayLayout = TODAY_WIDGET_IDS.map((id) => ({
   id,
-  visible: true,
+  visible: startsVisible(id),
   width: DEFAULT_TODAY_WIDTH[id],
 }))
 
@@ -74,7 +79,7 @@ const TodayLayoutEntrySchema = z.object({
 
 /**
  * Normaliza a disposição do Hoje vinda de uma fonte não confiável: descarta entradas inválidas
- * ou repetidas e completa blocos faltantes no fim, visíveis. Nunca lança erro.
+ * ou repetidas e completa blocos faltantes no fim, como no padrão. Nunca lança erro.
  */
 export function normalizeTodayLayout(raw: unknown): TodayLayout {
   if (!Array.isArray(raw)) return DEFAULT_TODAY_LAYOUT.map((item) => ({ ...item }))
@@ -92,7 +97,9 @@ export function normalizeTodayLayout(raw: unknown): TodayLayout {
     })
   }
   for (const id of TODAY_WIDGET_IDS) {
-    if (!seen.has(id)) layout.push({ id, visible: true, width: DEFAULT_TODAY_WIDTH[id] })
+    if (!seen.has(id)) {
+      layout.push({ id, visible: startsVisible(id), width: DEFAULT_TODAY_WIDTH[id] })
+    }
   }
   return layout
 }

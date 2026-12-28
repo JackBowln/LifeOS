@@ -31,8 +31,9 @@ import Skeleton from '@/shared/ui/Skeleton.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
 import { sectionClass } from '@/shared/ui/section.variants'
 import AddCardsDialog from './AddCardsDialog.vue'
-import { TODAY_CARDS } from './cards'
+import { TODAY_CARDS, isCardAvailable } from './cards'
 import ExpensesWidget from './ExpensesWidget.vue'
+import GitHubWidget from './GitHubWidget.vue'
 import HabitsWidget from './HabitsWidget.vue'
 import MusicWidget from './MusicWidget.vue'
 import ScheduleWidget from './ScheduleWidget.vue'
@@ -123,10 +124,12 @@ function figureTone(id: TodayWidgetId, value: number): string {
 }
 
 /** Cartões visíveis, na ordem escolhida pelo usuário. */
-const blocks = computed(() => layout.value.filter((item) => item.visible))
+const blocks = computed(() =>
+  layout.value.filter((item) => item.visible && isCardAvailable(item.id)),
+)
 const visibleIds = computed(() => blocks.value.map((item) => item.id))
 const hiddenIds = computed(() =>
-  layout.value.filter((item) => !item.visible).map((item) => item.id),
+  layout.value.filter((item) => !item.visible && isCardAvailable(item.id)).map((item) => item.id),
 )
 
 const showData = computed(() => work.ready && !work.error)
@@ -338,6 +341,7 @@ const preferenceRows = computed(() => [
             <HabitsWidget v-else-if="block.id === 'habitos'" :today="today" />
             <ExpensesWidget v-else-if="block.id === 'despesas'" :month="month" />
             <ScheduleWidget v-else-if="block.id === 'folgas'" :today="today" />
+            <GitHubWidget v-else-if="block.id === 'github'" />
             <dl v-else class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
               <template v-for="row in preferenceRows" :key="row.label">
                 <dt class="text-muted-foreground">{{ row.label }}</dt>
