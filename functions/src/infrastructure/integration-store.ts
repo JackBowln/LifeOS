@@ -1,5 +1,10 @@
+import { isDeepStrictEqual } from 'node:util'
 import { Timestamp, type Firestore } from 'firebase-admin/firestore'
-import { IntegrationStatusSchema, type IntegrationStatus } from '@lifeos/contracts'
+import {
+  CALENDAR_COLLECTIONS,
+  IntegrationStatusSchema,
+  type IntegrationStatus,
+} from '@lifeos/contracts'
 import type { IntegrationStore, PendingAuth } from '../integrations/service'
 
 /**
@@ -7,7 +12,7 @@ import type { IntegrationStore, PendingAuth } from '../integrations/service'
  * - integrationPending/{id}: autorizações em andamento (estado ou token de requisição), com validade.
  * - users/{uid}/integrations/{provider}: só o status público, que o cliente pode ler.
  * - integrationSecrets/{uid}_{provider}: tokens. Só o backend lê ou escreve.
- * - users/{uid}/googleEvents/{id}: eventos copiados do Google, que o cliente pode ler (ADR-142).
+ * - users/{uid}/googleEvents e icloudEvents: eventos copiados, que o cliente pode ler (ADR-142 e 143).
  * - integrationPauses/{provider}: até quando o serviço pediu para não ser chamado (ADR-110).
  */
 /**
@@ -93,15 +98,21 @@ export function createFirestoreIntegrationStore(db: Firestore): IntegrationStore
       await batch.commit()
     },
 
-    async writeGoogleEvents(uid, current, change): Promise<void> {
+    async writeEvents(uid, current, change): Promise<void> {
       const statusRef = db.doc(`users/${uid}/integrations/${current.provider}`)
-      const events = db.collection(`users/${uid}/googleEvents`)
+      const events = db.collection(`users/${uid}/${CALENDAR_COLLECTIONS[current.provider]}`)
       const kept = new Set(change.events.map((event) => eventDocId(event.id)))
+      const stored = new Map(
+        change.replace ? (await events.get()).docs.map((entry) => [entry.id, entry.data()]) : [],
+      )
       const gone = change.replace
-        ? (await events.listDocuments()).map((ref) => ref.id).filter((id) => !kept.has(id))
+        ? [...stored.keys()].filter((id) => !kept.has(id))
         : change.removed.map(eventDocId)
       const writes = [
-        ...change.events.map((event) => ({ id: eventDocId(event.id), event })),
+        // Numa leitura completa, quase tudo já está igual: grava só o que mudou.
+        ...change.events
+          .map((event) => ({ id: eventDocId(event.id), event }))
+          .filter(({ id, event }) => !isDeepStrictEqual(stored.get(id), event)),
         ...gone.map((id) => ({ id, event: null })),
       ]
       for (let index = 0; index < writes.length; index += EVENTS_PER_WRITE) {
@@ -116,8 +127,8 @@ export function createFirestoreIntegrationStore(db: Firestore): IntegrationStore
       }
     },
 
-    async clearGoogleEvents(uid): Promise<void> {
-      await db.recursiveDelete(db.collection(`users/${uid}/googleEvents`))
+    async clearEvents(uid, provider): Promise<void> {
+      await db.recursiveDelete(db.collection(`users/${uid}/${CALENDAR_COLLECTIONS[provider]}`))
     },
 
     async updateConnection(uid, current, patch, secret): Promise<void> {

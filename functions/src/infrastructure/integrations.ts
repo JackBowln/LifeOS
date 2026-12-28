@@ -17,6 +17,8 @@ export const SPOTIFY_CLIENT_SECRET = defineSecret('SPOTIFY_CLIENT_SECRET')
 /** Cliente OAuth do Google Calendar (ADR-142). Só as funções dele recebem estes dois. */
 export const GOOGLE_CALENDAR_CLIENT_ID = defineSecret('GOOGLE_CALENDAR_CLIENT_ID')
 export const GOOGLE_CALENDAR_CLIENT_SECRET = defineSecret('GOOGLE_CALENDAR_CLIENT_SECRET')
+/** Chave que cifra as senhas de app do iCloud (ADR-143): 32 bytes em base64. */
+export const ICLOUD_CREDENTIAL_KEY = defineSecret('ICLOUD_CREDENTIAL_KEY')
 export const RESEND_API_KEY = defineSecret('RESEND_API_KEY')
 
 /** Nomes dos segredos, iguais aos de apps/web/.env.example. Um teste confere essa correspondência. */
@@ -28,5 +30,6 @@ export const INTEGRATION_SECRET_NAMES = [
   'SPOTIFY_CLIENT_SECRET',
   'GOOGLE_CALENDAR_CLIENT_ID',
   'GOOGLE_CALENDAR_CLIENT_SECRET',
+  'ICLOUD_CREDENTIAL_KEY',
   'RESEND_API_KEY',
 ] as const

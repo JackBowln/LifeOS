@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { GOOGLE_CALENDAR_SCOPE, GOOGLE_EVENT_TITLE_MAX, type GoogleEvent } from '@lifeos/contracts'
+import { GOOGLE_CALENDAR_SCOPE, type CalendarEvent } from '@lifeos/contracts'
+import { calendarEvent, DAY_MS, type SyncWindow } from './calendar-event'
 import type { HttpRequest } from './providers'
 
 /**
@@ -9,7 +10,6 @@ import type { HttpRequest } from './providers'
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' }
-const DAY_MS = 86_400_000
 
 interface GoogleClient {
   clientId: string
@@ -67,19 +67,6 @@ export function googleRevokeRequest(token: string): HttpRequest {
 
 // ---------- Leitura ----------
 
-/** Período copiado. Limitar o fim é o que impede um evento que se repete para sempre de vir inteiro. */
-export interface SyncWindow {
-  from: string
-  to: string
-}
-
-export function syncWindowAt(now: Date): SyncWindow {
-  return {
-    from: new Date(now.getTime() - 31 * DAY_MS).toISOString(),
-    to: new Date(now.getTime() + 183 * DAY_MS).toISOString(),
-  }
-}
-
 /** O token incremental fica preso ao período inicial: uma vez por mês, lê tudo para o período andar. */
 const FULL_SYNC_EVERY_MS = 30 * DAY_MS
 export function needsFullSync(fullSyncAt: string | undefined, now: Date): boolean {
@@ -136,55 +123,34 @@ export interface GooglePage {
   account: string | null
   nextPageToken: string | undefined
   nextSyncToken: string | undefined
-  events: GoogleEvent[]
+  events: CalendarEvent[]
   /** Cancelados, recusados, movidos para fora do período ou que não são compromissos. */
   removed: string[]
 }
 
-function monthsOf(startMs: number, endMs: number, window: SyncWindow): string[] {
-  const from = Math.max(startMs, Date.parse(window.from)) - DAY_MS
-  const to = Math.min(endMs, Date.parse(window.to)) + DAY_MS
-  const months: string[] = []
-  const cursor = new Date(from)
-  cursor.setUTCDate(1)
-  cursor.setUTCHours(0, 0, 0, 0)
-  while (cursor.getTime() <= to) {
-    months.push(cursor.toISOString().slice(0, 7))
-    cursor.setUTCMonth(cursor.getUTCMonth() + 1)
-  }
-  return months
-}
-
-function eventOf(item: z.infer<typeof Item>, window: SyncWindow): GoogleEvent | null {
+function eventOf(item: z.infer<typeof Item>, window: SyncWindow): CalendarEvent | null {
   if (item.status === 'cancelled' || item.eventType === 'workingLocation') return null
   if (item.attendees?.some((person) => person.self && person.responseStatus === 'declined')) {
     return null
   }
   const allDay = Boolean(item.start?.date && item.end?.date)
-  const startMs = Date.parse((allDay ? item.start?.date : item.start?.dateTime) ?? '')
-  const endMs = Date.parse((allDay ? item.end?.date : item.end?.dateTime) ?? '')
-  if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs < startMs) return null
-  if (endMs < Date.parse(window.from) || startMs > Date.parse(window.to)) return null
-  const common = {
-    id: item.id,
-    title: item.summary?.trim().slice(0, GOOGLE_EVENT_TITLE_MAX) || 'Sem título',
-    months: monthsOf(startMs, endMs, window),
-  }
-  return allDay
-    ? { ...common, allDay: true, start: item.start!.date!, end: item.end!.date! }
-    : {
-        ...common,
-        allDay: false,
-        start: new Date(startMs).toISOString(),
-        end: new Date(endMs).toISOString(),
-      }
+  return calendarEvent(
+    {
+      id: item.id,
+      title: item.summary,
+      allDay,
+      start: (allDay ? item.start?.date : item.start?.dateTime) ?? '',
+      end: (allDay ? item.end?.date : item.end?.dateTime) ?? '',
+    },
+    window,
+  )
 }
 
 /** Nulo quando a resposta não tem o formato esperado. */
 export function parseGooglePage(body: unknown, window: SyncWindow): GooglePage | null {
   const page = Page.safeParse(body)
   if (!page.success) return null
-  const events: GoogleEvent[] = []
+  const events: CalendarEvent[] = []
   const removed: string[] = []
   for (const raw of page.data.items) {
     const item = Item.safeParse(raw)

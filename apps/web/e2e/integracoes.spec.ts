@@ -100,7 +100,8 @@ test.describe('Configurações: contas conectadas (LIFE-5)', () => {
     await expect(page.getByText('Nada aqui está conectado')).toHaveCount(0)
 
     const services = page.getByRole('region', { name: 'Serviços disponíveis' })
-    await expect(services.getByText('Disponível não quer dizer conectado')).toBeVisible()
+    await expect(services.getByText('Letras de música (LRCLIB)')).toBeVisible()
+    await expect(services.getByText(/Spotify|Discogs/), 'conta não se repete').toHaveCount(0)
     await expect(services.getByRole('button')).toHaveCount(0)
 
     await seedConnection(page, email, 'listenbrainz', { account: 'ana' })

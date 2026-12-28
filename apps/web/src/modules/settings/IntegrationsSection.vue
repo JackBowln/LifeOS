@@ -6,21 +6,33 @@ import {
   type IntegrationStatus,
 } from '@lifeos/contracts'
 import { env } from '@/core/config/env'
+import { CONNECTION_LABEL } from '@/core/integrations/connection.logic'
+import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { INTEGRATIONS, type IntegrationEntry } from '@/core/integrations/status'
 import {
   listenBrainzRecent,
   spotifyPlayback,
   syncGoogleCalendar,
+  syncICloudCalendar,
 } from '@/core/integrations/integrations.api'
 import Button from '@/shared/ui/Button.vue'
 import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import ConnectionCard from './ConnectionCard.vue'
+import ICloudForm from './ICloudForm.vue'
 import ListenBrainzForm from './ListenBrainzForm.vue'
 
 const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
   disponivel: 'Disponível',
   'aguardando-configuracao': 'Aguardando configuração',
 }
+
+const preferences = usePreferencesStore()
+const refreshICloud = () => syncICloudCalendar(preferences.prefs.timeZone || env.defaultTimeZone)
+
+/** Serviço ligado que já tem cartão acima não se repete aqui. */
+const services = INTEGRATIONS.filter(
+  (entry) => entry.state !== 'disponivel' || !(entry.id in CONNECTION_LABEL),
+)
 
 function hasRead(status: IntegrationStatus): boolean {
   return SPOTIFY_READ_SCOPES.every((scope) => status.scopes.includes(scope))
@@ -90,15 +102,31 @@ function hasControl(status: IntegrationStatus): boolean {
       description="Copia título e horário da sua agenda principal para o Calendário, só para você. Nada muda no Google, e desconectar apaga a cópia."
       :refresh="syncGoogleCalendar"
     />
+
+    <ConnectionCard
+      v-if="env.icloudCalendar"
+      provider="icloud"
+      description="Copia título e horário dos seus calendários do iCloud, só para você. Nada muda lá, e desconectar apaga a cópia e a senha."
+      :refresh="refreshICloud"
+    >
+      <template #form="{ connected, changing }">
+        <ICloudForm :open="changing" @connected="connected" />
+      </template>
+      <template #note>
+        <p class="text-xs text-muted-foreground">
+          Para encerrar o acesso também na Apple, revogue a senha de app em account.apple.com.
+        </p>
+      </template>
+    </ConnectionCard>
   </section>
 
   <section aria-labelledby="integracoes" :class="sectionClass" class="space-y-4">
     <h2 id="integracoes" :class="sectionTitleClass">Serviços disponíveis</h2>
     <p class="text-sm text-muted-foreground">
-      Disponível não quer dizer conectado: suas contas ficam acima.
+      Funcionam sem conta, ou ainda dependem de configuração.
     </p>
     <ul :class="ruledListClass" class="text-sm">
-      <li v-for="entry in INTEGRATIONS" :key="entry.id" class="space-y-1 py-2">
+      <li v-for="entry in services" :key="entry.id" class="space-y-1 py-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="font-medium">{{ entry.label }}</span>
           <span

@@ -1401,3 +1401,17 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Funções próprias** (`startGoogleCalendarAuth`, `completeGoogleCalendarAuth`, `syncGoogleCalendar`): um segredo que não existe impede publicar toda função que o lista. Juntas às demais, travariam Spotify e Discogs.
 - **Desligado até configurar:** sem `VITE_GOOGLE_CALENDAR=true` no build, a conexão não aparece e o serviço fica como "aguardando configuração".
 - **Limites:** só a agenda principal; os eventos não entram no Hoje nem no planejador do dia. Nunca testado com uma conta real do Google.
+
+## ADR-143 — iCloud por CalDAV, com a senha de app cifrada
+
+- **Senha de app:** a Apple não oferece, para calendários, uma permissão restrita como a do Google. A senha de app também dá acesso ao e-mail e aos contatos do iCloud, e o formulário avisa disso antes de pedir.
+- **Cifra:** AES-256-GCM, com a chave em `ICLOUD_CREDENTIAL_KEY`, no Secret Manager. Quem ler o banco ou um backup dele não lê a senha. O texto cifrado fica preso ao usuário e à conexão: copiado para outra conta, não abre. Quem tiver a chave e o banco ao mesmo tempo consegue ler.
+- **Só o formato de senha de app** (16 letras) é aceito, no app e no servidor. A senha principal da Apple tem pelo menos um número e é recusada antes de sair do aparelho. O formato vem do uso; a Apple não o documenta.
+- **Destino da senha:** só endereços `https` de `*.icloud.com`, sem seguir redirecionamento, porque o servidor da conta vem na resposta.
+- **O que é lido:** todos os calendários de eventos da conta. O arquivo de cada evento passa inteiro pelo servidor, mas só título e horário são guardados, em `users/{uid}/icloudEvents`, com o mesmo período, regra de acesso e formato do ADR-142.
+- **Repetições desdobradas no servidor do LifeOS**, com `ical.js`: a Apple não documenta se o iCloud as desdobra. A biblioteca trata exclusões, ocorrências movidas e fusos. O XML é lido com `fast-xml-parser`.
+- **Sincronização:** se a marca (`getctag`) de nenhum calendário mudou, a leitura para na lista. Senão, lê o período inteiro e grava só o que ficou diferente. Uma vez por dia lê tudo, para o período andar.
+- **Senha recusada** marca a conexão e interrompe as tentativas, até a pessoa informar outra.
+- **Desconectar** apaga a senha e os eventos. Não há como revogar daqui: a tela explica que isso é feito em account.apple.com.
+- **Desligado até configurar:** sem `VITE_ICLOUD_CALENDAR=true`, a conexão não aparece. Trocar ou perder a chave obriga cada pessoa a conectar de novo.
+- **Limites:** nunca testado com uma conta real; contas da China usam outro endereço e não funcionam; uma mudança em "este e os próximos" dentro da mesma série só vale para a ocorrência alterada.

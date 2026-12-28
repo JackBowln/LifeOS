@@ -1,30 +1,39 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { collection, onSnapshot, query, where } from 'firebase/firestore'
 import {
-  GOOGLE_SYNC_STALE_MS,
-  GoogleEventSchema,
-  type GoogleEvent,
+  CALENDAR_SYNC_STALE_MS,
+  CALENDAR_COLLECTIONS,
+  CalendarEventSchema,
+  type CalendarEvent,
+  type CalendarProvider,
   type IntegrationStatus,
 } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { env } from '@/core/config/env'
 import { getFirebase } from '@/core/firebase/firebase'
-import { connectionProblem } from '@/core/integrations/connection.logic'
+import { CONNECTION_LABEL, connectionProblem } from '@/core/integrations/connection.logic'
 import {
   IntegrationApiError,
   subscribeIntegrationStatus,
   syncGoogleCalendar,
+  syncICloudCalendar,
 } from '@/core/integrations/integrations.api'
 import { isOnline } from '@/core/offline/network'
 
 /**
- * Eventos do Google Calendar nos meses pedidos (ADR-142). Sem conta conectada, não lê nada além do
+ * Eventos copiados de um calendário externo nos meses pedidos (ADR-142 e ADR-143). Sem conta conectada, não lê nada além do
  * status. Ao abrir, pede uma leitura nova se a última já tiver alguns minutos.
  */
-export function useGoogleEvents(months: () => readonly string[]) {
-  const uid = env.googleCalendar ? useAuthStore().user?.uid : undefined
+export function useExternalEvents(
+  provider: CalendarProvider,
+  months: () => readonly string[],
+  timeZone: () => string,
+) {
+  const label = CONNECTION_LABEL[provider]
+  const enabled = provider === 'icloud' ? env.icloudCalendar : env.googleCalendar
+  const uid = enabled ? useAuthStore().user?.uid : undefined
   const status = ref<IntegrationStatus | null>(null)
-  const events = ref<GoogleEvent[]>([])
+  const events = ref<CalendarEvent[]>([])
   const syncing = ref(false)
   const syncError = ref<string | null>(null)
   const readFailed = ref(false)
@@ -34,7 +43,7 @@ export function useGoogleEvents(months: () => readonly string[]) {
     syncing.value = true
     syncError.value = null
     try {
-      await syncGoogleCalendar()
+      await (provider === 'icloud' ? syncICloudCalendar(timeZone()) : syncGoogleCalendar())
     } catch (error) {
       syncError.value =
         error instanceof IntegrationApiError ? error.message : 'Não foi possível atualizar agora.'
@@ -45,14 +54,12 @@ export function useGoogleEvents(months: () => readonly string[]) {
 
   const connectedAt = computed(() => status.value?.connectedAt ?? null)
   if (uid) {
-    onScopeDispose(
-      subscribeIntegrationStatus(uid, 'google-calendar', (next) => (status.value = next)),
-    )
+    onScopeDispose(subscribeIntegrationStatus(uid, provider, (next) => (status.value = next)))
     // Uma vez por conexão: uma falha não vira laço, e o botão Atualizar continua disponível.
     watch(connectedAt, (at) => {
       if (!at || status.value?.issue || !isOnline.value) return
       const age = Date.now() - Date.parse(status.value?.lastSuccessAt ?? '')
-      if (!(age < GOOGLE_SYNC_STALE_MS)) void sync()
+      if (!(age < CALENDAR_SYNC_STALE_MS)) void sync()
     })
     watch(
       [connectedAt, () => [...new Set(months())].sort().join()],
@@ -63,12 +70,12 @@ export function useGoogleEvents(months: () => readonly string[]) {
         onCleanup(
           onSnapshot(
             query(
-              collection(getFirebase().db, 'users', uid, 'googleEvents'),
+              collection(getFirebase().db, 'users', uid, CALENDAR_COLLECTIONS[provider]),
               where('months', 'array-contains-any', wanted.split(',')),
             ),
             (snapshot) => {
               events.value = snapshot.docs.flatMap((entry) => {
-                const parsed = GoogleEventSchema.safeParse(entry.data())
+                const parsed = CalendarEventSchema.safeParse(entry.data())
                 return parsed.success ? [parsed.data] : []
               })
             },
@@ -83,9 +90,9 @@ export function useGoogleEvents(months: () => readonly string[]) {
   /** O aviso gravado na conexão explica melhor do que a mensagem da última tentativa. */
   const problem = computed(() => {
     if (!status.value) return null
-    if (readFailed.value) return 'Não foi possível ler os eventos copiados do Google Calendar.'
+    if (readFailed.value) return `Não foi possível ler os eventos copiados do ${label}.`
     return connectionProblem(status.value)?.text ?? syncError.value
   })
 
-  return { status, events, syncing, problem, sync }
+  return { provider, label, status, events, syncing, problem, sync }
 }

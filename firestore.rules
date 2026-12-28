@@ -982,6 +982,12 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // Eventos copiados do iCloud (ADR-143). Mesma regra.
+      match /icloudEvents/{eventId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow write: if false;
+      }
+
       // Índice de espaços do usuário. Escrito somente pelo servidor.
       match /memberships/{workspaceId} {
         allow read: if signedIn() && request.auth.uid == uid;

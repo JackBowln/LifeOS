@@ -1,12 +1,12 @@
-import type { GoogleEvent } from '@lifeos/contracts'
+import type { CalendarEvent } from '@lifeos/contracts'
 import { civilDateOf } from './zone'
 
 /** Eventos que tocam o dia, no fuso da pessoa: primeiro os de dia inteiro, depois por horário. */
 export function eventsOn(
-  events: readonly GoogleEvent[],
+  events: readonly CalendarEvent[],
   date: string,
   timeZone: string,
-): GoogleEvent[] {
+): CalendarEvent[] {
   return events
     .filter((event) => {
       // O fim é exclusivo. Um evento sem duração ainda conta no dia em que acontece.
@@ -26,7 +26,7 @@ export function eventsOn(
 }
 
 /** Horário mostrado no dia. Em evento de vários dias, cada dia mostra só o que é dele. */
-export function eventTimeText(event: GoogleEvent, date: string, timeZone: string): string {
+export function eventTimeText(event: CalendarEvent, date: string, timeZone: string): string {
   if (event.allDay) return 'Dia inteiro'
   const clock = new Intl.DateTimeFormat('pt-BR', {
     timeZone,

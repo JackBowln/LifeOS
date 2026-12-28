@@ -104,7 +104,7 @@ export type IntegrationFailure = (typeof INTEGRATION_FAILURES)[number]
 
 /** Status público da conexão, lido pelo cliente. Sem tokens e sem segredos. */
 export const IntegrationStatusSchema = z.object({
-  provider: z.enum([...INTEGRATION_PROVIDERS, 'listenbrainz']),
+  provider: z.enum([...INTEGRATION_PROVIDERS, 'listenbrainz', 'icloud']),
   connected: z.literal(true),
   connectedAt: UtcInstantSchema,
   /** Nome da conta no serviço, quando o serviço informa. Nulo quando não informa. */
@@ -126,7 +126,7 @@ export type IntegrationStatus = z.infer<typeof IntegrationStatusSchema>
 
 /** Desconecta: apaga o status, os tokens e os dados copiados. Só o Google permite revogar daqui. */
 export const DisconnectIntegrationInputSchema = z.object({
-  provider: z.enum([...INTEGRATION_PROVIDERS, 'listenbrainz']),
+  provider: z.enum([...INTEGRATION_PROVIDERS, 'listenbrainz', 'icloud']),
 })
 export type DisconnectIntegrationInput = z.infer<typeof DisconnectIntegrationInputSchema>
 

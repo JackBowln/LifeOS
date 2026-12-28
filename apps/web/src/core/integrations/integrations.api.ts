@@ -9,6 +9,7 @@ import {
   SpotifyRecentSchema,
   type SpotifyRecent,
   type CompleteIntegrationInput,
+  type ConnectICloudInput,
   type ConnectListenBrainzInput,
   type DisconnectIntegrationInput,
   type DiscogsRelease,
@@ -98,6 +99,11 @@ export async function connectListenBrainz(
   return parsed.data
 }
 
+/** Conecta o iCloud com a senha de app. O servidor confere na Apple e guarda a senha cifrada (ADR-143). */
+export async function connectICloud(input: ConnectICloudInput): Promise<void> {
+  await call<ConnectICloudInput, unknown>('connectICloud', input)
+}
+
 /**
  * Uma página de escutas da conta conectada: as mais recentes, ou as anteriores a `before`.
  * Sem conexão, o usuário vem nulo e a lista vazia.
@@ -116,7 +122,7 @@ export async function listenBrainzRecent(
  * dono). Não chama o serviço externo, então pode ser usado em Configurações sem custo de cota.
  */
 export async function readIntegrationStatus(
-  provider: IntegrationProvider | 'listenbrainz',
+  provider: DisconnectIntegrationInput['provider'],
 ): Promise<IntegrationStatus | null> {
   const { db, auth } = getFirebase()
   const uid = auth.currentUser?.uid
@@ -130,7 +136,7 @@ export async function readIntegrationStatus(
 /** Acompanha o status de uma conexão. Falha de leitura vira "sem conexão": quem usa só deixa de mostrar. */
 export function subscribeIntegrationStatus(
   uid: string,
-  provider: IntegrationProvider,
+  provider: DisconnectIntegrationInput['provider'],
   onStatus: (status: IntegrationStatus | null) => void,
 ): Unsubscribe {
   return onSnapshot(
@@ -146,6 +152,11 @@ export function subscribeIntegrationStatus(
 /** Pede ao backend que copie o que mudou no Google Calendar. Os eventos chegam pelo Firestore. */
 export async function syncGoogleCalendar(): Promise<void> {
   await call<Record<string, never>, unknown>('syncGoogleCalendar', {})
+}
+
+/** O mesmo para o iCloud. O fuso vale para os eventos sem fuso próprio. */
+export async function syncICloudCalendar(timeZone: string): Promise<void> {
+  await call<{ timeZone: string }, unknown>('syncICloudCalendar', { timeZone })
 }
 
 /** Estado atual da reprodução no Spotify: tocando, pausada, última ouvida ou sem dados. */

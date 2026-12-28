@@ -71,11 +71,12 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
   },
   {
     id: 'icloud',
-    label: 'iCloud Calendar (CalDAV)',
+    label: 'Eventos no Calendário (iCloud)',
     phase: 3,
-    state: 'aguardando-configuracao',
-    requirement:
-      'Senha específica de app fornecida por você e guardada cifrada no backend. Enquanto isso, use o arquivo ICS.',
+    state: env.icloudCalendar ? 'disponivel' : 'aguardando-configuracao',
+    requirement: env.icloudCalendar
+      ? ''
+      : 'Chave de cifra criada e guardada no servidor. Os passos estão em docs/INTEGRATIONS.md. Enquanto isso, use o arquivo ICS.',
   },
   {
     id: 'mapas',

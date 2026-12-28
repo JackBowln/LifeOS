@@ -5,6 +5,7 @@ import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/
 import type { z } from 'zod'
 import {
   CompleteIntegrationInputSchema,
+  ConnectICloudInputSchema,
   ConnectListenBrainzInputSchema,
   DisconnectIntegrationInputSchema,
   DiscogsSearchInputSchema,
@@ -12,6 +13,7 @@ import {
   SpotifyControlInputSchema,
   SpotifyRecentInputSchema,
   StartIntegrationInputSchema,
+  SyncICloudInputSchema,
 } from '@lifeos/contracts'
 import { REGION } from './callables'
 import {
@@ -19,10 +21,16 @@ import {
   DISCOGS_CONSUMER_SECRET,
   GOOGLE_CALENDAR_CLIENT_ID,
   GOOGLE_CALENDAR_CLIENT_SECRET,
+  ICLOUD_CREDENTIAL_KEY,
   SPOTIFY_CLIENT_ID,
   SPOTIFY_CLIENT_SECRET,
 } from '../infrastructure/integrations'
 import { createFirestoreIntegrationStore } from '../infrastructure/integration-store'
+import {
+  isCredentialKey,
+  openCredential,
+  sealCredential,
+} from '../infrastructure/credential-cipher'
 import { newOAuthNonce } from '../integrations/providers'
 import {
   createIntegrationService,
@@ -66,6 +74,7 @@ const ERROR_MAP: Record<
   'integration.user_not_found': 'not-found',
   'integration.not_connected': 'failed-precondition',
   'integration.scope_missing': 'failed-precondition',
+  'integration.invalid_credentials': 'failed-precondition',
   'integration.reauth': 'failed-precondition',
   'integration.rate_limited': 'resource-exhausted',
   'integration.no_device': 'failed-precondition',
@@ -90,6 +99,9 @@ function config(): IntegrationConfig {
         clientSecret: GOOGLE_CALENDAR_CLIENT_SECRET.value(),
       }
     },
+    get icloud() {
+      return { credentialKey: ICLOUD_CREDENTIAL_KEY.value() }
+    },
   }
 }
 
@@ -105,6 +117,7 @@ function service() {
     nonce: newOAuthNonce,
     allowedOrigins: ALLOWED_APP_ORIGINS,
     config,
+    cipher: { isKey: isCredentialKey, seal: sealCredential, open: openCredential },
   })
   return cached
 }
@@ -171,6 +184,21 @@ export const completeGoogleCalendarAuth = onCall(googleOptions, complete)
 export const syncGoogleCalendar = onCall(googleOptions, (request) => {
   const uid = requireUid(request)
   return run('syncGoogleCalendar', () => service().googleCalendarSync(uid))
+})
+
+/** iCloud (ADR-143). Funções próprias pelo mesmo motivo das do Google: o segredo é só delas. */
+const icloudOptions = { region: REGION, secrets: [ICLOUD_CREDENTIAL_KEY] }
+
+export const connectICloud = onCall(icloudOptions, (request) => {
+  const uid = requireUid(request)
+  const input = parseInput(ConnectICloudInputSchema, request.data)
+  return run('connectICloud', () => service().connectICloud(uid, input))
+})
+
+export const syncICloudCalendar = onCall(icloudOptions, (request) => {
+  const uid = requireUid(request)
+  const { timeZone } = parseInput(SyncICloudInputSchema, request.data)
+  return run('syncICloudCalendar', () => service().icloudSync(uid, timeZone))
 })
 
 /**

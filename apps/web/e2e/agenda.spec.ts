@@ -77,7 +77,7 @@ test.describe('Fase 3: avisos, planejamento e ICS', () => {
     await expect(section.getByText('Arquivo ICS (exportar e importar)')).toBeVisible()
     await expect(section.getByText('Disponível').first()).toBeVisible()
     await expect(section.getByText('Catálogo de livros (Open Library)')).toBeVisible()
-    await expect(section.getByText('Google Calendar')).toBeVisible()
+    await expect(section.getByText('Mapas e locais')).toBeVisible()
     await expect(section.getByText('Aguardando configuração').first()).toBeVisible()
   })
 })

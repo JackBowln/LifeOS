@@ -38,4 +38,6 @@ export {
   startGoogleCalendarAuth,
   startIntegrationAuth,
   syncGoogleCalendar,
+  connectICloud,
+  syncICloudCalendar,
 } from './endpoints/integrations'

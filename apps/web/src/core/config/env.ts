@@ -17,6 +17,8 @@ const EnvSchema = z.object({
     .transform((value) => value === 'true'),
   // Depende de segredos e funções que o dono publica (ADR-142): sem isso, o botão só daria erro.
   VITE_GOOGLE_CALENDAR: z.enum(['true', 'false']).optional(),
+  // Mesmo caso, com a chave que cifra as senhas de app (ADR-143).
+  VITE_ICLOUD_CALENDAR: z.enum(['true', 'false']).optional(),
 })
 
 const parsed = EnvSchema.safeParse(import.meta.env)
@@ -36,6 +38,9 @@ export const env = {
   useFirebaseEmulators: values.VITE_USE_FIREBASE_EMULATORS,
   googleCalendar: values.VITE_GOOGLE_CALENDAR
     ? values.VITE_GOOGLE_CALENDAR === 'true'
+    : values.VITE_USE_FIREBASE_EMULATORS,
+  icloudCalendar: values.VITE_ICLOUD_CALENDAR
+    ? values.VITE_ICLOUD_CALENDAR === 'true'
     : values.VITE_USE_FIREBASE_EMULATORS,
 } as const
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { GoogleEventSchema } from '@lifeos/contracts'
-import { googleEventsUrl, parseGooglePage, syncWindowAt } from './google-calendar'
+import { CalendarEventSchema } from '@lifeos/contracts'
+import { syncWindowAt } from './calendar-event'
+import { googleEventsUrl, parseGooglePage } from './google-calendar'
 
 const WINDOW = syncWindowAt(new Date('2026-12-17T10:00:00.000Z'))
 const parse = (...items: object[]) => parseGooglePage({ items }, WINDOW)!
@@ -16,7 +17,7 @@ describe('eventos do Google Calendar', () => {
       },
       { id: 'b', start: { date: '2027-01-01' }, end: { date: '2027-01-02' } },
     )
-    for (const event of events) expect(GoogleEventSchema.safeParse(event).success).toBe(true)
+    for (const event of events) expect(CalendarEventSchema.safeParse(event).success).toBe(true)
     expect(events[0]).toMatchObject({ title: 'Dentista', start: '2027-01-01T02:30:00.000Z' })
     // A folga de um dia mantém o evento na consulta de dezembro, no fuso de quem está nas Américas.
     expect(events[0]?.months).toEqual(['2026-12', '2027-01'])
@@ -48,6 +49,6 @@ describe('eventos do Google Calendar', () => {
       start: { date: '2000-01-01' },
       end: { date: '2090-01-01' },
     }).events
-    expect(GoogleEventSchema.safeParse(event).success).toBe(true)
+    expect(CalendarEventSchema.safeParse(event).success).toBe(true)
   })
 })

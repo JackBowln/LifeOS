@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { GoogleEvent } from '@lifeos/contracts'
-import { eventsOn, eventTimeText } from './google-events'
+import type { CalendarEvent } from '@lifeos/contracts'
+import { eventsOn, eventTimeText } from './external-events'
 
 const LISBON = 'Europe/Lisbon'
-const timed = (id: string, start: string, end: string): GoogleEvent => ({
+const timed = (id: string, start: string, end: string): CalendarEvent => ({
   id,
   title: id,
   months: [],
@@ -11,7 +11,7 @@ const timed = (id: string, start: string, end: string): GoogleEvent => ({
   start: `${start}:00.000Z`,
   end: `${end}:00.000Z`,
 })
-const day = (id: string, start: string, end: string): GoogleEvent => ({
+const day = (id: string, start: string, end: string): CalendarEvent => ({
   id,
   title: id,
   months: [],
@@ -19,10 +19,10 @@ const day = (id: string, start: string, end: string): GoogleEvent => ({
   start,
   end,
 })
-const ids = (events: GoogleEvent[], date: string, zone = LISBON) =>
+const ids = (events: CalendarEvent[], date: string, zone = LISBON) =>
   eventsOn(events, date, zone).map((event) => event.id)
 
-describe('eventos do Google no dia', () => {
+describe('eventos externos no dia', () => {
   it('dia inteiro não invade o dia seguinte e vem antes dos horários', () => {
     const events = [
       timed('tarde', '2026-12-20T15:00', '2026-12-20T16:00'),

@@ -1,5 +1,11 @@
+import { randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { GOOGLE_CALENDAR_SCOPE, type GoogleEvent } from '@lifeos/contracts'
+import { GOOGLE_CALENDAR_SCOPE, type CalendarEvent } from '@lifeos/contracts'
+import {
+  isCredentialKey,
+  openCredential,
+  sealCredential,
+} from '../infrastructure/credential-cipher'
 import {
   createIntegrationService,
   IntegrationError,
@@ -14,15 +20,16 @@ const CONFIG = {
   spotify: { clientId: 'sp-client', clientSecret: 'sp-secret' },
   discogs: { consumerKey: 'dc-key', consumerSecret: 'dc-secret' },
   google: { clientId: 'gg-client', clientSecret: 'gg-secret' },
+  icloud: { credentialKey: randomBytes(32).toString('base64') },
 }
 
 function memoryStore() {
   const pending = new Map<string, PendingAuth>()
   const connections = new Map<string, { status: unknown; secret: Record<string, string> }>()
   const pauses = new Map<string, string>()
-  const googleEvents = new Map<string, GoogleEvent>()
+  const copiedEvents = new Map<string, CalendarEvent>()
   return {
-    googleEvents,
+    copiedEvents,
     pending,
     connections,
     pauses,
@@ -70,20 +77,20 @@ function memoryStore() {
       async deleteConnection(uid: string, provider: string) {
         connections.delete(`${uid}:${provider}`)
       },
-      async writeGoogleEvents(
+      async writeEvents(
         uid: string,
         current: { provider: string; connectedAt: string },
-        change: { events: GoogleEvent[]; removed: string[]; replace: boolean },
+        change: { events: CalendarEvent[]; removed: string[]; replace: boolean },
       ) {
         const found = connections.get(`${uid}:${current.provider}`)
         const status = found?.status as { connectedAt: string } | undefined
         if (status?.connectedAt !== current.connectedAt) return
-        if (change.replace) googleEvents.clear()
-        for (const event of change.events) googleEvents.set(event.id, event)
-        for (const id of change.removed) googleEvents.delete(id)
+        if (change.replace) copiedEvents.clear()
+        for (const event of change.events) copiedEvents.set(event.id, event)
+        for (const id of change.removed) copiedEvents.delete(id)
       },
-      async clearGoogleEvents() {
-        googleEvents.clear()
+      async clearEvents() {
+        copiedEvents.clear()
       },
     },
   }
@@ -106,7 +113,7 @@ function fakeFetch(
     const route = routes[key]!
     const status = route.status ?? (route.ok === false ? 500 : 200)
     const headers = { get: () => route.retryAfter ?? null }
-    return { ok: route.ok ?? true, status, headers, text: async () => route.body }
+    return { ok: route.ok ?? status < 400, status, headers, text: async () => route.body }
   }
   return { fetch, calls }
 }
@@ -124,6 +131,7 @@ function build(
     nonce: () => ({ nonce: 'nonce-1', timestamp: '1700000000' }),
     allowedOrigins: [ORIGIN],
     config: () => CONFIG,
+    cipher: { isKey: isCredentialKey, seal: sealCredential, open: openCredential },
     ...overrides,
   }
   return { service: createIntegrationService(deps), memory, http }
@@ -1186,7 +1194,7 @@ describe('Google Calendar (LIFE-42)', () => {
       [EVENTS]: page([timed('a', '2026-12-20'), timed('b', '2026-12-21')]),
     })
     await service.googleCalendarSync('alice')
-    expect([...memory.googleEvents.keys()]).toEqual(['a', 'b'])
+    expect([...memory.copiedEvents.keys()]).toEqual(['a', 'b'])
     expect(status()).toMatchObject({ account: 'ana@example.com' })
     const first = new URL(reads()[0]!.url).searchParams
     expect(first.get('timeMin')).toBe('2026-11-16T10:00:00.000Z')
@@ -1196,7 +1204,7 @@ describe('Google Calendar (LIFE-42)', () => {
       nextSyncToken: 'sync-2',
     })
     await service.googleCalendarSync('alice')
-    expect([...memory.googleEvents.keys()]).toEqual(['b', 'c'])
+    expect([...memory.copiedEvents.keys()]).toEqual(['b', 'c'])
     const second = new URL(reads()[1]!.url).searchParams
     expect(second.get('syncToken')).toBe('sync-1')
     expect(second.has('timeMin') || second.has('timeMax')).toBe(false)
@@ -1213,7 +1221,7 @@ describe('Google Calendar (LIFE-42)', () => {
     })
     expect(new URL(reads()[1]!.url).searchParams.get('pageToken')).toBe('p2')
     expect(reads()).toHaveLength(20)
-    expect(memory.googleEvents.size).toBe(0)
+    expect(memory.copiedEvents.size).toBe(0)
   })
 
   it('ponto de sincronização vencido (410) e período antigo releem tudo e apagam o que sobrou', async () => {
@@ -1229,12 +1237,12 @@ describe('Google Calendar (LIFE-42)', () => {
       [EVENTS]: page([timed('b', '2026-12-21')]),
     })
     await service.googleCalendarSync('alice')
-    expect([...memory.googleEvents.keys()]).toEqual(['b'])
+    expect([...memory.copiedEvents.keys()]).toEqual(['b'])
 
     Object.assign(table, { [EVENTS]: previous })
     clock.now = new Date(NOW.getTime() + 31 * 86_400_000)
     await service.googleCalendarSync('alice')
-    expect([...memory.googleEvents.keys()]).toEqual(['a'])
+    expect([...memory.copiedEvents.keys()]).toEqual(['a'])
     expect(new URL(reads().at(-1)!.url).searchParams.get('timeMin')).toBe(
       '2026-12-17T10:00:00.000Z',
     )
@@ -1281,8 +1289,129 @@ describe('Google Calendar (LIFE-42)', () => {
       await service.disconnect('alice', { provider: 'google-calendar' })
       expect(http.calls.find((call) => call.url === REVOKE)?.init.body).toBe('token=RT')
       expect(memory.connections.size).toBe(0)
-      expect(memory.googleEvents.size).toBe(0)
+      expect(memory.copiedEvents.size).toBe(0)
       expect(await service.googleCalendarSync('alice')).toEqual({ connected: false })
     }
+  })
+})
+
+describe('iCloud: leitura de eventos (ADR-143)', () => {
+  const ROOT = 'https://caldav.icloud.com/'
+  const HOST = 'https://p01-caldav.icloud.com'
+  const PASSWORD = 'abcd-efgh-ijkl-mnop'
+  const ok = (prop: string, href = '/') =>
+    `<response><href>${href}</href><propstat><prop>${prop}</prop><status>HTTP/1.1 200 OK</status></propstat></response>`
+  const multi = (...items: string[]) => ({
+    status: 207,
+    body: `<multistatus xmlns="DAV:">${items.join('')}</multistatus>`,
+  })
+  const calendars = (tag: string) =>
+    multi(
+      ok(`<resourcetype><calendar/></resourcetype><getctag>${tag}</getctag>`, '/1/calendars/casa/'),
+    )
+  const report = (...uids: string[]) =>
+    multi(
+      ...uids.map((uid) =>
+        ok(
+          `<calendar-data>BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:${uid}\nSUMMARY:${uid}\nDTSTART:20261220T100000Z\nDTEND:20261220T110000Z\nEND:VEVENT\nEND:VCALENDAR</calendar-data>`,
+        ),
+      ),
+    )
+  // A ordem importa: a rota usada é a primeira que é prefixo do endereço.
+  const routes = () => ({
+    [ROOT]: multi(
+      ok('<current-user-principal><href>/1/principal/</href></current-user-principal>'),
+    ),
+    [`${HOST}/1/calendars/casa/`]: report('dentista'),
+    [`${HOST}/1/calendars/`]: calendars('t1'),
+  })
+  const home = multi(
+    ok(`<calendar-home-set><href>${HOST}:443/1/calendars/</href></calendar-home-set>`),
+  )
+
+  async function connected() {
+    const table: Record<string, { status: number; body: string }> = {
+      [`${ROOT}1/principal/`]: home,
+      ...routes(),
+    }
+    const built = build({ routes: table })
+    await built.service.connectICloud('alice', { email: 'ana@icloud.com', password: PASSWORD })
+    const found = () => built.memory.connections.get('alice:icloud')
+    const titles = () => [...built.memory.copiedEvents.values()].map((event) => event.title)
+    return { ...built, table, found, titles }
+  }
+
+  it('conecta e guarda a senha só cifrada; o pedido não segue redirecionamento', async () => {
+    const { found, http } = await connected()
+    expect(found()?.status).toMatchObject({ provider: 'icloud', account: 'ana@icloud.com' })
+    const stored = JSON.stringify(found())
+    expect(stored).not.toContain(PASSWORD)
+    expect(stored).not.toContain(Buffer.from(PASSWORD).toString('base64'))
+    const basic = `Basic ${Buffer.from(`ana@icloud.com:${PASSWORD}`).toString('base64')}`
+    for (const call of http.calls) {
+      expect(call.init).toMatchObject({ redirect: 'manual', headers: { Authorization: basic } })
+    }
+  })
+
+  it('senha recusada ou chave ausente não grava nada', async () => {
+    const input = { email: 'ana@icloud.com', password: PASSWORD }
+    const denied = build({ routes: { [ROOT]: { ok: false, status: 401, body: '' } } })
+    await expect(denied.service.connectICloud('alice', input)).rejects.toMatchObject({
+      code: 'integration.invalid_credentials',
+    })
+    const unset = build({ config: () => ({ ...CONFIG, icloud: { credentialKey: '' } }) })
+    await expect(unset.service.connectICloud('alice', input)).rejects.toMatchObject({
+      code: 'integration.not_configured',
+    })
+    expect(unset.http.calls).toEqual([])
+    expect(denied.memory.connections.size + unset.memory.connections.size).toBe(0)
+  })
+
+  it('copia os eventos, para na lista se nada mudou e apaga o que saiu', async () => {
+    const { service, table, titles, http } = await connected()
+    await service.icloudSync('alice', 'Europe/Lisbon')
+    expect(titles()).toEqual(['dentista'])
+
+    const before = http.calls.length
+    await service.icloudSync('alice', 'Europe/Lisbon')
+    expect(http.calls.length - before).toBe(1)
+
+    table[`${HOST}/1/calendars/`] = calendars('t2')
+    table[`${HOST}/1/calendars/casa/`] = report('escola')
+    await service.icloudSync('alice', 'Europe/Lisbon')
+    expect(titles()).toEqual(['escola'])
+  })
+
+  it('falha no meio não apaga a cópia nem avança o ponto de leitura', async () => {
+    const { service, table, titles } = await connected()
+    await service.icloudSync('alice', 'UTC')
+    table[`${HOST}/1/calendars/`] = calendars('t2')
+    table[`${HOST}/1/calendars/casa/`] = { status: 503, body: '' }
+    await expect(service.icloudSync('alice', 'UTC')).rejects.toMatchObject({
+      code: 'integration.rate_limited',
+    })
+    expect(titles()).toEqual(['dentista'])
+    table[`${HOST}/1/calendars/casa/`] = report('escola')
+    await service.icloudSync('alice', 'UTC')
+    expect(titles()).toEqual(['escola'])
+  })
+
+  it('senha revogada pede nova conexão e não é tentada de novo', async () => {
+    const { service, table, found, http } = await connected()
+    table[`${HOST}/1/calendars/`] = { status: 401, body: '' }
+    const expired = { code: 'integration.reauth' }
+    await expect(service.icloudSync('alice', 'UTC')).rejects.toMatchObject(expired)
+    expect(found()?.status).toMatchObject({ issue: 'reauth' })
+    const before = http.calls.length
+    await expect(service.icloudSync('alice', 'UTC')).rejects.toMatchObject(expired)
+    expect(http.calls.length).toBe(before)
+  })
+
+  it('desconectar apaga a senha e os eventos', async () => {
+    const { service, memory } = await connected()
+    await service.icloudSync('alice', 'UTC')
+    await service.disconnect('alice', { provider: 'icloud' })
+    expect(memory.connections.size + memory.copiedEvents.size).toBe(0)
+    expect(await service.icloudSync('alice', 'UTC')).toEqual({ connected: false })
   })
 })

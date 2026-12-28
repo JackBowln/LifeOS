@@ -100,7 +100,7 @@ test.describe('Google Calendar (LIFE-42)', () => {
     await expect(doDia.getByRole('listitem').last()).toContainText(/\d\d:\d\d às \d\d:\d\d/)
     await expect(page.locator(`button[data-date="${hoje}"]`)).toHaveAttribute(
       'aria-label',
-      /2 eventos do Google/,
+      /2 eventos do Google Calendar/,
     )
     await expect.poll(() => calls).toBe(1)
     const results = await new AxeBuilder({ page })

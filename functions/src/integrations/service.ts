@@ -1,7 +1,9 @@
 import {
   DISCOGS_RESULTS_MAX,
   GOOGLE_CALENDAR_SCOPE,
-  type GoogleEvent,
+  type CalendarEvent,
+  type CalendarProvider,
+  type ConnectICloudInput,
   integrationCallbackPath,
   SPOTIFY_CONTROL_SCOPE,
   SPOTIFY_READ_SCOPES,
@@ -41,8 +43,21 @@ import {
   isGoogleRateLimit,
   needsFullSync,
   parseGooglePage,
-  syncWindowAt,
 } from './google-calendar'
+import {
+  calendarsFingerprint,
+  calendarsRequest,
+  eventsRequest,
+  homeRequest,
+  parseCalendarData,
+  parseCalendars,
+  parseHome,
+  parseICloudEvents,
+  parsePrincipal,
+  principalRequest,
+  type DavRequest,
+} from './icloud'
+import { DAY_MS, syncWindowAt } from './calendar-event'
 import { hasListensPayload, listensHeaders, listensUrl, parseListens } from './listenbrainz'
 import {
   disconnectedPlayback,
@@ -75,6 +90,7 @@ export type IntegrationErrorCode =
   | 'integration.user_not_found'
   | 'integration.not_connected'
   | 'integration.scope_missing'
+  | 'integration.invalid_credentials'
   | 'integration.reauth'
   | 'integration.rate_limited'
   | 'integration.no_device'
@@ -92,6 +108,8 @@ const MESSAGES: Record<IntegrationErrorCode, string> = {
     'Usuário não encontrado no ListenBrainz. Confira o nome em listenbrainz.org.',
   'integration.not_connected': 'Conecte o Spotify antes de usar esta função.',
   'integration.scope_missing': 'Falta uma permissão no Spotify. Conecte de novo para liberá-la.',
+  'integration.invalid_credentials':
+    'A Apple recusou o e-mail ou a senha de app. Confira os dois, ou crie outra senha de app.',
   'integration.reauth': 'A conexão com o Spotify expirou ou foi recusada. Conecte de novo.',
   'integration.rate_limited': 'Muitas consultas ao Spotify agora. Tente em alguns minutos.',
   'integration.no_device':
@@ -113,6 +131,8 @@ export interface IntegrationConfig {
   spotify: { clientId: string; clientSecret: string }
   discogs: { consumerKey: string; consumerSecret: string }
   google: { clientId: string; clientSecret: string }
+  /** Chave que cifra as senhas de app do iCloud. */
+  icloud: { credentialKey: string }
 }
 
 /** Autorização iniciada e ainda não concluída. Guarda só o necessário para a troca. */
@@ -157,16 +177,16 @@ export interface IntegrationStore {
   /** Remove status e segredos. */
   deleteConnection(uid: string, provider: string): Promise<void>
   /**
-   * Grava eventos do Google e apaga os removidos, só enquanto a conexão for a mesma. Com `replace`,
+   * Grava eventos copiados e apaga os removidos, só enquanto a conexão for a mesma. Com `replace`,
    * apaga também todo evento que não veio na lista.
    */
-  writeGoogleEvents(
+  writeEvents(
     uid: string,
-    current: Pick<IntegrationStatus, 'provider' | 'connectedAt'>,
-    change: { events: GoogleEvent[]; removed: string[]; replace: boolean },
+    current: { provider: CalendarProvider; connectedAt: string },
+    change: { events: CalendarEvent[]; removed: string[]; replace: boolean },
   ): Promise<void>
-  /** Apaga todos os eventos copiados do Google. */
-  clearGoogleEvents(uid: string): Promise<void>
+  /** Apaga todos os eventos copiados daquele calendário. */
+  clearEvents(uid: string, provider: CalendarProvider): Promise<void>
 }
 
 export interface HttpResponseLike {
@@ -179,7 +199,12 @@ export interface HttpResponseLike {
 
 export type FetchLike = (
   url: string,
-  init: { method: 'GET' | 'POST' | 'PUT'; headers: Record<string, string>; body?: string },
+  init: {
+    method: 'GET' | 'POST' | 'PUT' | DavRequest['method']
+    headers: Record<string, string>
+    body?: string
+    redirect?: 'manual'
+  },
 ) => Promise<HttpResponseLike>
 
 export interface IntegrationDeps {
@@ -191,6 +216,12 @@ export interface IntegrationDeps {
   nonce: () => OAuthNonce
   allowedOrigins: readonly string[]
   config: () => IntegrationConfig
+  /** Cifra das credenciais que o serviço não troca por um token (ADR-143). */
+  cipher: {
+    isKey: (key: string) => boolean
+    seal: (text: string, key: string, context: string) => string
+    open: (sealed: string, key: string, context: string) => string | null
+  }
 }
 
 const PENDING_MINUTES = 10
@@ -573,7 +604,7 @@ export function createIntegrationService(deps: IntegrationDeps) {
       }
       // Antes de gravar: a tela aberta em outra aba lê assim que a conexão aparece. O que uma leitura
       // atrasada da conta anterior deixar, a primeira leitura completa apaga.
-      await deps.store.clearGoogleEvents(uid)
+      await deps.store.clearEvents(uid, 'google-calendar')
       return save(
         uid,
         {
@@ -1040,7 +1071,11 @@ export function createIntegrationService(deps: IntegrationDeps) {
         (await readGoogle(token, undefined, syncWindowAt(now)))
       // Nulo só acontece com ponto de sincronização vencido, que a leitura completa não usa.
       if (!changed) throw googleError.unavailable()
-      await deps.store.writeGoogleEvents(uid, status, changed)
+      await deps.store.writeEvents(
+        uid,
+        { provider: 'google-calendar', connectedAt: status.connectedAt },
+        changed,
+      )
       await deps.store.updateConnection(
         uid,
         status,
@@ -1064,7 +1099,7 @@ export function createIntegrationService(deps: IntegrationDeps) {
   ) {
     const window = { from: period.from ?? '', to: period.to ?? '' }
     // Um evento pode mudar entre páginas: a última versão recebida vale.
-    const latest = new Map<string, GoogleEvent | null>()
+    const latest = new Map<string, CalendarEvent | null>()
     let account: string | null = null
     let pageToken: string | undefined
     for (let count = 0; count < GOOGLE_PAGES_MAX; count += 1) {
@@ -1098,19 +1133,185 @@ export function createIntegrationService(deps: IntegrationDeps) {
     throw googleError.unavailable()
   }
 
+  // ---------- iCloud: leitura de eventos por CalDAV (ADR-143) ----------
+
+  interface ICloudAccount {
+    email: string
+    password: string
+    home: string
+    addresses: string[]
+  }
+
+  const icloudError = {
+    limited: () =>
+      new IntegrationError(
+        'integration.rate_limited',
+        'O iCloud limitou as consultas. Tente de novo em alguns minutos.',
+      ),
+    unavailable: () =>
+      new IntegrationError('integration.exchange_failed', 'O iCloud não respondeu. Tente de novo.'),
+    reauth: () =>
+      new IntegrationError(
+        'integration.reauth',
+        'O iCloud recusou a senha de app. Conecte de novo em Configurações.',
+      ),
+  }
+
+  function icloudKey(): string {
+    const key = deps.config().icloud.credentialKey
+    if (!deps.cipher.isKey(key)) throw new IntegrationError('integration.not_configured')
+    return key
+  }
+
+  const icloudContext = (uid: string, connectedAt: string) => `${uid}|icloud|${connectedAt}`
+
+  /** Nunca segue redirecionamento: a senha só vai aos endereços conferidos em `icloudUrl`. */
+  async function icloudSend(
+    request: DavRequest,
+    account: Pick<ICloudAccount, 'email' | 'password'>,
+  ): Promise<string> {
+    const { url, method, headers, body } = request
+    const basic = Buffer.from(`${account.email}:${account.password}`).toString('base64')
+    let response: HttpResponseLike
+    let content: string
+    try {
+      response = await deps.fetch(url, {
+        method,
+        headers: { ...headers, Authorization: `Basic ${basic}` },
+        body,
+        redirect: 'manual',
+      })
+      content = await response.text()
+    } catch {
+      throw icloudError.unavailable()
+    }
+    if (response.status === 401) throw new IntegrationError('integration.invalid_credentials')
+    if (response.status === 429 || response.status === 503) throw icloudError.limited()
+    if (!response.ok) throw icloudError.unavailable()
+    return content
+  }
+
+  /** Confere a senha de app no iCloud, acha os calendários e guarda tudo cifrado. */
+  async function connectICloud(uid: string, input: ConnectICloudInput): Promise<IntegrationStatus> {
+    const key = icloudKey()
+    const principal = parsePrincipal(await icloudSend(principalRequest(), input))
+    if (!principal) throw icloudError.unavailable()
+    const found = parseHome(await icloudSend(homeRequest(principal), input), principal)
+    if (!found) throw icloudError.unavailable()
+    const connectedAt = deps.now().toISOString()
+    const account: ICloudAccount = {
+      ...input,
+      home: found.home,
+      addresses: [...new Set([...found.addresses, `mailto:${input.email.toLowerCase()}`])],
+    }
+    await deps.store.clearEvents(uid, 'icloud')
+    return save(
+      uid,
+      {
+        provider: 'icloud',
+        connected: true,
+        connectedAt,
+        account: input.email,
+        scopes: [],
+        issue: null,
+        lastSuccessAt: null,
+        lastError: null,
+      },
+      {
+        credential: deps.cipher.seal(JSON.stringify(account), key, icloudContext(uid, connectedAt)),
+      },
+    )
+  }
+
+  /**
+   * Copia os eventos do período. Se nenhum calendário mudou desde a última leitura, para na lista de
+   * calendários. Uma vez por dia lê tudo, para o período andar.
+   */
+  async function icloudSync(uid: string, timeZone: string): Promise<{ connected: boolean }> {
+    const status = await deps.store.getConnection(uid, 'icloud')
+    if (!status) return { connected: false }
+    return tracked(uid, status, async () => {
+      if (status.issue === 'reauth') throw icloudError.reauth()
+      const key = icloudKey()
+      const secret = (await deps.store.getSecret(uid, 'icloud')) ?? {}
+      const opened = deps.cipher.open(
+        secret['credential'] ?? '',
+        key,
+        icloudContext(uid, status.connectedAt),
+      )
+      const refused = async () => {
+        // Para de tentar: insistir com uma senha revogada só gera recusas na conta da pessoa.
+        await deps.store.updateConnection(uid, status, { issue: 'reauth' })
+        return icloudError.reauth()
+      }
+      if (!opened) throw await refused()
+      const account = JSON.parse(opened) as ICloudAccount
+      try {
+        await copyICloud(uid, status, account, secret, timeZone)
+      } catch (error) {
+        const denied =
+          error instanceof IntegrationError && error.code === 'integration.invalid_credentials'
+        throw denied ? await refused() : error
+      }
+      return { connected: true }
+    })
+  }
+
+  async function copyICloud(
+    uid: string,
+    status: IntegrationStatus,
+    account: ICloudAccount,
+    secret: Record<string, string>,
+    timeZone: string,
+  ): Promise<void> {
+    const now = deps.now()
+    const calendars = parseCalendars(
+      await icloudSend(calendarsRequest(account.home), account),
+      account.home,
+    )
+    if (!calendars) throw icloudError.unavailable()
+    const fingerprint = calendarsFingerprint(calendars, timeZone)
+    const age = now.getTime() - Date.parse(secret['readAt'] ?? '')
+    if (fingerprint && fingerprint === secret['fingerprint'] && age < DAY_MS) return
+
+    const window = syncWindowAt(now)
+    // O mesmo convite pode estar em dois calendários: o id igual deixa só um.
+    const events = new Map<string, CalendarEvent>()
+    for (const calendar of calendars) {
+      const files = parseCalendarData(
+        await icloudSend(eventsRequest(calendar.url, window), account),
+      )
+      if (!files) throw icloudError.unavailable()
+      for (const file of files) {
+        const context = { window, timeZone, addresses: account.addresses }
+        for (const event of parseICloudEvents(file, context)) events.set(event.id, event)
+      }
+    }
+    await deps.store.writeEvents(
+      uid,
+      { provider: 'icloud', connectedAt: status.connectedAt },
+      { events: [...events.values()], removed: [], replace: true },
+    )
+    // Por último: uma falha no meio repete a leitura inteira.
+    await deps.store.updateConnection(uid, status, {}, { fingerprint, readAt: now.toISOString() })
+  }
+
   /**
    * Remove o status, os tokens e os dados copiados. Só o Google permite revogar daqui: a API do
    * Spotify não oferece essa chamada.
    */
   async function disconnect(uid: string, input: DisconnectIntegrationInput): Promise<void> {
-    if (input.provider === 'google-calendar') {
-      const secret = await deps.store.getSecret(uid, input.provider)
-      if (secret?.['refreshToken']) await revokeGoogle(secret['refreshToken'])
+    const { provider } = input
+    if (provider === 'google-calendar' || provider === 'icloud') {
+      if (provider === 'google-calendar') {
+        const secret = await deps.store.getSecret(uid, provider)
+        if (secret?.['refreshToken']) await revokeGoogle(secret['refreshToken'])
+      }
       // Antes do status: se falhar, a conta continua conectada e dá para tentar de novo.
-      await deps.store.clearGoogleEvents(uid)
-      await deps.store.deleteConnection(uid, input.provider)
+      await deps.store.clearEvents(uid, provider)
+      await deps.store.deleteConnection(uid, provider)
       // Uma leitura em andamento pode ter gravado entre os dois passos. Agora ela não grava mais.
-      await deps.store.clearGoogleEvents(uid)
+      await deps.store.clearEvents(uid, provider)
       return
     }
     await deps.store.deleteConnection(uid, input.provider)
@@ -1127,6 +1328,8 @@ export function createIntegrationService(deps: IntegrationDeps) {
     spotifyControl,
     discogsSearch,
     googleCalendarSync,
+    connectICloud,
+    icloudSync,
     disconnect,
   }
 }

@@ -31,7 +31,7 @@ const props = defineProps<{
   refresh?: () => Promise<unknown>
 }>()
 const slots = defineSlots<{
-  form?(props: { connected: () => Promise<void> }): unknown
+  form?(props: { connected: () => Promise<void>; changing: boolean }): unknown
   details?(props: { status: IntegrationStatus }): unknown
   actions?(props: {
     status: IntegrationStatus
@@ -91,7 +91,7 @@ async function run(kind: NonNullable<typeof busy.value>, action: () => Promise<v
 /** Leva ao site do serviço. O retorno cai em /integracoes/{provider}/callback. */
 function authorize(access: 'read' | 'control' = 'read'): Promise<void> {
   return run('authorize', async () => {
-    if (props.provider === 'listenbrainz') return
+    if (props.provider === 'listenbrainz' || props.provider === 'icloud') return
     window.location.assign(await startIntegrationAuth(props.provider, access))
   })
 }
@@ -190,7 +190,7 @@ onMounted(load)
           size="sm"
           :busy="busy === 'authorize'"
           :disabled="busy !== null"
-          @click="authorize()"
+          @click="changeAccount"
         >
           Reconectar {{ label }}
         </Button>
@@ -232,14 +232,14 @@ onMounted(load)
         </template>
       </div>
       <div v-if="changing" class="space-y-2">
-        <slot name="form" :connected="connected" />
+        <slot name="form" :connected="connected" :changing="changing" />
         <Button variant="ghost" size="sm" @click="changing = false">Manter a conta atual</Button>
       </div>
       <slot name="note" />
     </template>
 
     <template v-else>
-      <slot name="form" :connected="connected">
+      <slot name="form" :connected="connected" :changing="changing">
         <Button size="sm" :busy="busy === 'authorize'" @click="authorize()">
           Conectar {{ label }}
         </Button>

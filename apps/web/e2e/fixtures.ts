@@ -87,7 +87,12 @@ export async function accountDoc(page: Page, email: string, path: string): Promi
 }
 
 /** Responde no lugar de uma função do backend. */
-export async function mockFunction(page: Page, name: string, reply: () => Promise<unknown>) {
+export async function mockFunction(
+  page: Page,
+  name: string,
+  /** Recebe o que a tela enviou. */
+  reply: (data: unknown) => Promise<unknown>,
+) {
   await page.route(`**/${name}`, async (route) => {
     const headers = {
       'access-control-allow-origin': '*',
@@ -95,7 +100,8 @@ export async function mockFunction(page: Page, name: string, reply: () => Promis
       'access-control-allow-methods': 'POST',
     }
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
-    await route.fulfill({ headers, json: { result: await reply() } })
+    const { data } = route.request().postDataJSON() as { data: unknown }
+    await route.fulfill({ headers, json: { result: await reply(data) } })
   })
 }
 
