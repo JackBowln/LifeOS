@@ -35,8 +35,8 @@ function hasControl(status: IntegrationStatus): boolean {
   <section aria-labelledby="contas-conectadas" :class="sectionClass" class="space-y-4">
     <h2 id="contas-conectadas" :class="sectionTitleClass">Contas conectadas</h2>
     <p class="text-sm text-muted-foreground">
-      Suas contas em outros serviços. Nada é conectado sem a sua confirmação, e os tokens ficam só
-      no servidor. O que elas trazem aparece em
+      Nada é conectado sem a sua confirmação, e os tokens ficam só no servidor. O que as contas
+      trazem aparece em
       <RouterLink to="/musica" class="underline underline-offset-4">Música</RouterLink>, Coleções e
       <RouterLink to="/calendario" class="underline underline-offset-4">Calendário</RouterLink>.
     </p>
@@ -87,25 +87,18 @@ function hasControl(status: IntegrationStatus): boolean {
     <ConnectionCard
       v-if="env.googleCalendar"
       provider="google-calendar"
-      description="Mostra no Calendário os eventos da sua agenda principal, só para você. Copia título e horário de um mês atrás até seis meses à frente, e nunca altera nada no Google."
+      description="Copia título e horário da sua agenda principal para o Calendário, só para você. Nada muda no Google, e desconectar apaga a cópia."
       :refresh="syncGoogleCalendar"
-    >
-      <template #note>
-        <p class="text-xs text-muted-foreground">
-          Desconectar apaga os eventos copiados e retira a permissão no Google.
-        </p>
-      </template>
-    </ConnectionCard>
+    />
   </section>
 
   <section aria-labelledby="integracoes" :class="sectionClass" class="space-y-4">
     <h2 id="integracoes" :class="sectionTitleClass">Serviços disponíveis</h2>
     <p class="text-sm text-muted-foreground">
-      O que esta versão do LifeOS oferece. Disponível não quer dizer conectado: suas contas ficam em
-      “Contas conectadas”.
+      Disponível não quer dizer conectado: suas contas ficam acima.
     </p>
     <ul :class="ruledListClass" class="text-sm">
-      <li v-for="entry in INTEGRATIONS" :key="entry.id" class="space-y-1 py-3">
+      <li v-for="entry in INTEGRATIONS" :key="entry.id" class="space-y-1 py-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="font-medium">{{ entry.label }}</span>
           <span
