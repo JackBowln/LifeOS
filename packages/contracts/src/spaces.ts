@@ -142,6 +142,7 @@ export const SpaceErrorCodes = [
   'casa.menu_missing',
   'mail.not_configured',
   'mail.no_recipients',
+  'mail.sender_unverified',
   'mail.quota_exceeded',
   'mail.refused',
 ] as const

@@ -66,7 +66,7 @@ function setEnabled(ruleId: string, enabled: boolean): void {
   <div class="space-y-6">
     <PageHeader
       title="Automações e avisos"
-      description="Avisos calculados a partir dos seus registros, como tarefas, projetos e orçamentos. Nada sai do app."
+      description="Avisos calculados a partir dos seus registros, como tarefas, projetos e orçamentos."
     />
 
     <p v-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>
@@ -131,10 +131,10 @@ function setEnabled(ruleId: string, enabled: boolean): void {
         </li>
       </ul>
       <p class="text-xs text-muted-foreground">
-        Envio por e-mail e notificação no celular aguardam configuração. Veja
-        <RouterLink to="/configuracoes?grupo=conexoes" class="underline underline-offset-4"
-          >Configurações, em Conexões</RouterLink
-        >.
+        O resumo diário por e-mail respeita as regras de tarefas e documentos. Ligue em
+        <RouterLink to="/configuracoes?grupo=emails" class="underline underline-offset-4"
+          >Configurações, em E-mails</RouterLink
+        >. Notificação no celular ainda não existe.
       </p>
     </section>
   </div>

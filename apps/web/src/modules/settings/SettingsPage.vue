@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Globe,
   Keyboard,
+  Mail,
   Palette,
   Plug,
   Star,
@@ -24,6 +25,7 @@ import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
 import AccountSection from './AccountSection.vue'
+import EmailsSection from './EmailsSection.vue'
 import HolidaysSection from './HolidaysSection.vue'
 import IntegrationsSection from './IntegrationsSection.vue'
 import OfflineSection from './OfflineSection.vue'
@@ -108,6 +110,12 @@ const groups = computed(() => [
   ...(auth.user
     ? [
         {
+          id: 'emails',
+          label: 'E-mails',
+          icon: Mail,
+          summary: 'O que você aceita receber por e-mail',
+        },
+        {
           id: 'sem-conexao',
           label: 'Uso sem conexão',
           icon: WifiOff,
@@ -170,6 +178,7 @@ watch(group, async (current, previous) => {
       </RouterLink>
 
       <AccountSection v-if="group === 'conta'" />
+      <EmailsSection v-else-if="group === 'emails'" />
       <OfflineSection v-else-if="group === 'sem-conexao'" />
       <HolidaysSection v-else-if="group === 'feriados'" />
       <IntegrationsSection v-else-if="group === 'conexoes'" />

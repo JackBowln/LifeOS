@@ -15,8 +15,12 @@ export default defineConfig({
     // Cada arquivo usa o emulador com seu próprio projectId e roda em série:
     // clearFirestore() de um arquivo não pode apagar dados semeados por outro.
     fileParallelism: false,
-    // O armazenamento das conexões também precisa do emulador do Firestore.
-    include: ['tests/rules/**/*.test.ts', 'functions/src/infrastructure/integration-store.test.ts'],
+    // O armazenamento das conexões e o dos e-mails também precisam do emulador do Firestore.
+    include: [
+      'tests/rules/**/*.test.ts',
+      'functions/src/infrastructure/integration-store.test.ts',
+      'functions/src/infrastructure/email-store.test.ts',
+    ],
     testTimeout: 20_000,
     hookTimeout: 20_000,
   },

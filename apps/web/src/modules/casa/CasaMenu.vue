@@ -165,7 +165,7 @@ async function sendEmail(): Promise<void> {
   if (busy.value || !saved.value) return
   const ok = await confirm.ask({
     title: 'Enviar o cardápio por e-mail?',
-    text: `O cardápio de ${weekLabel(week.value)} vai para todos os membros deste espaço com e-mail confirmado, inclusive você.`,
+    text: `O cardápio de ${weekLabel(week.value)} vai para as pessoas deste espaço que ligaram o cardápio em Configurações, em E-mails.`,
     action: 'Enviar e-mail',
   })
   // Com o diálogo aberto, o cardápio pode ter mudado em outro aparelho.

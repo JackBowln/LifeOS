@@ -97,10 +97,12 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
   },
   {
     id: 'email',
-    label: 'E-mail transacional',
+    label: 'Convites e resumo diário por e-mail',
     phase: 3,
-    state: 'aguardando-configuracao',
-    requirement: 'Chave de um provedor de e-mail e domínio verificado. Ainda não implementado.',
+    state: env.email ? 'disponivel' : 'aguardando-configuracao',
+    requirement: env.email
+      ? ''
+      : 'Domínio verificado no Resend. Os passos estão em docs/INTEGRATIONS.md.',
   },
   {
     id: 'push',
@@ -108,6 +110,6 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
     phase: 3,
     state: 'aguardando-configuracao',
     requirement:
-      'Chave VAPID e permissão do navegador. No iPhone e iPad, o app precisa estar instalado na tela inicial.',
+      'Ainda não implementado. No iPhone e iPad, o app precisa estar instalado na tela inicial.',
   },
 ]

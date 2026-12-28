@@ -36,7 +36,10 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
     'Sua conta já está vinculada a outra pessoa desta Casa. Desfaça esse vínculo antes.',
   'casa.menu_missing': 'Salve o cardápio desta semana antes de enviar.',
   'mail.not_configured': 'O envio de e-mail ainda não está configurado.',
-  'mail.no_recipients': 'Nenhum membro deste espaço tem e-mail confirmado.',
+  'mail.no_recipients':
+    'Ninguém deste espaço recebe o cardápio por e-mail. Cada pessoa liga o seu em Configurações, em E-mails.',
+  'mail.sender_unverified':
+    'Confirme o seu e-mail em Configurações, em Conta, antes de enviar convites.',
   'mail.quota_exceeded': 'O limite de envios de hoje foi atingido. Tente de novo amanhã.',
   'mail.refused':
     'O serviço de e-mail recusou o envio, e ninguém recebeu. Sem um domínio verificado no Resend, ele só entrega ao dono da conta.',

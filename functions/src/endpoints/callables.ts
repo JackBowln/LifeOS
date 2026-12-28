@@ -24,6 +24,9 @@ import { createFirestoreStore } from '../infrastructure/firestore-store'
 /** Região europeia: alinhada aos dados (ver docs/DECISIONS.md, ADR-017). */
 export const REGION = 'europe-west1'
 
+/** Endereço público do app, usado nos links dos e-mails. */
+export const APP_URL = 'https://life-os-c856a.web.app'
+
 type CallableCode =
   | 'not-found'
   | 'permission-denied'
@@ -64,6 +67,7 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'casa.menu_missing': 'failed-precondition',
   'mail.not_configured': 'failed-precondition',
   'mail.no_recipients': 'failed-precondition',
+  'mail.sender_unverified': 'failed-precondition',
   'mail.quota_exceeded': 'resource-exhausted',
   'mail.refused': 'failed-precondition',
 }

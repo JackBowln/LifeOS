@@ -32,21 +32,21 @@ Colunas da matriz (conforme a especificação, seção 16):
 | ListenBrainz                         | 5     | Não                                           | Sim (contratos e funções)                     | Não  | Nenhuma: só o nome de usuário público (sem chave)                              | Escutas públicas por padrão (CC0); histórico por páginas (ADR-052)                                          |
 | Mapas (OpenStreetMap, tiles)         | 3     | Sim (`core/maps/PlacesMap.vue`)               | Sim (E2E, com quadros simulados)              | Não  | Nenhuma além da chave de rotas, que liga a tela                                | Atribuição sempre visível; a política proíbe baixar mapas para uso sem internet (ADR-144)                   |
 | Endereços e rotas (openrouteservice) | 3     | Sim (`searchPlaces`, `travelTime`)            | Sim (unitário e E2E, com resposta de exemplo) | Não  | Chave gratuita no Secret Manager (passos abaixo)                               | Sem trânsito nem transporte público; 2.000 rotas e 3.000 buscas por dia, somando todas as pessoas (ADR-144) |
-| E-mail transacional (Resend ou SMTP) | 3     | Não                                           | Não                                           | Não  | Chave e domínio verificado                                                     | Limite de envio; custo potencial                                                                            |
-| Firebase Cloud Messaging (push)      | 3     | Não                                           | Não                                           | Não  | VAPID key e permissão do navegador                                             | iOS exige PWA instalado; fallback in-app e e-mail                                                           |
+| E-mail (Resend)                      | 3     | Sim (cardápio, convites e resumo diário)      | Sim (unitário, regras e E2E, sem envio real)  | Não  | Domínio verificado no Resend (passos abaixo)                                   | 100 e-mails por dia no plano gratuito, somando todas as pessoas (ADR-145)                                   |
+| Firebase Cloud Messaging (push)      | 3     | Não                                           | Não                                           | Não  | VAPID key e permissão do navegador                                             | iOS exige PWA instalado; fallback in-app e e-mail (LIFE-113)                                                |
 
 Nota (Fase 3): o planejador e os avisos rodam no navegador, sobre os dados já carregados. Não chamam serviço externo.
 
 Nota: Cloud Functions (`functions/`) de espaços e convites estão implementadas e testadas no emulador. Não estão implantadas no projeto real (exige plano Blaze, decisão do usuário).
 
-Nota: envio de e-mails de convite e de verificação ainda não tem provedor transacional (Fase 3). Hoje o convite é um link copiado pelo dono.
+Nota: a confirmação de conta e a troca de senha saem pelo próprio Firebase. O convite pode ser copiado ou, com o e-mail ligado, enviado pelo Resend.
 
 Nota: a integração de Firebase Hosting está configurada em `firebase.json` apenas para desenvolvimento; nenhum deploy foi feito.
 
 ## Segredos do backend (ADR-046)
 
 - Tokens e chaves de integração ficam no Secret Manager do projeto (`defineSecret` em `functions/src/infrastructure/integrations.ts`): `DISCOGS_TOKEN`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `ICLOUD_CREDENTIAL_KEY`, `OPENROUTESERVICE_API_KEY` e `RESEND_API_KEY`. Last.fm está fora (ADR-049).
-- As funções de conexão recebem só os quatro segredos de Spotify e Discogs (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`). `RESEND_API_KEY` é usado só por `sendCasaMenu` (ADR-101). `DISCOGS_TOKEN` está declarado, mas nenhuma função o usa ainda.
+- As funções de conexão recebem só os quatro segredos de Spotify e Discogs (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `DISCOGS_CONSUMER_KEY`, `DISCOGS_CONSUMER_SECRET`). `RESEND_API_KEY` é usado por `sendCasaMenu` (ADR-101), `sendInviteEmail` e `sendDailyDigests` (ADR-145). `DISCOGS_TOKEN` está declarado, mas nenhuma função o usa ainda.
 - Para criar um valor: `firebase functions:secrets:set NOME`. Nunca colocar o valor em arquivo versionado nem em variável `VITE_`.
 - Uma função só recebe um segredo se listá-lo na opção `secrets`. Enquanto o valor não existir, a função que o usa não é implantada.
 - Os nomes ficam documentados como comentário em `apps/web/.env.example`. Um teste confere que a lista e o arquivo batem e que nenhum nome começa com `VITE_`.
@@ -102,3 +102,18 @@ Passos do dono do projeto. O plano Standard do openrouteservice é gratuito.
 5. Confira com um endereço real: salve dois locais, calcule o tempo e abra o mapa.
 
 **Privacidade:** o openrouteservice recebe o texto do endereço e as coordenadas, a partir do servidor, sem o nome do local nem a conta. Os [termos](https://account.heigit.org/info/tos) proíbem transmitir dados pessoais. Um endereço residencial sozinho não diz de quem é, mas a decisão de buscá-lo é de quem usa. O OpenStreetMap recebe o IP e a região de quem abre o mapa, só depois do toque em "Ver no mapa" ou "Mapa e tempos".
+
+## E-mails: como ligar (ADR-145)
+
+Passos do dono do projeto. O segredo `RESEND_API_KEY` já existe.
+
+1. No [Resend](https://resend.com/domains), adicione o seu domínio e crie no provedor de DNS os registros que ele mostrar. Espere o estado "Verified".
+2. Crie `functions/.env.life-os-c856a` (fora do Git) com `MAIL_FROM=LifeOS <avisos@seu-dominio>`. Sem isso, o Resend só entrega ao dono da conta.
+3. Publique as regras do Firestore.
+4. Publique as funções `sendCasaMenu`, `sendInviteEmail` e `sendDailyDigests`. A última cria uma rotina no Cloud Scheduler. O Google dá 3 grátis por conta de faturamento e cobra US$ 0,10 por mês por rotina a mais.
+5. Por último, gere o site com `VITE_EMAIL=true` e publique.
+6. Confira com contas reais: envie um convite, ligue o resumo em Configurações, em E-mails, e veja se chega na hora escolhida.
+
+**Atenção:** ao publicar `sendCasaMenu`, o cardápio deixa de ir a todos os membros e passa a ir só a quem o ligou em Configurações, em E-mails. Publique o site junto, para que as pessoas possam ligar.
+
+**Privacidade:** o Resend recebe o endereço de quem recebe e o texto. O resumo leva só contagens, sem títulos. O convite leva o e-mail de quem convidou, o papel e o link.

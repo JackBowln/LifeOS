@@ -3,6 +3,7 @@ import type { Firestore } from 'firebase-admin/firestore'
 import {
   CasaMenuSchema,
   CasaMenuSendSchema,
+  EmailPreferencesSchema,
   WorkspaceRoleSchema,
   type CasaMenuSend,
 } from '@lifeos/contracts'
@@ -32,7 +33,16 @@ export function createCasaMenuStore(db: Firestore, auth: Auth): CasaMenuStore {
         .limit(BATCH)
         .select()
         .get()
-      const { users } = await auth.getUsers(members.docs.map(({ id }) => ({ uid: id })))
+      if (members.empty) return []
+      // Só quem ligou o cardápio por e-mail (ADR-145).
+      const choices = await db.getAll(
+        ...members.docs.map(({ id }) => db.doc(`emailPreferences/${id}`)),
+      )
+      const accepted = choices.filter(
+        (entry) => EmailPreferencesSchema.safeParse(entry.data()).data?.casaMenu,
+      )
+      if (accepted.length === 0) return []
+      const { users } = await auth.getUsers(accepted.map(({ id }) => ({ uid: id })))
       return users.flatMap(({ email, emailVerified, disabled }) =>
         email && emailVerified && !disabled ? [email] : [],
       )

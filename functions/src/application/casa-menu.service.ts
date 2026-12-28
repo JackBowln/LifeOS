@@ -13,7 +13,7 @@ import { DomainError } from '../domain/errors'
 export interface CasaMenuStore {
   role(workspaceId: string, uid: string): Promise<WorkspaceRole | null>
   menu(workspaceId: string, weekStart: string): Promise<CasaMenu | null>
-  /** E-mails confirmados dos membros do espaço. */
+  /** E-mails confirmados dos membros que aceitaram receber o cardápio. */
   memberEmails(workspaceId: string): Promise<string[]>
   /**
    * Reserva o envio, de forma atômica. Se o id já existe, devolve o que está gravado; se `cap`

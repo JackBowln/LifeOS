@@ -25,6 +25,7 @@ export {
   saveCasaSettlement,
   sendCasaMenu,
 } from './endpoints/casa'
+export { sendDailyDigests, sendInviteEmail } from './endpoints/emails'
 export {
   completeGoogleCalendarAuth,
   completeIntegrationAuth,

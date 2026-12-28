@@ -70,6 +70,9 @@ export const spacesApi = {
     casaPersonId?: string
   }) => call<CreatedInvite>('createInvite', input),
 
+  sendInviteEmail: (input: { workspaceId: string; token: string }) =>
+    call<{ sent: true }>('sendInviteEmail', input),
+
   acceptInvite: (token: string) =>
     call<{ workspaceId: string; role: string; alreadyMember: boolean; casaLinked?: boolean }>(
       'acceptInvite',

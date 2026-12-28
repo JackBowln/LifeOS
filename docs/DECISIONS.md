@@ -1429,3 +1429,17 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Desligado até configurar:** sem `VITE_MAPS=true`, a página de Locais segue como "ainda não disponível" e Viagens não muda.
 - **Limites:** sem trânsito, transporte público, localização atual nem mapa sem internet. A cota é do projeto inteiro, sem limite por pessoa. Local excluído só volta pelo Desfazer. Nunca testado com uma chave real.
 - **Publicação:** regras do Firestore, funções e só então o site.
+
+## ADR-145 — E-mails por tipo, só com consentimento
+
+- **Escolhas do dono (2026-12-28):** convites e resumo diário por e-mail, cada pessoa escolhe o horário, e push fica para depois (LIFE-113).
+- **Consentimento em `emailPreferences/{uid}`**, gravado só pela própria pessoa. Tudo começa desligado; documento ausente ou inválido vale como desligado. Fica fora de `users/{uid}` para o servidor achar quem ligou o resumo sem ler todas as contas.
+- **O cardápio também passou a exigir consentimento.** Antes ia a todos os membros com e-mail confirmado (ADR-101). Agora vai só a quem ligou esse tipo.
+- **O convite é a exceção:** quem recebe pode nem ter conta. Só sai pelo toque do dono do espaço, com o e-mail dele confirmado, para o endereço gravado no convite. O texto é fixo e não leva o nome do espaço, que é livre e viraria um recado a qualquer endereço. Até 10 por dia por pessoa.
+- **`sendInviteEmail` recebe o token**, porque o banco só guarda o hash dele. O link usa o endereço fixo do app, nunca um enviado pelo navegador.
+- **Resumo diário:** `sendDailyDigests` roda de hora em hora e envia a quem está na hora escolhida, no fuso das preferências. Leva só contagens: tarefas atrasadas, de hoje e de amanhã, em todos os espaços da pessoa, e documentos vencendo. As regras de aviso desativadas (ADR-040) não entram. Sem nada a avisar, não há e-mail.
+- **Uma vez por dia:** o dia é reservado antes do envio. Recusa certa libera e tenta de novo por até três horas. Sem resposta do serviço, não repete: perder um resumo é melhor que mandar dois.
+- **Confirmação de conta e troca de senha** continuam pelo Firebase, que já as envia.
+- **Desligado até configurar:** sem `VITE_EMAIL=true`, o botão do convite e o resumo não aparecem. O cardápio continua na tela de E-mails, porque a função dele já existia.
+- **Limites:** a cota de 100 e-mails por dia do plano gratuito é de todas as pessoas. Desligar é pelo link do rodapé, com a conta aberta. Nenhum e-mail real foi enviado.
+- **Publicação:** regras do Firestore, funções e só então o site.

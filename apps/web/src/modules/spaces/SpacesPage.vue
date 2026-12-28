@@ -10,6 +10,7 @@ import {
   type Member,
 } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
+import { env } from '@/core/config/env'
 import { loadUnlinkedPeople } from '@/core/casa/casa.repo'
 import { useSpacesStore, type SpaceSummary } from '@/core/spaces/spaces.store'
 import { SpaceApiError, spacesApi, type CreatedInvite } from '@/core/spaces/spaces.api'
@@ -38,7 +39,7 @@ const busy = ref(false)
 const newName = ref('')
 const inviteEmail = ref('')
 const inviteRole = ref<InvitableRole>('viewer')
-const invite = ref<(CreatedInvite & { link: string }) | null>(null)
+const invite = ref<(CreatedInvite & { link: string; email: string; sent: boolean }) | null>(null)
 
 /** Pessoas da Casa sem conta: quem aceitar o convite passa a ser a escolhida (ADR-089). */
 const route = useRoute()
@@ -176,7 +177,12 @@ async function createInvite(): Promise<void> {
   }, 'Convite criado. Copie o link agora: ele só é mostrado uma vez.')
   if (ok && created) {
     const result = created as CreatedInvite
-    invite.value = { ...result, link: `${window.location.origin}/convite/${result.token}` }
+    invite.value = {
+      ...result,
+      link: `${window.location.origin}/convite/${result.token}`,
+      email: parsed.data,
+      sent: false,
+    }
     inviteSheet.open.value = false
   } else moveErrorToSheet()
 }
@@ -189,6 +195,19 @@ async function copyInviteLink(): Promise<void> {
   } catch {
     feedback.value = 'Copie o link manualmente, selecionando o campo.'
   }
+}
+
+/** Só envia pelo toque de quem convidou. Se falhar, o link continua valendo e dá para repetir. */
+async function sendInviteEmail(): Promise<void> {
+  if (!active.value || !invite.value) return
+  const current = invite.value
+  const workspaceId = active.value.id
+  const ok = await perform(async () => {
+    // Quem confirmou o próprio e-mail há pouco ainda tem um token antigo, que o servidor recusa.
+    await auth.refreshVerification()
+    await spacesApi.sendInviteEmail({ workspaceId, token: current.token })
+  }, `Convite enviado para ${current.email}.`)
+  if (ok && invite.value === current) current.sent = true
 }
 
 async function revokeInvite(): Promise<void> {
@@ -389,6 +408,14 @@ function expiryLabel(iso: string): string {
             />
             <div class="flex flex-wrap gap-2">
               <Button variant="outline" @click="copyInviteLink">Copiar</Button>
+              <Button
+                v-if="env.email"
+                variant="outline"
+                :disabled="busy || invite.sent"
+                @click="sendInviteEmail"
+              >
+                {{ invite.sent ? 'Enviado' : 'Enviar por e-mail' }}
+              </Button>
               <Button variant="ghost" :disabled="busy" @click="revokeInvite">Revogar</Button>
             </div>
           </div>
@@ -470,8 +497,8 @@ function expiryLabel(iso: string): string {
       </p>
       <p class="text-xs text-muted-foreground">
         O convite vale por 7 dias, funciona uma única vez e só é aceito pelo e-mail informado, com
-        e-mail confirmado. Envio automático por e-mail chega na Fase 3; por enquanto, copie o link e
-        envie você mesmo.
+        e-mail confirmado. Depois de criar,
+        {{ env.email ? 'copie o link ou envie por e-mail.' : 'copie o link e envie você mesmo.' }}
       </p>
     </FormSheet>
   </div>

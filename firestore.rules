@@ -668,6 +668,21 @@ service cloud.firestore {
         && d.limitCents is int && d.limitCents >= 1 && d.limitCents <= 100000000000;
     }
 
+    // E-mails que a pessoa aceitou receber (ADR-145). Fora de users/{uid} para o servidor achar
+    // quem ligou o resumo sem ler todas as contas.
+    match /emailPreferences/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['digest', 'digestHour', 'casaMenu', 'updatedAt', 'schemaVersion'])
+        && request.resource.data.digest is bool
+        && request.resource.data.casaMenu is bool
+        && request.resource.data.digestHour is int
+        && request.resource.data.digestHour >= 0 && request.resource.data.digestHour <= 23
+        && request.resource.data.updatedAt is string && request.resource.data.updatedAt.size() <= 30
+        && request.resource.data.schemaVersion == 1;
+      allow delete: if false;
+    }
+
     // Perfil do próprio usuário. Campos de segurança não são editáveis pelo cliente.
     match /users/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
