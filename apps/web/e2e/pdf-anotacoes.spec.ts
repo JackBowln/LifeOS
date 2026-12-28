@@ -31,7 +31,10 @@ async function criarItemComPdf(page: Page, buffer = PDF): Promise<void> {
     mimeType: 'application/pdf',
     buffer,
   })
-  await expect(campo.getByRole('button', { name: 'Ler dois-paginas.pdf' })).toBeVisible()
+  // O primeiro envio espera a função de cota ligar no emulador, que pode passar de 5 segundos.
+  await expect(campo.getByRole('button', { name: 'Ler dois-paginas.pdf' })).toBeVisible({
+    timeout: 15_000,
+  })
 }
 
 /** Seleciona parte do texto da página, como a pessoa faria com o mouse ou o toque. */
