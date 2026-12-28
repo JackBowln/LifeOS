@@ -1,6 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { GOOGLE_CALENDAR_SCOPE, type CalendarEvent } from '@lifeos/contracts'
+import {
+  GMAIL_DRAFT_SCOPE,
+  GMAIL_READ_SCOPE,
+  GOOGLE_CALENDAR_SCOPE,
+  type CalendarEvent,
+} from '@lifeos/contracts'
 import {
   isCredentialKey,
   openCredential,
@@ -24,6 +29,11 @@ const CONFIG = {
   github: {
     clientId: 'gh-client',
     clientSecret: 'gh-secret',
+    credentialKey: randomBytes(32).toString('base64'),
+  },
+  gmail: {
+    clientId: 'gm-client',
+    clientSecret: 'gm-secret',
     credentialKey: randomBytes(32).toString('base64'),
   },
 }
@@ -1662,5 +1672,201 @@ describe('GitHub: issues e PRs, só leitura (ADR-146)', () => {
       })
       expect(stored()).toBeUndefined()
     }
+  })
+})
+
+describe('Gmail: leitura na hora e rascunhos, sem envio (ADR-147)', () => {
+  const TOKEN = 'https://oauth2.googleapis.com/token'
+  const REVOKE = 'https://oauth2.googleapis.com/revoke'
+  const API = 'https://gmail.googleapis.com/gmail/v1/users/me'
+  const BOTH = `${GMAIL_READ_SCOPE} ${GMAIL_DRAFT_SCOPE}`
+  const INBOX = { query: '', pageToken: null }
+  const DRAFT = { to: ['bia@example.com'], subject: 'Oi', body: 'Olá' }
+  type Routes = Parameters<typeof fakeFetch>[0]
+
+  const json = (body: unknown) => ({ body: JSON.stringify(body) })
+  const token = (extra: object = {}) =>
+    json({ access_token: 'gm-1', refresh_token: 'gr-1', expires_in: 3600, scope: BOTH, ...extra })
+  const message = (id: string) =>
+    json({
+      id,
+      labelIds: ['INBOX', 'UNREAD'],
+      snippet: 'Come&ccedil;o',
+      internalDate: '1797757200000',
+      payload: {
+        mimeType: 'text/plain',
+        headers: [
+          { name: 'From', value: 'Bia <bia@example.com>' },
+          { name: 'Subject', value: `Assunto ${id}` },
+        ],
+        body: { data: Buffer.from('Olá').toString('base64url') },
+      },
+    })
+
+  function setup(routes: Routes = {}) {
+    // A ordem importa: `fakeFetch` usa o primeiro prefixo que combina.
+    const table: Routes = {
+      ...routes,
+      ...Object.fromEntries(
+        Object.entries({
+          [TOKEN]: token(),
+          [REVOKE]: { body: '' },
+          [`${API}/profile`]: json({ emailAddress: 'ana@example.com' }),
+          [`${API}/messages?`]: json({ messages: [{ id: 'm1' }, { id: 'm2' }] }),
+          [`${API}/messages/m1`]: message('m1'),
+          [`${API}/messages/m2`]: message('m2'),
+          [`${API}/drafts`]: json({ id: 'd1' }),
+        }).filter(([url]) => !(url in routes)),
+      ),
+    }
+    const clock = { now: NOW }
+    const built = build({ routes: table, now: () => clock.now })
+    const connect = async (provider: 'gmail' | 'google-calendar' = 'gmail') => {
+      await built.service.start('alice', { provider, origin: ORIGIN, access: 'read' })
+      return built.service.complete('alice', { provider, code: 'c', state: 'state-abc' })
+    }
+    const revoked = () => built.http.calls.filter((call) => call.url === REVOKE)
+    const stored = () => built.memory.connections.get('alice:gmail')
+    return { ...built, table, clock, connect, revoked, stored }
+  }
+
+  it('pede só leitura e rascunhos, e guarda os tokens cifrados', async () => {
+    const { service, connect, stored } = setup()
+    const { url } = await service.start('alice', {
+      provider: 'gmail',
+      origin: ORIGIN,
+      access: 'read',
+    })
+    const query = new URL(url).searchParams
+    expect(query.get('scope')).toBe(BOTH)
+    expect(query.get('access_type')).toBe('offline')
+    expect(query.get('redirect_uri')).toBe(`${ORIGIN}/integracoes/gmail/callback`)
+    expect(await connect()).toMatchObject({ provider: 'gmail', account: 'ana@example.com' })
+    expect(JSON.stringify(stored())).not.toMatch(/gm-1|gr-1/)
+  })
+
+  it('sem chave de cifra válida, nem começa', async () => {
+    const { service } = build({
+      config: () => ({ ...CONFIG, gmail: { ...CONFIG.gmail, credentialKey: 'curta' } }),
+    })
+    await expect(
+      service.start('alice', { provider: 'gmail', origin: ORIGIN, access: 'read' }),
+    ).rejects.toMatchObject({ code: 'integration.not_configured' })
+  })
+
+  it('leitura desmarcada, ou conta que não abre, não conecta e devolve o acesso', async () => {
+    for (const routes of [
+      { [TOKEN]: token({ scope: GMAIL_DRAFT_SCOPE }) },
+      { [`${API}/profile`]: { status: 500, body: '' } },
+    ]) {
+      const { connect, stored, revoked } = setup(routes)
+      await expect(connect()).rejects.toBeInstanceOf(IntegrationError)
+      expect(stored()).toBeUndefined()
+      expect(revoked()).toHaveLength(1)
+    }
+  })
+
+  it('rascunho desmarcado: lê, mas não oferece nem cria rascunho', async () => {
+    const { service, connect, http } = setup({ [TOKEN]: token({ scope: GMAIL_READ_SCOPE }) })
+    await connect()
+    expect(await service.gmailMessages('alice', INBOX)).toMatchObject({ canDraft: false })
+    await expect(service.createGmailDraft('alice', DRAFT)).rejects.toMatchObject({
+      code: 'integration.scope_missing',
+    })
+    expect(http.calls.some((call) => call.url.includes('/drafts'))).toBe(false)
+  })
+
+  it('no Gmail, só faz leituras e cria rascunho; nenhum endereço de envio é chamado', async () => {
+    const { service, connect, http } = setup()
+    await connect()
+    const list = await service.gmailMessages('alice', INBOX)
+    expect(list.messages.map(({ id, unread }) => [id, unread])).toEqual([
+      ['m1', true],
+      ['m2', true],
+    ])
+    expect(await service.gmailMessage('alice', 'm1')).toMatchObject({
+      subject: 'Assunto m1',
+      content: [{ kind: 'text', value: 'Olá' }],
+    })
+    await service.createGmailDraft('alice', DRAFT)
+    const calls = http.calls.filter((call) => call.url.startsWith(API))
+    expect(calls.filter((call) => call.init.method !== 'GET').map((call) => call.url)).toEqual([
+      `${API}/drafts`,
+    ])
+    expect(calls.some((call) => /\/send\b/.test(call.url))).toBe(false)
+  })
+
+  it('mensagem apagada some da lista e, aberta, volta nula', async () => {
+    const { service, connect } = setup({ [`${API}/messages/m1`]: { status: 404, body: '' } })
+    await connect()
+    const list = await service.gmailMessages('alice', INBOX)
+    expect(list.messages.map(({ id }) => id)).toEqual(['m2'])
+    expect(await service.gmailMessage('alice', 'm1')).toBeNull()
+  })
+
+  it('sem conexão, a lista vem vazia sem chamar o Gmail', async () => {
+    const { service, http } = setup()
+    expect(await service.gmailMessages('alice', INBOX)).toMatchObject({ connected: false })
+    await expect(service.gmailMessage('alice', 'm1')).rejects.toMatchObject({
+      code: 'integration.not_connected',
+    })
+    expect(http.calls).toEqual([])
+  })
+
+  it('renova o token vencido e o guarda cifrado; acesso revogado pede nova conexão', async () => {
+    const { service, connect, table, clock, stored, http } = setup()
+    await connect()
+    clock.now = new Date(NOW.getTime() + 2 * 3_600_000)
+    table[TOKEN] = json({ access_token: 'gm-2', expires_in: 3600 })
+    await service.gmailMessages('alice', INBOX)
+    await service.gmailMessages('alice', INBOX)
+    expect(http.calls.filter((call) => call.url === TOKEN)).toHaveLength(2)
+    expect(http.calls.at(-1)!.init.headers['Authorization']).toBe('Bearer gm-2')
+    expect(JSON.stringify(stored())).not.toContain('gm-2')
+
+    clock.now = new Date(NOW.getTime() + 4 * 3_600_000)
+    table[TOKEN] = { status: 400, body: '{"error":"invalid_grant"}' }
+    await expect(service.gmailMessages('alice', INBOX)).rejects.toMatchObject({
+      code: 'integration.reauth',
+      message: expect.stringContaining('Gmail'),
+    })
+    expect(stored()?.status).toMatchObject({ issue: 'reauth' })
+  })
+
+  it('limite de uso vira aviso de esperar', async () => {
+    const { service, connect, table } = setup()
+    await connect()
+    table[`${API}/messages?`] = { status: 403, body: '{"reason":"userRateLimitExceeded"}' }
+    await expect(service.gmailMessages('alice', INBOX)).rejects.toMatchObject({
+      code: 'integration.rate_limited',
+    })
+  })
+
+  it('revogar derruba o projeto inteiro no Google: só acontece quando sai a última conexão', async () => {
+    for (const [first, last] of [
+      ['gmail', 'google-calendar'],
+      ['google-calendar', 'gmail'],
+    ] as const) {
+      const { service, connect, revoked, memory } = setup({
+        [TOKEN]: token({ scope: `${BOTH} ${GOOGLE_CALENDAR_SCOPE}` }),
+      })
+      await connect('gmail')
+      await connect('google-calendar')
+      await service.disconnect('alice', { provider: first })
+      expect(revoked()).toHaveLength(0)
+      expect([...memory.connections.keys()]).toEqual([`alice:${last}`])
+      await service.disconnect('alice', { provider: last })
+      expect(revoked()[0]?.init.body).toBe('token=gr-1')
+      expect(memory.connections.size).toBe(0)
+    }
+  })
+
+  it('reconexão com a leitura desmarcada não derruba o que já estava conectado', async () => {
+    const { connect, table, revoked, stored } = setup()
+    await connect()
+    table[TOKEN] = token({ scope: GMAIL_DRAFT_SCOPE })
+    await expect(connect()).rejects.toMatchObject({ code: 'integration.scope_missing' })
+    expect(revoked()).toHaveLength(0)
+    expect(stored()).toBeDefined()
   })
 })

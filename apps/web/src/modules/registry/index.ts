@@ -8,6 +8,7 @@ import {
   FileText,
   FolderKanban,
   GitPullRequest,
+  Mail,
   GraduationCap,
   House,
   Inbox,
@@ -43,6 +44,7 @@ export const MODULE_IDS = [
   'calendar',
   'locations',
   'github',
+  'gmail',
   'collections',
   'studies',
   'career',
@@ -167,6 +169,20 @@ export const MODULES: readonly ModuleDefinition[] = [
     // Sem o OAuth App configurado, não dá para conectar nenhuma conta (ADR-146).
     ...(env.github && {
       loader: () => import('@/modules/github/GitHubPage.vue').then((m) => m.default),
+    }),
+  },
+  {
+    id: 'gmail',
+    label: 'E-mails',
+    description: 'Mensagens do Gmail e novos rascunhos.',
+    path: '/emails',
+    icon: Mail,
+    hue: 'rose',
+    group: 'principal',
+    phase: 7,
+    // Sem o cliente OAuth configurado, não dá para conectar nenhuma conta (ADR-147).
+    ...(env.gmail && {
+      loader: () => import('@/modules/gmail/GmailPage.vue').then((m) => m.default),
     }),
   },
   {

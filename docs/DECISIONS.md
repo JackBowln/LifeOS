@@ -1456,3 +1456,17 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Funções próprias:** `startGitHubAuth`, `completeGitHubAuth`, `githubRepositories`, `githubOverview`, `disconnectGitHub`, com os três segredos, e `saveGitHubRepositories`, sem segredo.
 - **Desligado até configurar:** sem `VITE_GITHUB=true`, a página, a conexão e o cartão não aparecem.
 - **Limites:** nunca testado com uma conta real. Repositórios arquivados não entram. Organizações podem exigir que um dono aprove o aplicativo.
+
+## ADR-147 — Gmail: leitura na hora e rascunhos, sem envio
+
+- **Escolhas do dono (2026-12-28):** ler a mensagem inteira, criar rascunhos, e mostrar em uma página E-mails e na Caixa de entrada.
+- **Escopos:** `gmail.readonly` é o menor que abre o texto e permite buscar; `gmail.metadata` não faz nenhum dos dois. `gmail.compose` é o menor que cria rascunhos, mas também permite enviar: o Gmail não tem um escopo só para rascunhos.
+- **O LifeOS não envia.** Só há duas formas de montar uma chamada ao Gmail: leitura, sempre `GET`, e criação de rascunho. Um teste confere que nenhum endereço de envio é chamado. A pessoa revisa e envia no Gmail.
+- **Nada é gravado além da conexão.** Lista e mensagens são lidas a cada pedido e ficam só na memória da tela. Os tokens ficam cifrados (AES-256-GCM, como nos ADR-143 e 146), com chave própria em `GMAIL_CREDENTIAL_KEY`.
+- **O corpo é conteúdo de terceiros:** a tela mostra só texto. O HTML passa por um documento inerte do navegador, que não roda scripts nem baixa imagens, e dele sai só o texto. Links, imagens e anexos ficam no Gmail.
+- **Revogar é do projeto inteiro.** O Google retira de uma vez tudo o que a pessoa liberou ao projeto, em todos os clientes OAuth. Por isso, com Gmail e Google Calendar conectados, desconectar um apaga os tokens dele aqui e não revoga lá; o último a sair revoga tudo. Isso muda a desconexão do ADR-142.
+- **Permissões separadas:** no Google, a pessoa pode desmarcar cada uma. Sem leitura, não conecta. Sem rascunhos, lê normalmente e a tela explica.
+- **Caixa de entrada:** mostra os cinco últimos, só com a conta conectada. Eles não viram itens do espaço, e outros membros não os veem.
+- **Funções próprias:** `startGmailAuth`, `completeGmailAuth`, `gmailMessages`, `gmailMessage`, `createGmailDraft` e `disconnectGmail`, com os três segredos.
+- **Desligado até configurar:** sem `VITE_GMAIL=true`, a página, a conexão e o bloco não aparecem.
+- **Limites:** nunca testado com uma conta real. Só rascunho novo, em texto puro, sem anexos e sem responder a uma conversa. Cada página da lista tem 20 mensagens.

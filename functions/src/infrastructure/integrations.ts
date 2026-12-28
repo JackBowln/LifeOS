@@ -25,6 +25,10 @@ export const OPENROUTESERVICE_API_KEY = defineSecret('OPENROUTESERVICE_API_KEY')
 export const GITHUB_CLIENT_ID = defineSecret('GITHUB_CLIENT_ID')
 export const GITHUB_CLIENT_SECRET = defineSecret('GITHUB_CLIENT_SECRET')
 export const GITHUB_CREDENTIAL_KEY = defineSecret('GITHUB_CREDENTIAL_KEY')
+/** Cliente OAuth do Gmail e chave que cifra os tokens dele (ADR-147): 32 bytes em base64. */
+export const GMAIL_CLIENT_ID = defineSecret('GMAIL_CLIENT_ID')
+export const GMAIL_CLIENT_SECRET = defineSecret('GMAIL_CLIENT_SECRET')
+export const GMAIL_CREDENTIAL_KEY = defineSecret('GMAIL_CREDENTIAL_KEY')
 export const RESEND_API_KEY = defineSecret('RESEND_API_KEY')
 
 /** Nomes dos segredos, iguais aos de apps/web/.env.example. Um teste confere essa correspondência. */
@@ -41,5 +45,8 @@ export const INTEGRATION_SECRET_NAMES = [
   'GITHUB_CLIENT_ID',
   'GITHUB_CLIENT_SECRET',
   'GITHUB_CREDENTIAL_KEY',
+  'GMAIL_CLIENT_ID',
+  'GMAIL_CLIENT_SECRET',
+  'GMAIL_CREDENTIAL_KEY',
   'RESEND_API_KEY',
 ] as const

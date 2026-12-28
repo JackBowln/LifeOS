@@ -9,11 +9,13 @@ describe('estado das integrações', () => {
   })
 
   it('os serviços implementados estão disponíveis; os demais dizem o que falta', () => {
-    // Calendários, GitHub, mapas e e-mail ficam de fora: o estado deles depende da configuração de quem publica.
+    // Calendários, GitHub, Gmail, mapas e e-mail ficam de fora: o estado deles depende da configuração de quem publica.
     const available = INTEGRATIONS.filter(
       (entry) =>
         entry.state === 'disponivel' &&
-        !['google-calendar', 'icloud', 'github', 'mapas', 'eta', 'email'].includes(entry.id),
+        !['google-calendar', 'icloud', 'github', 'gmail', 'mapas', 'eta', 'email'].includes(
+          entry.id,
+        ),
     ).map((e) => e.id)
     expect(available).toEqual([
       'ics',

@@ -5,6 +5,8 @@ import {
   DiscogsSearchSchema,
   GitHubOverviewSchema,
   GitHubRepositoriesSchema,
+  GmailMessageResultSchema,
+  GmailMessagesSchema,
   IntegrationStatusSchema,
   ListenBrainzRecentSchema,
   SearchPlacesSchema,
@@ -20,6 +22,10 @@ import {
   type DiscogsSearchInput,
   type GitHubOverview,
   type GitHubRepositories,
+  type GmailDraftInput,
+  type GmailMessage,
+  type GmailMessages,
+  type GmailMessagesInput,
   type IntegrationProvider,
   type IntegrationStatus,
   type ListenBrainzRecent,
@@ -75,10 +81,16 @@ async function call<I, O>(name: string, input: I): Promise<O> {
 const START: Partial<Record<IntegrationProvider, string>> = {
   'google-calendar': 'startGoogleCalendarAuth',
   github: 'startGitHubAuth',
+  gmail: 'startGmailAuth',
 }
 const COMPLETE: Partial<Record<IntegrationProvider, string>> = {
   'google-calendar': 'completeGoogleCalendarAuth',
   github: 'completeGitHubAuth',
+  gmail: 'completeGmailAuth',
+}
+const DISCONNECT: Partial<Record<DisconnectIntegrationInput['provider'], string>> = {
+  github: 'disconnectGitHub',
+  gmail: 'disconnectGmail',
 }
 
 /**
@@ -255,10 +267,29 @@ export async function saveGitHubRepositories(repositories: string[]): Promise<vo
   await call('saveGitHubRepositories', { repositories })
 }
 
+/** Uma página de e-mails do Gmail (ADR-147). Lê o serviço a cada chamada; nada é guardado. */
+export async function gmailMessages(input: GmailMessagesInput): Promise<GmailMessages> {
+  const parsed = GmailMessagesSchema.safeParse(await call('gmailMessages', input))
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data
+}
+
+/** Uma mensagem inteira; nula quando não está mais no Gmail. */
+export async function gmailMessage(id: string): Promise<GmailMessage | null> {
+  const parsed = GmailMessageResultSchema.safeParse(await call('gmailMessage', { id }))
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data.message
+}
+
+/** Cria um rascunho no Gmail. Não envia: isso só a pessoa faz, por lá. */
+export async function createGmailDraft(draft: GmailDraftInput): Promise<void> {
+  await call('createGmailDraft', draft)
+}
+
 /** Apaga no backend o status, os tokens e os dados copiados. Google e GitHub são revogados também no serviço. */
 export async function disconnectIntegration(input: DisconnectIntegrationInput): Promise<void> {
   await call<DisconnectIntegrationInput, unknown>(
-    input.provider === 'github' ? 'disconnectGitHub' : 'disconnectIntegration',
+    DISCONNECT[input.provider] ?? 'disconnectIntegration',
     input,
   )
 }

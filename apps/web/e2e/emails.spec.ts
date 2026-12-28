@@ -15,7 +15,11 @@ test('e-mails: tudo começa desligado, e cada tipo é ligado à parte (LIFE-65)'
   const email = uniqueEmail('emails')
   await signUpAndEnter(page, email)
   await page.goto('/configuracoes')
-  await page.getByRole('link', { name: /^E-mails/ }).click()
+  // O menu lateral também tem um E-mails, o do Gmail.
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /^E-mails/ })
+    .click()
   const resumo = page.getByRole('switch', { name: 'Resumo diário' })
   const cardapio = page.getByRole('switch', { name: 'Cardápio da Casa' })
   await expect(resumo).not.toBeChecked()

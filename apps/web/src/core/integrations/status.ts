@@ -91,6 +91,15 @@ export const INTEGRATIONS: readonly IntegrationEntry[] = [
       : 'OAuth App criado no GitHub e guardado no servidor. Os passos estão em docs/INTEGRATIONS.md.',
   },
   {
+    id: 'gmail',
+    label: 'Leitura de e-mails e rascunhos (Gmail)',
+    phase: 7,
+    state: env.gmail ? 'disponivel' : 'aguardando-configuracao',
+    requirement: env.gmail
+      ? ''
+      : 'Cliente OAuth criado no console do Google e guardado no servidor. Os passos estão em docs/INTEGRATIONS.md.',
+  },
+  {
     id: 'mapas',
     label: 'Mapas e locais',
     phase: 3,

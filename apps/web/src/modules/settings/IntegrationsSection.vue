@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 import {
+  GMAIL_DRAFT_SCOPE,
   SPOTIFY_CONTROL_SCOPE,
   SPOTIFY_READ_SCOPES,
   type IntegrationStatus,
@@ -11,6 +12,7 @@ import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { INTEGRATIONS, type IntegrationEntry } from '@/core/integrations/status'
 import {
   githubOverview,
+  gmailMessages,
   listenBrainzRecent,
   spotifyPlayback,
   syncGoogleCalendar,
@@ -27,7 +29,12 @@ const STATE_LABEL: Record<IntegrationEntry['state'], string> = {
   'aguardando-configuracao': 'Aguardando configuração',
 }
 
+/** O Google retira as permissões do projeto todas de uma vez (ADR-147). */
+const GOOGLE_NOTE =
+  'Desconectar apaga o acesso guardado aqui. Com Gmail e Google Calendar conectados, a permissão só sai da sua conta Google quando você desconectar os dois.'
+
 const preferences = usePreferencesStore()
+const refreshGmail = () => gmailMessages({ query: '', pageToken: null })
 const refreshICloud = () => syncICloudCalendar(preferences.prefs.timeZone || env.defaultTimeZone)
 
 /** Serviço ligado que já tem cartão acima não se repete aqui. */
@@ -50,12 +57,14 @@ function hasControl(status: IntegrationStatus): boolean {
     <p class="text-sm text-muted-foreground">
       Nada é conectado sem a sua confirmação, e os tokens ficam só no servidor. O que as contas
       trazem aparece em
-      <RouterLink to="/musica" class="underline underline-offset-4">Música</RouterLink>, Coleções,
-      <RouterLink to="/calendario" class="underline underline-offset-4">Calendário</RouterLink
-      ><template v-if="env.github"
-        >&nbsp;e
-        <RouterLink to="/github" class="underline underline-offset-4">GitHub</RouterLink></template
-      >.
+      <template v-if="env.github"
+        ><RouterLink to="/github" class="underline underline-offset-4">GitHub</RouterLink
+        >, </template
+      ><template v-if="env.gmail"
+        ><RouterLink to="/emails" class="underline underline-offset-4">E-mails</RouterLink
+        >, </template
+      ><RouterLink to="/musica" class="underline underline-offset-4">Música</RouterLink>, Coleções e
+      <RouterLink to="/calendario" class="underline underline-offset-4">Calendário</RouterLink>.
     </p>
 
     <ConnectionCard
@@ -106,7 +115,11 @@ function hasControl(status: IntegrationStatus): boolean {
       provider="google-calendar"
       description="Copia título e horário da sua agenda principal para o Calendário, só para você. Nada muda no Google, e desconectar apaga a cópia."
       :refresh="syncGoogleCalendar"
-    />
+    >
+      <template v-if="env.gmail" #note>
+        <p class="text-xs text-muted-foreground">{{ GOOGLE_NOTE }}</p>
+      </template>
+    </ConnectionCard>
 
     <ConnectionCard
       v-if="env.icloudCalendar"
@@ -135,6 +148,25 @@ function hasControl(status: IntegrationStatus): boolean {
           Desconectar também retira o acesso no GitHub. Para conferir, veja Authorized OAuth Apps
           nas configurações da sua conta lá.
         </p>
+      </template>
+    </ConnectionCard>
+
+    <ConnectionCard
+      v-if="env.gmail"
+      provider="gmail"
+      description="Lê os e-mails na hora, sem guardar nenhum, e cria rascunhos. A permissão do Google para rascunhos também permite enviar; o LifeOS nunca envia."
+      :refresh="refreshGmail"
+    >
+      <template #details="{ status }">
+        <p class="text-sm">
+          Rascunhos:
+          {{
+            status.scopes.includes(GMAIL_DRAFT_SCOPE) ? 'permitidos' : 'não permitidos no Google'
+          }}
+        </p>
+      </template>
+      <template v-if="env.googleCalendar" #note>
+        <p class="text-xs text-muted-foreground">{{ GOOGLE_NOTE }}</p>
       </template>
     </ConnectionCard>
   </section>

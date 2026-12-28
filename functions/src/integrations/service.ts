@@ -1,6 +1,8 @@
 import {
   DISCOGS_RESULTS_MAX,
   GITHUB_SCOPE,
+  GMAIL_DRAFT_SCOPE,
+  GMAIL_READ_SCOPE,
   GOOGLE_CALENDAR_SCOPE,
   type CalendarEvent,
   type CalendarProvider,
@@ -17,6 +19,10 @@ import {
   type GitHubItem,
   type GitHubOverview,
   type GitHubRepositories,
+  type GmailDraftInput,
+  type GmailMessage,
+  type GmailMessages,
+  type GmailMessagesInput,
   type IntegrationFailure,
   type IntegrationProvider,
   type IntegrationStatus,
@@ -52,6 +58,17 @@ import {
   parseGitHubItems,
   parseGitHubRepositories,
 } from './github'
+import {
+  gmailDraftRequest,
+  gmailListPath,
+  gmailMessagePath,
+  gmailRead,
+  gmailSummaryPath,
+  parseGmailAccount,
+  parseGmailList,
+  parseGmailMessage,
+  parseGmailSummary,
+} from './gmail'
 import {
   googleAuthorizeUrl,
   googleEventsUrl,
@@ -153,6 +170,8 @@ export interface IntegrationConfig {
   icloud: { credentialKey: string }
   /** A chave cifra os tokens, que também permitem escrever nos repositórios. */
   github: { clientId: string; clientSecret: string; credentialKey: string }
+  /** A chave cifra os tokens, que leem todo o Gmail e permitiriam enviar. */
+  gmail: { clientId: string; clientSecret: string; credentialKey: string }
 }
 
 /** Autorização iniciada e ainda não concluída. Guarda só o necessário para a troca. */
@@ -236,7 +255,7 @@ export interface IntegrationDeps {
   nonce: () => OAuthNonce
   allowedOrigins: readonly string[]
   config: () => IntegrationConfig
-  /** Cifra das credenciais com acesso amplo demais para ficarem legíveis no banco (ADR-143 e 146). */
+  /** Cifra das credenciais com acesso amplo demais para ficarem legíveis no banco (ADR-143, 146 e 147). */
   cipher: {
     isKey: (key: string) => boolean
     seal: (text: string, key: string, context: string) => string
@@ -529,8 +548,22 @@ export function createIntegrationService(deps: IntegrationDeps) {
           clientId: config.google.clientId,
           redirectUri: callback,
           state,
+          scope: GOOGLE_CALENDAR_SCOPE,
         }),
       }
+    }
+
+    if (input.provider === 'gmail') {
+      const { clientId } = gmailConfig()
+      const state = deps.randomId()
+      await deps.store.savePending(`gmail_${state}`, {
+        uid,
+        provider: 'gmail',
+        data: { redirectUri: callback },
+        expiresAt: expiry(now),
+      })
+      const scope = `${GMAIL_READ_SCOPE} ${GMAIL_DRAFT_SCOPE}`
+      return { url: googleAuthorizeUrl({ clientId, redirectUri: callback, state, scope }) }
     }
 
     if (input.provider === 'github') {
@@ -630,7 +663,7 @@ export function createIntegrationService(deps: IntegrationDeps) {
       const scopes = scopesFrom(body['scope'], [])
       // No Google, a pessoa pode concluir a autorização com a permissão desmarcada.
       if (!scopes.includes(GOOGLE_CALENDAR_SCOPE)) {
-        await revokeGoogle(refreshToken)
+        await revokeGoogle(uid, refreshToken)
         throw new IntegrationError(
           'integration.scope_missing',
           'A permissão para ver os eventos não foi marcada no Google. Conecte de novo e marque-a.',
@@ -657,6 +690,7 @@ export function createIntegrationService(deps: IntegrationDeps) {
     }
 
     if (input.provider === 'github') return completeGitHub(uid, input, now)
+    if (input.provider === 'gmail') return completeGmail(uid, input, now)
 
     const pending = await takeValid(`discogs_${input.oauthToken}`, uid, 'discogs', now)
     requireSet([config.discogs.consumerKey, config.discogs.consumerSecret])
@@ -1005,45 +1039,59 @@ export function createIntegrationService(deps: IntegrationDeps) {
 
   // ---------- Google Calendar: leitura de eventos (ADR-142) ----------
 
-  const googleError = {
+  const googleErrors = (label: string) => ({
     reauth: () =>
       new IntegrationError(
         'integration.reauth',
-        'A conexão com o Google Calendar expirou ou foi recusada. Conecte de novo em Configurações.',
+        `A conexão com o ${label} expirou ou foi recusada. Conecte de novo em Configurações.`,
       ),
     limited: () =>
       new IntegrationError(
         'integration.rate_limited',
-        'O Google Calendar limitou as consultas. Tente de novo em alguns minutos.',
+        `O ${label} limitou as consultas. Tente de novo em alguns minutos.`,
       ),
     unavailable: () =>
       new IntegrationError(
         'integration.exchange_failed',
-        'O Google Calendar não respondeu. Tente de novo.',
+        `O ${label} não respondeu. Tente de novo.`,
       ),
-  }
+  })
+  const googleError = googleErrors('Google Calendar')
+  const gmailError = googleErrors('Gmail')
 
-  async function googleFetch(url: string, init: Parameters<FetchLike>[1]) {
+  async function googleFetch(url: string, init: Parameters<FetchLike>[1], errors = googleError) {
     try {
       const response = await deps.fetch(url, init)
       return { ok: response.ok, status: response.status, body: await response.text() }
     } catch {
-      throw googleError.unavailable()
+      throw errors.unavailable()
     }
   }
 
-  function googleJson(text: string): Record<string, unknown> {
+  function googleJson(text: string, errors = googleError): Record<string, unknown> {
     try {
       const parsed: unknown = JSON.parse(text)
       if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>
     } catch {
       // Fora do formato: falha abaixo.
     }
-    throw googleError.unavailable()
+    throw errors.unavailable()
   }
 
-  /** Revoga no Google. Falha não impede desconectar: os tokens daqui são apagados de qualquer jeito. */
-  async function revokeGoogle(token: string): Promise<void> {
+  /**
+   * Revoga no Google. Falha não impede desconectar: os tokens daqui são apagados de qualquer jeito.
+   * O Google retira de uma vez tudo o que a pessoa liberou ao projeto (ADR-147): com outra conexão
+   * dele em uso, não revoga, para não derrubá-la. `leaving` é a conexão que está saindo.
+   */
+  async function revokeGoogle(
+    uid: string,
+    token: string,
+    leaving?: 'google-calendar' | 'gmail',
+  ): Promise<void> {
+    for (const provider of ['google-calendar', 'gmail'] as const) {
+      const status = provider === leaving ? null : await deps.store.getConnection(uid, provider)
+      if (status && status.issue !== 'reauth') return
+    }
     try {
       await send(googleRevokeRequest(token))
     } catch {
@@ -1063,28 +1111,30 @@ export function createIntegrationService(deps: IntegrationDeps) {
     }
     const config = deps.config().google
     requireSet([config.clientId, config.clientSecret])
-    const request = googleRefreshRequest({ refreshToken, ...config })
-    const response = await googleFetch(request.url, {
-      method: request.method,
-      headers: request.headers,
-      ...(request.body === undefined ? {} : { body: request.body }),
-    })
+    const renewed = await renewGoogle(uid, status, { refreshToken, ...config }, googleError)
+    await deps.store.updateConnection(uid, status, {}, renewed)
+    return renewed.accessToken
+  }
+
+  /** Token novo para o Calendar ou o Gmail. O de renovação continua o mesmo. */
+  async function renewGoogle(
+    uid: string,
+    status: IntegrationStatus,
+    client: { clientId: string; clientSecret: string; refreshToken: string },
+    errors: typeof googleError,
+  ): Promise<{ accessToken: string; expiresAt: string }> {
+    const { url, ...init } = googleRefreshRequest(client)
+    const response = await googleFetch(url, init, errors)
     if (!response.ok) {
       // Só `invalid_grant` diz que o acesso acabou. Outro 400 ou 401 é problema do cliente OAuth.
-      if (!response.body.includes('invalid_grant')) throw googleError.unavailable()
+      if (!response.body.includes('invalid_grant')) throw errors.unavailable()
       await deps.store.updateConnection(uid, status, { issue: 'reauth' })
-      throw googleError.reauth()
+      throw errors.reauth()
     }
-    const body = googleJson(response.body)
-    const renewed = stringField(body, 'access_token')
-    if (!renewed) throw googleError.unavailable()
-    await deps.store.updateConnection(
-      uid,
-      status,
-      {},
-      { accessToken: renewed, expiresAt: expiresAt(deps.now(), body) },
-    )
-    return renewed
+    const body = googleJson(response.body, errors)
+    const accessToken = stringField(body, 'access_token')
+    if (!accessToken) throw errors.unavailable()
+    return { accessToken, expiresAt: expiresAt(deps.now(), body) }
   }
 
   /** Páginas por leitura. Passar disso indica resposta em laço, não uma agenda grande. */
@@ -1614,6 +1664,191 @@ export function createIntegrationService(deps: IntegrationDeps) {
     })
   }
 
+  // ---------- Gmail: leitura na hora e rascunhos, sem envio (ADR-147) ----------
+
+  function gmailConfig(): IntegrationConfig['gmail'] {
+    const config = deps.config().gmail
+    requireSet([config.clientId, config.clientSecret])
+    if (!deps.cipher.isKey(config.credentialKey)) {
+      throw new IntegrationError('integration.not_configured')
+    }
+    return config
+  }
+
+  const gmailContext = (uid: string, connectedAt: string) => `${uid}|gmail|${connectedAt}`
+
+  interface GmailTokens {
+    accessToken: string
+    refreshToken: string
+  }
+
+  function sealGmail(uid: string, connectedAt: string, tokens: GmailTokens): string {
+    return deps.cipher.seal(
+      JSON.stringify(tokens),
+      gmailConfig().credentialKey,
+      gmailContext(uid, connectedAt),
+    )
+  }
+
+  async function openGmail(
+    uid: string,
+    status: IntegrationStatus,
+  ): Promise<(GmailTokens & { expiresAt: string }) | null> {
+    const key = gmailConfig().credentialKey
+    const secret = (await deps.store.getSecret(uid, 'gmail')) ?? {}
+    const context = gmailContext(uid, status.connectedAt)
+    const opened = deps.cipher.open(secret['credential'] ?? '', key, context)
+    if (!opened) return null
+    return { ...(JSON.parse(opened) as GmailTokens), expiresAt: secret['expiresAt'] ?? '' }
+  }
+
+  async function completeGmail(
+    uid: string,
+    input: { code: string; state: string },
+    now: Date,
+  ): Promise<IntegrationStatus> {
+    const pending = await takeValid(`gmail_${input.state}`, uid, 'gmail', now)
+    const body = await sendJson(
+      googleTokenRequest({
+        ...gmailConfig(),
+        code: input.code,
+        redirectUri: pending.data['redirectUri'] ?? '',
+      }),
+    )
+    const accessToken = stringField(body, 'access_token')
+    const refreshToken = stringField(body, 'refresh_token')
+    if (!accessToken || !refreshToken) throw new IntegrationError('integration.exchange_failed')
+    const scopes = scopesFrom(body['scope'], [])
+    let account: string | null
+    try {
+      // No Google, a pessoa pode desmarcar cada permissão. Sem a de rascunhos, a leitura funciona.
+      if (!scopes.includes(GMAIL_READ_SCOPE)) {
+        throw new IntegrationError(
+          'integration.scope_missing',
+          'A permissão para ler os e-mails não foi marcada no Google. Conecte de novo e marque-a.',
+        )
+      }
+      account = parseGmailAccount(await gmailGet('/profile', accessToken))
+      if (!account) throw gmailError.unavailable()
+    } catch (error) {
+      // Não deixa para trás um acesso que o LifeOS não vai usar.
+      await revokeGoogle(uid, refreshToken)
+      throw error
+    }
+    const connectedAt = now.toISOString()
+    return save(
+      uid,
+      {
+        provider: 'gmail',
+        connected: true,
+        connectedAt,
+        account,
+        scopes,
+        issue: null,
+        lastSuccessAt: null,
+        lastError: null,
+      },
+      {
+        credential: sealGmail(uid, connectedAt, { accessToken, refreshToken }),
+        expiresAt: expiresAt(now, body),
+      },
+    )
+  }
+
+  async function gmailToken(uid: string, status: IntegrationStatus): Promise<string> {
+    if (status.issue === 'reauth') throw gmailError.reauth()
+    const tokens = await openGmail(uid, status)
+    if (!tokens) {
+      await deps.store.updateConnection(uid, status, { issue: 'reauth' })
+      throw gmailError.reauth()
+    }
+    const { refreshToken } = tokens
+    if (Date.parse(tokens.expiresAt) - REFRESH_MARGIN_MS > deps.now().getTime()) {
+      return tokens.accessToken
+    }
+    const renewed = await renewGoogle(uid, status, { ...gmailConfig(), refreshToken }, gmailError)
+    const { accessToken } = renewed
+    await deps.store.updateConnection(
+      uid,
+      status,
+      {},
+      {
+        credential: sealGmail(uid, status.connectedAt, { accessToken, refreshToken }),
+        expiresAt: renewed.expiresAt,
+      },
+    )
+    return accessToken
+  }
+
+  /** Nulo quando o Gmail não encontra o que foi pedido. */
+  async function gmailSend({ url, ...init }: HttpRequest): Promise<unknown> {
+    const response = await googleFetch(url, init, gmailError)
+    if (response.status === 401) throw gmailError.reauth()
+    if (response.status === 404) return null
+    if (isGoogleRateLimit(response.status, response.body)) throw gmailError.limited()
+    if (!response.ok) throw gmailError.unavailable()
+    return googleJson(response.body, gmailError)
+  }
+
+  const gmailGet = (path: string, token: string) => gmailSend(gmailRead(path, token))
+
+  async function gmailConnection(uid: string): Promise<IntegrationStatus> {
+    const status = await deps.store.getConnection(uid, 'gmail')
+    if (!status) {
+      throw new IntegrationError(
+        'integration.not_connected',
+        'Conecte o Gmail em Configurações para continuar.',
+      )
+    }
+    return status
+  }
+
+  /** Uma página de mensagens. O Gmail lista só os identificadores: o resumo vem de cada mensagem. */
+  async function gmailMessages(uid: string, input: GmailMessagesInput): Promise<GmailMessages> {
+    const status = await deps.store.getConnection(uid, 'gmail')
+    if (!status) return { connected: false, canDraft: false, messages: [], nextPageToken: null }
+    return tracked(uid, status, async () => {
+      const token = await gmailToken(uid, status)
+      const list = parseGmailList(await gmailGet(gmailListPath(input), token))
+      if (!list) throw gmailError.unavailable()
+      const read = await Promise.all(list.ids.map((id) => gmailGet(gmailSummaryPath(id), token)))
+      return {
+        connected: true,
+        canDraft: status.scopes.includes(GMAIL_DRAFT_SCOPE),
+        // Apagada entre as duas leituras, ou fora do formato: fica de fora, sem derrubar a lista.
+        messages: read.flatMap((body) => parseGmailSummary(body) ?? []),
+        nextPageToken: list.nextPageToken,
+      }
+    })
+  }
+
+  /** Nula quando a mensagem não existe mais. */
+  async function gmailMessage(uid: string, id: string): Promise<GmailMessage | null> {
+    const status = await gmailConnection(uid)
+    return tracked(uid, status, async () => {
+      const body = await gmailGet(gmailMessagePath(id), await gmailToken(uid, status))
+      if (body === null) return null
+      const message = parseGmailMessage(body)
+      if (!message) throw gmailError.unavailable()
+      return message
+    })
+  }
+
+  /** Só cria o rascunho: a pessoa revisa e envia no Gmail. */
+  async function createGmailDraft(uid: string, draft: GmailDraftInput): Promise<void> {
+    const status = await gmailConnection(uid)
+    if (!status.scopes.includes(GMAIL_DRAFT_SCOPE)) {
+      throw new IntegrationError(
+        'integration.scope_missing',
+        'A permissão para criar rascunhos não foi marcada no Google. Conecte de novo e marque-a.',
+      )
+    }
+    await tracked(uid, status, async () => {
+      const created = await gmailSend(gmailDraftRequest(draft, await gmailToken(uid, status)))
+      if (created === null) throw gmailError.unavailable()
+    })
+  }
+
   /**
    * Remove o status, os tokens e os dados copiados. Google e GitHub são revogados também no serviço: a
    * API do Spotify não oferece essa chamada.
@@ -1623,7 +1858,9 @@ export function createIntegrationService(deps: IntegrationDeps) {
     if (provider === 'google-calendar' || provider === 'icloud') {
       if (provider === 'google-calendar') {
         const secret = await deps.store.getSecret(uid, provider)
-        if (secret?.['refreshToken']) await revokeGoogle(secret['refreshToken'])
+        if (secret?.['refreshToken']) {
+          await revokeGoogle(uid, secret['refreshToken'], provider)
+        }
       }
       // Antes do status: se falhar, a conta continua conectada e dá para tentar de novo.
       await deps.store.clearEvents(uid, provider)
@@ -1637,6 +1874,11 @@ export function createIntegrationService(deps: IntegrationDeps) {
       // Com o token vencido o GitHub não revoga: `githubToken` renova antes.
       const token = status && (await githubToken(uid, status).catch(() => null))
       if (token) await revokeGitHub(token)
+    }
+    if (provider === 'gmail') {
+      const status = await deps.store.getConnection(uid, provider)
+      const tokens = status && (await openGmail(uid, status).catch(() => null))
+      if (tokens) await revokeGoogle(uid, tokens.refreshToken, provider)
     }
     await deps.store.deleteConnection(uid, input.provider)
     if (input.provider === 'spotify') forget(uid)
@@ -1657,6 +1899,9 @@ export function createIntegrationService(deps: IntegrationDeps) {
     githubRepositories,
     saveGitHubRepositories,
     githubOverview,
+    gmailMessages,
+    gmailMessage,
+    createGmailDraft,
     disconnect,
   }
 }

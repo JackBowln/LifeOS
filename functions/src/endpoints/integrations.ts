@@ -9,6 +9,9 @@ import {
   ConnectListenBrainzInputSchema,
   DisconnectIntegrationInputSchema,
   DiscogsSearchInputSchema,
+  GmailDraftInputSchema,
+  GmailMessageInputSchema,
+  GmailMessagesInputSchema,
   ListenBrainzRecentInputSchema,
   SaveGitHubRepositoriesInputSchema,
   SearchPlacesInputSchema,
@@ -25,6 +28,9 @@ import {
   GITHUB_CLIENT_ID,
   GITHUB_CLIENT_SECRET,
   GITHUB_CREDENTIAL_KEY,
+  GMAIL_CLIENT_ID,
+  GMAIL_CLIENT_SECRET,
+  GMAIL_CREDENTIAL_KEY,
   GOOGLE_CALENDAR_CLIENT_ID,
   GOOGLE_CALENDAR_CLIENT_SECRET,
   ICLOUD_CREDENTIAL_KEY,
@@ -115,6 +121,13 @@ function config(): IntegrationConfig {
         clientId: GITHUB_CLIENT_ID.value(),
         clientSecret: GITHUB_CLIENT_SECRET.value(),
         credentialKey: GITHUB_CREDENTIAL_KEY.value(),
+      }
+    },
+    get gmail() {
+      return {
+        clientId: GMAIL_CLIENT_ID.value(),
+        clientSecret: GMAIL_CLIENT_SECRET.value(),
+        credentialKey: GMAIL_CREDENTIAL_KEY.value(),
       }
     },
   }
@@ -288,6 +301,39 @@ export const githubOverview = onCall(githubOptions, (request) => {
 export const disconnectGitHub = onCall(githubOptions, (request) => {
   const uid = requireUid(request)
   return run('disconnectGitHub', () => service().disconnect(uid, { provider: 'github' }))
+})
+
+/** Gmail (ADR-147). Funções próprias: os segredos são só delas. Nenhuma envia e-mail. */
+const gmailOptions = {
+  region: REGION,
+  secrets: [GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_CREDENTIAL_KEY],
+}
+
+export const startGmailAuth = onCall(gmailOptions, start)
+export const completeGmailAuth = onCall(gmailOptions, complete)
+
+export const gmailMessages = onCall(gmailOptions, (request) => {
+  const uid = requireUid(request)
+  const input = parseInput(GmailMessagesInputSchema, request.data ?? {})
+  return run('gmailMessages', () => service().gmailMessages(uid, input))
+})
+
+export const gmailMessage = onCall(gmailOptions, (request) => {
+  const uid = requireUid(request)
+  const { id } = parseInput(GmailMessageInputSchema, request.data)
+  return run('gmailMessage', async () => ({ message: await service().gmailMessage(uid, id) }))
+})
+
+export const createGmailDraft = onCall(gmailOptions, (request) => {
+  const uid = requireUid(request)
+  const draft = parseInput(GmailDraftInputSchema, request.data)
+  return run('createGmailDraft', () => service().createGmailDraft(uid, draft))
+})
+
+/** Separada da desconexão comum porque o token a revogar está cifrado com a chave do Gmail. */
+export const disconnectGmail = onCall(gmailOptions, (request) => {
+  const uid = requireUid(request)
+  return run('disconnectGmail', () => service().disconnect(uid, { provider: 'gmail' }))
 })
 
 /** Endereços e tempo de deslocamento (ADR-144). Funções próprias: o segredo é só delas. */

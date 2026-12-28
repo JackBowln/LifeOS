@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { GOOGLE_CALENDAR_SCOPE, type CalendarEvent } from '@lifeos/contracts'
+import { type CalendarEvent } from '@lifeos/contracts'
 import { calendarEvent, DAY_MS, type SyncWindow } from './calendar-event'
 import type { HttpRequest } from './providers'
 
@@ -20,13 +20,14 @@ export function googleAuthorizeUrl(input: {
   clientId: string
   redirectUri: string
   state: string
+  scope: string
 }): string {
   const url = new URL('https://accounts.google.com/o/oauth2/v2/auth')
   url.searchParams.set('client_id', input.clientId)
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('redirect_uri', input.redirectUri)
   url.searchParams.set('state', input.state)
-  url.searchParams.set('scope', GOOGLE_CALENDAR_SCOPE)
+  url.searchParams.set('scope', input.scope)
   // `offline` pede o token de renovação; ele só volta em toda conexão com o consentimento repetido.
   url.searchParams.set('access_type', 'offline')
   url.searchParams.set('prompt', 'consent select_account')

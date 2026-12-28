@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { INBOX_KINDS, INBOX_TEXT_MAX, type InboxKind } from '@lifeos/contracts'
+import { env } from '@/core/config/env'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
@@ -18,6 +19,7 @@ import {
   sectionClass,
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
+import GmailSection from './GmailSection.vue'
 
 useWorkspaceData()
 const work = useWorkStore()
@@ -211,5 +213,7 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
         >
       </p>
     </section>
+
+    <GmailSection v-if="env.gmail" />
   </div>
 </template>

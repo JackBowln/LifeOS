@@ -190,6 +190,7 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
       '/folgas',
       '/locais',
       '/github',
+      '/emails',
       '/caixa-de-entrada',
       '/projetos',
       '/calendario',
