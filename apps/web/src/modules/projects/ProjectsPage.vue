@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { LayoutTemplate, Pencil, Plus, Trash2 } from 'lucide-vue-next'
 import {
   PROJECT_STATUSES,
@@ -7,6 +7,8 @@ import {
   type ProjectStatus,
   type ProjectVersion,
 } from '@lifeos/contracts'
+import RecordLinks from '@/core/links/RecordLinks.vue'
+import { useRecordLink } from '@/core/ui/useRecordLink'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
@@ -99,6 +101,26 @@ const PROJECT_VIEWS = [
 type ProjectView = (typeof PROJECT_VIEWS)[number]['id']
 const projectView = ref<ProjectView>('cards')
 
+/** Vindo de um vínculo (ADR-141): mostra o cartão do projeto. */
+useRecordLink(
+  'projeto',
+  () => work.ready,
+  async (id) => {
+    listError.value = null
+    if (!active.value.some((project) => project.id === id)) {
+      listError.value = 'Esse projeto não está mais neste espaço.'
+      return
+    }
+    projectView.value = 'cards'
+    // Um quadro depois: ao trocar de tela, o roteador ainda vai rolar para o topo.
+    await nextTick()
+    await new Promise(requestAnimationFrame)
+    const title = document.getElementById(`projeto-${id}`)
+    title?.scrollIntoView({ block: 'center' })
+    title?.focus({ preventScroll: true })
+  },
+)
+
 const today = computed(() => todayIn(preferences.prefs.timeZone || env.defaultTimeZone))
 const timelineProjects = computed(() =>
   active.value.filter((project) => project.startDate || project.dueDate),
@@ -182,7 +204,11 @@ const projectsByStatus = computed(
     <ul v-else-if="projectView === 'cards'" class="grid gap-4 md:grid-cols-2">
       <li v-for="project in active" :key="project.id" :class="sectionClass" class="space-y-3">
         <div class="flex items-start justify-between gap-3">
-          <h2 class="min-w-0 text-lg font-semibold tracking-tight break-words">
+          <h2
+            :id="`projeto-${project.id}`"
+            tabindex="-1"
+            class="min-w-0 text-lg font-semibold tracking-tight break-words"
+          >
             {{ project.title }}
           </h2>
           <span class="shrink-0 text-xs text-muted-foreground">{{
@@ -250,6 +276,11 @@ const projectsByStatus = computed(
             :items="menuOf(project)"
           />
         </div>
+        <RecordLinks
+          :record="{ kind: 'projects', id: project.id }"
+          :title="project.title"
+          :can-edit="canEdit"
+        />
         <HistoryPanel
           :title="project.title"
           :load="() => work.loadProjectHistory(project)"

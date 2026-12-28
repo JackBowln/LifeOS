@@ -1378,3 +1378,14 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **No Calendário, a marca é uma bandeira**, cheia para feriado e vazada para facultativo, com o nome no rótulo do dia. Em Folgas, o texto fica junto da data; feriado não vira folga.
 - **Limites:** nada nacional aparece antes de 2016, quando a lista de Portugal era outra. Lei nova exige mudar o código. Sair da página logo após mudar a escolha pode perder a mudança (LIFE-89).
 - **Publicação:** regras do Firestore antes do site. Com as regras antigas, o site novo não salva nenhuma preferência na conta. Para voltar atrás, basta reverter o site: as regras novas aceitam o formato antigo.
+
+## ADR-141 — Vínculos entre módulos em uma coleção própria do espaço
+
+- **Um documento por par** em `workspaces/{id}/recordLinks`, com as duas pontas (`tipo` e `id`), sem direção nem título. Uma lista dentro de cada registro exigiria gravar nos dois lados e mudar seis contratos, com versão e histórico. O título mostrado é sempre o atual.
+- **Tipos:** tarefa, projeto, nota, item de coleção, viagem e mapa mental, sempre de módulos diferentes. Dentro do mesmo módulo já existem os links de nota (ADR-105), as dependências de tarefa e os itens relacionados (ADR-115).
+- **Acesso nas duas pontas:** as regras só criam o vínculo se quem grava edita o espaço e se os dois registros existem e estão ativos nele. O tipo é o nome da coleção, conferido em lista fechada. Na leitura, a tela só mostra a ponta que a conta conseguiu ler.
+- **O id sai do par ordenado**, então vincular dos dois lados não duplica. Vínculo não se edita: desfazer apaga só ele, de forma definitiva, e nunca os registros.
+- **Lixeira:** a outra ponta some da lista, com um aviso, e volta ao restaurar.
+- **A seção Vínculos** (`core/links/RecordLinks.vue`) fica fechada e só lê os registros dos outros módulos quando é aberta. Fica em `core/` porque seis módulos a usam.
+- **Limites:** documentos pessoais ficam de fora, porque são da conta e o vínculo no espaço revelaria que existem (LIFE-110). Vincular exige internet.
+- **Publicação:** regras do Firestore antes do site. Com as regras antigas, a seção mostra erro; o resto funciona.

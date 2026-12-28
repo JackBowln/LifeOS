@@ -57,6 +57,7 @@ import { newRecordId } from '@/core/work/work.repo'
 import { useToastStore } from '@/core/ui/toast.store'
 import { formatDateTime } from '@/shared/lib/format'
 import ActionMenu from '@/shared/ui/ActionMenu.vue'
+import RecordLinks from '@/core/links/RecordLinks.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
@@ -1031,6 +1032,14 @@ onBeforeUnmount(() => {
             :body="form.body"
             :notes="organization.notes"
             @open="(note) => show(note.id)"
+          />
+
+          <RecordLinks
+            v-if="editingExisting && view.id && view.status !== 'trashed'"
+            :key="`vinculos-${view.id}`"
+            :record="{ kind: 'notes', id: view.id }"
+            :title="form.title || 'esta nota'"
+            :can-edit="spaces.activeSpace?.role !== 'viewer'"
           />
 
           <NoteExport :fields="fieldsFromForm()" />

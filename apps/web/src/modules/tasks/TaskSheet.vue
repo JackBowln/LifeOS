@@ -9,6 +9,7 @@ import {
   type TaskVersion,
 } from '@lifeos/contracts'
 import { Check, RotateCcw } from 'lucide-vue-next'
+import RecordLinks from '@/core/links/RecordLinks.vue'
 import { useWorkStore } from '@/core/work/work.store'
 import { STATUS_LABEL, blockersOf } from '@/core/work/work.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
@@ -343,6 +344,13 @@ defineExpose({ open })
           </label>
         </fieldset>
       </details>
+      <RecordLinks
+        :key="`vinculos-${task.id}`"
+        :class="subsectionClass"
+        :record="{ kind: 'tasks', id: task.id }"
+        :title="task.title"
+        :can-edit="editable"
+      />
       <HistoryPanel
         :key="`historico-${task.id}`"
         :class="subsectionClass"

@@ -11,6 +11,7 @@ import {
   removeNode,
   type MapContent,
 } from '@/core/mindmaps/mindmap.logic'
+import RecordLinks from '@/core/links/RecordLinks.vue'
 import { useMapEditor } from '@/core/mindmaps/useMapEditor'
 import { newRecordId } from '@/core/work/work.repo'
 import { useConfirmStore } from '@/core/ui/confirm.store'
@@ -21,6 +22,7 @@ import {
   ruledListClass,
   sectionClass,
   sectionTitleClass,
+  subsectionClass,
 } from '@/shared/ui/section.variants'
 import MapCanvas from './MapCanvas.vue'
 import NodeEditor from './NodeEditor.vue'
@@ -237,5 +239,12 @@ onBeforeUnmount(() => {
         />
       </li>
     </ul>
+
+    <RecordLinks
+      :class="subsectionClass"
+      :record="{ kind: 'mindMaps', id: map.id }"
+      :title="content.title"
+      :can-edit="canWrite"
+    />
   </section>
 </template>

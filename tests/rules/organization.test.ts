@@ -1617,3 +1617,69 @@ describe('mapas mentais do espaço (LIFE-40)', () => {
     await assertFails(setDoc(at('alice', 'm1'), map('m1', 'alice', { title: 'Outro' })))
   })
 })
+
+describe('vínculos entre módulos (ADR-141)', () => {
+  const at = (uid: string, id: string, ws = 'ws1') =>
+    doc(env.authenticatedContext(uid).firestore(), `workspaces/${ws}/recordLinks/${id}`)
+  const ID = 'notes_n1__trips_v1'
+  const link = (by: string, overrides: Record<string, unknown> = {}) => ({
+    ...control('ws1', ID, by),
+    searchKey: '',
+    a: { kind: 'notes', id: 'n1' },
+    b: { kind: 'trips', id: 'v1' },
+    ...overrides,
+  })
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore()
+      await setDoc(doc(db, 'workspaces/ws1/notes/n1'), noteDoc('ws1', 'n1', 'alice'))
+      await setDoc(doc(db, 'workspaces/ws1/trips/v1'), control('ws1', 'v1', 'alice'))
+      await setDoc(doc(db, 'workspaces/ws1/trips/lixo'), {
+        ...control('ws1', 'lixo', 'alice'),
+        state: 'deleted',
+        deletedAt: NOW,
+      })
+      await setDoc(doc(db, 'workspaces/ws2/trips/fora'), control('ws2', 'fora', 'mallory'))
+      await setDoc(doc(db, 'users/alice/documents/d1'), personalControl('alice', 'd1'))
+    })
+  })
+
+  it('quem edita cria e desfaz; leitor só lê; quem é de fora não vê', async () => {
+    for (const uid of ['carol', 'mallory']) await assertFails(setDoc(at(uid, ID), link(uid)))
+    await assertSucceeds(setDoc(at('bob', ID), link('bob')))
+    await assertSucceeds(getDoc(at('carol', ID)))
+    await assertFails(getDoc(at('mallory', ID)))
+    await assertFails(updateDoc(at('bob', ID), { version: 1 }))
+    for (const uid of ['carol', 'mallory']) await assertFails(deleteDoc(at(uid, ID)))
+    await assertSucceeds(deleteDoc(at('alice', ID)))
+  })
+
+  it('recusa quando uma das pontas não é um registro ativo deste espaço', async () => {
+    const pair = (a: { kind: string; id: string }, b: { kind: string; id: string }) => {
+      const id = `${a.kind}_${a.id}__${b.kind}_${b.id}`
+      return setDoc(at('alice', id), link('alice', { id, a, b }))
+    }
+    const note = { kind: 'notes', id: 'n1' }
+    const trip = { kind: 'trips', id: 'v1' }
+    await assertFails(pair(note, { kind: 'trips', id: 'nada' }))
+    await assertFails(pair({ kind: 'notes', id: 'nada' }, trip))
+    await assertFails(pair(note, { kind: 'trips', id: 'fora' }))
+    await assertFails(pair(note, { kind: 'trips', id: 'lixo' }))
+    await assertFails(pair({ kind: 'documents', id: 'd1' }, trip))
+    await assertFails(pair({ kind: 'members', id: 'alice' }, trip))
+    // Fora de ordem ou do mesmo tipo.
+    await assertFails(pair(trip, note))
+    await assertFails(pair(trip, trip))
+    await assertSucceeds(pair(note, trip))
+  })
+
+  it('o id é o do par, e nada além dos campos previstos entra', async () => {
+    await assertFails(setDoc(at('alice', 'outro'), link('alice', { id: 'outro' })))
+    await assertFails(setDoc(at('alice', ID), link('alice', { extra: true })))
+    await assertFails(
+      setDoc(at('alice', ID), link('alice', { a: { kind: 'notes', id: 'n1', title: 'x' } })),
+    )
+    await assertFails(setDoc(at('alice', ID), link('bob')))
+  })
+})

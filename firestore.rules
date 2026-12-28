@@ -310,6 +310,24 @@ service cloud.firestore {
         && d.edges is list && d.edges.size() <= 400;
     }
 
+    // Vínculos entre módulos (ADR-141): cada ponta é um registro ativo deste mesmo espaço.
+    function linkEndOk(ws, end) {
+      return end is map
+        && end.keys().hasOnly(['kind', 'id']) && end.keys().hasAll(['kind', 'id'])
+        && end.kind in ['items', 'mindMaps', 'notes', 'projects', 'tasks', 'trips']
+        && end.id is string && end.id.size() <= 128 && end.id.matches('^[^/]+$')
+        && get(/databases/$(database)/documents/workspaces/$(ws)/$(end.kind)/$(end.id)).data.state == 'active';
+    }
+
+    function validRecordLink(ws, linkId) {
+      let d = request.resource.data;
+      return commonOk(ws, linkId)
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'searchKey', 'deletedAt', 'a', 'b'])
+        && linkEndOk(ws, d.a) && linkEndOk(ws, d.b)
+        && d.a.kind < d.b.kind
+        && linkId == d.a.kind + '_' + d.a.id + '__' + d.b.kind + '_' + d.b.id;
+    }
+
     function validCollection(ws, collectionId) {
       let d = request.resource.data;
       return commonOk(ws, collectionId)
@@ -1299,6 +1317,18 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
+      }
+
+      // Vínculo não se edita: desfazer apaga só ele, nunca os registros.
+      match /recordLinks/{linkId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && validRecordLink(workspaceId, linkId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active';
+        allow update: if false;
+        allow delete: if canWrite(workspaceId);
       }
 
       match /notes/{noteId} {

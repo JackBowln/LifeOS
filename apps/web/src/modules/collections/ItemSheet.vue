@@ -15,6 +15,7 @@ import { useAttachmentsStore } from '@/core/attachments/attachments.store'
 import { lookupBook, type CatalogSuggestion } from '@/core/catalog/openlibrary'
 import { discValues, suggestionValues } from '@/core/catalog/suggestion-fields'
 import { findDuplicates } from '@/core/organization/capture.logic'
+import RecordLinks from '@/core/links/RecordLinks.vue'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { useToastStore } from '@/core/ui/toast.store'
 import { useSheet } from '@/core/ui/useSheet'
@@ -525,5 +526,13 @@ defineExpose({ open })
       <DiscogsCredit v-if="editingItem.discogsId" :id="editingItem.discogsId" />
       <ReaderAttachments :item="editingItem" />
     </template>
+    <RecordLinks
+      v-if="editingItem"
+      :key="`vinculos-${editingItem.id}`"
+      :class="subsectionClass"
+      :record="{ kind: 'items', id: editingItem.id }"
+      :title="editingItem.title"
+      :can-edit="canEdit"
+    />
   </FormSheet>
 </template>

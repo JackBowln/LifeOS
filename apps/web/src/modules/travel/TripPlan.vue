@@ -8,6 +8,7 @@ import {
   parseAmountToCents,
 } from '@/core/finance/finance.logic'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import RecordLinks from '@/core/links/RecordLinks.vue'
 import { itineraryOf, plannedCents } from '@/core/travel/travel.logic'
 import { useTravelStore } from '@/core/travel/travel.store'
 import { useToastStore } from '@/core/ui/toast.store'
@@ -179,6 +180,12 @@ async function remove(item: TripItem): Promise<void> {
         </ul>
       </div>
     </section>
+
+    <RecordLinks
+      :record="{ kind: 'trips', id: trip.id }"
+      :title="trip.title"
+      :can-edit="canWrite"
+    />
 
     <FormSheet
       v-if="canWrite"

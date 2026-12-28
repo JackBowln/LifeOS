@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { Plus, Trash2 } from 'lucide-vue-next'
 import type { Trip } from '@lifeos/contracts'
 import { env } from '@/core/config/env'
@@ -9,6 +9,7 @@ import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { tripsByTime, whenText } from '@/core/travel/travel.logic'
 import { useTravelStore } from '@/core/travel/travel.store'
 import { todayIn } from '@/core/work/work.logic'
+import { useRecordLink } from '@/core/ui/useRecordLink'
 import { useToastStore } from '@/core/ui/toast.store'
 import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import Button from '@/shared/ui/Button.vue'
@@ -54,6 +55,28 @@ watch(
     else store.stop()
   },
   { immediate: true },
+)
+
+/** Vindo de um vínculo (ADR-141): abre o roteiro da viagem. */
+useRecordLink(
+  'viagem',
+  () => store.loaded,
+  async (id) => {
+    problem.value = null
+    const trip = store.trips.find((entry) => entry.id === id && entry.state === 'active')
+    if (!trip) {
+      problem.value = 'Essa viagem não está mais neste espaço.'
+      return
+    }
+    view.value = tripsByTime([trip], today.value).past.length ? 'past' : 'next'
+    openId.value = id
+    // Um quadro depois: ao trocar de tela, o roteador ainda vai rolar para o topo.
+    await nextTick()
+    await new Promise(requestAnimationFrame)
+    const title = document.getElementById(`viagem-${id}`)
+    title?.scrollIntoView({ block: 'center' })
+    title?.focus({ preventScroll: true })
+  },
 )
 
 async function setState(trip: Trip, state: 'active' | 'deleted'): Promise<void> {
@@ -124,7 +147,9 @@ async function setState(trip: Trip, state: 'active' | 'deleted'): Promise<void> 
       <ul v-else aria-label="Viagens" :class="ruledListClass">
         <li v-for="trip in visible" :key="trip.id" class="space-y-3 py-4">
           <div class="space-y-1">
-            <h3 class="font-medium wrap-anywhere">{{ trip.title }}</h3>
+            <h3 :id="`viagem-${trip.id}`" tabindex="-1" class="font-medium wrap-anywhere">
+              {{ trip.title }}
+            </h3>
             <p class="text-sm text-muted-foreground wrap-anywhere">
               <template v-if="trip.destination">{{ trip.destination }} · </template
               >{{ periodText(trip) }} · {{ whenText(trip, today) }}
