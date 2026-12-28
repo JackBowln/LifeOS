@@ -107,9 +107,6 @@ async function render(): Promise<void> {
     layerTask = new pdfjs.TextLayer({ textContentSource: content, container, viewport })
     const { textDivs } = layerTask
     await layerTask.render()
-    // O WebKit só aplica a rotação ao pintar; medir antes deixa o destaque deitado. O primeiro
-    // quadro roda antes da pintura, o segundo depois.
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
     if (!stale()) shown.value = { page: target, text, spans, divs: textDivs }
   } catch {
     // Sem a camada de texto, a imagem da página continua legível.
@@ -256,6 +253,8 @@ function onSelectionChange(): void {
   const quote = current.text.slice(from, to)
   if (from !== -1 && quote.trim()) selected.value = { from, to, quote }
 }
+// O texto aparece antes de a camada ficar pronta: aproveita o que já foi selecionado nesse intervalo.
+watch(shown, onSelectionChange)
 
 const store = usePdfAnnotations(props.attachment.id)
 
@@ -424,6 +423,12 @@ onBeforeUnmount(() => {
   text-size-adjust: none;
   forced-color-adjust: none;
   transform-origin: 0 0;
+}
+/* Com movimento reduzido, o CSS global dá uma transição mínima a tudo: o giro da página viraria
+   animação, e os destaques seriam medidos na posição antiga. */
+.pdf-text,
+.pdf-text :deep(*) {
+  transition-property: none;
 }
 .pdf-text :deep(:is(span, br)) {
   position: absolute;

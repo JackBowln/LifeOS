@@ -154,6 +154,22 @@ test('PDF: anotações continuam ao reabrir, com edição, exclusão e desfazer 
   await expect(leitor.locator('canvas')).toBeInViewport()
 })
 
+test('PDF: seleção feita antes de a página terminar de montar não se perde (LIFE-111)', async ({
+  page,
+}) => {
+  await criarItemComPdf(page)
+  // Aparelho lento: cada quadro demora, e o texto já aparece antes de o leitor ficar pronto.
+  await page.evaluate(() => {
+    const real = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (callback) => window.setTimeout(() => real(callback), 1000)
+  })
+  await acionarBotao(page.getByRole('button', { name: 'Ler dois-paginas.pdf' }))
+  const leitor = leitorDe(page)
+  await expect(leitor.getByTestId('pdf-texto').getByText('Pagina um')).toBeVisible()
+  await selecionar(page, 'um')
+  await expect(leitor.getByRole('blockquote')).toHaveText('um')
+})
+
 test('PDF: página girada mantém o texto e o destaque sobre a palavra (LIFE-30)', async ({
   page,
 }) => {
