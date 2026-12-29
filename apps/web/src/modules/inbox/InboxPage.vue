@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   INBOX_KINDS,
@@ -57,8 +57,19 @@ if (sent) {
   text.value = sent.text
   url.value = sent.url ?? ''
   kind.value = sent.kind
-  feedback.value = 'Página recebida. Confira e toque em Capturar.'
+  feedback.value = 'Página recebida. Para guardar, toque em Capturar ou aperte Enter.'
   void useRouter().replace({ query: route.query })
+  // O botão só aceita foco quando os dados chegam. Quem já está em outro campo fica onde está.
+  onMounted(() =>
+    watch(
+      () => work.ready,
+      (ready) => {
+        if (ready && text.value && document.activeElement === document.body)
+          document.getElementById('captura-enviar')?.focus()
+      },
+      { immediate: true, flush: 'post' },
+    ),
+  )
 }
 
 const pending = computed(() => work.inboxItems.filter((item) => item.state === 'active'))
@@ -169,7 +180,9 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
         <p v-if="feedback" role="status" class="text-sm text-success">{{ feedback }}</p>
         <div>
-          <Button type="submit" :busy="work.isBusy" :disabled="!work.ready">Capturar</Button>
+          <Button id="captura-enviar" type="submit" :busy="work.isBusy" :disabled="!work.ready"
+            >Capturar</Button
+          >
         </div>
       </form>
     </section>

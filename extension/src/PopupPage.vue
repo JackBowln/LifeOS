@@ -159,7 +159,9 @@ async function leave(): Promise<void> {
         <Button type="submit" class="w-full" :busy="busy" :disabled="!spaceId">Salvar</Button>
       </form>
 
-      <Button class="w-full" variant="outline" @click="openInApp">Abrir no LifeOS</Button>
+      <Button class="w-full" variant="outline" @click="openInApp"
+        >Conferir e salvar no LifeOS</Button
+      >
 
       <details v-if="user === null" class="text-sm">
         <summary class="cursor-pointer font-medium">Entrar para salvar sem sair da página</summary>
@@ -186,7 +188,8 @@ async function leave(): Promise<void> {
           </div>
           <Button type="submit" class="w-full" :busy="busy">Entrar</Button>
           <p class="text-xs text-muted-foreground">
-            Só usa o Google? Defina uma senha em Configurações, no LifeOS, ou use Abrir no LifeOS.
+            Só usa o Google? Defina uma senha em Configurações, no LifeOS, ou use Conferir e salvar
+            no LifeOS.
           </p>
         </form>
       </details>

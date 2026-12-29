@@ -173,7 +173,7 @@ Passos para cada computador. Não há custo, segredo nem publicação na loja.
 
 **Usar:** em qualquer site, selecione um trecho se quiser e clique no ícone.
 
-- **Abrir no LifeOS** abre a Caixa de entrada preenchida. Confira e toque em Capturar. Usa a conta aberta no site, inclusive com Google. Só funciona depois de publicar o site com esta versão.
+- **Conferir e salvar no LifeOS** abre a Caixa de entrada preenchida. Para guardar, toque em Capturar ou aperte Enter. Usa a conta aberta no site, inclusive com Google. Só funciona depois de publicar o site com esta versão.
 - **Salvar** grava sem sair da página. Antes, entre na extensão com e-mail e senha. Quem só usa o Google define uma senha em Configurações, no LifeOS.
 
 **Atualizar:** gere o pacote de novo e clique em recarregar no cartão da extensão, em `chrome://extensions`.

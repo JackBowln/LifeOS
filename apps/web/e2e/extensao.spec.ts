@@ -80,10 +80,11 @@ test('Extensão: salva a página na conta ou abre o LifeOS preenchido (LIFE-47)'
     await popup.screenshot({ path: testInfo.outputPath('janela.png') })
     const [aberta] = await Promise.all([
       context.waitForEvent('page'),
-      popup.getByRole('button', { name: 'Abrir no LifeOS' }).click(),
+      popup.getByRole('button', { name: 'Conferir e salvar no LifeOS' }).click(),
     ])
     await expect(aberta.getByLabel('O que você quer guardar?')).toHaveValue(texto)
     await expect(aberta.getByLabel('Link (opcional)')).toHaveValue(VAGA)
+    await expect(aberta.getByRole('button', { name: 'Capturar', exact: true })).toBeFocused()
     await expect(aberta.getByRole('heading', { name: 'Pendentes (0)' })).toBeVisible()
     await aberta.close()
 
@@ -98,7 +99,7 @@ test('Extensão: salva a página na conta ou abre o LifeOS preenchido (LIFE-47)'
     await popup.getByLabel('Senha').fill(TEST_PASSWORD)
     await popup.getByRole('button', { name: 'Entrar' }).click()
     await popup.getByLabel('Espaço').selectOption({ label: 'Família' })
-    await popup.getByRole('button', { name: 'Salvar' }).click()
+    await popup.getByRole('button', { name: 'Salvar', exact: true }).click()
     await expect(popup.getByRole('status')).toHaveText('Salvo na Caixa de entrada de Família.')
 
     // A sessão e o último espaço continuam na próxima abertura.
@@ -127,11 +128,14 @@ test('Caixa de entrada: recebe a página da extensão e só grava ao capturar (L
   await fillSignUpForm(page, uniqueEmail('captura-extensao'))
   await expect(page).toHaveURL(/\/caixa-de-entrada$/)
 
-  await expect(page.getByText('Página recebida. Confira e toque em Capturar.')).toBeVisible()
+  await expect(page.getByText('Página recebida. Para guardar, toque em Capturar')).toBeVisible()
   await expect(page.getByLabel('O que você quer guardar?')).toHaveValue('Vaga & cia: 100%')
   await expect(page.getByLabel('Tipo')).toHaveValue('link')
   await expect(page.getByRole('heading', { name: 'Pendentes (0)' })).toBeVisible()
-  await page.getByRole('button', { name: 'Capturar', exact: true }).click()
+  // O botão já está selecionado: basta Enter (LIFE-117).
+  await expect(page.getByRole('button', { name: 'Capturar', exact: true })).toBeFocused()
+  await page.screenshot({ path: test.info().outputPath('recebida.png') })
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Pendentes (1)' })).toBeVisible()
   await expect(page.getByRole('link', { name: VAGA })).toBeVisible()
 })
