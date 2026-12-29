@@ -61,4 +61,18 @@ describe('Firestore — deny-by-default', () => {
     const db = env.authenticatedContext('alice').firestore()
     await assertFails(setDoc(doc(db, 'tasks/x'), { title: 'x' }))
   })
+
+  it('o assistente só fala com o servidor: nem a própria conta lê ou grava direto (ADR-150)', async () => {
+    const db = env.authenticatedContext('alice').firestore()
+    for (const path of [
+      'assistantSettings/alice',
+      'assistantUsage/2026-12',
+      'assistantDaily/alice',
+      'assistantVectors/casa/records/notes_n1',
+      'users/alice/assistantConversations/c1',
+    ]) {
+      await assertFails(getDoc(doc(db, path)))
+      await assertFails(setDoc(doc(db, path), { micros: 0 }))
+    }
+  })
 })

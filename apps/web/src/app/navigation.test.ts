@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as EnvModule from '@/core/config/env'
 import { createPinia, setActivePinia } from 'pinia'
 import {
   DEFAULT_FAVORITES,
@@ -9,6 +10,12 @@ import {
 import { MODULES } from '@/modules/registry'
 import { createActionsFor } from './create-actions'
 import { barModules, favoriteModules, menuSections } from './navigation'
+
+// Um módulo desligado por configuração, qualquer que seja o .env de quem roda.
+vi.mock('@/core/config/env', async (original) => {
+  const { env } = await original<typeof EnvModule>()
+  return { env: { ...env, assistant: false } }
+})
 
 const idsOf = (modules: readonly { id: string }[]) => modules.map((m) => m.id)
 

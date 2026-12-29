@@ -72,6 +72,15 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'mail.refused': 'failed-precondition',
   'mcp.limit_reached': 'resource-exhausted',
   'mcp.record_missing': 'not-found',
+  'assistant.disabled': 'failed-precondition',
+  'assistant.off': 'failed-precondition',
+  'assistant.month_reached': 'resource-exhausted',
+  'assistant.day_reached': 'resource-exhausted',
+  // `internal` faria a tela trocar a mensagem por uma genérica.
+  'assistant.unavailable': 'failed-precondition',
+  'assistant.conversation_full': 'failed-precondition',
+  'assistant.conversation_missing': 'not-found',
+  'assistant.capture_missing': 'failed-precondition',
 }
 
 let service: SpaceService | undefined

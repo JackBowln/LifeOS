@@ -1,4 +1,4 @@
-import { MCP_ACCESS_MAX, type SpaceErrorCode } from '@lifeos/contracts'
+import { ASSISTANT_DAILY_QUESTIONS, MCP_ACCESS_MAX, type SpaceErrorCode } from '@lifeos/contracts'
 
 /** Mensagens em PT-BR exibidas ao usuário. Não incluem dados pessoais. */
 const MESSAGES: Record<SpaceErrorCode, string> = {
@@ -45,6 +45,16 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
     'O serviço de e-mail recusou o envio, e ninguém recebeu. Sem um domínio verificado no Resend, ele só entrega ao dono da conta.',
   'mcp.limit_reached': `Você já tem ${MCP_ACCESS_MAX} acessos. Revogue um para criar outro.`,
   'mcp.record_missing': 'Registro não encontrado neste espaço.',
+  'assistant.disabled': 'O assistente está desativado: falta definir o orçamento no servidor.',
+  'assistant.off': 'Ligue o assistente antes de usar.',
+  'assistant.month_reached':
+    'O assistente atingiu o limite de gasto do mês para todo o app. Ele volta no mês que vem.',
+  'assistant.day_reached': `Você já usou as ${ASSISTANT_DAILY_QUESTIONS} perguntas de hoje. Volte amanhã.`,
+  'assistant.unavailable':
+    'O serviço de IA não respondeu. Nada foi gravado. Tente de novo em instantes.',
+  'assistant.conversation_full': 'Esta conversa chegou ao limite. Comece uma nova.',
+  'assistant.conversation_missing': 'Esta conversa não existe mais.',
+  'assistant.capture_missing': 'Esta proposta já foi resolvida.',
 }
 
 /** Erro de regra de negócio. O código é estável; a mensagem é segura para exibir. */

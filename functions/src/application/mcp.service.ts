@@ -1,12 +1,7 @@
 import {
-  InboxItemSchema,
   MCP_ACCESS_DAYS,
   MCP_ACCESS_MAX,
   newInboxItem,
-  NoteSchema,
-  ProjectSchema,
-  searchKeyOf,
-  TaskSchema,
   type CreatedMcpAccess,
   type CreateMcpAccessInput,
   type InboxCapture,
@@ -20,66 +15,21 @@ import { DomainError } from '../domain/errors'
 import { hashInviteToken } from '../domain/invites'
 import { canRead, canWriteRecords } from '../domain/roles'
 import type { AuditEntry } from './ports'
+import {
+  DETAIL,
+  matchesSearch,
+  RECORD_COLLECTION,
+  SCAN_MAX,
+  SUMMARY,
+  type RecordKind as McpKind,
+  type RecordReader,
+} from './records'
 
-/** Registros lidos por busca. Acima disso a resposta avisa que está incompleta. */
-export const MCP_SCAN_MAX = 500
+export type { McpKind }
+
 export const MCP_RESULTS_MAX = 50
 
-/**
- * O que sai de cada tipo. `pick` valida e descarta o resto: autores, versões e anexos não saem.
- */
-const SUMMARY = {
-  tasks: TaskSchema.pick({
-    id: true,
-    title: true,
-    status: true,
-    priority: true,
-    dueDate: true,
-    projectId: true,
-    updatedAt: true,
-  }),
-  projects: ProjectSchema.pick({
-    id: true,
-    title: true,
-    status: true,
-    priority: true,
-    startDate: true,
-    dueDate: true,
-    updatedAt: true,
-  }),
-  inbox: InboxItemSchema.pick({ id: true, text: true, url: true, kind: true, createdAt: true }),
-  notes: NoteSchema.pick({ id: true, title: true, tags: true, updatedAt: true }),
-}
-const DETAIL = {
-  tasks: SUMMARY.tasks.extend(
-    TaskSchema.pick({
-      description: true,
-      estimateMinutes: true,
-      completedAt: true,
-      labels: true,
-      checklist: true,
-      progress: true,
-      blockedBy: true,
-      recurrence: true,
-      createdAt: true,
-    }).shape,
-  ),
-  projects: SUMMARY.projects.extend(
-    ProjectSchema.pick({ description: true, createdAt: true }).shape,
-  ),
-  inbox: SUMMARY.inbox,
-  notes: SUMMARY.notes.extend(NoteSchema.pick({ body: true, createdAt: true }).shape),
-}
-export type McpKind = keyof typeof SUMMARY
-
-const COLLECTION: Record<McpKind, string> = {
-  tasks: 'tasks',
-  projects: 'projects',
-  inbox: 'inboxItems',
-  notes: 'notes',
-}
-
-export interface McpStore {
+export interface McpStore extends RecordReader {
   access(id: string): Promise<McpAccess | null>
   accessOf(uid: string): Promise<(McpAccess & { id: string })[]>
   /** Devolve false se a conta já tem `max` acessos. */
@@ -88,11 +38,7 @@ export interface McpStore {
   deleteAccess(id: string, uid: string, audit: AuditEntry): Promise<boolean>
   /** Nulo se a conta não existe mais ou foi desativada. */
   sessionsValidAfter(uid: string): Promise<Date | null>
-  role(workspaceId: string, uid: string): Promise<WorkspaceRole | null>
   spaceName(workspaceId: string): Promise<string | null>
-  /** Os mais recentes primeiro, inclusive arquivados e na lixeira. */
-  recent(workspaceId: string, collection: string, limit: number): Promise<unknown[]>
-  record(workspaceId: string, collection: string, id: string): Promise<unknown>
   /** Grava item e auditoria juntos, se `allowed` aceitar o papel lido na mesma transação. */
   addInboxItem(
     item: InboxItem,
@@ -230,26 +176,26 @@ export function createMcpService({ store, now, newId, newToken }: Deps) {
       input: { workspaceId: string; kind: McpKind; query: string; includeDone: boolean },
     ) {
       await requireRead(caller, input.kind, input.workspaceId, 'buscar')
-      const found = await store.recent(input.workspaceId, COLLECTION[input.kind], MCP_SCAN_MAX + 1)
-      const words = searchKeyOf(input.query).split(' ')
-      const matches = found.slice(0, MCP_SCAN_MAX).flatMap((data) => {
-        const record = data as { state?: string; status?: string; searchKey?: string }
-        if (record.state !== 'active') return []
-        if (!input.includeDone && record.status === 'done') return []
-        if (!words.every((word) => (record.searchKey ?? '').includes(word))) return []
+      const found = await store.recent(
+        input.workspaceId,
+        RECORD_COLLECTION[input.kind],
+        SCAN_MAX + 1,
+      )
+      const matches = found.slice(0, SCAN_MAX).flatMap((data) => {
+        if (!matchesSearch(data, input.query, input.includeDone)) return []
         const parsed = SUMMARY[input.kind].safeParse(data)
         return parsed.success ? [parsed.data] : []
       })
       return {
         results: matches.slice(0, MCP_RESULTS_MAX),
         /** Há mais do que veio: vale refinar a busca. */
-        incomplete: matches.length > MCP_RESULTS_MAX || found.length > MCP_SCAN_MAX,
+        incomplete: matches.length > MCP_RESULTS_MAX || found.length > SCAN_MAX,
       }
     },
 
     async read(caller: McpCaller, input: { workspaceId: string; kind: McpKind; id: string }) {
       await requireRead(caller, input.kind, input.workspaceId, 'ler')
-      const data = await store.record(input.workspaceId, COLLECTION[input.kind], input.id)
+      const data = await store.record(input.workspaceId, RECORD_COLLECTION[input.kind], input.id)
       const parsed = DETAIL[input.kind].safeParse(data)
       // Lixeira e arquivo ficam de fora, como na busca.
       if (!parsed.success || (data as { state?: string }).state !== 'active')

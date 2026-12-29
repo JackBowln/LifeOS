@@ -45,10 +45,19 @@ function domainCodeFor(error: unknown): string | undefined {
   return undefined
 }
 
-async function call<O>(name: string, input: Record<string, unknown>): Promise<O> {
+/** `timeout` em ms, para função que demora mais que os 70 s padrão do SDK. */
+export async function call<O>(
+  name: string,
+  input: Record<string, unknown>,
+  timeout?: number,
+): Promise<O> {
   const { functions } = getFirebase()
   try {
-    const result = await httpsCallable<Record<string, unknown>, O>(functions, name)(input)
+    const result = await httpsCallable<Record<string, unknown>, O>(
+      functions,
+      name,
+      timeout ? { timeout } : undefined,
+    )(input)
     return result.data
   } catch (error) {
     throw new SpaceApiError(messageFor(error), domainCodeFor(error))

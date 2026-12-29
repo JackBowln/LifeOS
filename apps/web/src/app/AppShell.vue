@@ -8,6 +8,7 @@ import CommandPalette from './CommandPalette.vue'
 import FavoritesDialog from './FavoritesDialog.vue'
 import OfflineBar from './OfflineBar.vue'
 import HabitReminderBar from './HabitReminderBar.vue'
+import AssistantNoticeBar from './AssistantNoticeBar.vue'
 import { useUiStore } from '@/core/ui/ui.store'
 
 const ui = useUiStore()
@@ -45,6 +46,7 @@ watch(
 
       <OfflineBar />
       <HabitReminderBar v-if="!ui.focusMode" />
+      <AssistantNoticeBar v-if="!ui.focusMode" />
 
       <main id="conteudo" tabindex="-1" class="flex-1 pb-28 outline-none md:pb-10">
         <div ref="page" class="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">

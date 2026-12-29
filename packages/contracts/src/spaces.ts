@@ -35,6 +35,8 @@ export const WorkspaceSchema = z.object({
   createdAt: UtcInstantSchema,
   updatedAt: UtcInstantSchema,
   schemaVersion: z.literal(SCHEMA_VERSION),
+  /** Desde quando o dono deixa o assistente de IA ler este espaço compartilhado (ADR-150). */
+  assistantAt: UtcInstantSchema.nullable().optional(),
 })
 export type Workspace = z.infer<typeof WorkspaceSchema>
 
@@ -147,5 +149,13 @@ export const SpaceErrorCodes = [
   'mail.refused',
   'mcp.limit_reached',
   'mcp.record_missing',
+  'assistant.disabled',
+  'assistant.off',
+  'assistant.month_reached',
+  'assistant.day_reached',
+  'assistant.unavailable',
+  'assistant.conversation_full',
+  'assistant.conversation_missing',
+  'assistant.capture_missing',
 ] as const
 export type SpaceErrorCode = (typeof SpaceErrorCodes)[number]

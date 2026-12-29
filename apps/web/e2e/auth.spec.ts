@@ -11,9 +11,7 @@ test.describe('Autenticação e espaços', () => {
 
     await fillSignUpForm(page, uniqueEmail('retorno'))
     await expect(page).toHaveURL(/\/assistente$/)
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'Ainda não disponível' }),
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Assistente de IA' })).toBeVisible()
   })
 
   test('usuário logado não volta para a tela de entrada', async ({ page }) => {

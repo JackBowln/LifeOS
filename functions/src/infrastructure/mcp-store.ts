@@ -1,17 +1,17 @@
 import type { Auth } from 'firebase-admin/auth'
 import type { Firestore } from 'firebase-admin/firestore'
-import { McpAccessSchema, WorkspaceRoleSchema, WorkspaceSchema } from '@lifeos/contracts'
+import { McpAccessSchema, WorkspaceSchema } from '@lifeos/contracts'
 import type { McpStore } from '../application/mcp.service'
+import { createRecordReader, memberDoc, roleOf } from './record-reader'
 
 export function createMcpStore(db: Firestore, auth: Pick<Auth, 'getUsers'>): McpStore {
   /** Só o servidor lê e grava: as regras negam por padrão. */
   const accesses = db.collection('mcpAccess')
   const newAudit = () => db.collection('securityAudit').doc()
-  const member = (workspaceId: string, uid: string) =>
-    db.doc(`workspaces/${workspaceId}/members/${uid}`)
-  const roleIn = (value: unknown) => WorkspaceRoleSchema.safeParse(value).data ?? null
 
   return {
+    ...createRecordReader(db),
+
     async access(id) {
       return McpAccessSchema.safeParse((await accesses.doc(id).get()).data()).data ?? null
     },
@@ -50,31 +50,14 @@ export function createMcpStore(db: Firestore, auth: Pick<Auth, 'getUsers'>): Mcp
       return new Date(user.tokensValidAfterTime ?? 0)
     },
 
-    async role(workspaceId, uid) {
-      return roleIn((await member(workspaceId, uid).get()).get('role'))
-    },
-
     async spaceName(workspaceId) {
       const snap = await db.doc(`workspaces/${workspaceId}`).get()
       return WorkspaceSchema.safeParse(snap.data()).data?.name ?? null
     },
 
-    async recent(workspaceId, collection, limit) {
-      const snap = await db
-        .collection(`workspaces/${workspaceId}/${collection}`)
-        .orderBy('updatedAt', 'desc')
-        .limit(limit)
-        .get()
-      return snap.docs.map((entry) => entry.data())
-    },
-
-    async record(workspaceId, collection, id) {
-      return (await db.collection(`workspaces/${workspaceId}/${collection}`).doc(id).get()).data()
-    },
-
     async addInboxItem(item, allowed, audit) {
       return db.runTransaction(async (tx) => {
-        const role = roleIn((await tx.get(member(item.workspaceId, item.createdBy))).get('role'))
+        const role = roleOf(await tx.get(memberDoc(db, item.workspaceId, item.createdBy)))
         if (!allowed(role)) return false
         tx.create(db.doc(`workspaces/${item.workspaceId}/inboxItems/${item.id}`), item)
         tx.update(accesses.doc(audit.metadata['access']!), { lastUsedAt: audit.at })

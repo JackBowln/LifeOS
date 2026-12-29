@@ -352,6 +352,10 @@ function expiryLabel(iso: string): string {
         <p v-if="!isSharedActive" class="text-sm text-muted-foreground">
           Espaços pessoais são só seus. Crie um espaço compartilhado para convidar alguém.
         </p>
+        <p v-if="active.assistantAt" class="text-sm text-muted-foreground">
+          O assistente de IA pode ler este espaço, por decisão do dono. Perguntas de qualquer membro
+          enviam ao Google os registros que servirem para responder.
+        </p>
       </div>
 
       <template v-if="isSharedActive">

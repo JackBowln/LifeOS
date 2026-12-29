@@ -20,6 +20,8 @@ export interface SpaceSummary {
   name: string
   type: WorkspaceType
   role: WorkspaceRole
+  /** Desde quando o dono deixa o assistente de IA ler este espaço (ADR-150). */
+  assistantAt: string | null
 }
 
 function readActiveId(): string | null {
@@ -44,7 +46,7 @@ function writeActiveId(id: string): void {
  */
 export const useSpacesStore = defineStore('spaces', () => {
   const memberships = ref<Membership[]>([])
-  const names = ref<Record<string, { name: string; type: WorkspaceType }>>({})
+  const names = ref<Record<string, Pick<SpaceSummary, 'name' | 'type' | 'assistantAt'>>>({})
   const activeId = ref<string | null>(readActiveId())
   const error = ref<string | null>(null)
   let unsubscribe: (() => void) | undefined
@@ -58,6 +60,7 @@ export const useSpacesStore = defineStore('spaces', () => {
           name: info?.name ?? 'Espaço',
           type: info?.type ?? 'shared',
           role: m.role,
+          assistantAt: info?.assistantAt ?? null,
         }
       })
       .sort((a, b) => {
@@ -80,6 +83,12 @@ export const useSpacesStore = defineStore('spaces', () => {
     writeActiveId(id)
   }
 
+  /** Depois de o servidor gravar: os dados do espaço só são lidos ao abrir o app. */
+  function setAssistantAt(id: string, assistantAt: string | null): void {
+    const info = names.value[id]
+    if (info) names.value = { ...names.value, [id]: { ...info, assistantAt } }
+  }
+
   async function loadNames(list: Membership[]): Promise<void> {
     const { db } = getFirebase()
     const missing = list.filter((m) => !names.value[m.workspaceId])
@@ -91,7 +100,11 @@ export const useSpacesStore = defineStore('spaces', () => {
           if (parsed?.success) {
             names.value = {
               ...names.value,
-              [m.workspaceId]: { name: parsed.data.name, type: parsed.data.type },
+              [m.workspaceId]: {
+                name: parsed.data.name,
+                type: parsed.data.type,
+                assistantAt: parsed.data.assistantAt ?? null,
+              },
             }
           }
         } catch {
@@ -140,5 +153,5 @@ export const useSpacesStore = defineStore('spaces', () => {
       .map((r) => r.data)
   }
 
-  return { spaces, activeSpace, error, setActive, start, stop, loadMembers }
+  return { spaces, activeSpace, error, setActive, setAssistantAt, start, stop, loadMembers }
 })

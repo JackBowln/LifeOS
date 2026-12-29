@@ -78,17 +78,7 @@ test.describe('Shell e navegação', () => {
     await page.keyboard.press('Enter')
 
     await expect(page).toHaveURL(/\/assistente$/)
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'Ainda não disponível' }),
-    ).toBeVisible()
-  })
-
-  test('módulos em construção mostram a fase, sem dados de exemplo', async ({ page }) => {
-    await page.goto('/assistente')
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'Ainda não disponível' }),
-    ).toBeVisible()
-    await expect(page.getByText('Fase 7')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Assistente de IA' })).toBeVisible()
   })
 
   test('página inexistente mostra erro amigável com retorno', async ({ page }) => {

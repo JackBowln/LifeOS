@@ -344,12 +344,16 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: 'assistant',
     label: 'Assistente de IA',
-    description: 'Chat opcional, desativado até haver credencial e orçamento.',
+    description: 'Perguntas e busca por significado nos seus registros.',
     path: '/assistente',
     icon: Sparkles,
     hue: 'violet',
     group: 'sistema',
     phase: 7,
+    // Sem a API ativa e o orçamento no servidor, toda pergunta falharia (ADR-150).
+    ...(env.assistant && {
+      loader: () => import('@/modules/assistant/AssistantPage.vue').then((m) => m.default),
+    }),
   },
   {
     id: 'automations',

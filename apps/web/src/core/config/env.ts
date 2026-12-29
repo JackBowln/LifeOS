@@ -29,6 +29,8 @@ const EnvSchema = z.object({
   VITE_EMAIL: z.enum(['true', 'false']).optional(),
   // Não tem segredo, mas também depende de funções publicadas (ADR-149).
   VITE_MCP: z.enum(['true', 'false']).optional(),
+  // Depende da API do Google Cloud, do orçamento e das funções publicadas (ADR-150).
+  VITE_ASSISTANT: z.enum(['true', 'false']).optional(),
 })
 
 const parsed = EnvSchema.safeParse(import.meta.env)
@@ -56,6 +58,9 @@ export const env = {
   github: values.VITE_GITHUB ? values.VITE_GITHUB === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
   gmail: values.VITE_GMAIL ? values.VITE_GMAIL === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
   mcp: values.VITE_MCP ? values.VITE_MCP === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
+  assistant: values.VITE_ASSISTANT
+    ? values.VITE_ASSISTANT === 'true'
+    : values.VITE_USE_FIREBASE_EMULATORS,
   maps: values.VITE_MAPS ? values.VITE_MAPS === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
 } as const
 

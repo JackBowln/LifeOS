@@ -108,6 +108,8 @@ Callables: `ensurePersonalSpace`, `createSharedSpace`, `createInvite`, `acceptIn
 
 Servidor MCP (ADR-149): a função HTTP `mcp` atende assistentes de IA com token próprio, criado por `createMcpAccess`, listado por `listMcpAccess` e encerrado por `revokeMcpAccess`. Como o Admin SDK ignora as regras, o serviço confere permissão, espaço e papel a cada chamada.
 
+Assistente (ADR-150): a página `/assistente` fala só com funções. `askAssistant` responde com ferramentas de leitura e `searchByMeaning` compara vetores guardados no servidor. As duas chamam o Google pela conta de serviço, depois de reservar o custo máximo. A leitura e os campos permitidos vêm de `functions/src/application/records.ts`, dividido com o servidor MCP. Itens de coleções só entram no assistente.
+
 Fluxo no cliente: `core/auth` (sessão e guarda de rotas) → `core/spaces/spaces.api.ts` (chamadas) → `core/spaces/spaces.store.ts` (espaços do usuário e espaço ativo, lidos por `onSnapshot` nas regras).
 
 ## Segurança (estado atual)
