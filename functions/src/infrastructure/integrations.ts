@@ -1,11 +1,12 @@
-import { defineSecret } from 'firebase-functions/params'
+import type { SecretParam } from 'firebase-functions/params'
 
-/** Colar a chave no terminal, que esconde o valor, pode trazer espaços nas pontas (LIFE-115). */
-function secret(name: string) {
-  const param = defineSecret(name)
-  const read = param.value.bind(param)
-  param.value = () => read().trim()
-  return param
+/**
+ * Sem `defineSecret`: ele registra a chave no projeto inteiro, e uma que falte impede publicar
+ * qualquer função (LIFE-116). Colar a chave no terminal, que esconde o valor, pode trazer espaços
+ * nas pontas (LIFE-115).
+ */
+function secret(name: string): SecretParam {
+  return { name, options: {}, value: () => (process.env[name] ?? '').trim() }
 }
 
 /**

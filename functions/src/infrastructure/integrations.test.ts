@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { declaredParams } from 'firebase-functions/params'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as secrets from './integrations'
 
@@ -15,6 +16,10 @@ describe('segredos das integrações', () => {
       vi.stubEnv(name, ' chave 1\n')
       expect(secrets[name].value(), name).toBe('chave 1')
     }
+  })
+
+  it('nenhum é registrado no projeto inteiro, o que travaria toda publicação (LIFE-116)', () => {
+    expect(declaredParams).toEqual([])
   })
 
   it('cada segredo está documentado no .env.example, como comentário, sem valor', () => {

@@ -1515,3 +1515,10 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Auditoria:** autorizar, revogar, ler e capturar ficam em `securityAudit`, sem a pergunta nem o conteúdo. O log guarda só o nome do erro.
 - **Limites:** até 500 registros por tipo e espaço, os alterados por último, com aviso quando há mais. A busca por significado vê os primeiros 6.000 caracteres de cada registro e prepara até 200 registros por uso. Conversa de até 20 perguntas. O dia e o mês viram em UTC. Uma conversa guardada mantém os trechos citados mesmo depois de a pessoa sair do espaço. Nunca testado com o Google: a qualidade em português e o custo real estão por medir.
 - **Fora desta entrega:** importar conversas exportadas de outros assistentes (LIFE-114).
+
+## ADR-151 — Chaves das integrações sem registro no projeto inteiro
+
+- **Problema:** `defineSecret` registra a chave para o projeto inteiro, e o Firebase cobra todas as registradas em qualquer publicação de funções, mesmo com `--only`. A falta das chaves do Gmail impediu publicar o servidor MCP, que não as usa.
+- **Decisão:** as chaves são declaradas por `secret()`, em `functions/src/infrastructure/integrations.ts`, que devolve o mesmo formato sem registrar. Completa a ADR-046: cada função continua recebendo só as chaves que lista em `secrets`.
+- **Efeito:** o Firebase confere só as chaves das funções escolhidas. Publicar todas de uma vez ainda exige todas as chaves. O terminal deixa de pedir o valor que falta: ele recusa e mostra o nome da chave.
+- **Limite:** um teste impede a volta do registro global, mas não cobre uma mudança futura no Firebase CLI. Conferido com a versão 15.38.0.
