@@ -1,11 +1,22 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { INTEGRATION_SECRET_NAMES } from './integrations'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as secrets from './integrations'
+
+const { INTEGRATION_SECRET_NAMES } = secrets
 
 const example = readFileSync(join(import.meta.dirname, '../../../apps/web/.env.example'), 'utf8')
 
 describe('segredos das integrações', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('espaços e quebras de linha nas pontas são ignorados em todos (LIFE-115)', () => {
+    for (const name of INTEGRATION_SECRET_NAMES) {
+      vi.stubEnv(name, ' chave 1\n')
+      expect(secrets[name].value(), name).toBe('chave 1')
+    }
+  })
+
   it('cada segredo está documentado no .env.example, como comentário, sem valor', () => {
     for (const name of INTEGRATION_SECRET_NAMES) {
       expect(example).toMatch(new RegExp(`^# ${name}=`, 'm'))
