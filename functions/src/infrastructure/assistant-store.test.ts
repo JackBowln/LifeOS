@@ -8,7 +8,7 @@ import {
   type GenerateRequest,
   type ModelPart,
 } from '../application/assistant-provider'
-import { createAssistantService } from '../application/assistant.service'
+import { citeSources, createAssistantService } from '../application/assistant.service'
 import { createAssistantStore } from './assistant-store'
 
 const AT = '2026-12-01T09:00:00.000Z'
@@ -20,6 +20,21 @@ const call = (name: string, args: Record<string, unknown> = {}): ModelPart => ({
   functionCall: { name, args },
 })
 const say = (text: string): ModelPart[] => [{ text }]
+
+it('citação: aceita variações e não mexe em texto comum (LIFE-118)', () => {
+  const source = { kind: 'notes' as const, workspaceId: 'w', collectionId: null }
+  const refs = new Map([
+    ['r1', { ...source, id: 'a', title: 'A' }],
+    ['r2', { ...source, id: 'b', title: 'B' }],
+  ])
+  const cases = {
+    'Pão (r1) e leite [refs: r2, r1].': 'Pão [1] e leite [2][1].',
+    'r1: Pão\nr2: Leite': '[1]: Pão\n [2]: Leite',
+    'Rua r7 (2) (e) [ver r1 depois], [r9][1]': 'Rua r7 (2) (e) [ver r1 depois],',
+  }
+  for (const [text, answer] of Object.entries(cases))
+    expect(citeSources(text, refs).answer).toBe(answer)
+})
 
 /** Precisa do emulador do Firestore: roda em `pnpm test:rules` e é pulado em `pnpm test:unit`. */
 describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('assistente', () => {
@@ -183,6 +198,53 @@ describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('assistente', () => {
       answer: 'Não encontrei nada sobre isso nos registros que posso ler.',
       sources: [],
     })
+  })
+
+  it('pergunta geral traz registros, do tipo pedido, mesmo com palavra genérica (LIFE-118)', async () => {
+    await note('pessoal', 'n4', 'Mala da viagem')
+    await db.doc('workspaces/pessoal/inboxItems/i1').set({
+      ...base('pessoal', 'i1'),
+      text: 'Comprar pão',
+      url: null,
+      kind: 'text',
+      searchKey: 'comprar pao',
+    })
+    steps = [[call('buscar', { consulta: 'minhas notas' })], say('São duas [r1] e [r2].')]
+    expect((await ask('Quais são minhas notas?')).turn).toMatchObject({
+      origin: 'records',
+      sources: [{ kind: 'notes' }, { kind: 'notes' }],
+    })
+    expect(toolResults()).not.toContain('Comprar pão')
+
+    steps = [[call('buscar', { consulta: 'constructor do mês' })], say('Nada.')]
+    expect((await ask('E o construtor?')).turn.origin).toBe('not_found')
+    expect(toolResults()).toContain('"resultados":[]')
+  })
+
+  it('acha com parte das palavras e no plural, depois de quem tem todas (LIFE-118)', async () => {
+    await note('pessoal', 'n4', 'Vacina da gripe')
+    await note('pessoal', 'n5', 'Mala da viagem')
+    steps = [[call('buscar', { consulta: 'vacinas gato' })], say('Dia 10 [r1].')]
+    expect((await ask('Quando é a vacina?')).turn.sources).toMatchObject([{ id: 'n1' }])
+    expect(toolResults()).toContain('Vacina da gripe')
+    expect(toolResults()).not.toContain('Mala da viagem')
+  })
+
+  it('reconhece a fonte escrita de outro jeito, mas só a que o servidor entregou (LIFE-118)', async () => {
+    for (const cited of ['(r1)', '[ref r1]', '[ref: R1]', '【r1】', 'r1']) {
+      steps = [[call('buscar', { consulta: 'gato' })], say(`Dia 10 ${cited}.`)]
+      expect((await ask('Quando é a vacina?')).turn, cited).toMatchObject({
+        answer: 'Dia 10 [1].',
+        origin: 'records',
+      })
+    }
+    expect(logError).not.toHaveBeenCalled()
+    steps = [[call('buscar', { consulta: 'gato' })], say('Dia 10 (r9).')]
+    expect((await ask('Quando é a vacina?')).turn.origin).toBe('not_found')
+    // Sem conteúdo: só avisa que havia resultado e nenhuma fonte.
+    expect(logError.mock.calls).toEqual([
+      [expect.objectContaining({ name: 'ProviderError.uncited' })],
+    ])
   })
 
   it('só o dono libera o espaço compartilhado, e revogar vale na hora', async () => {
