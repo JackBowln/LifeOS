@@ -32,6 +32,10 @@ export default tseslint.config(
     },
   },
   {
+    files: ['extension/**'],
+    languageOptions: { globals: { chrome: 'readonly' } },
+  },
+  {
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',

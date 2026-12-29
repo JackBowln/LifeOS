@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { RouterLink } from 'vue-router'
-import { INBOX_KINDS, INBOX_TEXT_MAX, type InboxKind } from '@lifeos/contracts'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import {
+  INBOX_KINDS,
+  INBOX_TEXT_MAX,
+  parseInboxCaptureHash,
+  type InboxKind,
+} from '@lifeos/contracts'
 import { env } from '@/core/config/env'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
@@ -44,6 +49,17 @@ useCreateLink(
   () => work.ready,
   () => 'captura-texto',
 )
+
+// Página enviada pela extensão (ADR-148). Só preenche: qualquer site pode montar este endereço.
+const route = useRoute()
+const sent = parseInboxCaptureHash(route.hash)
+if (sent) {
+  text.value = sent.text
+  url.value = sent.url ?? ''
+  kind.value = sent.kind
+  feedback.value = 'Página recebida. Confira e toque em Capturar.'
+  void useRouter().replace({ query: route.query })
+}
 
 const pending = computed(() => work.inboxItems.filter((item) => item.state === 'active'))
 

@@ -312,7 +312,7 @@ export type Project = z.infer<typeof ProjectSchema>
 const OptionalHttpUrl = z
   .string()
   .trim()
-  .max(2000)
+  .max(2000, 'Use um link de até 2000 caracteres')
   .regex(/^https?:\/\/[^\s/?#]+\S*$/i, 'Use um link que comece com http:// ou https://')
 
 /** Captura rápida: texto livre, com link opcional. */
@@ -337,6 +337,59 @@ export const InboxItemSchema = RecordBaseSchema.extend({
   deletedAt: UtcInstantSchema.nullable(),
 })
 export type InboxItem = z.infer<typeof InboxItemSchema>
+
+/** Item novo da caixa de entrada, no formato que as regras do Firestore exigem. */
+export function newInboxItem(
+  capture: InboxCapture,
+  record: { id: string; workspaceId: string; uid: string; now: string },
+): InboxItem {
+  return {
+    id: record.id,
+    workspaceId: record.workspaceId,
+    text: capture.text,
+    url: capture.url,
+    kind: capture.kind,
+    state: 'active',
+    createdBy: record.uid,
+    updatedBy: record.uid,
+    createdAt: record.now,
+    updatedAt: record.now,
+    version: 0,
+    schemaVersion: 1,
+    processedTaskId: null,
+    searchKey: searchKeyOf(capture.text, capture.url ?? ''),
+    deletedAt: null,
+  }
+}
+
+/** Texto de uma página capturada: título na primeira linha (vira o título da tarefa) e o trecho selecionado. */
+export function pageCaptureText(title: string, selection: string): string {
+  return (
+    [title.trim(), selection.trim()]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, INBOX_TEXT_MAX)
+      // O corte pode partir um emoji ao meio, e o Firestore recusa a metade.
+      .replace(/[\uD800-\uDBFF]$/, '')
+  )
+}
+
+const CAPTURE_HASH = '#captura='
+
+/** Captura no fim do endereço do app, depois do `#`: o navegador não envia essa parte ao servidor. */
+export function inboxCaptureHash(capture: InboxCapture): string {
+  return CAPTURE_HASH + encodeURIComponent(JSON.stringify(capture))
+}
+
+/** Lê a captura do `route.hash`, que o roteador já decodificou. Endereço adulterado vale como nada. */
+export function parseInboxCaptureHash(hash: string): InboxCapture | null {
+  if (!hash.startsWith(CAPTURE_HASH)) return null
+  try {
+    return InboxCaptureSchema.parse(JSON.parse(hash.slice(CAPTURE_HASH.length)))
+  } catch {
+    return null
+  }
+}
 
 /** Mapa de categorias: o que conta como "em aberto", "concluído" ou "atrasado" nas telas. */
 export function isTaskDone(task: Pick<Task, 'status'>): boolean {

@@ -38,6 +38,7 @@ Se a porta 5173 estiver ocupada por outro projeto, o Vite escolhe a próxima liv
 | ----------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `pnpm dev`                          | Servidor de desenvolvimento do app web                                                         |
 | `pnpm build`                        | Checagem de tipos e build de produção (gera PWA e service worker)                              |
+| `pnpm build:extension`              | Gera a extensão do Chrome em `extension/dist` (instalação em `docs/INTEGRATIONS.md`)           |
 | `pnpm preview`                      | Serve o build gerado                                                                           |
 | `pnpm lint`                         | ESLint (TypeScript + Vue)                                                                      |
 | `pnpm format` / `pnpm format:check` | Prettier                                                                                       |

@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "pnpm --filter @lifeos/web dev",
     "build": "pnpm --filter @lifeos/web build",
+    "build:extension": "pnpm --filter @lifeos/extension build",
     "preview": "pnpm --filter @lifeos/web preview",
     "lint": "eslint .",
     "format": "prettier --write .",

@@ -1,0 +1,3 @@
+@import '../../apps/web/src/styles/main.css';
+/* Os componentes compartilhados ficam fora deste pacote: o Tailwind não os encontra sozinho. */
+@source '../../apps/web/src/shared/ui/{Button.vue,button.variants.ts,field.variants.ts}';

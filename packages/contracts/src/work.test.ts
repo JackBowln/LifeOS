@@ -7,7 +7,13 @@ import {
   TaskSchema,
   ProjectTemplateDraftSchema,
   TaskVersionSchema,
+  newInboxItem,
+  pageCaptureText,
+  parseInboxCaptureHash,
+  inboxCaptureHash,
   searchKeyOf,
+  INBOX_TEXT_MAX,
+  InboxItemSchema,
   DESCRIPTION_MAX,
   SEARCH_KEY_MAX,
   TITLE_MAX,
@@ -222,5 +228,35 @@ describe('capa, etiquetas e progresso do cartão (ADR-093)', () => {
       expect(TaskCardSchema.safeParse({ progress }).success).toBe(true)
     for (const progress of [-1, 101, 12.5])
       expect(TaskCardSchema.safeParse({ progress }).success).toBe(false)
+  })
+})
+
+describe('captura de página (LIFE-47)', () => {
+  it('põe o título na primeira linha e corta no limite sem partir um emoji', () => {
+    expect(pageCaptureText(' Vaga ', ' Remoto ')).toBe('Vaga\n\nRemoto')
+    expect(pageCaptureText('Vaga', '')).toBe('Vaga')
+    const cut = pageCaptureText('a'.repeat(INBOX_TEXT_MAX - 1) + '😀', '')
+    expect(cut).toBe('a'.repeat(INBOX_TEXT_MAX - 1))
+  })
+
+  it('leva a captura no endereço e recusa endereço adulterado', () => {
+    const capture = {
+      text: 'Preço: 50% & frete\n#1 “ótimo” 😀',
+      url: 'https://exemplo.com/?a=1&b=%20#x',
+      kind: 'link' as const,
+    }
+    expect(parseInboxCaptureHash(decodeURIComponent(inboxCaptureHash(capture)))).toEqual(capture)
+    expect(parseInboxCaptureHash('#captura={"text":')).toBeNull()
+    expect(parseInboxCaptureHash('#captura={"text":"x","url":"javascript:alert(1)"}')).toBeNull()
+    expect(parseInboxCaptureHash('#outra')).toBeNull()
+  })
+
+  it('monta um item que o contrato aceita', () => {
+    const item = newInboxItem(
+      { text: 'Vaga', url: 'https://exemplo.com', kind: 'link' },
+      { id: 'i1', workspaceId: 'ws1', uid: 'u1', now: '2026-12-28T10:00:00.000Z' },
+    )
+    expect(InboxItemSchema.parse(item)).toEqual(item)
+    expect(item).toMatchObject({ createdBy: 'u1', version: 0, state: 'active' })
   })
 })

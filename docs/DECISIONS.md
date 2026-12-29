@@ -1470,3 +1470,17 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Funções próprias:** `startGmailAuth`, `completeGmailAuth`, `gmailMessages`, `gmailMessage`, `createGmailDraft` e `disconnectGmail`, com os três segredos.
 - **Desligado até configurar:** sem `VITE_GMAIL=true`, a página, a conexão e o bloco não aparecem.
 - **Limites:** nunca testado com uma conta real. Só rascunho novo, em texto puro, sem anexos e sem responder a uma conversa. Cada página da lista tem 20 mensagens.
+
+## ADR-148 — Extensão do Chrome: captura da página, com dois caminhos
+
+- **Escolhas do dono (2026-12-28):** a pessoa escolhe entre salvar na própria extensão e abrir o LifeOS com a captura preenchida. Vão título, link e o texto selecionado.
+- **Permissões:** só `activeTab` e `scripting`. A extensão lê a aba em que a pessoa clicou, e só naquele momento. Não pede acesso a nenhum site: o Firebase aceita chamadas com origem de extensão. Um teste confere a lista.
+- **Salvar na extensão:** login com e-mail e senha pelo `firebase/auth/web-extension`, e gravação direta no Firestore, com as mesmas regras do app. Nenhuma função nem regra nova. A sessão fica no armazenamento da extensão até a pessoa sair. O login com Google ficou de fora: exigiria um documento oculto, uma página hospedada e autorizar o endereço da extensão.
+- **Abrir no LifeOS:** a captura vai depois do `#` do endereço, parte que o navegador não envia ao servidor. A Caixa de entrada só preenche o formulário e nunca grava sozinha, porque qualquer site pode montar esse endereço. Conteúdo fora do contrato é ignorado.
+- **Espaço:** abrir no LifeOS usa o espaço ativo. A extensão não enxerga essa escolha, então mostra a lista de espaços em que a pessoa pode gravar e lembra o último usado.
+- **Um só formato:** `newInboxItem`, em `packages/contracts`, monta o item para o app e para a extensão.
+- **Código compartilhado:** além dos contratos, a extensão usa de `apps/web` os estilos, o botão, os campos e as mensagens de login (`styles`, `shared/ui`, `core/auth/auth.errors`). Nada de stores nem do Firebase do app.
+- **Sem código remoto:** tudo vai no pacote, como o Manifest V3 exige. A entrada `web-extension` do Firebase existe para isso: a comum traz endereços de scripts externos.
+- **Instalação local**, sem Chrome Web Store. A loja cobra uma taxa única de registro e pede verificação em duas etapas e política de privacidade.
+- **Teste:** o Playwright carrega a extensão e aciona o ícone por `Extensions.triggerAction`, que concede o `activeTab` como um clique real. No celular, o teste cobre a Caixa de entrada preenchida.
+- **Limites:** não captura páginas internas do Chrome. Em PDF, na loja do Chrome ou dentro de quadros (iframes), a seleção não vem. Sem fila offline: sem internet, a extensão avisa e não salva. Se a resposta se perder depois de gravar, tentar de novo duplica o item.

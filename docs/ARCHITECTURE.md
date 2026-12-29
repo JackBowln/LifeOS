@@ -20,13 +20,13 @@ Navegador (Vue SPA + PWA)                      Firebase (emulado localmente)
 
 ## Pacotes
 
-| Caminho                       | Papel                                                                                              | Depende de                     |
-| ----------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `apps/web`                    | SPA Vue 3 + PWA                                                                                    | `packages/contracts`           |
-| `packages/contracts`          | Schemas Zod e tipos compartilhados. **Não contém regra de autorização**: contrato não é confiança. | `zod`                          |
-| `tests/rules`                 | Testes das regras Firestore/Storage nos emuladores                                                 | `@firebase/rules-unit-testing` |
-| `functions/` _(alvo, Fase 1)_ | Casos de uso protegidos, Admin SDK, jobs                                                           | `packages/contracts`           |
-| `extension/` _(alvo, Fase 7)_ | Extensão Chrome MV3                                                                                | `packages/contracts`           |
+| Caminho                       | Papel                                                                                              | Depende de                                                                        |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `apps/web`                    | SPA Vue 3 + PWA                                                                                    | `packages/contracts`                                                              |
+| `packages/contracts`          | Schemas Zod e tipos compartilhados. **Não contém regra de autorização**: contrato não é confiança. | `zod`                                                                             |
+| `tests/rules`                 | Testes das regras Firestore/Storage nos emuladores                                                 | `@firebase/rules-unit-testing`                                                    |
+| `functions/` _(alvo, Fase 1)_ | Casos de uso protegidos, Admin SDK, jobs                                                           | `packages/contracts`                                                              |
+| `extension/`                  | Extensão Chrome MV3: captura da página (ADR-148)                                                   | `packages/contracts`; de `apps/web`, só estilos, `shared/ui` e mensagens de login |
 
 ## Estrutura do app (`apps/web/src`)
 

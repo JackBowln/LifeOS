@@ -16,6 +16,7 @@ import {
   TaskSchema,
   ProjectVersionSchema,
   TaskVersionSchema,
+  newInboxItem,
   searchKeyOf,
   type InboxCapture,
   type InboxItem,
@@ -723,25 +724,14 @@ export const useWorkStore = defineStore('work', () => {
   async function captureInbox(input: InboxCapture): Promise<boolean> {
     return run(async () => {
       const capture = parseOrThrow(InboxCaptureSchema.safeParse(input))
-      const uid = currentUid()
-      const now = new Date().toISOString()
       const id = newRecordId()
       await createRecord(currentWorkspace(), 'inboxItems', id, {
-        id,
-        workspaceId: currentWorkspace(),
-        text: capture.text,
-        url: capture.url,
-        kind: capture.kind,
-        state: 'active',
-        createdBy: uid,
-        updatedBy: uid,
-        createdAt: now,
-        updatedAt: now,
-        version: 0,
-        schemaVersion: 1,
-        processedTaskId: null,
-        searchKey: searchKeyOf(capture.text, capture.url ?? ''),
-        deletedAt: null,
+        ...newInboxItem(capture, {
+          id,
+          workspaceId: currentWorkspace(),
+          uid: currentUid(),
+          now: new Date().toISOString(),
+        }),
       })
     }, 'Não foi possível capturar agora.')
   }

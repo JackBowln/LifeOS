@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "LifeOS: capturar página",
+  "short_name": "LifeOS",
+  "description": "Envia a página atual para a sua Caixa de entrada do LifeOS.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "111",
+  "icons": { "128": "icon-128.png" },
+  "action": {
+    "default_title": "Capturar no LifeOS",
+    "default_popup": "popup.html",
+    "default_icon": "icon-128.png"
+  },
+  "permissions": ["activeTab", "scripting"]
+}
