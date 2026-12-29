@@ -21,7 +21,7 @@ Colunas da matriz (conforme a especificação, seção 16):
 | Gmail (leitura e rascunhos)          | 7     | Sim (`gmailMessages`, `createGmailDraft`)     | Sim (unitário e E2E, com resposta de exemplo)  | Não  | Cliente OAuth e três segredos (passos abaixo)                                  | O LifeOS não envia, mas a permissão do Google para rascunhos também permite enviar; escopos restritos; nunca testado no serviço real (ADR-147) |
 | GitHub                               | 7     | Sim (`githubOverview`)                        | Sim (unitário e E2E, com resposta de exemplo)  | Não  | OAuth App e três segredos (passos abaixo)                                      | O LifeOS só lê, mas a permissão do GitHub também dá escrita; nunca testado no serviço real (ADR-146)                                           |
 | OpenAI / Anthropic (chat)            | 7     | Não                                           | Não                                            | Não  | Chave de API (cobrança separada de assinatura)                                 | Desativado por padrão: `AI_ENABLED=false`, orçamento zero                                                                                      |
-| Servidor MCP                         | 7     | Não                                           | Não                                            | Não  | URL pública HTTPS e autenticação por usuário                                   | Depende do plano e da disponibilidade de conectores no cliente                                                                                 |
+| Servidor MCP                         | 7     | Sim (`mcp`, com acessos em Configurações)     | Sim (cliente MCP real nos emuladores e E2E)    | Não  | Publicar quatro funções e ligar a tela (passos abaixo)                         | Sem OAuth nem limite de chamadas por acesso; nunca testado com o Claude (ADR-149)                                                              |
 | Importação/exportação de coleções    | 4     | Sim (`core/organization`)                     | Sim (unitário: CSV, JSON, MD)                  | N/A  | Nenhuma                                                                        | CSV, JSON e Markdown; XLSX pendente (biblioteca não escolhida)                                                                                 |
 | Discogs                              | 4     | Sim (`discogsSearch`)                         | Sim (unitário e E2E, com resposta de exemplo)  | Não  | Conta conectada em Configurações; chave do aplicativo no Secret Manager        | Atribuição com link em cada item; 60 consultas por minuto; nunca testado no serviço real (ADR-114)                                             |
 | Open Library (ISBN)                  | 4     | Sim (`core/catalog`)                          | Sim (unitário e E2E)                           | Não  | Nenhuma                                                                        | Cobertura irregular; sem teste contra o serviço real nesta versão                                                                              |
@@ -179,3 +179,19 @@ Passos para cada computador. Não há custo, segredo nem publicação na loja.
 **Atualizar:** gere o pacote de novo e clique em recarregar no cartão da extensão, em `chrome://extensions`.
 
 **Privacidade:** a extensão só lê a página quando você clica nela. **Sair** encerra a sessão guardada na extensão.
+
+## Servidor MCP: como ligar (ADR-149)
+
+Passos do dono do projeto. Não há segredo novo, e as regras do Firestore não mudam. As funções usam a cota do plano Blaze já ativo.
+
+1. Publique as funções: `firebase deploy --only functions:lifeos:mcp,functions:lifeos:createMcpAccess,functions:lifeos:listMcpAccess,functions:lifeos:revokeMcpAccess`
+2. Por último, gere o site com `VITE_MCP=true` e publique.
+3. No LifeOS, abra Configurações, em **Assistentes de IA**, e toque em **Novo acesso**. Escolha um nome, os espaços e só as permissões necessárias. Copie o token: ele aparece uma vez.
+4. Conecte o assistente:
+   - **Claude Code:** rode no terminal o comando que a tela mostra. O token fica no histórico do terminal e na configuração do Claude Code.
+   - **claude.ai e app do Claude:** em Customize, Connectors, escolha **Add custom connector**, cole o endereço, escolha chave de API no cabeçalho `Authorization` e cole o token.
+5. Confira: peça "liste meus espaços do LifeOS" e veja se o **Último uso** do acesso mudou em Configurações. Depois, revogue um acesso de teste e veja se o assistente deixa de responder.
+
+**Atenção:** quem tiver o token usa o acesso até ele ser revogado ou vencer. Se ele vazar, revogue e crie outro.
+
+**Privacidade:** o que o assistente lê sai do LifeOS e vai para a empresa dele. Em espaços compartilhados, isso inclui o que outras pessoas escreveram. Um registro pode trazer texto que tente dar ordens ao assistente: mantenha a confirmação de ferramentas ligada nos assistentes que também acessam outros serviços.

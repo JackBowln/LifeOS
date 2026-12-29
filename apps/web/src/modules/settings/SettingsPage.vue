@@ -3,6 +3,7 @@ import { computed, nextTick, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import {
   ArrowLeft,
+  Bot,
   CalendarHeart,
   ChevronRight,
   Globe,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-vue-next'
 import type { ThemePreference, WeekStart } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
+import { env } from '@/core/config/env'
 import { COUNTRY_LABEL } from '@/core/calendar/holidays'
 import { deviceCopyOwner } from '@/core/offline/device-copy'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
@@ -28,6 +30,7 @@ import AccountSection from './AccountSection.vue'
 import EmailsSection from './EmailsSection.vue'
 import HolidaysSection from './HolidaysSection.vue'
 import IntegrationsSection from './IntegrationsSection.vue'
+import McpSection from './McpSection.vue'
 import OfflineSection from './OfflineSection.vue'
 
 const auth = useAuthStore()
@@ -107,6 +110,16 @@ const groups = computed(() => [
     icon: Plug,
     summary: 'Suas contas em outros serviços e o que está disponível',
   },
+  ...(auth.user && env.mcp
+    ? [
+        {
+          id: 'assistentes',
+          label: 'Assistentes de IA',
+          icon: Bot,
+          summary: 'O que o Claude pode ver e fazer no LifeOS',
+        },
+      ]
+    : []),
   ...(auth.user
     ? [
         {
@@ -179,6 +192,7 @@ watch(group, async (current, previous) => {
 
       <AccountSection v-if="group === 'conta'" />
       <EmailsSection v-else-if="group === 'emails'" />
+      <McpSection v-else-if="group === 'assistentes'" />
       <OfflineSection v-else-if="group === 'sem-conexao'" />
       <HolidaysSection v-else-if="group === 'feriados'" />
       <IntegrationsSection v-else-if="group === 'conexoes'" />

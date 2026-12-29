@@ -1484,3 +1484,18 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Instalação local**, sem Chrome Web Store. A loja cobra uma taxa única de registro e pede verificação em duas etapas e política de privacidade.
 - **Teste:** o Playwright carrega a extensão e aciona o ícone por `Extensions.triggerAction`, que concede o `activeTab` como um clique real. No celular, o teste cobre a Caixa de entrada preenchida.
 - **Limites:** não captura páginas internas do Chrome. Em PDF, na loja do Chrome ou dentro de quadros (iframes), a seleção não vem. Sem fila offline: sem internet, a extensão avisa e não salva. Se a resposta se perder depois de gravar, tentar de novo duplica o item.
+
+## ADR-149 — Servidor MCP: remoto, com token por acesso, quase só leitura
+
+- **Escolhas do dono (2026-12-29):** servidor remoto, em uma função do Firebase, com token criado e revogado em Configurações e válido por 90 dias. Ficam ao alcance tarefas, projetos, caixa de entrada e notas dos espaços escolhidos. O diário fica de fora. A única escrita é criar um item na caixa de entrada, com permissão separada.
+- **Protocolo:** Streamable HTTP sem sessão, com o SDK oficial (`@modelcontextprotocol/server`). Cada requisição é independente, o que combina com funções. O mesmo endereço atende clientes da versão 2026-07-28 do protocolo e da anterior.
+- **Token em vez de OAuth:** a especificação deixa a autorização opcional, e o Claude aceita um cabeçalho fixo. OAuth exigiria um servidor de autorização próprio. Reavaliar se um cliente que o dono use só aceitar OAuth.
+- **Token:** 256 bits, mostrado uma vez. Só o hash é guardado, em `mcpAccess`, coleção que as regras já negam ao cliente. Até 10 acessos por conta e 20 espaços por acesso.
+- **Fim do acesso:** revogar vale na chamada seguinte. Encerrar as sessões da conta também encerra os acessos criados até aquele momento, porque o servidor compara a criação com `tokensValidAfterTime`. No empate, o acesso cai.
+- **Autorização:** o Admin SDK ignora as regras do Firestore, então o servidor confere, a cada chamada, a permissão do acesso, se o espaço foi escolhido e o papel atual da pessoa. Quem só lê o espaço não captura nele. O modelo só vê as ferramentas que o acesso permite.
+- **Quatro ferramentas:** `listar_espacos`, `buscar`, `ler` e `capturar`. A saída leva só os campos listados no serviço, sem autores nem anexos, e deixa de fora o arquivo e a lixeira. A captura usa `newInboxItem`, o mesmo formato do app e da extensão.
+- **Texto como dado:** as descrições avisam o assistente para não seguir instruções contidas nos registros. O aviso reduz o risco, mas não o elimina. O que limita o dano é o acesso não alterar nem apagar nada.
+- **Auditoria:** criar, revogar, ler e capturar ficam em `securityAudit`, com o acesso e a ferramenta, sem conteúdo nem token.
+- **Erros:** o SDK entregaria ao modelo a mensagem de qualquer exceção. Só as mensagens do domínio passam; as demais viram um texto genérico, e o log guarda apenas o nome do erro.
+- **Desligado até publicar:** a tela só aparece com `VITE_MCP=true`. Não há segredo novo nem mudança nas regras do Firestore.
+- **Limites:** não há limite de chamadas por acesso; o teto é de 3 instâncias da função. A busca olha os 500 registros alterados por último e devolve até 50, avisando quando há mais. Se a resposta de uma captura se perder, repetir duplica o item.

@@ -1,4 +1,4 @@
-import type { SpaceErrorCode } from '@lifeos/contracts'
+import { MCP_ACCESS_MAX, type SpaceErrorCode } from '@lifeos/contracts'
 
 /** Mensagens em PT-BR exibidas ao usuário. Não incluem dados pessoais. */
 const MESSAGES: Record<SpaceErrorCode, string> = {
@@ -43,6 +43,8 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'mail.quota_exceeded': 'O limite de envios de hoje foi atingido. Tente de novo amanhã.',
   'mail.refused':
     'O serviço de e-mail recusou o envio, e ninguém recebeu. Sem um domínio verificado no Resend, ele só entrega ao dono da conta.',
+  'mcp.limit_reached': `Você já tem ${MCP_ACCESS_MAX} acessos. Revogue um para criar outro.`,
+  'mcp.record_missing': 'Registro não encontrado neste espaço.',
 }
 
 /** Erro de regra de negócio. O código é estável; a mensagem é segura para exibir. */

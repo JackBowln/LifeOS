@@ -26,6 +26,7 @@ export {
   sendCasaMenu,
 } from './endpoints/casa'
 export { sendDailyDigests, sendInviteEmail } from './endpoints/emails'
+export { createMcpAccess, listMcpAccess, mcp, revokeMcpAccess } from './endpoints/mcp'
 export {
   completeGitHubAuth,
   completeGmailAuth,

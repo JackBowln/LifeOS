@@ -88,3 +88,11 @@ export function getFirebase(): FirebaseServices {
   services = { app, auth, db, functions, storage }
   return services
 }
+
+/** Endereço de uma função HTTP, para clientes de fora do app. */
+export function functionUrl(name: string): string {
+  const project = getFirebase().app.options.projectId!
+  return firebaseMode === 'emulator'
+    ? `http://${EMULATOR_HOST}:${EMULATOR_PORTS.functions}/${project}/${FUNCTIONS_REGION}/${name}`
+    : `https://${FUNCTIONS_REGION}-${project}.cloudfunctions.net/${name}`
+}

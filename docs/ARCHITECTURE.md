@@ -91,7 +91,7 @@ Preferências: local (`localStorage`) e, com conta, em `users/{uid}/preferences/
 - Dinheiro em unidades menores inteiras com moeda ISO 4217.
 - Erros padronizados (`AppErrorSchema`) com código estável, mensagem e `retryable`.
 
-Firestore: regras deny-by-default. Leitura de espaço exige membership (`exists` sobre `members/{uid}`); escrita de registros exige papel owner ou editor e `workspaceId` coerente com o caminho. Coleções server-only (`invites`, `securityAudit`) não aceitam leitura nem escrita do cliente.
+Firestore: regras deny-by-default. Leitura de espaço exige membership (`exists` sobre `members/{uid}`); escrita de registros exige papel owner ou editor e `workspaceId` coerente com o caminho. Coleções server-only (`invites`, `securityAudit`, `mcpAccess`) não aceitam leitura nem escrita do cliente.
 
 ## Backend (`functions/`)
 
@@ -106,11 +106,13 @@ endpoints/     callables onCall em europe-west1; traduz DomainError → HttpsErr
 
 Callables: `ensurePersonalSpace`, `createSharedSpace`, `createInvite`, `acceptInvite`, `revokeInvite`, `changeMemberRole`, `removeMember`, `leaveSpace`, `revokeMySessions`. Todas exigem autenticação, validam entrada com os schemas de `@lifeos/contracts` e gravam auditoria sem dados sensíveis.
 
+Servidor MCP (ADR-149): a função HTTP `mcp` atende assistentes de IA com token próprio, criado por `createMcpAccess`, listado por `listMcpAccess` e encerrado por `revokeMcpAccess`. Como o Admin SDK ignora as regras, o serviço confere permissão, espaço e papel a cada chamada.
+
 Fluxo no cliente: `core/auth` (sessão e guarda de rotas) → `core/spaces/spaces.api.ts` (chamadas) → `core/spaces/spaces.store.ts` (espaços do usuário e espaço ativo, lidos por `onSnapshot` nas regras).
 
 ## Segurança (estado atual)
 
-- Nenhum dado de usuário é enviado a serviço externo.
+- Dados de usuário só saem por integrações que a pessoa liga; cada uma está em `docs/INTEGRATIONS.md`.
 - Nenhum segredo no bundle: só `VITE_*` públicas, validadas em `core/config/env.ts`.
 - Service worker pré-cacheia apenas assets públicos; `runtimeCaching` está vazio.
 - Regras do Firestore e do Storage negam por padrão, com testes automatizados (115 testes de regras, inclusive isolamento A/B entre espaços e anexos de coleções).

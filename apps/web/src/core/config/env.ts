@@ -27,6 +27,8 @@ const EnvSchema = z.object({
   VITE_GMAIL: z.enum(['true', 'false']).optional(),
   // Mesmo caso, com o domínio verificado no Resend (ADR-145).
   VITE_EMAIL: z.enum(['true', 'false']).optional(),
+  // Não tem segredo, mas também depende de funções publicadas (ADR-149).
+  VITE_MCP: z.enum(['true', 'false']).optional(),
 })
 
 const parsed = EnvSchema.safeParse(import.meta.env)
@@ -53,6 +55,7 @@ export const env = {
   email: values.VITE_EMAIL ? values.VITE_EMAIL === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
   github: values.VITE_GITHUB ? values.VITE_GITHUB === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
   gmail: values.VITE_GMAIL ? values.VITE_GMAIL === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
+  mcp: values.VITE_MCP ? values.VITE_MCP === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
   maps: values.VITE_MAPS ? values.VITE_MAPS === 'true' : values.VITE_USE_FIREBASE_EMULATORS,
 } as const
 

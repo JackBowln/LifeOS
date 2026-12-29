@@ -1,6 +1,11 @@
 import { httpsCallable } from 'firebase/functions'
 import { FirebaseError } from 'firebase/app'
-import type { InvitableRole } from '@lifeos/contracts'
+import type {
+  CreatedMcpAccess,
+  CreateMcpAccessInput,
+  InvitableRole,
+  McpAccessSummary,
+} from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
 import { functionMessage } from '@/core/firebase/function-error'
 
@@ -91,4 +96,11 @@ export const spacesApi = {
   leaveSpace: (workspaceId: string) => call<void>('leaveSpace', { workspaceId }),
 
   revokeMySessions: () => call<{ revoked: boolean }>('revokeMySessions', {}),
+
+  listMcpAccess: () => call<McpAccessSummary[]>('listMcpAccess', {}),
+
+  createMcpAccess: (input: CreateMcpAccessInput) =>
+    call<CreatedMcpAccess>('createMcpAccess', { ...input }),
+
+  revokeMcpAccess: (id: string) => call<{ revoked: boolean }>('revokeMcpAccess', { id }),
 }

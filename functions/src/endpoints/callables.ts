@@ -70,6 +70,8 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'mail.sender_unverified': 'failed-precondition',
   'mail.quota_exceeded': 'resource-exhausted',
   'mail.refused': 'failed-precondition',
+  'mcp.limit_reached': 'resource-exhausted',
+  'mcp.record_missing': 'not-found',
 }
 
 let service: SpaceService | undefined

@@ -145,5 +145,7 @@ export const SpaceErrorCodes = [
   'mail.sender_unverified',
   'mail.quota_exceeded',
   'mail.refused',
+  'mcp.limit_reached',
+  'mcp.record_missing',
 ] as const
 export type SpaceErrorCode = (typeof SpaceErrorCodes)[number]

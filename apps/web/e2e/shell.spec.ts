@@ -132,7 +132,7 @@ test.describe('Configurações', () => {
     await page.goto('/hoje')
     await page.goto('/configuracoes')
     const grupos = page.getByRole('navigation', { name: 'Grupos de configurações' })
-    await expect(grupos.getByRole('link')).toHaveCount(9)
+    await expect(grupos.getByRole('link')).toHaveCount(10)
     await expect(grupos.getByRole('link', { name: /^Conta/ })).toContainText('@')
     const abas = { Aparência: 'Tema', 'Região e formatos': 'Fuso horário' }
     for (const [nome, campo] of Object.entries(abas)) {
