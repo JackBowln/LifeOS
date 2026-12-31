@@ -75,6 +75,26 @@ export const CasaGroupSchema = z
   .refine((group) => group.memberIds.length >= CASA_MIN_MEMBERS[group.kind], 'Membros de menos')
 export type CasaGroup = z.infer<typeof CasaGroupSchema>
 
+/** Lista que existe em todo espaço, mesmo sem documento: nela ficam os itens sem `listId` (LIFE-120). */
+export const CASA_DEFAULT_LIST_ID = 'compras'
+export const CASA_MAX_LISTS = 20
+/** Itens de uma lista concluídos de uma vez: cabem numa transação do Firestore. */
+export const CASA_MAX_LIST_PURCHASE = 200
+
+export const CasaShoppingListSchema = z.object({
+  id: WorkspaceIdSchema,
+  workspaceId: WorkspaceIdSchema,
+  name: z.string().trim().min(1).max(60),
+  state: z.enum(['active', 'removed']),
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  createdBy: z.string().min(1),
+  updatedBy: z.string().min(1),
+  createdAt: UtcInstantSchema,
+  updatedAt: UtcInstantSchema,
+  version: z.number().int().nonnegative(),
+})
+export type CasaShoppingList = z.infer<typeof CasaShoppingListSchema>
+
 export const CASA_SHOPPING_STATES = ['to_buy', 'bought', 'removed'] as const
 export const CasaShoppingItemSchema = z.object({
   id: WorkspaceIdSchema,
@@ -82,6 +102,8 @@ export const CasaShoppingItemSchema = z.object({
   name: z.string().trim().min(1).max(120),
   qty: z.string().max(40),
   state: z.enum(CASA_SHOPPING_STATES),
+  /** Ausente nos itens da lista fixa. */
+  listId: WorkspaceIdSchema.optional(),
   schemaVersion: z.literal(SCHEMA_VERSION),
   createdBy: z.string().min(1),
   updatedBy: z.string().min(1),
@@ -352,29 +374,44 @@ export const CasaPayersSchema = z
 export type CasaPayers = z.infer<typeof CasaPayersSchema>
 
 /** Pedido de gravação de compra. O servidor recalcula o total e a divisão. */
-export const SavePurchaseInputSchema = z.object({
-  workspaceId: WorkspaceIdSchema,
-  /** Id escolhido pelo cliente: reenviar o mesmo pedido não cria outra despesa. */
-  purchaseId: WorkspaceIdSchema,
-  date: CivilDateSchema,
-  description: z.string().trim().min(1).max(120),
-  category: z.enum(CASA_CATEGORIES).optional(),
-  currency: CurrencyCodeSchema,
-  items: z.array(CasaPurchaseItemSchema).min(1).max(CASA_MAX_ITEMS),
-  extras: CasaExtrasSchema.optional(),
-  payerId: WorkspaceIdSchema,
-  payers: CasaPayersSchema.optional(),
-  participantIds: z
-    .array(WorkspaceIdSchema)
-    .min(1)
-    .max(CASA_MAX_PARTICIPANTS)
-    .refine((ids) => new Set(ids).size === ids.length, 'Participante repetido'),
-  /** Casal ou grupo escolhido. O servidor confere se os participantes são os membros ativos dele. */
-  groupId: WorkspaceIdSchema.optional(),
-  split: CasaSplitSchema,
-  /** Só na edição: versão que estava aberta. Se a compra mudou depois dela, nada é gravado. */
-  baseVersion: z.number().int().nonnegative().optional(),
-})
+export const SavePurchaseInputSchema = z
+  .object({
+    workspaceId: WorkspaceIdSchema,
+    /** Id escolhido pelo cliente: reenviar o mesmo pedido não cria outra despesa. */
+    purchaseId: WorkspaceIdSchema,
+    date: CivilDateSchema,
+    description: z.string().trim().min(1).max(120),
+    category: z.enum(CASA_CATEGORIES).optional(),
+    currency: CurrencyCodeSchema,
+    items: z.array(CasaPurchaseItemSchema).min(1).max(CASA_MAX_ITEMS),
+    extras: CasaExtrasSchema.optional(),
+    payerId: WorkspaceIdSchema,
+    payers: CasaPayersSchema.optional(),
+    participantIds: z
+      .array(WorkspaceIdSchema)
+      .min(1)
+      .max(CASA_MAX_PARTICIPANTS)
+      .refine((ids) => new Set(ids).size === ids.length, 'Participante repetido'),
+    /** Casal ou grupo escolhido. O servidor confere se os participantes são os membros ativos dele. */
+    groupId: WorkspaceIdSchema.optional(),
+    split: CasaSplitSchema,
+    /** Só na edição: versão que estava aberta. Se a compra mudou depois dela, nada é gravado. */
+    baseVersion: z.number().int().nonnegative().optional(),
+    /** Só ao concluir uma lista de compras: ela e os itens comprados, que saem dela (LIFE-121). */
+    listId: WorkspaceIdSchema.optional(),
+    shoppingItemIds: z
+      .array(WorkspaceIdSchema)
+      .min(1)
+      .max(CASA_MAX_LIST_PURCHASE)
+      .refine((ids) => new Set(ids).size === ids.length, 'Item repetido')
+      .optional(),
+  })
+  .refine(
+    ({ listId, shoppingItemIds, baseVersion }) =>
+      (listId === undefined) === (shoppingItemIds === undefined) &&
+      (listId === undefined || baseVersion === undefined),
+    'A lista vai com os itens comprados, e só numa compra nova',
+  )
 export type SavePurchaseInput = z.infer<typeof SavePurchaseInputSchema>
 
 export const DeletePurchaseInputSchema = z.object({
@@ -402,6 +439,11 @@ export const CasaPurchaseSchema = z.object({
   split: CasaSplitSchema,
   /** Parte de cada participante em centavos. A soma é exatamente totalCents. */
   shares: z.record(z.string(), z.number().int().min(-CASA_MAX_CENTS).max(CASA_MAX_CENTS)),
+  /** Nomes do que saiu da lista de compras. Escritos pelo servidor, e só nas compras feitas por ela. */
+  listItems: z
+    .array(CasaShoppingItemSchema.pick({ name: true, qty: true }))
+    .max(CASA_MAX_LIST_PURCHASE)
+    .optional(),
   schemaVersion: z.literal(SCHEMA_VERSION),
   createdBy: z.string().min(1),
   createdAt: UtcInstantSchema,

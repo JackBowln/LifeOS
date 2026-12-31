@@ -1,11 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import {
+  CASA_DEFAULT_LIST_ID,
   CasaMoneyError,
   checkPayers,
   purchaseShares,
   purchaseTotalCents,
   type CasaPurchase,
   type CasaSettlement,
+  type CasaShoppingItem,
   type DeletePurchaseInput,
   type SavePurchaseInput,
   type SaveSettlementInput,
@@ -28,6 +30,15 @@ export interface CasaStore {
     collection: 'casaPurchases' | 'casaSettlements',
     record: T,
   ): Promise<{ record: T; created: boolean }>
+  /**
+   * Como `createOnce`, e na mesma transação grava os itens da lista que `close` devolver. `close`
+   * recebe os itens na ordem dos ids, nulo no que não existe; se ela falhar, nada é gravado.
+   */
+  createPurchaseFromList(
+    record: CasaPurchase,
+    itemIds: string[],
+    close: (items: (CasaShoppingItem | null)[]) => CasaShoppingItem[],
+  ): Promise<CasaPurchase>
   /** Lê, decide e grava numa transação. Devolver o próprio `current` não grava nada. */
   updatePurchase(
     workspaceId: string,
@@ -86,7 +97,7 @@ export function createCasaService(deps: CasaDeps): CasaService {
   }
 
   return {
-    async savePurchase({ baseVersion, purchaseId, ...content }, uid) {
+    async savePurchase({ baseVersion, purchaseId, listId, shoppingItemIds, ...content }, uid) {
       const { workspaceId, groupId, participantIds } = content
       await requireWriter(workspaceId, uid)
       const [active, members] = await Promise.all([
@@ -111,18 +122,29 @@ export function createCasaService(deps: CasaDeps): CasaService {
           createdBy: uid,
           createdAt: now,
         }
+        if (shoppingItemIds) {
+          return deps.store.createPurchaseFromList(record, shoppingItemIds, (items) =>
+            items.map((item) => {
+              const inList = item && (item.listId ?? CASA_DEFAULT_LIST_ID) === listId
+              if (!inList || item.state !== 'bought') throw new DomainError('casa.list_changed')
+              const version = item.version + 1
+              return { ...item, state: 'removed', version, updatedBy: uid, updatedAt: now }
+            }),
+          )
+        }
         const stored = await deps.store.createOnce(workspaceId, 'casaPurchases', record)
         return stored.record
       }
 
       return deps.store.updatePurchase(workspaceId, purchaseId, (current) => {
         if (!current || current.deletedAt) throw new DomainError('casa.version_conflict')
-        const { id, schemaVersion, createdBy, createdAt } = current
+        const { id, schemaVersion, createdBy, createdAt, listItems } = current
         const next: CasaPurchase = {
           id,
           ...content,
           totalCents,
           shares,
+          ...(listItems ? { listItems } : {}),
           schemaVersion,
           createdBy,
           createdAt,

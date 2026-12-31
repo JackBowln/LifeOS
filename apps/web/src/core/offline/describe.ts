@@ -11,12 +11,15 @@ const KIND: Record<string, string> = {
   inboxItems: 'Caixa de entrada',
   projectTemplates: 'Modelo de projeto',
   notes: 'Nota',
+  casaShopping: 'Item da lista',
+  casaShoppingLists: 'Lista de compras',
 }
 
 /** Campos que a pessoa reconhece. Os calculados (busca, conclusão) seguem os outros e não aparecem. */
 const FIELD: Record<string, string> = {
   title: 'Título',
   name: 'Nome',
+  qty: 'Quantidade',
   text: 'Texto',
   body: 'Texto',
   description: 'Descrição',
@@ -44,6 +47,13 @@ const LABELS: Record<string, string> = {
   ...PROJECT_STATUS_LABEL,
   ...STATUS_LABEL,
   ...PRIORITY_LABEL,
+}
+
+const LIST_STATE: Record<string, string> = {
+  to_buy: 'a comprar',
+  bought: 'comprado',
+  active: 'em uso',
+  removed: 'removido',
 }
 
 function textOf(field: string, value: unknown, projectName: (id: string) => string): string {
@@ -79,13 +89,17 @@ export function differences(
   projectName: (id: string) => string,
 ): { label: string; mine: string; theirs: string }[] {
   return [...Object.keys(write.changes), ...write.removed].flatMap((field) => {
-    const label = FIELD[field]
+    // As listas de compras não têm lixeira, e o estado delas diz outra coisa.
+    const listState = field === 'state' && write.lastWins
+    const label = listState ? 'Situação' : FIELD[field]
+    const show = (value: unknown) =>
+      listState ? (LIST_STATE[String(value)] ?? '') : textOf(field, value, projectName)
     if (!label || JSON.stringify(write.changes[field]) === JSON.stringify(stored[field])) return []
     return [
       {
         label,
-        mine: textOf(field, write.changes[field], projectName),
-        theirs: textOf(field, stored[field], projectName),
+        mine: show(write.changes[field]),
+        theirs: show(stored[field]),
       },
     ]
   })

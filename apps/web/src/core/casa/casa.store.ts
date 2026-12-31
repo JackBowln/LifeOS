@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import {
+  CASA_DEFAULT_LIST_ID,
   casaBudgetId,
   computeBalances,
   suggestTransfers,
@@ -15,6 +16,7 @@ import {
   type CasaPurchase,
   type CasaSettlement,
   type CasaShoppingItem,
+  type CasaShoppingList,
   type CasaStockEntry,
   type ReadReceiptInput,
   type ReceiptDraft,
@@ -24,6 +26,8 @@ import {
 import {
   CASA_COLLECTIONS,
   casaSchemas,
+  changeShopping,
+  createShopping,
   deletePurchaseCall,
   linkOwnPersonCall,
   readReceiptCall,
@@ -31,12 +35,14 @@ import {
   saveSettlementCall,
   sendMenuCall,
   subscribeCasa,
+  subscribeShopping,
   unlinkPersonCall,
   writeCasaProducts,
   writeCasaRecord,
   writeCasaShopping,
 } from './casa.repo'
 import { menuListEntries, type MenuFields, type MenuItem } from './casa.menu'
+import { visibleLists } from './casa.shopping'
 import type { ProductChange } from './casa.stock'
 
 type Subscription = () => void
@@ -60,6 +66,8 @@ export const useCasaStore = defineStore('casa', () => {
   /** Limites de gasto por categoria. Nulo enquanto não se sabe. */
   const budgets = ref<CasaBudget[] | null>(null)
   const shopping = ref<CasaShoppingItem[]>([])
+  /** Listas de compras com nome. Nulo enquanto não se sabe: a tela só mostra a lista fixa. */
+  const shoppingLists = ref<CasaShoppingList[] | null>(null)
   const purchases = ref<CasaPurchase[]>([])
   const settlements = ref<CasaSettlement[]>([])
   const loading = ref(false)
@@ -73,11 +81,7 @@ export const useCasaStore = defineStore('casa', () => {
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
   )
   const peopleById = computed(() => new Map(people.value.map((person) => [person.id, person])))
-  const openShopping = computed(() =>
-    shopping.value
-      .filter((item) => item.state !== 'removed')
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-  )
+  const lists = computed(() => visibleLists(shoppingLists.value ?? []))
   const balances = computed(() => computeBalances(purchases.value, settlements.value))
   const suggested = computed(() => {
     const result: Record<string, ReturnType<typeof suggestTransfers>> = {}
@@ -92,10 +96,11 @@ export const useCasaStore = defineStore('casa', () => {
     workspaceId.value = id
     loading.value = true
     error.value = null
-    let pending = 4
-    const done = () => {
-      pending -= 1
-      if (pending === 0) loading.value = false
+    // Por nome: a fila de envio repete a leitura da lista, e contar vezes acabaria a carga cedo.
+    const pending = new Set(['people', 'shopping', 'lists', 'purchases', 'settlements'])
+    const done = (source: string) => {
+      pending.delete(source)
+      if (pending.size === 0) loading.value = false
     }
     const fail = (message: string) => {
       error.value = message
@@ -177,28 +182,39 @@ export const useCasaStore = defineStore('casa', () => {
         onData: (items, invalid) => {
           people.value = items
           invalidCount.value = invalid
-          done()
+          done('people')
         },
         onError: fail,
       }),
-      subscribeCasa(id, CASA_COLLECTIONS.shopping, casaSchemas.shopping, {
+      // Sem as listas com nome, os itens da lista fixa continuam funcionando.
+      subscribeShopping(id, CASA_COLLECTIONS.shoppingLists, casaSchemas.shoppingLists, {
+        onData: (items) => {
+          shoppingLists.value = items
+          done('lists')
+        },
+        onError: () => {
+          shoppingLists.value = null
+          done('lists')
+        },
+      }),
+      subscribeShopping(id, CASA_COLLECTIONS.shopping, casaSchemas.shopping, {
         onData: (items) => {
           shopping.value = items
-          done()
+          done('shopping')
         },
         onError: fail,
       }),
       subscribeCasa(id, CASA_COLLECTIONS.purchases, casaSchemas.purchases, {
         onData: (items) => {
           purchases.value = items.filter((purchase) => !purchase.deletedAt)
-          done()
+          done('purchases')
         },
         onError: fail,
       }),
       subscribeCasa(id, CASA_COLLECTIONS.settlements, casaSchemas.settlements, {
         onData: (items) => {
           settlements.value = items
-          done()
+          done('settlements')
         },
         onError: fail,
       }),
@@ -219,6 +235,7 @@ export const useCasaStore = defineStore('casa', () => {
     agreements.value = null
     budgets.value = null
     shopping.value = []
+    shoppingLists.value = null
     purchases.value = []
     settlements.value = []
     error.value = null
@@ -330,36 +347,60 @@ export const useCasaStore = defineStore('casa', () => {
     return unlinkPersonCall({ workspaceId: requireSpace(), personId: person.id })
   }
 
-  async function addShoppingItem(name: string, qty: string, uid: string): Promise<void> {
-    const ws = requireSpace()
+  function newRecord(uid: string, id: string = crypto.randomUUID()) {
     const now = new Date().toISOString()
-    await writeCasaRecord(ws, CASA_COLLECTIONS.shopping, {
-      id: crypto.randomUUID(),
-      workspaceId: ws,
-      name: name.trim(),
-      qty: qty.trim(),
-      state: 'to_buy',
-      schemaVersion: 1,
+    return {
+      id,
+      workspaceId: requireSpace(),
+      schemaVersion: 1 as const,
       createdBy: uid,
       updatedBy: uid,
       createdAt: now,
       updatedAt: now,
       version: 0,
+    }
+  }
+
+  function addShoppingItem(listId: string, name: string, qty: string, uid: string): void {
+    createShopping(CASA_COLLECTIONS.shopping, {
+      ...newRecord(uid),
+      name: name.trim(),
+      qty: qty.trim(),
+      state: 'to_buy',
+      ...(listId === CASA_DEFAULT_LIST_ID ? {} : { listId }),
     })
   }
 
-  async function setShoppingState(
+  function setShoppingState(
     item: CasaShoppingItem,
     state: CasaShoppingItem['state'],
     uid: string,
-  ): Promise<void> {
-    await writeCasaRecord(requireSpace(), CASA_COLLECTIONS.shopping, {
-      ...item,
-      state,
-      updatedBy: uid,
-      updatedAt: new Date().toISOString(),
-      version: item.version + 1,
-    })
+  ): void {
+    changeShopping(CASA_COLLECTIONS.shopping, item, { state }, uid)
+  }
+
+  /** Cria uma lista (sem `id`) ou troca o nome. Devolve o id. */
+  function saveShoppingList(id: string | null, name: string, uid: string): string {
+    const current = shoppingLists.value?.find((list) => list.id === id)
+    if (current) {
+      changeShopping(CASA_COLLECTIONS.shoppingLists, current, { name: name.trim() }, uid)
+      return current.id
+    }
+    const list: CasaShoppingList = {
+      ...newRecord(uid, id ?? undefined),
+      name: name.trim(),
+      state: 'active',
+    }
+    createShopping(CASA_COLLECTIONS.shoppingLists, list)
+    return list.id
+  }
+
+  function setShoppingListState(
+    list: CasaShoppingList,
+    state: CasaShoppingList['state'],
+    uid: string,
+  ): void {
+    changeShopping(CASA_COLLECTIONS.shoppingLists, list, { state }, uid)
   }
 
   /** Cria (sem `current`) ou altera o cardápio da semana. */
@@ -435,16 +476,23 @@ export const useCasaStore = defineStore('casa', () => {
   }
 
   /** Põe ingredientes na lista, menos os que já estão lá. Devolve quantos entraram. */
-  async function addMenuItems(weekStart: string, items: MenuItem[], uid: string): Promise<number> {
+  async function addMenuItems(
+    weekStart: string,
+    items: MenuItem[],
+    listId: string,
+    uid: string,
+  ): Promise<number> {
     const ws = requireSpace()
     const now = new Date().toISOString()
-    const entries = menuListEntries(weekStart, items, shopping.value)
+    const entries = menuListEntries(weekStart, items, shopping.value, listId)
     await writeCasaShopping(
       ws,
       entries.map(({ id, current, item }) => ({
         id,
         workspaceId: ws,
         ...item,
+        // As regras não deixam retirar a lista de um item que já teve uma.
+        ...(listId === CASA_DEFAULT_LIST_ID && !current?.listId ? {} : { listId }),
         state: 'to_buy',
         schemaVersion: 1,
         createdBy: current?.createdBy ?? uid,
@@ -494,6 +542,7 @@ export const useCasaStore = defineStore('casa', () => {
     agreements,
     budgets,
     shopping,
+    shoppingLists,
     purchases,
     settlements,
     loading,
@@ -501,7 +550,7 @@ export const useCasaStore = defineStore('casa', () => {
     invalidCount,
     activePeople,
     peopleById,
-    openShopping,
+    lists,
     balances,
     suggested,
     start,
@@ -514,6 +563,8 @@ export const useCasaStore = defineStore('casa', () => {
     unlink,
     addShoppingItem,
     setShoppingState,
+    saveShoppingList,
+    setShoppingListState,
     saveMenu,
     saveAgreement,
     saveBudget,

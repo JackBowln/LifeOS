@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import {
+  TEST_PASSWORD,
   criarEspaco,
   enviarConvite,
   abrirAbaDaCasa,
@@ -118,10 +119,9 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await page.locator('#casa-item-nome').fill('Arroz')
     await page.locator('#casa-item-qtd').fill('2 kg')
     await acionarBotao(page.getByRole('button', { name: 'Adicionar à lista' }))
-    await expect(page.getByText('Arroz', { exact: false })).toBeVisible()
-
-    await acionarBotao(page.getByRole('button', { name: 'Marcar Arroz como comprado' }))
-    await expect(page.getByRole('button', { name: 'Voltar Arroz para a lista' })).toBeVisible()
+    const arroz = page.getByRole('checkbox', { name: /Arroz/ })
+    await arroz.check()
+    await expect(page.getByText('1 de 1 comprados')).toBeVisible()
 
     await acionarBotao(page.getByRole('button', { name: 'Remover Arroz da lista' }))
     await expect(page.getByText('A lista está vazia.')).toBeVisible()
@@ -781,6 +781,188 @@ async function fotoGrande(page: Page): Promise<Buffer> {
   return foto
 }
 
+/** Arroz (2 kg) e Leite comprados, Café por comprar, e tudo já na conta. */
+async function listaComprada(page: Page): Promise<void> {
+  await abrirAbaDaCasa(page, 'Resumo')
+  await page.locator('#casa-item-qtd').fill('2 kg')
+  for (const nome of ['Arroz', 'Leite', 'Café']) {
+    await page.locator('#casa-item-nome').fill(nome)
+    await page.locator('#casa-item-nome').press('Enter')
+  }
+  await page.getByRole('checkbox', { name: /Arroz/ }).check()
+  await page.getByRole('checkbox', { name: 'Leite' }).check()
+  await listaEnviada(page)
+}
+
+async function listaEnviada(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () => Object.keys(localStorage).filter((key) => key.startsWith('lifeos.fila')).length,
+        ),
+      { timeout: 20_000 },
+    )
+    .toBe(0)
+}
+
+async function concluirLista(page: Page, total: string): Promise<void> {
+  await acionarBotao(page.getByRole('button', { name: 'Concluir compra' }))
+  await expect(page.getByRole('heading', { name: 'Concluir compra: Compras' })).toBeVisible()
+  await page.getByLabel('Total da nota').fill(total)
+}
+
+test.describe('Casa: concluir a lista de compras (LIFE-121)', () => {
+  let email = ''
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    email = uniqueEmail('concluir')
+    await signUpAndEnter(page, email)
+    await abrirCasa(page)
+  })
+
+  // Por CSS: com a compra aberta, a lista fica escondida, mas continua viva.
+  const itensDaLista = (page: Page) => page.locator('section[aria-labelledby=casa-lista] li label')
+
+  test('confere, divide o total e tira da lista só o que foi comprado', async ({ page }) => {
+    // Sem pessoas, leva ao cadastro, como em Nova compra.
+    await listaComprada(page)
+    await acionarBotao(page.getByRole('button', { name: 'Concluir compra' }))
+    await expect(page.getByText('Cadastre pelo menos uma pessoa')).toBeVisible()
+    await adicionarPessoas(page, ['Ana', 'Bruno', 'Carla'])
+    await abrirAbaDaCasa(page, 'Resumo')
+
+    await acionarBotao(page.getByRole('button', { name: 'Concluir compra' }))
+    const comprado = page.getByRole('region', { name: 'Comprado (2)', exact: true })
+    await expect(comprado.getByRole('listitem')).toHaveText(['Arroz (2 kg)', 'Leite'])
+    const faltou = page.getByRole('region', { name: 'Não comprado (1)' })
+    await expect(faltou.getByRole('listitem')).toHaveText(['Café'])
+    await expect(page.locator('#casa-compra-descricao')).toHaveValue('Compras')
+    await acionarBotao(page.getByRole('button', { name: 'Continuar' }))
+    await expect(page.getByRole('alert')).toHaveText('Informe o total da nota.')
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(violations).toEqual([])
+
+    await page.getByLabel('Total da nota').fill('10,00')
+    await irParaEtapa(page, 'Revisão')
+    await expect(page.getByText('Arroz (2 kg), Leite')).toBeVisible()
+    await cliqueDuplo(page.getByRole('button', { name: 'Registrar compra' }))
+    await compraSalva(page)
+    // Um item só, com o nome da lista: não vira produto do estoque.
+    const historico = await abrirHistorico(page)
+    await expect(historico.getByText('Itens da lista: Arroz (2 kg), Leite')).toHaveCount(1)
+    await expect(historico.getByRole('button', { name: /no estoque/ })).toHaveCount(0)
+
+    await acionarBotao(historico.getByRole('button', { name: 'Editar Compras' }))
+    await page.locator('#casa-compra-descricao').fill('Feira')
+    await irParaEtapa(page, 'Revisão')
+    await acionarBotao(page.getByRole('button', { name: 'Salvar mudanças' }))
+    await compraSalva(page)
+    await expect(historico.getByText(/Feira/).first()).toBeVisible()
+    await expect(historico.getByText('Itens da lista: Arroz (2 kg), Leite')).toHaveCount(1)
+
+    await abrirAbaDaCasa(page, 'Resumo')
+    await expect(itensDaLista(page)).toHaveText(['Café'])
+    await expect(page.getByRole('button', { name: 'Concluir compra' })).toBeDisabled()
+    const saldos = page.getByRole('region', { name: 'Saldos e acertos' })
+    await expect(saldos.getByText(/Bruno paga .*3,33 a Ana/)).toBeVisible()
+    await expect(saldos.getByText(/Carla paga .*3,33 a Ana/)).toBeVisible()
+  })
+
+  test('resposta perdida não registra duas vezes', async ({ page }) => {
+    await adicionarPessoas(page, ['Ana', 'Bruno'])
+    await listaComprada(page)
+    const envios = await perderPrimeiraResposta(page, 'saveCasaPurchase')
+    await concluirLista(page, '10,00')
+    await registrarCompra(page)
+    await expect(page.getByRole('alert')).toContainText('Não houve resposta do servidor.')
+    // Tempo para a lista ao vivo já mostrar os itens fora dela: o reenvio não pode depender deles.
+    await expect(itensDaLista(page)).toHaveText(['Café'])
+    await acionarBotao(page.getByRole('button', { name: 'Registrar compra' }))
+    await compraSalva(page)
+    expect(envios()).toBe(2)
+    const historico = await abrirHistorico(page)
+    await expect(historico.getByText('Itens da lista: Arroz (2 kg), Leite')).toHaveCount(1)
+  })
+
+  test('lista mudada durante a conclusão pede nova conferência', async ({ page, browser }) => {
+    test.setTimeout(90_000)
+    await adicionarPessoas(page, ['Ana', 'Bruno'])
+    await listaComprada(page)
+    const outro = await (await browser.newContext()).newPage()
+    await outro.goto('/entrar')
+    await outro.getByLabel('E-mail').fill(email)
+    await outro.getByLabel('Senha').fill(TEST_PASSWORD)
+    await outro.getByRole('button', { name: 'Entrar', exact: true }).click()
+    await expect(outro).toHaveURL(/\/hoje$/)
+    await abrirCasa(outro)
+
+    // Mudou antes do envio: a própria tela percebe.
+    await concluirLista(page, '10,00')
+    await irParaEtapa(page, 'Revisão')
+    await outro.getByRole('checkbox', { name: 'Café' }).check()
+    await listaEnviada(outro)
+    await expect(itensDaLista(page).filter({ hasText: 'Café' }).locator('input')).toBeChecked()
+    const registrar = page.getByRole('button', { name: 'Registrar compra' })
+    await acionarBotao(registrar)
+    await expect(page.getByRole('alert')).toContainText('A lista mudou depois da conferência.')
+    await expect(page.getByRole('region', { name: 'Comprado (3)', exact: true })).toBeVisible()
+    await expect(page.getByLabel('Total da nota')).toHaveValue('10,00')
+
+    // Mudou com o pedido a caminho: quem percebe é o servidor.
+    await page.route('**/saveCasaPurchase', async (route) => {
+      if (route.request().method() === 'POST') {
+        await outro.getByRole('checkbox', { name: 'Leite' }).uncheck()
+        await listaEnviada(outro)
+      }
+      await route.continue()
+    })
+    await registrarCompra(page)
+    await expect(page.getByRole('alert')).toContainText('A lista mudou depois da conferência.')
+    await expect(page.getByRole('heading', { name: /Conferência/ })).toBeVisible()
+    await page.unroute('**/saveCasaPurchase')
+    await expect(itensDaLista(outro)).toHaveCount(3)
+    await expect(itensDaLista(page).filter({ hasText: 'Leite' }).locator('input')).not.toBeChecked()
+
+    // Conferindo de novo, registra só o que continua marcado.
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await responder(page, 'Descartar')
+    await concluirLista(page, '8,00')
+    await registrarCompra(page)
+    await compraSalva(page)
+    const historico = await abrirHistorico(page)
+    await expect(historico.getByText('Itens da lista: Arroz (2 kg), Café')).toHaveCount(1)
+    await expect(itensDaLista(outro)).toHaveText(['Leite'])
+    await outro.context().close()
+  })
+
+  test('sem internet explica, e as marcas não se perdem', async ({ page }) => {
+    await adicionarPessoas(page, ['Ana', 'Bruno'])
+    await listaComprada(page)
+    await concluirLista(page, '10,00')
+    await page.context().setOffline(true)
+    await expect(page.getByRole('status').filter({ hasText: 'não dá para concluir' })).toBeVisible()
+    await registrarCompra(page)
+    await expect(page.getByRole('alert')).toContainText('não dá para concluir a compra agora')
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+    await responder(page, 'Descartar')
+    await expect(page.getByRole('button', { name: 'Concluir compra' })).toBeDisabled()
+    await expect(page.getByText('O que você marcou continua guardado.')).toBeVisible()
+    await page.getByRole('checkbox', { name: 'Café' }).check()
+
+    await page.context().setOffline(false)
+    await listaEnviada(page)
+    await expect(page.getByText('3 de 3 comprados')).toBeVisible()
+    await concluirLista(page, '10,00')
+    await registrarCompra(page)
+    await compraSalva(page)
+    await abrirAbaDaCasa(page, 'Resumo')
+    await expect(page.getByText('A lista está vazia.')).toBeVisible()
+  })
+})
+
 test('Casa: morador se vincula por convite, e desfazer preserva os saldos (LIFE-73)', async ({
   page,
   browser,
@@ -955,8 +1137,8 @@ test('Casa: o leitor vê tudo, sem formulários nem botões que seriam recusados
   await abrirAbaDaCasa(page, 'Resumo')
   await page.locator('#casa-item-nome').fill('Leite')
   await acionarBotao(page.getByRole('button', { name: 'Adicionar à lista' }))
-  await acionarBotao(page.getByRole('button', { name: 'Marcar Leite como comprado' }))
-  await expect(page.getByRole('button', { name: 'Voltar Leite para a lista' })).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Leite' }).check()
+  await expect(page.getByText('1 de 1 comprados')).toBeVisible()
   await abrirNovaCompra(page)
   await preencherCompra(page, 'Mercado')
   await registrarCompra(page)
@@ -994,7 +1176,7 @@ test('Casa: o leitor vê tudo, sem formulários nem botões que seriam recusados
     expect(acessivel.violations, tela).toEqual([])
   }
   // Em Pessoas, desfazer o próprio vínculo é a única ação que o servidor aceita dele.
-  await conferir('Resumo', ['Leite', 'Comprado', /Bruno paga .*5[,.]00/])
+  await conferir('Resumo', ['Leite', 'Comprado', /Bruno paga .*5[,.]00/], [/Compartilhar/])
   await abrirAbaDaCasa(leitor, 'Pessoas')
   await conferir('Pessoas', ['Ana', 'Bruno', 'Casal AB'], [/Desfazer vínculo de Bruno/])
   await abrirAbaDaCasa(leitor, 'Estoque')

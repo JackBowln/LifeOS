@@ -130,6 +130,66 @@ describe('Casa — pessoas e lista (escrita por owner e editor)', () => {
   })
 })
 
+describe('Casa — várias listas de compras (LIFE-120)', () => {
+  const LISTS = 'workspaces/ws1/casaShoppingLists'
+  const ITEMS = 'workspaces/ws1/casaShopping'
+  const list = (id: string, by: string, over: Record<string, unknown> = {}) => ({
+    id,
+    workspaceId: 'ws1',
+    name: 'Farmácia',
+    state: 'active',
+    schemaVersion: 1,
+    createdBy: by,
+    updatedBy: by,
+    createdAt: NOW,
+    updatedAt: NOW,
+    version: 0,
+    ...over,
+  })
+
+  it('editor cria, renomeia e remove; leitor só lê; não membro nem lê', async () => {
+    const editor = env.authenticatedContext('bob').firestore()
+    await assertSucceeds(setDoc(doc(editor, `${LISTS}/l1`), list('l1', 'bob')))
+    await assertSucceeds(updateDoc(doc(editor, `${LISTS}/l1`), { name: 'Feira', version: 1 }))
+    await assertFails(updateDoc(doc(editor, `${LISTS}/l1`), { name: 'Outra', version: 1 }))
+    await assertSucceeds(updateDoc(doc(editor, `${LISTS}/l1`), { state: 'removed', version: 2 }))
+    await assertFails(deleteDoc(doc(editor, `${LISTS}/l1`)))
+    const viewer = env.authenticatedContext('carol').firestore()
+    await assertSucceeds(getDocs(collection(viewer, LISTS)))
+    await assertFails(setDoc(doc(viewer, `${LISTS}/l2`), list('l2', 'carol')))
+    await assertFails(updateDoc(doc(viewer, `${LISTS}/l1`), { state: 'active', version: 3 }))
+    const stranger = env.authenticatedContext('mallory').firestore()
+    await assertFails(getDocs(collection(stranger, LISTS)))
+  })
+
+  it('recusa formato errado e a remoção da lista fixa', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    const tries: Record<string, unknown>[] = [
+      { name: '' },
+      { name: 'x'.repeat(61) },
+      { state: 'archived' },
+      { extra: 1 },
+      { version: 1 },
+      { createdBy: 'alice' },
+    ]
+    for (const over of tries)
+      await assertFails(setDoc(doc(db, `${LISTS}/l1`), list('l1', 'bob', over)))
+    await assertSucceeds(setDoc(doc(db, `${LISTS}/compras`), list('compras', 'bob')))
+    await assertFails(updateDoc(doc(db, `${LISTS}/compras`), { state: 'removed', version: 1 }))
+  })
+
+  it('item aceita lista válida e não a perde numa gravação de aba antiga', async () => {
+    const db = env.authenticatedContext('bob').firestore()
+    await assertFails(setDoc(doc(db, `${ITEMS}/i1`), { ...itemDoc('i1', 'bob'), listId: 'a/b' }))
+    await assertFails(setDoc(doc(db, `${ITEMS}/i1`), { ...itemDoc('i1', 'bob'), listId: 7 }))
+    await assertSucceeds(setDoc(doc(db, `${ITEMS}/i1`), { ...itemDoc('i1', 'bob'), listId: 'l1' }))
+    await assertFails(
+      setDoc(doc(db, `${ITEMS}/i1`), { ...itemDoc('i1', 'bob'), state: 'bought', version: 1 }),
+    )
+    await assertSucceeds(updateDoc(doc(db, `${ITEMS}/i1`), { state: 'bought', version: 1 }))
+  })
+})
+
 describe('Casa — casais e grupos (LIFE-12)', () => {
   const PATH = 'workspaces/ws1/casaGroups'
   const group = (by: string, over: Record<string, unknown> = {}) => ({

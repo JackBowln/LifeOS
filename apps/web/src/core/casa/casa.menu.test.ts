@@ -55,6 +55,7 @@ describe('cardápio (LIFE-63)', () => {
       items('pao', 'Leite', 'Ovos'),
       [listed({}), listed({ id: 'y', name: 'Ovos', state: 'bought' })],
       [product],
+      'compras',
     )
     expect(rows.map(({ onList, stock }) => [onList, stock])).toEqual([
       [true, null],
@@ -70,19 +71,37 @@ describe('cardápio (LIFE-63)', () => {
       state: 'bought',
       version: 3,
     })
-    const entries = menuListEntries(WEEK, items('Pão', 'Ovos', 'Alho'), [listed({}), bought])
+    const entries = menuListEntries(
+      WEEK,
+      items('Pão', 'Ovos', 'Alho'),
+      [listed({}), bought],
+      'compras',
+    )
     expect(ids(entries)).toEqual([`cardapio-${WEEK}-ovos`, `cardapio-${WEEK}-alho`])
     expect(entries.map(({ current }) => current)).toEqual([bought, null])
   })
 
   it('nomes diferentes nunca ocupam o mesmo lugar', () => {
     const long = 'a'.repeat(60)
-    const entries = menuListEntries(WEEK, items(`${long}1`, `${long}2`, '米', '塩'), [])
+    const entries = menuListEntries(WEEK, items(`${long}1`, `${long}2`, '米', '塩'), [], 'compras')
     expect(new Set(ids(entries)).size).toBe(4)
     expect(ids(entries).every((id) => /^[A-Za-z0-9_-]{1,80}$/.test(id))).toBe(true)
     const other = listed({ id: `cardapio-${WEEK}-sal-grosso`, name: 'Sal/grosso' })
-    expect(ids(menuListEntries(WEEK, items('Sal grosso'), [other]))).toEqual([
+    expect(ids(menuListEntries(WEEK, items('Sal grosso'), [other], 'compras'))).toEqual([
       `cardapio-${WEEK}-sal-grosso-2`,
+    ])
+  })
+
+  it('cada lista decide o que já tem, sem tirar o item da outra (LIFE-120)', () => {
+    const market = listed({ id: `cardapio-${WEEK}-ovos`, name: 'Ovos', listId: 'feira' })
+    expect(menuListRows(items('Ovos'), [market], [], 'feira')[0]!.onList).toBe(true)
+    expect(menuListRows(items('Ovos'), [market], [], 'compras')[0]!.onList).toBe(false)
+    expect(menuListEntries(WEEK, items('Ovos'), [market], 'compras')).toMatchObject([
+      { id: `cardapio-${WEEK}-ovos-2`, current: null },
+    ])
+    const gone = { ...market, state: 'removed' as const }
+    expect(menuListEntries(WEEK, items('Ovos'), [gone], 'compras')).toMatchObject([
+      { id: gone.id, current: gone },
     ])
   })
 

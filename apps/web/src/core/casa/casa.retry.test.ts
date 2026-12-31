@@ -35,6 +35,13 @@ describe('isSamePurchase', () => {
     expect(isSamePurchase(input, saved)).toBe(true)
   })
 
+  it('ignora a lista concluída, que não volta na compra (LIFE-121)', () => {
+    const fromList = { ...input, listId: 'compras', shoppingItemIds: ['i1'] }
+    const stored = { ...saved, listItems: [{ name: 'Arroz', qty: '2 kg' }] }
+    expect(isSamePurchase(fromList, stored)).toBe(true)
+    expect(isSamePurchase({ ...fromList, description: 'Farmácia' }, stored)).toBe(false)
+  })
+
   it('percebe mudança em texto, item ou divisão', () => {
     expect(isSamePurchase({ ...input, description: 'Farmácia' }, saved)).toBe(false)
     expect(

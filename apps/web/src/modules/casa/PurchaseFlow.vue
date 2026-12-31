@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
 import {
   CASA_CATEGORIES,
   CASA_MAX_ITEMS,
@@ -10,12 +10,13 @@ import {
   purchaseTotalCents,
   type CasaCategory,
   type CasaPurchase,
+  type CasaShoppingItem,
   type SavePurchaseInput,
   type UserPreferences,
 } from '@lifeos/contracts'
 import { useCasaStore } from '@/core/casa/casa.store'
-import { CasaApiError } from '@/core/casa/casa.repo'
-import { centsToAmountText } from '@/core/finance/finance.logic'
+import { CasaApiError, shoppingPending } from '@/core/casa/casa.repo'
+import { centsToAmountText, parseAmountToCents } from '@/core/finance/finance.logic'
 import { makeThumbnail } from '@/core/attachments/attachment-image'
 import {
   RECEIPT_MAX_SIDE,
@@ -40,6 +41,7 @@ import {
   type SimpleMethod,
 } from '@/core/casa/casa.form'
 import { CATEGORY_LABEL } from '@/core/casa/casa.report'
+import { itemsOfList, itemsText, sameItems, type ShoppingListView } from '@/core/casa/casa.shopping'
 import { isOnline } from '@/core/offline/network'
 import { useSheet } from '@/core/ui/useSheet'
 import { todayIn } from '@/core/work/work.logic'
@@ -65,8 +67,15 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ saved: [purchase: CasaPurchase, edited: boolean] }>()
 
-const STEPS = ['Itens', 'Quem pagou', 'Divisão', 'Revisão'] as const
-const LAST = STEPS.length - 1
+const STEPS = computed(() => [
+  review.value ? 'Conferência' : 'Itens',
+  'Quem pagou',
+  'Divisão',
+  'Revisão',
+])
+const LAST = 3
+const OFFLINE_LIST =
+  'Sem internet: não dá para concluir a compra agora. O que você marcou na lista continua guardado.'
 const EXTRA_LABEL = {
   discount: 'Desconto geral',
   delivery: 'Taxa de entrega',
@@ -139,8 +148,43 @@ let knownPeople = new Set<string>()
 let purchaseId: string = crypto.randomUUID()
 const purchaseBusy = ref(false)
 
+/**
+ * Lista de compras que está sendo concluída (LIFE-121), com os itens como foram conferidos; nula nas
+ * outras compras. O total da nota é o preço do único item da compra.
+ */
+const review = shallowRef<{ list: ShoppingListView; items: CasaShoppingItem[] } | null>(null)
+const isBought = ({ state }: CasaShoppingItem) => state === 'bought'
+const listBought = computed(() => review.value?.items.filter(isBought) ?? [])
+const listMissing = computed(() => review.value?.items.filter((item) => !isBought(item)) ?? [])
+/** Itens do primeiro envio: se a resposta se perder, eles já saíram da lista, e o pedido tem de ser igual. */
+let sentItemIds: string[] | null = null
+
+function reviewList(list: ShoppingListView): void {
+  review.value = { list, items: itemsOfList(casa.shopping, list.id) }
+  sentItemIds = null
+}
+
+/** O que impede enviar a lista conferida, ou nulo. Se ela mudou, mostra a atual para nova conferência. */
+async function listProblem(): Promise<string | null> {
+  if (!review.value) return null
+  if (!isOnline.value) return OFFLINE_LIST
+  if (sentItemIds) return null
+  const { list, items } = review.value
+  const current = itemsOfList(casa.shopping, list.id)
+  if (!sameItems(items, current)) {
+    reviewList(list)
+    await goTo(0)
+    return 'A lista mudou depois da conferência. Nada foi gravado. Confira de novo.'
+  }
+  if (shoppingPending(current))
+    return 'A lista ainda está sendo enviada para a conta. Tente de novo em alguns segundos.'
+  return null
+}
+
 function resetPurchase(): void {
   editing.value = null
+  review.value = null
+  sentItemIds = null
   purchaseId = crypto.randomUUID()
   purchase.description = ''
   purchase.category = ''
@@ -335,6 +379,12 @@ function buildPurchaseInput(): SavePurchaseInput | string {
     ...(purchase.groupId ? { groupId: purchase.groupId } : {}),
     ...division,
     ...(editing.value ? { baseVersion: editing.value.version ?? 0 } : {}),
+    ...(review.value
+      ? {
+          listId: review.value.list.id,
+          shoppingItemIds: sentItemIds ?? listBought.value.map(({ id }) => id),
+        }
+      : {}),
   }
 }
 
@@ -404,12 +454,20 @@ const { open, dismiss } = useSheet(() => JSON.stringify(purchase) !== opened, {
 })
 let opener: Element | null = null
 
-/** Abre em branco ou com uma compra antiga. Falso se a pessoa preferiu ficar na que está aberta. */
-async function start(entry: CasaPurchase | null = null): Promise<boolean> {
+/** Abre em branco, com uma compra antiga ou para concluir uma lista. Falso se a pessoa preferiu ficar na que está aberta. */
+async function start(
+  entry: CasaPurchase | null = null,
+  list: ShoppingListView | null = null,
+): Promise<boolean> {
   if (open.value && !(await dismiss())) return false
   opener = document.activeElement
   resetPurchase()
   if (entry) fillFrom(entry)
+  if (list) {
+    reviewList(list)
+    purchase.description = list.name
+    purchase.items = [{ ...emptyRow(), name: list.name }]
+  }
   opened = JSON.stringify(purchase)
   message.value = ''
   formError.value = ''
@@ -420,7 +478,7 @@ async function start(entry: CasaPurchase | null = null): Promise<boolean> {
   open.value = true
   await nextTick()
   window.scrollTo({ top: 0 })
-  document.getElementById(entry ? 'casa-etapa' : 'casa-compra-descricao')?.focus()
+  document.getElementById(entry || list ? 'casa-etapa' : 'casa-compra-descricao')?.focus()
   return true
 }
 
@@ -449,6 +507,11 @@ function problemIn(index: number): string | null {
   if (index === 0) {
     if (!purchase.description.trim()) return 'Informe uma descrição para a compra.'
     if (!purchase.date) return 'Informe a data da compra.'
+    if (review.value) {
+      if (!listBought.value.length)
+        return 'Nenhum item está marcado como comprado. Cancele e marque na lista o que foi comprado.'
+      if (!parseAmountToCents(purchase.items[0]!.price)) return 'Informe o total da nota.'
+    }
   }
   const read = readItems(purchase.items)
   if (typeof read === 'string') return read
@@ -504,10 +567,12 @@ const paidText = computed(() => {
 })
 
 const itemNames = computed(() =>
-  purchase.items
-    .map((row) => row.name.trim())
-    .filter(Boolean)
-    .join(', '),
+  review.value
+    ? itemsText(listBought.value)
+    : purchase.items
+        .map((row) => row.name.trim())
+        .filter(Boolean)
+        .join(', '),
 )
 
 async function submitPurchase(): Promise<void> {
@@ -516,14 +581,25 @@ async function submitPurchase(): Promise<void> {
   purchaseBusy.value = true
   try {
     if (!(await goTo(LAST))) return
+    const blocked = await listProblem()
+    if (blocked) {
+      formError.value = blocked
+      return
+    }
     const input = buildPurchaseInput()
     if (typeof input === 'string') {
       formError.value = input
       return
     }
+    sentItemIds = input.shoppingItemIds ?? null
     const saved = await casa.savePurchase(input)
     if (!isSamePurchase(input, saved)) {
       // A tentativa anterior tinha sido gravada e o formulário mudou depois dela.
+      if (review.value) {
+        // Os itens já saíram da lista: registrar de novo não faz sentido.
+        formError.value = `A compra "${saved.description}" já foi registrada na tentativa anterior, sem as mudanças feitas depois. Cancele e corrija em Compras.`
+        return
+      }
       purchaseId = crypto.randomUUID()
       formError.value = `A compra "${saved.description}" já foi registrada na tentativa anterior, sem as mudanças feitas depois. Confira em Compras. Se esta for outra compra, registre de novo.`
       return
@@ -531,6 +607,10 @@ async function submitPurchase(): Promise<void> {
     open.value = false
     emit('saved', saved, editing.value !== null)
   } catch (error) {
+    if (review.value && error instanceof CasaApiError && error.code === 'casa.list_changed') {
+      reviewList(review.value.list)
+      await goTo(0)
+    }
     formError.value =
       error instanceof CasaApiError ? error.message : 'Não foi possível registrar agora.'
   } finally {
@@ -549,11 +629,20 @@ defineExpose({ start, open, editing })
 <template>
   <section v-if="open" aria-labelledby="casa-compra" :class="sectionClass" class="space-y-5">
     <h2 id="casa-compra" :class="sectionTitleClass">
-      {{ editing ? `Editar compra: ${editing.description}` : 'Nova compra' }}
+      {{
+        editing
+          ? `Editar compra: ${editing.description}`
+          : review
+            ? `Concluir compra: ${review.list.name}`
+            : 'Nova compra'
+      }}
     </h2>
     <p v-if="!isOnline" role="status" class="rounded-lg bg-muted p-3 text-sm">
-      Sem internet: dá para preencher, mas a compra só é salva quando a conexão voltar. Fique nesta
-      tela até lá.
+      <template v-if="review">{{ OFFLINE_LIST }}</template>
+      <template v-else>
+        Sem internet: dá para preencher, mas a compra só é salva quando a conexão voltar. Fique
+        nesta tela até lá.
+      </template>
     </p>
     <p v-if="editing && stockedIds.has(editing.id)" class="text-sm text-muted-foreground">
       Esta compra já entrou no estoque. As quantidades de lá não mudam com a edição.
@@ -587,6 +676,39 @@ defineExpose({ start, open, editing })
 
       <!-- Escondida, e não retirada: o arquivo do recibo continua escolhido ao voltar. -->
       <div v-show="step === 0" class="space-y-5">
+        <template v-if="review">
+          <section
+            v-for="{ id, title, items } in [
+              { id: 'casa-conferencia-sim', title: 'Comprado', items: listBought },
+              { id: 'casa-conferencia-nao', title: 'Não comprado', items: listMissing },
+            ]"
+            :key="id"
+            :aria-labelledby="id"
+            class="space-y-1"
+          >
+            <h4 :id="id" class="text-sm font-medium">{{ title }} ({{ items.length }})</h4>
+            <ul v-if="items.length" class="list-disc pl-5 text-sm">
+              <li v-for="item in items" :key="item.id" class="wrap-anywhere">
+                {{ itemsText([item]) }}
+              </li>
+            </ul>
+            <p v-else class="text-sm text-muted-foreground">Nenhum item.</p>
+          </section>
+          <p class="text-sm text-muted-foreground">
+            Os comprados saem da lista ao registrar. Os outros continuam nela.
+          </p>
+          <div class="space-y-1">
+            <label for="casa-lista-total" class="text-sm font-medium">Total da nota</label>
+            <input
+              id="casa-lista-total"
+              v-model="purchase.items[0]!.price"
+              inputmode="decimal"
+              autocomplete="off"
+              :class="fieldClass"
+              class="w-44"
+            />
+          </div>
+        </template>
         <div class="flex flex-wrap items-end gap-3">
           <div class="space-y-1">
             <label for="casa-compra-descricao" class="text-sm font-medium">Descrição</label>
@@ -637,7 +759,7 @@ defineExpose({ start, open, editing })
           </div>
         </div>
 
-        <fieldset v-if="!editing" class="space-y-2">
+        <fieldset v-if="!editing && !review" class="space-y-2">
           <legend class="text-sm font-medium">Foto do recibo (opcional)</legend>
           <p class="text-xs text-muted-foreground">
             A foto é enviada só para leitura e não fica guardada no LifeOS. Os itens lidos entram
@@ -676,7 +798,7 @@ defineExpose({ start, open, editing })
           </ul>
         </fieldset>
 
-        <fieldset class="space-y-2">
+        <fieldset v-if="!review" class="space-y-2">
           <legend class="text-sm font-medium">Itens</legend>
           <div
             v-for="(row, index) in purchase.items"
@@ -763,7 +885,7 @@ defineExpose({ start, open, editing })
           </p>
         </fieldset>
 
-        <fieldset class="space-y-2">
+        <fieldset v-if="!review" class="space-y-2">
           <legend class="text-sm font-medium">Taxas e desconto da compra (opcional)</legend>
           <div class="flex flex-wrap gap-3">
             <div v-for="(label, key) in EXTRA_LABEL" :key="key" class="space-y-1">
@@ -865,7 +987,7 @@ defineExpose({ start, open, editing })
               <option v-for="(label, key) in METHOD_LABEL" :key="key" :value="key">
                 {{ label }}
               </option>
-              <option value="items">Item por item</option>
+              <option v-if="!review" value="items">Item por item</option>
             </select>
           </div>
           <CasaSplitFields

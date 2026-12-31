@@ -1523,3 +1523,27 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Decisão:** as chaves são declaradas por `secret()`, em `functions/src/infrastructure/integrations.ts`, que devolve o mesmo formato sem registrar. Completa a ADR-046: cada função continua recebendo só as chaves que lista em `secrets`.
 - **Efeito:** o Firebase confere só as chaves das funções escolhidas. Publicar todas de uma vez ainda exige todas as chaves. O terminal deixa de pedir o valor que falta: ele recusa e mostra o nome da chave.
 - **Limite:** um teste impede a volta do registro global, mas não cobre uma mudança futura no Firebase CLI. Conferido com a versão 15.38.0.
+
+## ADR-152 — Listas de compras: sempre pela fila, e vale a última marcação
+
+- **Várias listas sem migração (LIFE-120):** as listas ficam em `casaShoppingLists`, e o item ganha `listId` opcional. Item sem `listId` é da lista fixa "Compras", que aparece mesmo sem documento, aceita outro nome e não pode ser removida. Nenhum dado de produção muda.
+- **Sempre pela fila:** com ou sem internet, cada mudança entra na fila do ADR-113 e aparece na hora. Gravar direto e usar a fila só sem rede deixaria duas marcações rápidas do mesmo item correrem em paralelo, e a mais antiga poderia vencer.
+- **Sem piscar:** entre a conta aceitar a mudança e a leitura ao vivo trazê-la, a fila mantém a mudança por cima até a leitura alcançar a versão gravada.
+- **Vale a última marcação** (`lastWins`): se a versão da conta mudou, a alteração é reaplicada sobre a atual, sem pedir decisão. Exceção: se outra pessoa removeu o item, a marcação é descartada. Tarefas, notas e os outros tipos continuam com conflito.
+- **Recusa:** o item sai da lista, um aviso diz qual foi, e a faixa do topo guarda a alteração para tentar de novo ou descartar.
+- **Faixa discreta:** com internet, o envio da lista só aparece na faixa se passar de 3 segundos.
+- **Regras:** `casaShopping` aceita `listId` e não deixa retirá-lo, porque uma aba antiga do app moveria o item para "Compras". As regras precisam ser publicadas antes do site: as antigas recusam itens com `listId` e as listas novas.
+- **Cardápio:** os ingredientes vão para a lista escolhida, num lote só, e isso ainda exige internet. "Já está na lista" vale por lista.
+- **Limites:** a ordem é a de chegada à conta, não a do toque: uma marcação feita sem internet e enviada depois vence uma mais nova. O limite de 20 listas é só da tela. Os itens removidos continuam guardados e são baixados.
+
+## ADR-153 — Concluir a lista de compras registra a compra pelo total
+
+- **O que faz (LIFE-121):** Concluir compra abre o fluxo de Nova compra (ADR-138) com a etapa Itens trocada por Conferência: comprados, não comprados e Total da nota. As contas de divisão continuam num lugar só. O total é o preço do único item da compra, que leva o nome da lista.
+- **Uma gravação só:** o pedido leva `listId` e `shoppingItemIds`. Na mesma transação, o servidor confere se os itens são da lista e estão comprados, grava a compra e passa os itens a `removed`. Se algum mudou, responde `casa.list_changed` e nada é gravado.
+- **Mudança na lista:** antes de enviar, a tela compara a lista inteira com a que foi conferida. O servidor só confere os itens enviados: um item marcado no último instante continua na lista para a próxima compra.
+- **Nova tentativa:** os itens ficam fixos no primeiro envio. Se a resposta se perder, eles já saíram da lista, e o pedido repetido precisa ser igual. O servidor procura a compra pelo id antes de conferir os itens.
+- **Nomes na compra, e não só os ids** (`listItems`): o cardápio reaproveita ids de itens antigos, o que mudaria o histórico. O servidor escreve os nomes, e a edição da compra os mantém.
+- **Fora do estoque:** Pôr no estoque não aparece nessas compras, porque criaria um produto com o nome da lista.
+- **Limites:** até 200 itens por vez; excluir a compra não devolve os itens à lista; concluir exige internet.
+- **Publicação:** as regras não mudam. A função `saveCasaPurchase` vai antes do site: a antiga ignoraria os campos novos, e os itens não sairiam da lista.
+- **Sem resposta do servidor:** as chamadas de função mostravam "internal [0]" quando a conexão caía no meio. Agora, em todo o app, a mensagem diz que não houve resposta e pede para conferir a internet.

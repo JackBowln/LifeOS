@@ -360,6 +360,13 @@ describe('contratos de gravação', () => {
 
   it('quantidade aceita até três casas, e pagador não se repete', () => {
     const parse = (over: object) => SavePurchaseInputSchema.safeParse({ ...base, ...over }).success
+    // Lista concluída (LIFE-121): lista e itens juntos, sem repetir, e nunca numa edição.
+    const list = { listId: 'compras', shoppingItemIds: ['i1', 'i2'] }
+    expect(parse(list)).toBe(true)
+    expect(parse({ listId: 'compras' })).toBe(false)
+    expect(parse({ shoppingItemIds: ['i1'] })).toBe(false)
+    expect(parse({ ...list, shoppingItemIds: ['i1', 'i1'] })).toBe(false)
+    expect(parse({ ...list, baseVersion: 0 })).toBe(false)
     const withQty = (qty: number) => parse({ items: [{ ...base.items[0]!, qty }] })
     expect([0.001, 0.35, 1.005, 2.675, 999].map(withQty)).toEqual(Array(5).fill(true))
     expect([0, -1, 0.0005, 1.2345, 1000].map(withQty)).toEqual(Array(5).fill(false))

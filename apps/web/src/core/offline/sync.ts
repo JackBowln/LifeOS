@@ -8,6 +8,8 @@ import {
 import { getFirebase } from '@/core/firebase/firebase'
 import { noteHistoryEntry } from '@/core/notes/note-history'
 import { HISTORY_FIELDS, historyEntryOf, type WorkCollection } from '@/core/work/work.repo'
+import { useToastStore } from '@/core/ui/toast.store'
+import { describeWrite } from './describe'
 import { ConflictError } from './errors'
 import { isOnline } from './network'
 import { outbox, sendOrder, type PendingWrite } from './outbox'
@@ -29,11 +31,12 @@ function historyOf(write: PendingWrite, stored: Fields): Fields | null {
     : null
 }
 
-/** Devolve a versão que ficou na conta. */
-async function send(write: PendingWrite): Promise<number> {
+/** Devolve a versão que ficou na conta, ou "discarded" quando a alteração já não faz sentido. */
+async function send(write: PendingWrite): Promise<number | 'discarded'> {
   const ref = refOf(write)
   // As regras só aceitam registro novo ativo: o que foi criado e apagado sem conexão vai em dois passos.
-  const bornDeleted = write.kind === 'create' && write.changes.state !== 'active'
+  // As listas de compras não têm lixeira: o item nasce no estado em que estiver.
+  const bornDeleted = write.kind === 'create' && !write.lastWins && write.changes.state !== 'active'
   const version = await runTransaction(getFirebase().db, async (transaction) => {
     const stored = (await transaction.get(ref)).data()
     if (!stored) {
@@ -54,6 +57,21 @@ async function send(write: PendingWrite): Promise<number> {
     // Um envio anterior chegou, mas a resposta se perdeu. Ou outra aba enviou primeiro.
     if (stored.updatedAt === write.at && stored.updatedBy === write.uid)
       return stored.version as number
+    if (write.lastWins) {
+      const version = stored.version as number
+      // Alguém removeu enquanto isso: marcar não traz o item de volta.
+      if (version !== write.base && stored.state === 'removed') return 'discarded'
+      transaction.update(ref, {
+        ...write.changes,
+        // Dois aparelhos podem criar o mesmo registro, como o nome da lista fixa.
+        createdBy: stored.createdBy,
+        createdAt: stored.createdAt,
+        version: version + 1,
+        updatedBy: write.uid,
+        updatedAt: write.at,
+      })
+      return version + 1
+    }
     if (stored.version !== write.base) throw new ConflictError()
     const kept = historyOf(write, stored)
     if (kept) transaction.set(doc(ref, 'history', String(write.base)), kept)
@@ -87,13 +105,20 @@ export async function flushOutbox(): Promise<void> {
         .sort(sendOrder)[0]
       if (!next || !isOnline.value) return
       try {
-        outbox.settle(next, await send(next))
+        const result = await send(next)
+        if (result === 'discarded') outbox.remove(next)
+        else outbox.settle(next, result)
       } catch (cause) {
         const status =
           cause instanceof ConflictError ? 'conflict' : isRefusal(cause) ? 'refused' : null
         if (!status) return
         const current = outbox.find(next.path, next.id)
         if (current) outbox.save({ ...current, status })
+        // Some da tela na hora: a pessoa precisa saber qual foi. A faixa no topo guarda a decisão.
+        if (current?.lastWins) {
+          const { kind, name } = describeWrite(current, outbox.lastSeen(current.path, current.id))
+          useToastStore().show({ text: `${kind}: ${name} não foi gravado.`, failed: true })
+        }
       }
     }
   } finally {

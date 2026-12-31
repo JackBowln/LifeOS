@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { CASA_WEEKDAYS, menuDates, type CasaMenu } from '@lifeos/contracts'
+import { CASA_DEFAULT_LIST_ID, CASA_WEEKDAYS, menuDates, type CasaMenu } from '@lifeos/contracts'
 import { CasaApiError } from '@/core/casa/casa.repo'
 import { useCasaStore } from '@/core/casa/casa.store'
 import {
@@ -108,7 +108,15 @@ async function save(): Promise<void> {
 
 const review = ref<MenuItem[] | null>(null)
 const chosen = ref<string[]>([])
-const rows = computed(() => menuListRows(review.value ?? [], casa.shopping, casa.products ?? []))
+const targetList = ref(CASA_DEFAULT_LIST_ID)
+const rows = computed(() =>
+  menuListRows(review.value ?? [], casa.shopping, casa.products ?? [], targetList.value),
+)
+const chooseMissing = () => {
+  chosen.value = rows.value.filter((row) => !row.onList).map((row) => row.name)
+}
+// O que já está em uma lista pode faltar na outra.
+watch(targetList, chooseMissing)
 
 async function openReview(): Promise<void> {
   message.value = ''
@@ -119,7 +127,9 @@ async function openReview(): Promise<void> {
     return
   }
   review.value = items
-  chosen.value = rows.value.filter((row) => !row.onList).map((row) => row.name)
+  // A lista escolhida antes pode ter sido removida.
+  if (!casa.lists.some(({ id }) => id === targetList.value)) targetList.value = CASA_DEFAULT_LIST_ID
+  chooseMissing()
   await nextTick(() => document.getElementById('casa-cardapio-revisao')?.focus())
 }
 
@@ -135,7 +145,7 @@ async function addToList(): Promise<void> {
   }
   busy.value = true
   try {
-    const count = await casa.addMenuItems(week.value, items, props.uid)
+    const count = await casa.addMenuItems(week.value, items, targetList.value, props.uid)
     review.value = null
     message.value =
       count === 1
@@ -362,6 +372,20 @@ const dishCount = (menu: CasaMenu): string => {
       </h2>
       <p class="text-sm text-muted-foreground">Nada entra na lista até você confirmar.</p>
       <form class="space-y-3" @submit.prevent="addToList">
+        <div v-if="casa.lists.length > 1" class="space-y-1">
+          <label for="casa-cardapio-lista" class="text-sm font-medium">Lista</label>
+          <select
+            id="casa-cardapio-lista"
+            v-model="targetList"
+            :class="fieldClass"
+            class="max-w-xs"
+            :disabled="busy"
+          >
+            <option v-for="list in casa.lists" :key="list.id" :value="list.id">
+              {{ list.name }}
+            </option>
+          </select>
+        </div>
         <ul :class="ruledListClass">
           <li v-for="row in rows" :key="row.name">
             <label class="flex min-h-11 flex-wrap items-center gap-x-2 py-2 text-sm">

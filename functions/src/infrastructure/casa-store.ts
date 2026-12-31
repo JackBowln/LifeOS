@@ -1,5 +1,10 @@
 import type { Firestore } from 'firebase-admin/firestore'
-import { CasaGroupSchema, CasaPurchaseSchema, WorkspaceRoleSchema } from '@lifeos/contracts'
+import {
+  CasaGroupSchema,
+  CasaPurchaseSchema,
+  CasaShoppingItemSchema,
+  WorkspaceRoleSchema,
+} from '@lifeos/contracts'
 import type { CasaStore } from '../application/casa.service'
 
 export function createCasaStore(db: Firestore): CasaStore {
@@ -38,6 +43,24 @@ export function createCasaStore(db: Firestore): CasaStore {
         if (snap.exists) return { record: snap.data() as typeof record, created: false }
         tx.set(ref, record)
         return { record, created: true }
+      })
+    },
+
+    async createPurchaseFromList(record, itemIds, close) {
+      const space = db.doc(`workspaces/${record.workspaceId}`)
+      const ref = space.collection('casaPurchases').doc(record.id)
+      const itemRefs = itemIds.map((id) => space.collection('casaShopping').doc(id))
+      return db.runTransaction(async (tx) => {
+        const [snap, ...found] = await tx.getAll(ref, ...itemRefs)
+        // Antes de conferir os itens: no reenvio de um pedido já gravado, eles já saíram da lista.
+        if (snap!.exists) return snap!.data() as typeof record
+        const items = close(
+          found.map((item) => CasaShoppingItemSchema.safeParse(item.data()).data ?? null),
+        )
+        const purchase = { ...record, listItems: items.map(({ name, qty }) => ({ name, qty })) }
+        tx.set(ref, purchase)
+        items.forEach((item, index) => tx.set(itemRefs[index]!, item))
+        return purchase
       })
     },
 

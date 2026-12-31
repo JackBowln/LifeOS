@@ -24,6 +24,7 @@ import {
   CasaPurchaseSchema,
   CasaSettlementSchema,
   CasaShoppingItemSchema,
+  CasaShoppingListSchema,
   CasaStockEntrySchema,
   type CasaAgreement,
   type CasaBudget,
@@ -35,6 +36,7 @@ import {
   type CasaPurchase,
   type CasaSettlement,
   type CasaShoppingItem,
+  type CasaShoppingList,
   type CasaStockEntry,
   type DeletePurchaseInput,
   type ReadReceiptInput,
@@ -47,6 +49,8 @@ import { getFirebase } from '@/core/firebase/firebase'
 import { functionMessage } from '@/core/firebase/function-error'
 import { OFFLINE_MESSAGE } from '@/core/offline/errors'
 import { assertOnline, isOnline } from '@/core/offline/network'
+import { outbox } from '@/core/offline/outbox'
+import { creationOf, subscribeWithOutbox } from '@/core/work/work.repo'
 
 /** Coleções do módulo Casa dentro do espaço. Nomes espelham firestore.rules. */
 export const CASA_COLLECTIONS = {
@@ -56,6 +60,7 @@ export const CASA_COLLECTIONS = {
   products: 'casaProducts',
   stockEntries: 'casaStockEntries',
   shopping: 'casaShopping',
+  shoppingLists: 'casaShoppingLists',
   menus: 'casaMenus',
   menuSends: 'casaMenuSends',
   agreements: 'casaAgreements',
@@ -65,7 +70,11 @@ export const CASA_COLLECTIONS = {
 } as const
 
 export class CasaApiError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** Código do domínio, quando o servidor recusou o pedido. */
+    readonly code?: string,
+  ) {
     super(message)
     this.name = 'CasaApiError'
   }
@@ -108,6 +117,7 @@ export const casaSchemas = {
   products: CasaProductSchema,
   stockEntries: CasaStockEntrySchema,
   shopping: CasaShoppingItemSchema,
+  shoppingLists: CasaShoppingListSchema,
   menus: CasaMenuSchema,
   menuSends: CasaMenuSendSchema,
   agreements: CasaAgreementSchema,
@@ -116,12 +126,11 @@ export const casaSchemas = {
   settlements: CasaSettlementSchema,
 }
 
-/** Grava pessoa, grupo, item da lista, cardápio, acordo ou orçamento (escrita direta, com versão otimista nas regras). */
+/** Grava pessoa, grupo, cardápio, acordo ou orçamento (escrita direta, com versão otimista nas regras). */
 export async function writeCasaRecord(
   workspaceId: string,
-  name: (typeof CASA_COLLECTIONS)[
-    'people' | 'groups' | 'shopping' | 'menus' | 'agreements' | 'budgets'],
-  record: CasaPerson | CasaGroup | CasaShoppingItem | CasaMenu | CasaAgreement | CasaBudget,
+  name: (typeof CASA_COLLECTIONS)['people' | 'groups' | 'menus' | 'agreements' | 'budgets'],
+  record: CasaPerson | CasaGroup | CasaMenu | CasaAgreement | CasaBudget,
 ): Promise<void> {
   assertOnline()
   const { db } = getFirebase()
@@ -143,7 +152,61 @@ export async function writeCasaProducts(
   await batch.commit()
 }
 
-/** Grava itens da lista num lote só: ou entram todos, ou nenhum. */
+type ShoppingCollection = (typeof CASA_COLLECTIONS)['shopping' | 'shoppingLists']
+
+/** Assina itens ou listas de compras, com o que ainda espera envio por cima. */
+export function subscribeShopping<S extends z.ZodType>(
+  workspaceId: string,
+  name: ShoppingCollection,
+  schema: S,
+  handlers: Parameters<typeof subscribeWithOutbox<S>>[3],
+): () => void {
+  const path = `workspaces/${workspaceId}/${name}`
+  return subscribeWithOutbox(collection(getFirebase().db, path), path, schema, handlers)
+}
+
+/**
+ * Itens e listas de compras sempre passam pela fila (ADR-152), com ou sem internet: aparecem na hora,
+ * e as mudanças seguidas do mesmo item chegam em ordem.
+ */
+export function createShopping(
+  name: ShoppingCollection,
+  record: CasaShoppingItem | CasaShoppingList,
+): void {
+  const path = `workspaces/${record.workspaceId}/${name}`
+  outbox.put({ ...creationOf(path, record.id, record), lastWins: true })
+}
+
+export function changeShopping(
+  name: ShoppingCollection,
+  record: CasaShoppingItem | CasaShoppingList,
+  changes: { state?: string; name?: string },
+  uid: string,
+): void {
+  outbox.put({
+    path: `workspaces/${record.workspaceId}/${name}`,
+    id: record.id,
+    uid,
+    kind: 'update',
+    base: record.version,
+    changes,
+    removed: [],
+    at: new Date().toISOString(),
+    history: 'never',
+    lastWins: true,
+  })
+}
+
+/** Algum destes itens ainda tem mudança a caminho da conta? */
+export function shoppingPending(items: readonly CasaShoppingItem[]): boolean {
+  return items.some(
+    ({ workspaceId, id }) =>
+      outbox.find(`workspaces/${workspaceId}/${CASA_COLLECTIONS.shopping}`, id)?.status ===
+      'pending',
+  )
+}
+
+/** Grava itens do cardápio na lista num lote só: ou entram todos, ou nenhum. */
 export async function writeCasaShopping(
   workspaceId: string,
   items: CasaShoppingItem[],
@@ -166,7 +229,10 @@ async function callCasa<I, O>(name: string, input: I): Promise<O> {
     return result.data
   } catch (error) {
     if (error instanceof FirebaseError && error.message)
-      throw new CasaApiError(functionMessage(error))
+      throw new CasaApiError(
+        functionMessage(error),
+        (error as { details?: { code?: string } }).details?.code,
+      )
     throw new CasaApiError('Não foi possível gravar agora. Tente novamente.')
   }
 }

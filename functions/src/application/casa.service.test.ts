@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { CasaPurchase, WorkspaceRole } from '@lifeos/contracts'
+import type { CasaPurchase, CasaShoppingItem, WorkspaceRole } from '@lifeos/contracts'
 import type { SavePurchaseInput, SaveSettlementInput } from '@lifeos/contracts'
 import { DomainError } from '../domain/errors'
 import { createCasaService, type CasaStore } from './casa.service'
@@ -12,6 +12,7 @@ function fakeStore(options: { roles?: Record<string, WorkspaceRole>; active?: st
   const written: Record<string, Record<string, unknown>> = {
     casaPurchases: {},
     casaSettlements: {},
+    casaShopping: {},
   }
   let attempts = 0
   const store: CasaStore = {
@@ -34,6 +35,17 @@ function fakeStore(options: { roles?: Record<string, WorkspaceRole>; active?: st
       table[record.id] = record
       return { record, created: true }
     },
+    async createPurchaseFromList(record, itemIds, close) {
+      const table = written.casaPurchases!
+      if (table[record.id]) return table[record.id] as CasaPurchase
+      const items = close(
+        itemIds.map((id) => (written.casaShopping![id] as CasaShoppingItem | undefined) ?? null),
+      )
+      const saved = { ...record, listItems: items.map(({ name, qty }) => ({ name, qty })) }
+      table[record.id] = saved
+      for (const item of items) written.casaShopping![item.id] = item
+      return saved
+    },
     async updatePurchase(_ws, id, change) {
       const table = written.casaPurchases!
       const next = change((table[id] as CasaPurchase | undefined) ?? null)
@@ -55,6 +67,88 @@ const purchase = (over: Partial<SavePurchaseInput> = {}): SavePurchaseInput => (
   participantIds: ['ana', 'bruno', 'carla'],
   split: { method: 'equal' },
   ...over,
+})
+
+describe('casa.service — concluir lista (LIFE-121)', () => {
+  const item = (id: string, over: Partial<CasaShoppingItem> = {}): CasaShoppingItem => ({
+    id,
+    workspaceId: 'ws1',
+    name: id,
+    qty: '2 kg',
+    state: 'bought',
+    schemaVersion: 1,
+    createdBy: 'alice',
+    updatedBy: 'alice',
+    createdAt: NOW.toISOString(),
+    updatedAt: NOW.toISOString(),
+    version: 3,
+    ...over,
+  })
+  const setup = (...items: CasaShoppingItem[]) => {
+    const fake = fakeStore()
+    for (const entry of items) fake.written.casaShopping![entry.id] = entry
+    return { ...fake, service: createCasaService({ store: fake.store, now: () => NOW }) }
+  }
+  const fromList = (over: Partial<SavePurchaseInput> = {}) =>
+    purchase({ listId: 'compras', shoppingItemIds: ['arroz', 'leite'], ...over })
+
+  it('registra a compra com os nomes e tira da lista só os itens enviados', async () => {
+    const waiting = item('cafe', { state: 'to_buy' })
+    const { service, written } = setup(item('arroz'), item('leite', { qty: '' }), waiting)
+    const saved = await service.savePurchase(fromList(), 'bob')
+    expect(saved.totalCents).toBe(1000)
+    expect(saved.listItems).toEqual([
+      { name: 'arroz', qty: '2 kg' },
+      { name: 'leite', qty: '' },
+    ])
+    expect(saved).not.toHaveProperty('listId')
+    expect(saved).not.toHaveProperty('shoppingItemIds')
+    expect(written.casaShopping).toMatchObject({
+      arroz: { state: 'removed', version: 4, updatedBy: 'bob', createdBy: 'alice' },
+      leite: { state: 'removed', version: 4 },
+    })
+    expect(written.casaShopping!.cafe).toBe(waiting)
+  })
+
+  it.each([
+    ['desmarcado', item('leite', { state: 'to_buy' })],
+    ['já removido', item('leite', { state: 'removed' })],
+    ['de outra lista', item('leite', { listId: 'farmacia' })],
+    ['inexistente', item('outro')],
+  ])('com um item %s, nada é gravado', async (_caso, second) => {
+    const { service, written } = setup(item('arroz'), second)
+    const before = structuredClone(written)
+    await expect(service.savePurchase(fromList(), 'bob')).rejects.toMatchObject({
+      code: 'casa.list_changed',
+    })
+    expect(written).toEqual(before)
+  })
+
+  it('reenviar devolve a mesma compra, mesmo com os itens já fora da lista', async () => {
+    const { service, written } = setup(item('arroz'), item('leite'))
+    const first = await service.savePurchase(fromList(), 'bob')
+    expect(await service.savePurchase(fromList(), 'bob')).toEqual(first)
+    expect(Object.keys(written.casaPurchases!)).toHaveLength(1)
+    expect(written.casaShopping!.arroz).toMatchObject({ version: 4 })
+  })
+
+  it('editar a compra mantém os nomes da lista', async () => {
+    const { service } = setup(item('arroz'), item('leite'))
+    const { listItems } = await service.savePurchase(fromList(), 'bob')
+    const edited = await service.savePurchase(
+      purchase({ description: 'Feira', baseVersion: 0 }),
+      'bob',
+    )
+    expect(edited).toMatchObject({ description: 'Feira', version: 1, listItems })
+  })
+
+  it('leitor não conclui', async () => {
+    const { service, written } = setup(item('arroz'), item('leite'))
+    await expect(service.savePurchase(fromList(), 'carol')).rejects.toMatchObject({
+      code: 'space.forbidden',
+    })
+    expect(written.casaPurchases).toEqual({})
+  })
 })
 
 describe('casa.service — compras', () => {

@@ -110,6 +110,31 @@ describe('fila sem conexão (ADR-113)', () => {
     expect(() => box.put(edit({ title: 'A' }))).toThrow()
   })
 
+  it('o que a conta acabou de aceitar continua à vista até a leitura alcançar (LIFE-120)', () => {
+    const { box, only } = setup()
+    const path = 'workspaces/w/casaShopping'
+    const item = (state: string, version: number) => ({ id: 'i1', name: 'Pão', state, version })
+    const put = (write: Partial<NewWrite>) =>
+      box.put(edit({}, { path, id: 'i1', lastWins: true, history: 'never', ...write }))
+    const shown = (docs: Record<string, unknown>[]) =>
+      box.overlay(path, docs).map(({ state, version }) => [state, version])
+
+    put({ kind: 'create', base: 0, changes: item('to_buy', 0) })
+    box.settle(only(), 0)
+    expect(shown([])).toEqual([['to_buy', 0]])
+    // Marcar antes de a leitura chegar parte da versão aceita.
+    put({ base: 0, changes: { state: 'bought' } })
+    expect(shown([])).toEqual([['bought', 0]])
+    box.settle(only(), 1)
+    expect(shown([item('to_buy', 0)])).toEqual([['bought', 1]])
+    // Desmarcar logo em seguida não pode ser confundido com "nada mudou".
+    put({ base: 1, changes: { state: 'to_buy' } })
+    expect(only()).toMatchObject({ base: 1, changes: { state: 'to_buy' } })
+    box.settle(only(), 2)
+    expect(shown([item('to_buy', 2)])).toEqual([['to_buy', 2]])
+    expect(shown([item('removed', 3)])).toEqual([['removed', 3]])
+  })
+
   it('envia projetos antes das tarefas e criações antes de edições', () => {
     const write = (path: string, kind: 'create' | 'update', queuedAt: string) =>
       ({ path, kind, queuedAt }) as PendingWrite

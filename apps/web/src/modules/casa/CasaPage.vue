@@ -2,7 +2,7 @@
 import { computed, nextTick, onUnmounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Plus } from 'lucide-vue-next'
-import type { CasaPerson, CasaPurchase, CasaShoppingItem } from '@lifeos/contracts'
+import type { CasaPerson, CasaPurchase } from '@lifeos/contracts'
 import { useCasaStore } from '@/core/casa/casa.store'
 import { CasaApiError } from '@/core/casa/casa.repo'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
@@ -11,11 +11,11 @@ import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
 import { purchaseToItems } from '@/core/casa/casa.stock'
 import { settlementCents } from '@/core/casa/casa.form'
+import { itemsText, type ShoppingListView } from '@/core/casa/casa.shopping'
 import { CATEGORY_LABEL, budgetUsage } from '@/core/casa/casa.report'
 import { todayIn } from '@/core/work/work.logic'
 import { useConfirmStore } from '@/core/ui/confirm.store'
 import { useCreateLink } from '@/core/ui/useRecordLink'
-import { useToastStore } from '@/core/ui/toast.store'
 import { formatMoney } from '@/shared/lib/format'
 import CasaAgreements from './CasaAgreements.vue'
 import CasaGroups from './CasaGroups.vue'
@@ -25,6 +25,7 @@ import CasaShares from './CasaShares.vue'
 import CasaStock from './CasaStock.vue'
 import CasaStockReview from './CasaStockReview.vue'
 import PurchaseFlow from './PurchaseFlow.vue'
+import ShoppingLists from './ShoppingLists.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { buttonVariants } from '@/shared/ui/button.variants'
@@ -38,7 +39,6 @@ import {
 } from '@/shared/ui/section.variants'
 
 const casa = useCasaStore()
-const toast = useToastStore()
 const confirm = useConfirmStore()
 const spaces = useSpacesStore()
 const auth = useAuthStore()
@@ -91,7 +91,10 @@ async function selectTab(id: string): Promise<void> {
   stockPurchase.value = null
   const aba = id === 'mais' ? MORE_TABS[0].id : id
   tab.value = aba
-  await router.replace({ query: aba === 'resumo' ? {} : { aba } })
+  const { lista } = route.query
+  await router.replace({
+    query: { ...(aba === 'resumo' ? {} : { aba }), ...(lista ? { lista } : {}) },
+  })
 }
 
 // Ligação ao espaço ativo: trocar de espaço reabre as assinaturas; sair encerra tudo.
@@ -190,66 +193,15 @@ async function changeLink(person: CasaPerson, action: 'link' | 'unlink'): Promis
   }
 }
 
-// ---------- Lista de compras ----------
-
-const newItemName = ref('')
-const newItemQty = ref('')
-async function addItem(): Promise<void> {
-  const name = newItemName.value.trim()
-  if (!name || listBusy.value) return
-  listBusy.value = true
-  try {
-    await casa.addShoppingItem(name, newItemQty.value, uid.value)
-    newItemName.value = ''
-    newItemQty.value = ''
-  } catch {
-    message.value = 'Não foi possível adicionar o item. Tente de novo.'
-  } finally {
-    listBusy.value = false
-  }
-}
-
-async function setItemState(
-  item: CasaShoppingItem,
-  state: CasaShoppingItem['state'],
-): Promise<void> {
-  try {
-    await casa.setShoppingState(item, state, uid.value)
-  } catch {
-    message.value = 'Não foi possível atualizar o item. Tente de novo.'
-  }
-}
-
-async function removeFromList(item: CasaShoppingItem): Promise<void> {
-  message.value = ''
-  const failure = { actionError: null as string | null }
-  const save = async (record: CasaShoppingItem, state: CasaShoppingItem['state']) => {
-    try {
-      await casa.setShoppingState(record, state, uid.value)
-      return true
-    } catch {
-      failure.actionError = 'Não foi possível atualizar o item. Tente de novo.'
-      return false
-    }
-  }
-  await toast.removeWithUndo(item, {
-    store: failure,
-    list: () => casa.shopping ?? [],
-    remove: () => save(item, 'removed'),
-    restore: (latest) => save(latest, item.state),
-    removed: `${item.name} saiu da lista.`,
-    restored: `${item.name} voltou à lista.`,
-  })
-}
-
 // ---------- Nova compra ----------
 
 const flow = useTemplateRef<InstanceType<typeof PurchaseFlow>>('flow')
 const flowOpen = computed(() => flow.value?.open ?? false)
 
-async function newPurchase(): Promise<void> {
+/** Compra em branco, ou a de uma lista de compras que está sendo concluída. */
+async function newPurchase(list: ShoppingListView | null = null): Promise<void> {
   if (casa.activePeople.length) {
-    await flow.value?.start()
+    await flow.value?.start(null, list)
     return
   }
   await selectTab('pessoas')
@@ -289,8 +241,10 @@ const stockPurchase = ref<CasaPurchase | null>(null)
 const stockedIds = computed(() => new Set(casa.stockEntries?.map((entry) => entry.id)))
 
 /** Sem saber o que já entrou, não oferece: somaria duas vezes. */
-function canStock({ id, items }: CasaPurchase): boolean {
+function canStock({ id, items, listItems }: CasaPurchase): boolean {
   return (
+    // A compra de uma lista tem um item só, o total: viraria um produto com o nome da lista.
+    !listItems &&
     casa.products !== null &&
     casa.stockEntries !== null &&
     !stockedIds.value.has(id) &&
@@ -367,10 +321,11 @@ function toggleShares(id: string, open: boolean): void {
 const deletingId = ref<string | null>(null)
 async function removePurchase(entry: CasaPurchase): Promise<void> {
   const inStock = stockedIds.value.has(entry.id) ? ' O que entrou no estoque continua lá.' : ''
+  const fromList = entry.listItems ? ' Os itens não voltam à lista de compras.' : ''
   if (
     !(await confirm.ask({
       title: 'Excluir esta compra?',
-      text: `"${entry.description}", de ${money(entry.totalCents, entry.currency)}, será excluída. Os saldos são refeitos sem ela, e os acertos já registrados continuam valendo.${inStock}`,
+      text: `"${entry.description}", de ${money(entry.totalCents, entry.currency)}, será excluída. Os saldos são refeitos sem ela, e os acertos já registrados continuam valendo.${inStock}${fromList}`,
       action: 'Excluir compra',
       destructive: true,
     }))
@@ -421,7 +376,7 @@ const historySettlements = computed(() =>
       "
     >
       <template v-if="canEdit && !flowOpen" #actions>
-        <Button id="casa-nova-compra" size="sm" :disabled="!loaded" @click="newPurchase">
+        <Button id="casa-nova-compra" size="sm" :disabled="!loaded" @click="newPurchase()">
           <Plus class="size-4" aria-hidden="true" />Nova compra
         </Button>
       </template>
@@ -637,76 +592,16 @@ const historySettlements = computed(() =>
         <p class="text-sm text-muted-foreground">
           Com as pessoas cadastradas, cada compra é dividida e os saldos aparecem aqui.
         </p>
-        <Button size="sm" @click="newPurchase">Cadastrar pessoas</Button>
+        <Button size="sm" @click="newPurchase()">Cadastrar pessoas</Button>
       </section>
 
-      <section
+      <ShoppingLists
         v-if="tab === 'resumo' && loaded"
-        aria-labelledby="casa-lista"
-        :class="sectionClass"
-        class="space-y-3"
-      >
-        <h2 id="casa-lista" :class="sectionTitleClass">Lista de compras</h2>
-        <form v-if="canEdit" class="flex flex-wrap items-end gap-3" @submit.prevent="addItem">
-          <div class="space-y-1">
-            <label for="casa-item-nome" class="text-sm font-medium">Item</label>
-            <input
-              id="casa-item-nome"
-              v-model="newItemName"
-              :class="fieldClass"
-              class="w-56"
-              maxlength="120"
-            />
-          </div>
-          <div class="space-y-1">
-            <label for="casa-item-qtd" class="text-sm font-medium">Quantidade</label>
-            <input
-              id="casa-item-qtd"
-              v-model="newItemQty"
-              :class="fieldClass"
-              class="w-32"
-              maxlength="40"
-            />
-          </div>
-          <Button type="submit" :busy="listBusy" :disabled="!ready || !newItemName.trim()"
-            >Adicionar à lista</Button
-          >
-        </form>
-        <ul v-if="casa.openShopping.length" :class="ruledListClass" class="text-sm">
-          <li
-            v-for="item in casa.openShopping"
-            :key="item.id"
-            class="flex flex-wrap items-center justify-between gap-3 py-2"
-          >
-            <span :class="item.state === 'bought' ? 'text-muted-foreground line-through' : ''">
-              {{ item.name
-              }}<span v-if="item.qty" class="text-muted-foreground"> — {{ item.qty }}</span>
-            </span>
-            <span v-if="!canEdit && item.state === 'bought'" class="text-muted-foreground">
-              Comprado
-            </span>
-            <span v-if="canEdit" class="flex flex-wrap gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                :aria-label="`${item.state === 'bought' ? 'Voltar' : 'Marcar'} ${item.name} ${item.state === 'bought' ? 'para a lista' : 'como comprado'}`"
-                @click="setItemState(item, item.state === 'bought' ? 'to_buy' : 'bought')"
-              >
-                {{ item.state === 'bought' ? 'Voltar à lista' : 'Comprado' }}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                :aria-label="`Remover ${item.name} da lista`"
-                @click="removeFromList(item)"
-              >
-                Remover
-              </Button>
-            </span>
-          </li>
-        </ul>
-        <p v-else class="text-sm text-muted-foreground">A lista está vazia.</p>
-      </section>
+        :key="casa.workspaceId ?? ''"
+        :uid="uid"
+        :can-edit="canEdit"
+        @conclude="newPurchase"
+      />
 
       <section
         v-if="(tab === 'resumo' || tab === 'acertos') && loaded"
@@ -839,6 +734,9 @@ const historySettlements = computed(() =>
               </template>
               <span class="font-medium">{{ money(entry.totalCents, entry.currency) }}</span>
             </span>
+            <p v-if="entry.listItems" class="w-full wrap-anywhere text-muted-foreground">
+              Itens da lista: {{ itemsText(entry.listItems) }}
+            </p>
             <details
               class="w-full max-w-md"
               @toggle="toggleShares(entry.id, ($event.target as HTMLDetailsElement).open)"

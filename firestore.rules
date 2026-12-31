@@ -136,12 +136,26 @@ service cloud.firestore {
 
     function casaItemOk(ws, docId) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['id', 'workspaceId', 'name', 'qty', 'state', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
+      return d.keys().hasOnly(['id', 'workspaceId', 'name', 'qty', 'state', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'listId'])
         && d.keys().hasAll(['id', 'workspaceId', 'name', 'qty', 'state', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
         && d.id == docId && d.workspaceId == ws && d.schemaVersion == 1
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
         && d.qty is string && d.qty.size() <= 40
         && d.state in ['to_buy', 'bought', 'removed']
+        && (!('listId' in d) || (d.listId is string && d.listId.matches('^[A-Za-z0-9_-]{1,80}$')))
+        && d.createdAt is string && d.updatedAt is string
+        && d.version is int && d.version >= 0;
+    }
+
+    // Lista de compras com nome (LIFE-120). A lista fixa pode ganhar outro nome, mas não ser removida.
+    function casaListOk(ws, docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['id', 'workspaceId', 'name', 'state', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
+        && d.keys().hasAll(['id', 'workspaceId', 'name', 'state', 'schemaVersion', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version'])
+        && d.id == docId && docId.matches('^[A-Za-z0-9_-]{1,80}$')
+        && d.workspaceId == ws && d.schemaVersion == 1
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 60
+        && d.state in ['active', 'removed'] && (docId != 'compras' || d.state == 'active')
         && d.createdAt is string && d.updatedAt is string
         && d.version is int && d.version >= 0;
     }
@@ -1154,6 +1168,23 @@ service cloud.firestore {
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.version == 0;
         allow update: if canWrite(workspaceId) && casaItemOk(workspaceId, itemId)
+          && resource.data.workspaceId == workspaceId
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == request.auth.uid
+          // Uma aba antiga do app grava sem listId: aceitar moveria o item para a lista fixa.
+          && (!('listId' in resource.data) || 'listId' in request.resource.data)
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      match /casaShoppingLists/{listId} {
+        allow read: if isMember(workspaceId);
+        allow create: if canWrite(workspaceId) && casaListOk(workspaceId, listId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.version == 0;
+        allow update: if canWrite(workspaceId) && casaListOk(workspaceId, listId)
           && resource.data.workspaceId == workspaceId
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt

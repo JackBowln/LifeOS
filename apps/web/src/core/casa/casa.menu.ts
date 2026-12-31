@@ -8,6 +8,7 @@ import {
   type CasaShoppingItem,
 } from '@lifeos/contracts'
 import { addDaysTo } from '@/core/work/work.logic'
+import { listIdOf } from './casa.shopping'
 import { UNIT_LABEL, findProduct, qtyText } from './casa.stock'
 
 export type MenuFields = Pick<CasaMenu, 'days' | 'ingredients' | 'prep'>
@@ -88,8 +89,13 @@ export function menuListRows(
   items: readonly MenuItem[],
   shopping: readonly CasaShoppingItem[],
   products: readonly CasaProduct[],
+  listId: string,
 ): MenuListRow[] {
-  const listed = new Set(shopping.filter(isOpen).map((item) => searchKeyOf(item.name)))
+  const listed = new Set(
+    shopping
+      .filter((item) => isOpen(item) && listIdOf(item) === listId)
+      .map((item) => searchKeyOf(item.name)),
+  )
   return items.map((item) => {
     const product = findProduct(
       products.filter(({ active }) => active),
@@ -111,19 +117,24 @@ export function menuListEntries(
   weekStart: string,
   items: readonly MenuItem[],
   shopping: readonly CasaShoppingItem[],
+  listId: string,
 ): { id: string; current: CasaShoppingItem | null; item: MenuItem }[] {
   const byId = new Map(shopping.map((entry) => [entry.id, entry]))
   const used = new Set<string>()
-  return menuListRows(items, shopping, [])
+  return menuListRows(items, shopping, [], listId)
     .filter((row) => !row.onList)
     .map(({ name, qty }) => {
       const key = searchKeyOf(name)
       const base = `cardapio-${weekStart}-${key.replace(/[^a-z0-9]+/g, '-').slice(0, 50)}`
       let id = base
-      // Nomes diferentes podem dar o mesmo id: nenhum pode ocupar o lugar do outro.
+      // Nomes diferentes podem dar o mesmo id, e o mesmo item pode estar em outra lista: nenhum pode
+      // ocupar o lugar do outro.
       const taken = () => {
         const entry = byId.get(id)
-        return used.has(id) || (entry !== undefined && searchKeyOf(entry.name) !== key)
+        if (used.has(id)) return true
+        if (!entry) return false
+        const elsewhere = entry.state !== 'removed' && listIdOf(entry) !== listId
+        return elsewhere || searchKeyOf(entry.name) !== key
       }
       for (let n = 2; taken(); n += 1) id = `${base}-${n}`
       used.add(id)

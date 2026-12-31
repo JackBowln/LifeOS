@@ -29,12 +29,14 @@ export interface PendingWrite {
   revision: number
   /** O histórico guarda a versão substituída: não, pela regra da coleção, ou sempre. */
   history: 'never' | 'rule' | 'always'
+  /** Vale a última alteração, sem perguntar: item e nome de lista de compras (ADR-152). */
+  lastWins?: boolean
   status: 'pending' | 'conflict' | 'refused'
 }
 
 export type NewWrite = Pick<
   PendingWrite,
-  'path' | 'id' | 'uid' | 'kind' | 'base' | 'changes' | 'removed' | 'at' | 'history'
+  'path' | 'id' | 'uid' | 'kind' | 'base' | 'changes' | 'removed' | 'at' | 'history' | 'lastWins'
 >
 
 const PREFIX = 'lifeos.fila.v1'
@@ -96,6 +98,8 @@ export function createOutbox(storage: () => RecoveryStorage | null) {
   const seen = new Map<string, Fields>()
   /** Versões que o próprio envio trocou: uma tela aberta ainda pode citar a anterior. */
   const moved = new Map<string, number>()
+  /** Já aceito pela conta, mas talvez ainda fora da leitura ao vivo: sem isto, o item piscaria. */
+  const landed = new Map<string, { write: PendingWrite; version: number }>()
   let owner: string | null = null
 
   const recordKey = (path: string, id: string) => `${path}/${id}`
@@ -154,6 +158,18 @@ export function createOutbox(storage: () => RecoveryStorage | null) {
     }
   }
 
+  function withLanded(path: string, stored: Fields[]): Fields[] {
+    const mine = [...landed].filter(([, { write }]) => write.path === path)
+    if (mine.length === 0) return stored
+    const byId = new Map(stored.map((record) => [String(record.id), record]))
+    for (const [key, { write, version }] of mine) {
+      const current = byId.get(write.id)
+      if (current && Number(current.version) >= version) landed.delete(key)
+      else byId.set(write.id, { ...applyWrite(current, write), version })
+    }
+    return [...byId.values()]
+  }
+
   return {
     entries,
     find,
@@ -161,6 +177,7 @@ export function createOutbox(storage: () => RecoveryStorage | null) {
     remove,
     reload,
     currentVersion,
+    lastSeen: (path: string, id: string): Fields | null => seen.get(recordKey(path, id)) ?? null,
 
     open(uid: string): void {
       owner = uid
@@ -171,6 +188,7 @@ export function createOutbox(storage: () => RecoveryStorage | null) {
       owner = null
       seen.clear()
       moved.clear()
+      landed.clear()
       reload()
     },
 
@@ -194,6 +212,7 @@ export function createOutbox(storage: () => RecoveryStorage | null) {
     /** A conta aceitou `sent`. O que foi editado durante o envio continua na fila, sobre a versão nova. */
     settle(sent: PendingWrite, version: number): void {
       if (version > sent.base) moved.set(`${recordKey(sent.path, sent.id)}@${sent.base}`, version)
+      if (sent.lastWins) landed.set(recordKey(sent.path, sent.id), { write: sent, version })
       reload()
       const current = find(sent.path, sent.id)
       if (!current) return
@@ -202,7 +221,8 @@ export function createOutbox(storage: () => RecoveryStorage | null) {
     },
 
     /** Põe por cima dos dados da conta o que ainda não foi enviado. */
-    overlay(path: string, docs: Fields[]): Fields[] {
+    overlay(path: string, stored: Fields[]): Fields[] {
+      const docs = withLanded(path, stored)
       for (const stored of docs) seen.set(recordKey(path, String(stored.id)), stored)
       const pending = new Map(
         entries.value
