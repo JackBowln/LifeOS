@@ -110,7 +110,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 **Publicação de 2026-12-26:** o site está na versão `bec321d` (até a LIFE-103 e a LIFE-107, com a LIFE-105 e a LIFE-108), após CI verde e sem backup novo, porque nenhum dado mudou (o último é de 2026-12-24). As regras do Firestore também estão na `bec321d` (LIFE-107), publicadas antes do site. As 27 funções seguem na `f455d1d`, sem mudança de código desde então. Vale sobre todas as notas deste documento que dizem "não publicado". As regras do Storage não foram republicadas. Conferido sem login: site igual ao build, e as preferências recusam leitura. Na publicação anterior, `4986411`, `mindMaps` recusava leitura sem login. Sem internet, a tela de entrada abre na versão `bec321d`; o modo offline com conta foi conferido por último na `b704425`. Falta o dono conferir com a própria conta (LIFE-58), inclusive a busca real no Discogs e as telas novas.
 
-**CI (LIFE-91):** os E2E rodam em quatro partes paralelas (`E2E_PARTE=n/4`), e a verificação geral com o ensaio de backup roda em outro job. A primeira execução terminou em 11 minutos.
+**CI (LIFE-91, LIFE-124):** os E2E rodam em oito partes paralelas (`E2E_PARTE=n/8`), e a verificação geral com o ensaio de backup roda em outro job. O total de partes vem da lista em `ci.yml`. Na primeira execução com oito, a parte mais longa levou 16,4 minutos, contra 24 com quatro; o limite é 25.
 
 **Backup (LIFE-53, ADR-098):** `tools/backup.mjs` salva Firestore, contas e arquivos e restaura em destino vazio. O ciclo completo foi ensaiado nos emuladores, pelo app, em desktop e celular. Backup do projeto real feito em 2026-12-22; a restauração num projeto novo ainda não foi ensaiada. Procedimento em [BACKUP.md](BACKUP.md).
 
