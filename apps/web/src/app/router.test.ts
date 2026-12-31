@@ -26,6 +26,11 @@ describe('rotas', () => {
     expect(login?.meta?.guestOnly).toBe(true)
   })
 
+  it('abre a lista por link sem pedir login', () => {
+    const shared = buildRoutes().find((route) => route.path === '/lista')
+    expect(shared?.meta).toEqual({ title: 'Lista de compras' })
+  })
+
   it('possui rota de convite com token', () => {
     const invite = children.find((child) => child.name === 'accept-invite')
     expect(invite?.path).toBe('convite/:token')

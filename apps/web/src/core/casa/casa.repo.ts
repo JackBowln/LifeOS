@@ -29,16 +29,21 @@ import {
   type CasaAgreement,
   type CasaBudget,
   type CasaGroup,
+  type CasaListInput,
+  type CasaListLinkStatus,
   type CasaMenu,
   type CasaPerson,
   type CasaPersonLinkInput,
   type CasaProduct,
   type CasaPurchase,
   type CasaSettlement,
+  type CasaSharedList,
   type CasaShoppingItem,
   type CasaShoppingList,
   type CasaStockEntry,
+  type CreatedCasaListLink,
   type DeletePurchaseInput,
+  type MarkSharedItemInput,
   type ReadReceiptInput,
   type ReceiptDraft,
   type SavePurchaseInput,
@@ -251,6 +256,27 @@ export function saveSettlementCall(input: SaveSettlementInput): Promise<CasaSett
 
 export function sendMenuCall(input: SendMenuInput): Promise<{ recipients: number }> {
   return callCasa<SendMenuInput, { recipients: number }>('sendCasaMenu', input)
+}
+
+export function listLinkCall(input: CasaListInput): Promise<CasaListLinkStatus> {
+  return callCasa<CasaListInput, CasaListLinkStatus>('getCasaListLink', input)
+}
+
+export function createListLinkCall(input: CasaListInput): Promise<CreatedCasaListLink> {
+  return callCasa<CasaListInput, CreatedCasaListLink>('createCasaListLink', input)
+}
+
+export function revokeListLinkCall(input: CasaListInput): Promise<CasaListLinkStatus> {
+  return callCasa<CasaListInput, CasaListLinkStatus>('revokeCasaListLink', input)
+}
+
+/** Sem conta: vale o token do link (ADR-154). */
+export function readSharedListCall(token: string): Promise<CasaSharedList> {
+  return callCasa<{ token: string }, CasaSharedList>('readSharedList', { token })
+}
+
+export function markSharedItemCall(input: MarkSharedItemInput): Promise<void> {
+  return callCasa<MarkSharedItemInput, void>('markSharedItem', input)
 }
 
 /** Vincula a conta de quem está usando o app (só o dono do espaço; os demais, por convite). */

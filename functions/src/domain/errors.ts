@@ -32,6 +32,10 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'casa.version_conflict':
     'Esta compra foi alterada depois que você a abriu. Nada foi gravado. Cancele a edição e abra de novo para ver a versão atual.',
   'casa.list_changed': 'A lista mudou depois da conferência. Nada foi gravado. Confira de novo.',
+  'casa.list_missing':
+    'Esta lista ainda não chegou à conta, ou foi removida. Tente de novo em instantes.',
+  'casa.link_invalid': 'Este link não vale mais.',
+  'casa.item_gone': 'Este item saiu da lista.',
   'casa.person_linked': 'Esta pessoa da Casa já está vinculada a uma conta.',
   'casa.account_linked':
     'Sua conta já está vinculada a outra pessoa desta Casa. Desfaça esse vínculo antes.',

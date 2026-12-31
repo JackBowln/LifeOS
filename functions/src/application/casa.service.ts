@@ -32,10 +32,12 @@ export interface CasaStore {
   ): Promise<{ record: T; created: boolean }>
   /**
    * Como `createOnce`, e na mesma transação grava os itens da lista que `close` devolver. `close`
-   * recebe os itens na ordem dos ids, nulo no que não existe; se ela falhar, nada é gravado.
+   * recebe os itens na ordem dos ids, nulo no que não existe; se ela falhar, nada é gravado. O link
+   * da lista é desligado junto (ADR-154).
    */
   createPurchaseFromList(
     record: CasaPurchase,
+    listId: string,
     itemIds: string[],
     close: (items: (CasaShoppingItem | null)[]) => CasaShoppingItem[],
   ): Promise<CasaPurchase>
@@ -122,8 +124,8 @@ export function createCasaService(deps: CasaDeps): CasaService {
           createdBy: uid,
           createdAt: now,
         }
-        if (shoppingItemIds) {
-          return deps.store.createPurchaseFromList(record, shoppingItemIds, (items) =>
+        if (listId && shoppingItemIds) {
+          return deps.store.createPurchaseFromList(record, listId, shoppingItemIds, (items) =>
             items.map((item) => {
               const inList = item && (item.listId ?? CASA_DEFAULT_LIST_ID) === listId
               if (!inList || item.state !== 'bought') throw new DomainError('casa.list_changed')

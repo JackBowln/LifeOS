@@ -77,6 +77,7 @@ export type CasaGroup = z.infer<typeof CasaGroupSchema>
 
 /** Lista que existe em todo espaço, mesmo sem documento: nela ficam os itens sem `listId` (LIFE-120). */
 export const CASA_DEFAULT_LIST_ID = 'compras'
+export const CASA_DEFAULT_LIST_NAME = 'Compras'
 export const CASA_MAX_LISTS = 20
 /** Itens de uma lista concluídos de uma vez: cabem numa transação do Firestore. */
 export const CASA_MAX_LIST_PURCHASE = 200
@@ -372,6 +373,48 @@ export const CasaPayersSchema = z
     'Pagador repetido',
   )
 export type CasaPayers = z.infer<typeof CasaPayersSchema>
+
+/** Link para ver e marcar uma lista sem conta (ADR-154). O id do documento é o SHA-256 do token. */
+export const CASA_LINK_DAYS = 7
+export const CasaListLinkSchema = z.object({
+  workspaceId: WorkspaceIdSchema,
+  listId: WorkspaceIdSchema,
+  createdBy: z.string().min(1),
+  createdAt: UtcInstantSchema,
+  expiresAt: UtcInstantSchema,
+  revokedAt: UtcInstantSchema.nullable(),
+})
+export type CasaListLink = z.infer<typeof CasaListLinkSchema>
+
+export const CasaListInputSchema = z.object({
+  workspaceId: WorkspaceIdSchema,
+  listId: WorkspaceIdSchema,
+})
+export type CasaListInput = z.infer<typeof CasaListInputSchema>
+
+export interface CreatedCasaListLink {
+  token: string
+  expiresAt: string
+}
+/** Nulo: nenhum link funciona agora. */
+export interface CasaListLinkStatus {
+  expiresAt: string | null
+}
+
+/** O formato do token não é conferido aqui: um token torto recebe a mesma resposta que um vencido. */
+export const ReadSharedListInputSchema = z.object({ token: z.string().max(200) })
+export const MarkSharedItemInputSchema = ReadSharedListInputSchema.extend({
+  itemId: WorkspaceIdSchema,
+  bought: z.boolean(),
+})
+export type MarkSharedItemInput = z.infer<typeof MarkSharedItemInputSchema>
+
+/** Tudo o que quem abre o link recebe. */
+export interface CasaSharedList {
+  name: string
+  expiresAt: string
+  items: { id: string; name: string; qty: string; bought: boolean }[]
+}
 
 /** Pedido de gravação de compra. O servidor recalcula o total e a divisão. */
 export const SavePurchaseInputSchema = z

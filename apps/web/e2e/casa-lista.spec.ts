@@ -127,7 +127,6 @@ test.describe('Listas de compras (LIFE-120)', () => {
     await adicionar(page, 'Alho')
     await criarLista(page, 'Farmácia')
     await expect(lista(page).getByText('A lista está vazia.')).toBeVisible()
-    await expect(lista(page).getByRole('button', { name: 'Compartilhar' })).toBeDisabled()
     await adicionar(page, 'Dipirona')
     await expect(nomes(page)).toHaveText(['Dipirona'])
     await acessivel(page)
@@ -205,17 +204,20 @@ test.describe('Listas de compras (LIFE-120)', () => {
     const texto = 'Compras\n\nFalta comprar:\n• Arroz (2 kg)\n\nJá comprado:\n• Leite'
     const enviados = () =>
       page.evaluate(() => (window as unknown as { enviados: string[] }).enviados)
-    const compartilhar = lista(page).getByRole('button', { name: 'Compartilhar' })
-    await acionarBotao(compartilhar)
+    const compartilhar = async () => {
+      await acionarBotao(lista(page).getByRole('button', { name: 'Compartilhar' }))
+      await page.getByRole('menuitem', { name: 'Enviar texto' }).press('Enter')
+    }
+    await compartilhar()
     await expect.poll(enviados).toEqual([texto])
     // Desistir no menu do aparelho não é erro.
-    await acionarBotao(compartilhar)
+    await compartilhar()
     await expect.poll(enviados).toHaveLength(2)
     await expect(aviso(page)).toHaveCount(0)
     await page.evaluate(() =>
       Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }),
     )
-    await acionarBotao(compartilhar)
+    await compartilhar()
     await expect(aviso(page)).toContainText('Lista copiada.')
     expect((await enviados()).at(-1)).toBe(`copiado: ${texto}`)
   })

@@ -15,6 +15,13 @@ export function buildRoutes(): RouteRecordRaw[] {
       meta: { title: 'Entrar', guestOnly: true },
     },
     {
+      // Fora da área com login: quem abre só tem o token, depois do # (ADR-154).
+      path: '/lista',
+      name: 'shared-list',
+      component: () => import('@/modules/casa/SharedListPage.vue'),
+      meta: { title: 'Lista de compras' },
+    },
+    {
       path: '/',
       component: AppShell,
       meta: { requiresAuth: true },

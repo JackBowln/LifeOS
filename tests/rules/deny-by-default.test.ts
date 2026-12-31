@@ -7,7 +7,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore'
 
 const rules = readFileSync(join(import.meta.dirname, '../../firestore.rules'), 'utf8')
 
@@ -60,6 +60,18 @@ describe('Firestore — deny-by-default', () => {
   it('nega caminhos que ainda não têm regra (ex.: tarefas soltas)', async () => {
     const db = env.authenticatedContext('alice').firestore()
     await assertFails(setDoc(doc(db, 'tasks/x'), { title: 'x' }))
+  })
+
+  it('links de lista só pelo servidor: ninguém lista, lê ou grava, nem quem criou (ADR-154)', async () => {
+    await env.withSecurityRulesDisabled((context) =>
+      setDoc(doc(context.firestore(), 'casaListLinks/x'), { createdBy: 'alice' }),
+    )
+    for (const context of [env.authenticatedContext('alice'), env.unauthenticatedContext()]) {
+      const db = context.firestore()
+      await assertFails(getDoc(doc(db, 'casaListLinks/x')))
+      await assertFails(getDocs(collection(db, 'casaListLinks')))
+      await assertFails(setDoc(doc(db, 'casaListLinks/x'), { createdBy: 'alice' }))
+    }
   })
 
   it('o assistente só fala com o servidor: nem a própria conta lê ou grava direto (ADR-150)', async () => {

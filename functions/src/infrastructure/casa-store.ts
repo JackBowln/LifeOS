@@ -6,6 +6,7 @@ import {
   WorkspaceRoleSchema,
 } from '@lifeos/contracts'
 import type { CasaStore } from '../application/casa.service'
+import { openLinksOf } from './casa-link-store'
 
 export function createCasaStore(db: Firestore): CasaStore {
   return {
@@ -46,10 +47,11 @@ export function createCasaStore(db: Firestore): CasaStore {
       })
     },
 
-    async createPurchaseFromList(record, itemIds, close) {
+    async createPurchaseFromList(record, listId, itemIds, close) {
       const space = db.doc(`workspaces/${record.workspaceId}`)
       const ref = space.collection('casaPurchases').doc(record.id)
       const itemRefs = itemIds.map((id) => space.collection('casaShopping').doc(id))
+      const links = await openLinksOf(db, record.workspaceId, listId).get()
       return db.runTransaction(async (tx) => {
         const [snap, ...found] = await tx.getAll(ref, ...itemRefs)
         // Antes de conferir os itens: no reenvio de um pedido já gravado, eles já saíram da lista.
@@ -59,6 +61,7 @@ export function createCasaStore(db: Firestore): CasaStore {
         )
         const purchase = { ...record, listItems: items.map(({ name, qty }) => ({ name, qty })) }
         tx.set(ref, purchase)
+        for (const link of links.docs) tx.update(link.ref, { revokedAt: record.createdAt })
         items.forEach((item, index) => tx.set(itemRefs[index]!, item))
         return purchase
       })

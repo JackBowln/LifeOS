@@ -25,6 +25,13 @@ export {
   saveCasaSettlement,
   sendCasaMenu,
 } from './endpoints/casa'
+export {
+  createCasaListLink,
+  getCasaListLink,
+  markSharedItem,
+  readSharedList,
+  revokeCasaListLink,
+} from './endpoints/casa-link'
 export { sendDailyDigests, sendInviteEmail } from './endpoints/emails'
 export {
   askAssistant,

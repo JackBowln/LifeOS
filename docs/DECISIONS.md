@@ -1547,3 +1547,18 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Limites:** até 200 itens por vez; excluir a compra não devolve os itens à lista; concluir exige internet.
 - **Publicação:** as regras não mudam. A função `saveCasaPurchase` vai antes do site: a antiga ignoraria os campos novos, e os itens não sairiam da lista.
 - **Sem resposta do servidor:** as chamadas de função mostravam "internal [0]" quando a conexão caía no meio. Agora, em todo o app, a mensagem diz que não houve resposta e pede para conferir a internet.
+
+## ADR-154 — Link para marcar uma lista de compras sem conta
+
+- **O que faz (LIFE-122):** quem edita a Casa gera um link de uma lista. Quem o abre vê nome, itens e quantidades, e só marca ou desmarca, na página `/lista`, fora da área com login.
+- **Servidor no meio:** `readSharedList` e `markSharedItem` atendem sem conta. Abrir as regras do Firestore para visitantes exporia mais do que uma lista. As regras não mudam: `casaListLinks` já é negada ao cliente, e um teste confere.
+- **Token:** 256 bits, como nos convites (ADR-020). O banco guarda só o SHA-256, que é o id do documento. Por isso o link só aparece ao ser gerado; gerar outro desliga o anterior. Dois gerados no mesmo instante podem valer juntos; desligar alcança todos.
+- **Depois do `#`:** essa parte do endereço não vai ao servidor de hospedagem, à prévia de quem recebe a mensagem nem ao cabeçalho de origem. O token segue no corpo da chamada.
+- **Conferido a cada chamada:** o link existe, não venceu (7 dias), não foi desligado, a lista está ativa e quem o criou ainda é owner ou editor. Qualquer falha responde "Este link não vale mais.", sem dizer o motivo. Na marcação, a conferência e a gravação ficam na mesma transação.
+- **Concluir a compra** desliga o link na transação que grava a compra (ADR-153), mesmo com itens que faltaram.
+- **Consulta a cada 15 segundos**, só com a página visível, e parada após 30 minutos sem uso. Tempo real exigiria dar ao visitante uma sessão no banco.
+- **Dois toques para enviar:** Gerar e depois Enviar. O navegador só abre o menu de compartilhar logo após um toque, e a espera pelo servidor pode passar desse prazo.
+- **Autoria:** a marca feita pelo link grava `updatedBy: 'link'`. Não se sabe quem marcou.
+- **Auditoria:** gerar e desligar ficam em `securityAudit`, sem o token. O desligamento ao concluir não gera registro próprio.
+- **Limites:** não há limite por visitante, só o teto de 3 instâncias por função pública. Cada consulta lê os itens visíveis de todas as listas do espaço, porque os da lista fixa não têm `listId`. O consumo real não foi medido.
+- **Publicação:** as funções `createCasaListLink`, `getCasaListLink`, `revokeCasaListLink`, `readSharedList`, `markSharedItem` e `saveCasaPurchase` vão antes do site. Sem a última, concluir a compra não desliga o link.

@@ -1,5 +1,6 @@
 import {
   CASA_DEFAULT_LIST_ID,
+  CASA_DEFAULT_LIST_NAME,
   type CasaShoppingItem,
   type CasaShoppingList,
 } from '@lifeos/contracts'
@@ -17,7 +18,7 @@ export interface ShoppingListView {
 export function visibleLists(records: readonly CasaShoppingList[]): ShoppingListView[] {
   const fixed = records.find(({ id }) => id === CASA_DEFAULT_LIST_ID)
   return [
-    { id: CASA_DEFAULT_LIST_ID, name: fixed?.name ?? 'Compras' },
+    { id: CASA_DEFAULT_LIST_ID, name: fixed?.name ?? CASA_DEFAULT_LIST_NAME },
     ...records
       .filter(({ id, state }) => id !== CASA_DEFAULT_LIST_ID && state === 'active')
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -64,3 +65,12 @@ export function shareText(
   }
   return [name, ...block('Falta comprar', 'to_buy'), ...block('Já comprado', 'bought')].join('\n\n')
 }
+
+/** Até quando o link vale, no fuso do aparelho de quem lê. */
+export const linkUntil = (expiresAt: string): string =>
+  `até ${new Date(expiresAt).toLocaleString('pt-BR', {
+    day: 'numeric',
+    month: 'long',
+    hour: '2-digit',
+    minute: '2-digit',
+  })}`

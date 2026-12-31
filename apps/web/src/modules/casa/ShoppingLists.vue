@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Pencil, Plus, Share2, Trash2 } from 'lucide-vue-next'
+import { Link2, Pencil, Plus, Share2, Trash2 } from 'lucide-vue-next'
 import {
   CASA_DEFAULT_LIST_ID,
   CASA_MAX_LISTS,
@@ -19,12 +19,14 @@ import {
 import { ExpectedError } from '@/core/offline/errors'
 import { isOnline } from '@/core/offline/network'
 import { useToastStore } from '@/core/ui/toast.store'
-import { useDraftSheet } from '@/core/ui/useSheet'
+import { sendText } from '@/core/ui/sendText'
+import { useDraftSheet, useSheet } from '@/core/ui/useSheet'
 import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import Button from '@/shared/ui/Button.vue'
 import FormSheet from '@/shared/ui/FormSheet.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
+import ListLinkSheet from './ListLinkSheet.vue'
 
 /** Listas de compras da Casa (LIFE-120): tudo aparece na hora e vai para a conta pela fila. */
 const props = defineProps<{ uid: string; canEdit: boolean }>()
@@ -188,24 +190,18 @@ const listActions = computed(() => {
 
 // ---------- Compartilhar ----------
 
-async function share(): Promise<void> {
-  const text = shareText(list.value.name, items.value)
-  if (typeof navigator.share === 'function') {
-    try {
-      await navigator.share({ text })
-      return
-    } catch (cause) {
-      // Fechar o menu do aparelho não é erro. Os outros casos seguem para a cópia.
-      if (cause instanceof DOMException && cause.name === 'AbortError') return
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(text)
-    toast.show({ text: 'Lista copiada. Cole onde quiser enviar.' })
-  } catch {
-    toast.show({ text: 'Não foi possível copiar a lista.', failed: true })
-  }
-}
+const share = () =>
+  sendText(shareText(list.value.name, items.value), {
+    copied: 'Lista copiada. Cole onde quiser enviar.',
+    failed: 'Não foi possível copiar a lista.',
+  })
+
+const { open: linkOpen, dismiss: dismissLink } = useSheet(() => false)
+/** Lista vazia ainda abre o menu: pode haver um link a desligar. */
+const shareActions = computed(() => [
+  ...(items.value.length ? [{ label: 'Enviar texto', icon: Share2, run: share }] : []),
+  { label: 'Enviar link', icon: Link2, run: () => (linkOpen.value = true) },
+])
 </script>
 
 <template>
@@ -213,7 +209,16 @@ async function share(): Promise<void> {
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 id="casa-lista" :class="sectionTitleClass">Lista de compras</h2>
       <div class="flex items-center gap-1">
-        <Button variant="ghost" size="sm" :disabled="!items.length" @click="share">
+        <ActionMenu
+          v-if="canEdit && casa.shoppingLists"
+          :label="`Compartilhar ${list.name}`"
+          :items="shareActions"
+        >
+          <Button variant="ghost" size="sm">
+            <Share2 class="size-4" aria-hidden="true" />Compartilhar
+          </Button>
+        </ActionMenu>
+        <Button v-else variant="ghost" size="sm" :disabled="!items.length" @click="share">
           <Share2 class="size-4" aria-hidden="true" />Compartilhar
         </Button>
         <ActionMenu
@@ -338,6 +343,11 @@ async function share(): Promise<void> {
     </template>
     <p v-else class="text-sm text-muted-foreground">A lista está vazia.</p>
 
+    <ListLinkSheet
+      :open="linkOpen"
+      :list="{ workspaceId: casa.workspaceId ?? '', listId: list.id, name: list.name }"
+      @dismiss="dismissLink"
+    />
     <FormSheet
       :open="open"
       :title="renaming ? 'Renomear lista' : 'Nova lista'"

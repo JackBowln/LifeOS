@@ -35,7 +35,7 @@ function fakeStore(options: { roles?: Record<string, WorkspaceRole>; active?: st
       table[record.id] = record
       return { record, created: true }
     },
-    async createPurchaseFromList(record, itemIds, close) {
+    async createPurchaseFromList(record, _listId, itemIds, close) {
       const table = written.casaPurchases!
       if (table[record.id]) return table[record.id] as CasaPurchase
       const items = close(
