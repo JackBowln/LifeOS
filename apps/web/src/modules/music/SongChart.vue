@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Minus, Plus } from 'lucide-vue-next'
-import { parseChart, transposeChord } from '@/core/music/chart.logic'
+import { transposeChord, type ChartLine } from '@/core/music/chart.logic'
 import { chordsIn, suggestCapo } from '@/core/music/chord-shapes'
 import Button from '@/shared/ui/Button.vue'
 import ChordShapesStrip from './ChordShapesStrip.vue'
 
 /** Cifra com troca de tom e capotraste. Os dois valem só nesta tela: o texto guardado não muda. */
-const props = defineProps<{ chart: string }>()
+const props = defineProps<{ lines: readonly ChartLine[] }>()
 const semitones = ref(0)
 /** Casa do capotraste em uso; 0 é sem. A cifra passa a mostrar as formas, não o som. */
 const capo = ref(0)
 watch(semitones, () => (capo.value = 0))
 
-const lines = computed(() => parseChart(props.chart))
-const chords = computed(() => chordsIn(lines.value))
+const chords = computed(() => chordsIn(props.lines))
 const hasChords = computed(() => chords.value.length > 0)
 const suggestedCapo = computed(() =>
   suggestCapo(chords.value.map((chord) => transposeChord(chord, semitones.value))),

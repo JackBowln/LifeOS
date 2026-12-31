@@ -12,6 +12,7 @@ import Button from '@/shared/ui/Button.vue'
 import CoverImage from '@/shared/ui/CoverImage.vue'
 import SpotifyIcon from '@/shared/ui/SpotifyIcon.vue'
 import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
+import TrackLink from './TrackLink.vue'
 import { formatListenTime } from './listen-time'
 
 /** Destaque da página: a faixa atual do Spotify, com capa inteira e controle (ADR-136). */
@@ -94,15 +95,18 @@ function refresh(): void {
           <p class="text-xs text-muted-foreground">
             Atualizado às {{ formatListenTime(playback.fetchedAt) }}
           </p>
-          <a
-            v-if="playback.track?.url"
-            :href="playback.track.url"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-block text-sm underline underline-offset-4"
-          >
-            Abrir no Spotify (nova aba)
-          </a>
+          <div v-if="playback.track" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <TrackLink :track="playback.track" />
+            <a
+              v-if="playback.track.url"
+              :href="playback.track.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-block text-sm underline underline-offset-4"
+            >
+              Abrir no Spotify (nova aba)
+            </a>
+          </div>
         </div>
       </div>
 

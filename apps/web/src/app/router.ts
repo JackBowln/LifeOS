@@ -40,6 +40,12 @@ export function buildRoutes(): RouteRecordRaw[] {
           meta: { title: 'Conexão' },
         },
         {
+          path: 'musica/faixa/:trackId',
+          name: 'track',
+          component: () => import('@/modules/music/TrackPage.vue'),
+          meta: { title: 'Música' },
+        },
+        {
           path: 'musica/:songId',
           name: 'song',
           component: () => import('@/modules/music/SongPage.vue'),

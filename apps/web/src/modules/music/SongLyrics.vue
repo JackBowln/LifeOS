@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import type { Song } from '@lifeos/contracts'
 import {
   LRCLIB_HOST,
   getLyrics,
@@ -9,14 +8,22 @@ import {
   type LyricsFailure,
 } from '@/core/music/lrclib'
 import { durationText } from '@/core/music/songs.logic'
-import { useSongsStore } from '@/core/music/songs.store'
+import { exactLyrics } from '@/core/music/track'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { emptyClass, ruledListClass } from '@/shared/ui/section.variants'
 
 /** Letra da LRCLIB (ADR-092): buscada na hora, com a origem ao lado. O texto não é guardado. */
-const props = defineProps<{ song: Song }>()
-const store = useSongsStore()
+const props = defineProps<{
+  title: string
+  artist: string
+  /** Registro escolhido. Quem usa o componente decide se grava ou só guarda na tela. */
+  lyricsId: number | null
+  busy?: boolean
+  /** Com a duração da faixa, busca ao abrir e usa a versão exata, se houver (ADR-155). */
+  autoDurationMs?: number
+}>()
+const emit = defineEmits<{ choose: [id: number | null] }>()
 
 const lyrics = ref<Lyrics | null>(null)
 const options = ref<Lyrics[]>([])
@@ -37,7 +44,7 @@ async function load(id: number | null): Promise<void> {
   loading.value = true
   const result = await getLyrics(id)
   // A pessoa pode ter trocado de letra ou de música enquanto a resposta não vinha.
-  if (props.song.lyricsId !== id) return
+  if (props.lyricsId !== id) return
   loading.value = false
   if (result.ok) lyrics.value = result.value
   else
@@ -47,20 +54,27 @@ async function load(id: number | null): Promise<void> {
         : FAILURE_TEXT[result.reason]
 }
 
-async function search(): Promise<void> {
-  const { id, title, artist } = props.song
+async function search(durationMs?: number): Promise<void> {
+  const { title, artist } = props
   failure.value = null
   options.value = []
   loading.value = true
   const result = await searchLyrics(title, artist)
-  if (props.song.id !== id) return
+  if (props.title !== title || props.artist !== artist) return
   loading.value = false
-  if (result.ok) options.value = result.value
-  else failure.value = FAILURE_TEXT[result.reason]
+  if (!result.ok) {
+    failure.value = FAILURE_TEXT[result.reason]
+    return
+  }
+  const exact =
+    durationMs === undefined ? null : exactLyrics(result.value, { title, artist, durationMs })
+  if (exact) choose(exact.id)
+  else options.value = result.value
 }
 
-async function choose(id: number | null): Promise<void> {
-  if (await store.update(props.song, { lyricsId: id })) options.value = []
+function choose(id: number | null): void {
+  if (id === props.lyricsId) options.value = []
+  else emit('choose', id)
 }
 
 function detail(option: Lyrics): string {
@@ -75,10 +89,11 @@ function detail(option: Lyrics): string {
 }
 
 watch(
-  () => [props.song.id, props.song.lyricsId] as const,
-  ([, id]) => void load(id),
+  () => props.lyricsId,
+  (id) => void load(id),
   { immediate: true },
 )
+if (props.autoDurationMs !== undefined && props.lyricsId === null) void search(props.autoDurationMs)
 </script>
 
 <template>
@@ -104,7 +119,7 @@ watch(
       </p>
     </template>
 
-    <div v-else-if="!loading && options.length === 0 && song.lyricsId === null" :class="emptyClass">
+    <div v-else-if="!loading && options.length === 0 && lyricsId === null" :class="emptyClass">
       <p>
         Nenhuma letra escolhida. A busca envia só o título e o artista para a LRCLIB, uma base
         aberta e gratuita.
@@ -127,7 +142,7 @@ watch(
             variant="outline"
             size="sm"
             :aria-label="`Usar ${option.title}, ${detail(option)}`"
-            :busy="store.isBusy"
+            :busy="busy"
             @click="choose(option.id)"
           >
             Usar
@@ -142,17 +157,17 @@ watch(
       </Button>
       <Button
         v-else
-        :variant="song.lyricsId === null ? 'default' : 'outline'"
+        :variant="lyricsId === null ? 'default' : 'outline'"
         size="sm"
-        @click="search"
+        @click="search(lyricsId === null ? autoDurationMs : undefined)"
       >
-        {{ song.lyricsId === null ? 'Buscar letra' : 'Trocar letra' }}
+        {{ lyricsId === null ? 'Buscar letra' : 'Trocar letra' }}
       </Button>
       <Button
-        v-if="song.lyricsId !== null && options.length === 0"
+        v-if="lyricsId !== null && options.length === 0"
         variant="ghost"
         size="sm"
-        :busy="store.isBusy"
+        :busy="busy"
         @click="choose(null)"
       >
         Remover letra

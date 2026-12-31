@@ -1562,3 +1562,22 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Auditoria:** gerar e desligar ficam em `securityAudit`, sem o token. O desligamento ao concluir não gera registro próprio.
 - **Limites:** não há limite por visitante, só o teto de 3 instâncias por função pública. Cada consulta lê os itens visíveis de todas as listas do espaço, porque os da lista fixa não têm `listId`. O consumo real não foi medido.
 - **Publicação:** as funções `createCasaListLink`, `getCasaListLink`, `revokeCasaListLink`, `readSharedList`, `markSharedItem` e `saveCasaPurchase` vão antes do site. Sem a última, concluir a compra não desliga o link.
+
+## ADR-155 — Tocar uma faixa do Spotify sem salvá-la
+
+- **O que faz (LIFE-94, primeira parte):** nas recentes e na faixa atual, "Tocar no violão" abre `/musica/faixa/:trackId`, com a letra e o espaço da cifra. Abrir não grava nada. Colar uma cifra cria a música em Minhas músicas, e a rota passa a levar à página dela.
+- **Dados da faixa no histórico do navegador**, não no endereço: recarregar funciona, e um link copiado leva só o identificador. Sem esses dados, a página procura a faixa nas recentes e na atual; se não achar, explica.
+- **Letra automática, mudança na ADR-092:** abrir a página envia título e artista à LRCLIB sem outro toque, e a tela diz isso. Entra sozinho o registro com o mesmo título, o mesmo artista e até 2 segundos de diferença; na dúvida, a pessoa escolhe. É uma busca só, comparada no app, em vez de uma consulta exata seguida de outra. O texto continua sem ser gravado, e a música salva continua buscando só a pedido.
+- **Nomes para a busca:** sai "Remastered" e a participação entre parênteses; "Ao Vivo" fica, por ser outra gravação.
+- **Cifra Club só por atalho**, em nova aba e com o toque da pessoa. O app não lê nem copia páginas do site.
+- **Acordes da base privada:** ADR-156.
+
+## ADR-156 — Acordes de uma base privada
+
+- **O que faz (LIFE-94, segunda parte):** a página de tocar, e a música salva sem cifra, mostram os acordes por parte quando a faixa está no Chordonomicon (Kantarelis e outros, arXiv 2410.22046), na cópia `Musictheory94/Chordonomicon`. Usa `SongChart`: troca de tom, capotraste e desenhos (ADR-129).
+- **Uso privado:** a base é CC BY-NC 4.0, e o cadastro do LifeOS é aberto. Só as contas em `CHORDS_ALLOWED_UIDS`, no `.env` do projeto e fora do Git, recebem acordes. Vazio, ninguém recebe. O arquivo fica em `private/`, que as regras do Storage negam a todos; só a função `songChords` o lê.
+- **Índice próprio**, e não consulta ao Hugging Face: a consulta de teste levou 64 segundos e exporia o que a pessoa ouve. `tools/chords-index.mjs` gera um arquivo por prefixo de 2 letras do identificador: 430.323 faixas, 484 arquivos, 25,4 MB. O nome vai em hexadecimal, porque `0a` e `0A` são o mesmo arquivo no macOS.
+- **Conversão na função**, e não no índice: corrigir uma regra pede só publicar a função. Acorde sem regra aparece como veio (3.126 em 32,9 milhões) e não acompanha a troca de tom.
+- **Sem partes:** 37% dos registros trazem só a sequência. A tela diz isso e não inventa verso nem refrão.
+- **Limites:** a busca é pelo identificador exato; outra gravação da mesma música não é achada, e a base não traz títulos. Em uma amostra de 100 faixas do dono, 28 estavam nela. Os acordes não se alinham à letra.
+- **Publicação:** índice, função e, por último, o site. Esvaziar `CHORDS_ALLOWED_UIDS` e publicar a função desliga só a base.

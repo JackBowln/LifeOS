@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T19:56:52Z'
-updated_date: '2026-12-24T12:25:19Z'
+updated_date: '2026-12-31T19:20:05Z'
 field_updated_at:
   status: '2026-12-24T12:15:49.673Z'
   assignee: '2026-12-24T12:15:49.673Z'
-  content: '2026-12-24T12:25:19.807Z'
+  content: '2026-12-31T19:20:05.464Z'
 labels:
   - musica
 milestone: m-1
@@ -26,6 +26,8 @@ workflow_history:
     status: In Progress
   - at: '2026-12-24T12:25:19Z'
     checked: {ac: [1, 2, 3, 4, 6], dod: [1, 2, 3]}
+  - at: '2026-12-31T19:20:05Z'
+    checked: {ac: [5]}
 ---
 
 ## Description
@@ -40,7 +42,7 @@ A cifra diz qual acorde tocar, mas não como montá-lo. Mostrar o desenho de cad
 - [x] #2 O desenho acompanha a troca de tom
 - [x] #3 Acorde sem desenho na base aparece sem desenho, nunca com um inventado
 - [x] #4 Quando ajuda, a tela sugere a casa do capotraste e mostra as formas mais fáceis, sem mudar o som, e dá para voltar
-- [ ] #5 Os desenhos aparecem na cifra colada e nos acordes vindos da base
+- [x] #5 Os desenhos aparecem na cifra colada e nos acordes vindos da base
 - [x] #6 Os dados dos desenhos só são baixados ao abrir uma cifra, e uma falha neles não esconde a cifra
 <!-- AC:END -->
 
@@ -55,4 +57,6 @@ A cifra diz qual acorde tocar, mas não como montá-lo. Mostrar o desenho de cad
 
 <!-- SECTION:NOTES:BEGIN -->
 Critério 5: pronto na cifra colada. Falta usar ChordShapesStrip.vue nos acordes vindos da base, na página de tocar (LIFE-94).
+
+2026-12-31: os acordes vindos da base (LIFE-94) usam os mesmos desenhos, com E2E.
 <!-- SECTION:NOTES:END -->

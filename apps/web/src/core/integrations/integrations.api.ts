@@ -10,6 +10,7 @@ import {
   IntegrationStatusSchema,
   ListenBrainzRecentSchema,
   SearchPlacesSchema,
+  SongChordsSchema,
   SpotifyPlaybackSchema,
   SpotifyRecentSchema,
   TravelTimeSchema,
@@ -31,6 +32,8 @@ import {
   type ListenBrainzRecent,
   type ListenBrainzRecentInput,
   type PlaceMatch,
+  type SongChords,
+  type SongChordsInput,
   type SpotifyAction,
   type SpotifyControlInput,
   type SpotifyPlayback,
@@ -208,6 +211,15 @@ export async function spotifyPlayback(): Promise<SpotifyPlayback> {
 export async function spotifyRecent(count = 10): Promise<SpotifyRecent> {
   const data = await call<{ count: number }, unknown>('spotifyRecent', { count })
   const parsed = SpotifyRecentSchema.safeParse(data)
+  if (!parsed.success) throw new IntegrationApiError(GENERIC)
+  return parsed.data
+}
+
+/** Acordes da faixa na base privada. */
+export async function songChords(trackId: string): Promise<SongChords> {
+  const parsed = SongChordsSchema.safeParse(
+    await call<SongChordsInput, unknown>('songChords', { trackId }),
+  )
   if (!parsed.success) throw new IntegrationApiError(GENERIC)
   return parsed.data
 }

@@ -4,6 +4,7 @@ import Carousel from '@/shared/ui/Carousel.vue'
 import CoverImage from '@/shared/ui/CoverImage.vue'
 import SpotifyIcon from '@/shared/ui/SpotifyIcon.vue'
 import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
+import TrackLink from './TrackLink.vue'
 import { formatListenTime } from './listen-time'
 
 /** Últimas faixas do Spotify. A capa fica inteira, com o texto embaixo e link para o Spotify (ADR-090). */
@@ -36,6 +37,8 @@ defineProps<{ items: SpotifyRecent['items'] }>()
         <span class="block text-xs text-muted-foreground">
           <span class="sr-only">Ouvida em </span>{{ formatListenTime(item.playedAt) }}
         </span>
+        <!-- Acima do link da capa, que ocupa o cartão inteiro. -->
+        <TrackLink :track="item.track" class="relative z-10 text-xs" />
       </li>
     </Carousel>
   </section>

@@ -33,6 +33,7 @@ export {
   revokeCasaListLink,
 } from './endpoints/casa-link'
 export { sendDailyDigests, sendInviteEmail } from './endpoints/emails'
+export { songChords } from './endpoints/song-chords'
 export {
   askAssistant,
   assistantConversation,

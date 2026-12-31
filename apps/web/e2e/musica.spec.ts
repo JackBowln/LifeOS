@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import {
+  acionarBotao,
   fillSignUpForm,
   mockFunction,
   novaMusica,
@@ -456,6 +457,302 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
       'href',
       `https://open.spotify.com/track/${ID}`,
     )
+  })
+
+  test.describe('tocar uma faixa sem salvar (LIFE-94)', () => {
+    const ID = '4uLU6hMCjMI75M1A2tKUQC'
+    const OUTRA = '1111111111111111111111'
+    const faixa = (id: string, name: string) => ({
+      name,
+      artist: 'Banda Teste, Convidada',
+      album: null,
+      imageUrl: null,
+      mainArtist: {
+        name: 'Banda Teste',
+        url: 'https://open.spotify.com/artist/1',
+        imageUrl: null,
+      },
+      url: `https://open.spotify.com/track/${id}`,
+      durationMs: 200_400,
+      progressMs: null,
+    })
+    // Versos inventados: nenhuma letra real entra no repositório.
+    const letra = (id: number, duration: number, trackName = 'Barco de papel') => ({
+      id,
+      trackName,
+      artistName: 'Banda Teste',
+      albumName: `Disco ${id}`,
+      duration,
+      instrumental: false,
+      plainLyrics: `Verso inventado ${id}`,
+      syncedLyrics: null,
+    })
+    const inicial = {
+      recentes: true,
+      semLetra: false,
+      spotifyFora: false,
+      semAcordes: false,
+      acordes: { status: 'unavailable' } as object,
+    }
+    const estado = { ...inicial }
+    let pedidos: string[] = []
+
+    test.beforeEach(async ({ page }) => {
+      Object.assign(estado, inicial)
+      pedidos = []
+      await page.route('https://lrclib.net/**', (route) => {
+        const url = new URL(route.request().url())
+        pedidos.push(url.pathname + url.search)
+        if (estado.semLetra) return route.abort()
+        const nome = url.searchParams.get('track_name')
+        return route.fulfill({
+          headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+          json:
+            nome === 'Barco de papel'
+              ? [letra(41, 250), letra(42, 201)]
+              : [letra(51, 250, nome!), letra(52, 90, nome!)],
+        })
+      })
+      await mockFunction(page, 'spotifyPlayback', async () => ({
+        connected: true,
+        state: 'playing',
+        track: faixa(OUTRA, 'Casa amarela'),
+        playedAt: null,
+        fetchedAt: '2026-12-31T10:00:00.000Z',
+        canControl: true,
+        issue: null,
+      }))
+      await mockFunction(page, 'spotifyRecent', async () => ({
+        connected: true,
+        issue: null,
+        items: estado.recentes
+          ? [
+              {
+                playedAt: '2026-12-31T09:00:00.000Z',
+                track: faixa(ID, 'Barco de papel - Remastered 2011'),
+              },
+            ]
+          : [],
+      }))
+      await mockFunction(page, 'spotifyControl', async () => ({
+        connected: true,
+        state: 'none',
+        track: null,
+        playedAt: null,
+        fetchedAt: '2026-12-31T10:00:01.000Z',
+        canControl: true,
+        issue: null,
+      }))
+      // Depois da resposta normal: vale a última rota registrada.
+      await page.route('**/spotifyRecent', (route) =>
+        estado.spotifyFora ? route.abort() : route.fallback(),
+      )
+      await mockFunction(page, 'songChords', async () => estado.acordes)
+      await page.route('**/songChords', (route) =>
+        estado.semAcordes ? route.abort() : route.fallback(),
+      )
+      await page.goto('/musica')
+    })
+
+    test('acordes da base por parte, com troca de tom, falha própria e faixa ausente', async ({
+      page,
+    }) => {
+      estado.semAcordes = true
+      await page
+        .getByRole('list', { name: 'Faixas recentes' })
+        .getByRole('link', { name: /^Tocar no violão/ })
+        .click()
+      const cifra = page.getByRole('region', { name: 'Cifra', exact: true })
+      // A falha dos acordes não esconde a letra nem o atalho.
+      await expect(cifra.getByRole('alert')).toContainText('Acordes:')
+      await expect(page.getByTestId('letra')).toHaveText('Verso inventado 42')
+      await expect(cifra.getByRole('button', { name: 'Colar cifra' })).toBeVisible()
+
+      estado.semAcordes = false
+      estado.acordes = {
+        status: 'found',
+        parts: [
+          { kind: 'verse', number: 1, chords: ['C', 'F#m', 'G7'] },
+          { kind: 'verse', number: 2, chords: ['C', 'Emaj7'] },
+          { kind: 'chorus', number: 1, chords: ['F'] },
+        ],
+      }
+      await cifra.getByRole('button', { name: 'Tentar de novo' }).click()
+      const acordes = cifra.getByTestId('cifra')
+      await expect(acordes.getByRole('heading')).toHaveText(['Verso 1', 'Verso 2', 'Refrão'])
+      await expect(cifra.getByText(/Não estão alinhados à letra e podem ter erros/)).toBeVisible()
+      await expect(cifra.getByRole('link', { name: /Chordonomicon/ })).toBeVisible()
+      // Os desenhos são os mesmos da cifra colada (LIFE-79).
+      const desenhos = cifra.getByRole('region', { name: 'Desenhos dos acordes' })
+      await expect(desenhos.getByRole('img').first()).toBeVisible()
+      for (const tema of ['light', 'dark'] as const) {
+        await usarTema(page, tema)
+        const results = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+          .analyze()
+        expect(results.violations, `violações no tema ${tema}`).toEqual([])
+        if (process.env['CAPTURA'])
+          await page.screenshot({
+            path: `${process.env['CAPTURA']}/l94-acordes-${tema}-${test.info().project.name}.png`,
+            fullPage: true,
+          })
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        'sem rolagem lateral',
+      ).toBe(true)
+      await cifra.getByRole('button', { name: 'Subir meio tom' }).click()
+      await expect(acordes.getByText('Gm', { exact: true })).toBeVisible()
+      await expect(acordes.getByText('F#m', { exact: true })).toHaveCount(0)
+
+      // Sem divisão em partes: diz isso e não inventa nomes.
+      estado.acordes = {
+        status: 'found',
+        parts: [{ kind: null, number: null, chords: ['C', 'G'] }],
+      }
+      await page.reload()
+      await expect(cifra.getByText(/não diz o que é verso ou refrão/)).toBeVisible()
+      await expect(acordes.getByRole('heading')).toHaveCount(0)
+
+      estado.acordes = { status: 'not_found' }
+      await page.reload()
+      await expect(cifra.getByText('Não achei os acordes desta faixa.')).toBeVisible()
+      await expect(acordes).toHaveCount(0)
+      await expect(cifra.getByRole('link', { name: /Procurar no Cifra Club/ })).toBeVisible()
+    })
+
+    test('letra automática, recarregar, colar a cifra e reabrir a salva', async ({ page }) => {
+      const recentes = page.getByRole('list', { name: 'Faixas recentes' })
+      const tocar = recentes.getByRole('link', { name: /^Tocar no violão/ })
+      expect(pedidos, 'nada sai do app antes de abrir a faixa').toEqual([])
+      await acionarBotao(tocar)
+      await expect(page).toHaveURL(new RegExp(`/musica/faixa/${ID}$`))
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Barco de papel - Remastered 2011',
+      )
+      // A versão com a mesma duração, sem perguntar; a busca vai sem "Remastered".
+      await expect(page.getByTestId('letra')).toHaveText('Verso inventado 42')
+      expect(pedidos).toEqual(['/api/search?track_name=Barco+de+papel&artist_name=Banda+Teste'])
+      await expect(page.getByText(/são enviados à LRCLIB/)).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Tocar no Spotify' })).toBeVisible()
+
+      // Recarregar mantém a página, mesmo com a faixa já fora das recentes.
+      estado.recentes = false
+      await page.reload()
+      await expect(page.getByTestId('letra')).toHaveText('Verso inventado 42')
+
+      for (const tema of ['light', 'dark'] as const) {
+        await usarTema(page, tema)
+        const results = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+          .analyze()
+        expect(results.violations, `violações no tema ${tema}`).toEqual([])
+        if (process.env['CAPTURA'])
+          await page.screenshot({
+            path: `${process.env['CAPTURA']}/l94-${tema}-${test.info().project.name}.png`,
+            fullPage: true,
+          })
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        'sem rolagem lateral',
+      ).toBe(true)
+
+      // Nada foi salvo só por abrir.
+      const voltar = page.getByRole('link', { name: 'Voltar a Música' })
+      await voltar.click()
+      const guardadas = page.getByRole('region', { name: 'Minhas músicas' })
+      await expect(guardadas.getByText('Nenhuma música guardada.')).toBeVisible()
+      await page.goBack()
+
+      // O atalho sugere a origem. O site é interceptado: nada sai.
+      await page
+        .context()
+        .route('https://www.cifraclub.com.br/**', (route) => route.fulfill({ body: 'Busca' }))
+      const aberta = page.waitForEvent('popup')
+      await page.getByRole('link', { name: /Procurar no Cifra Club/ }).click()
+      const busca = await aberta
+      expect(new URL(busca.url()).searchParams.get('q')).toBe('Barco de papel Banda Teste')
+      await busca.close()
+      await page.getByRole('button', { name: 'Colar cifra' }).click()
+      const origem = page.getByLabel('Origem da cifra')
+      await expect(origem).toHaveValue('Cifra Club')
+      const salvar = page.getByRole('button', { name: 'Salvar em Minhas músicas' })
+      await salvar.click()
+      await expect(page.getByRole('alert')).toHaveText('Cole a cifra antes de salvar.')
+      const campo = page.getByRole('textbox', { name: 'Cifra', exact: true })
+      await campo.fill('C     G7\nBarco na água')
+      await origem.fill('')
+      await salvar.click()
+      await expect(page.getByRole('alert')).toHaveText('Informe de onde veio a cifra')
+
+      // Sair com a cifra colada pede confirmação, e recusar mantém o texto.
+      await voltar.click()
+      await responder(page, 'Cancelar')
+      await expect(campo).toHaveValue(/Barco na água/)
+      if (process.env['CAPTURA'])
+        await page.screenshot({
+          path: `${process.env['CAPTURA']}/l94-colar-${test.info().project.name}.png`,
+          fullPage: true,
+        })
+
+      await origem.fill('Cifra Club')
+      await salvar.click()
+      await expect(page.getByText(/foi salva em Minhas músicas\./)).toBeVisible()
+      await expect(page.getByTestId('cifra').getByText('G7', { exact: true })).toBeVisible()
+      await expect(page.getByText(/Origem: Cifra Club\. Licença: Protegida/)).toBeVisible()
+      // A letra escolhida foi junto, só pelo identificador.
+      await expect(page.getByTestId('letra')).toHaveText('Verso inventado 42')
+
+      // Abrir a faixa de novo leva à música salva.
+      estado.recentes = true
+      await page.goto('/musica')
+      await acionarBotao(tocar)
+      await expect(page.getByTestId('cifra').getByText('G7', { exact: true })).toBeVisible()
+      await expect(page).not.toHaveURL(/faixa/)
+    })
+
+    test('na dúvida a pessoa escolhe, e cada falha fica no seu lugar', async ({ page }) => {
+      const spotify = page.getByRole('region', { name: 'Spotify', exact: true })
+      estado.semLetra = true
+      await spotify.getByRole('link', { name: /^Tocar no violão/ }).click()
+      await expect(page.getByRole('alert')).toContainText('Não foi possível falar com a LRCLIB')
+      // A falha da letra não esconde a cifra.
+      await expect(page.getByRole('button', { name: 'Colar cifra' })).toBeVisible()
+      estado.semLetra = false
+      await page.getByRole('button', { name: 'Buscar letra' }).click()
+      await expect(page.getByText('Escolha o registro da sua versão:')).toBeVisible()
+      await expect(page.getByTestId('letra')).toHaveCount(0)
+      await page.getByRole('button', { name: /^Usar Casa amarela.*1:30/ }).click()
+      await expect(page.getByTestId('letra')).toHaveText('Verso inventado 52')
+
+      // Pelo endereço, sem os dados da faixa: procura nas recentes.
+      estado.spotifyFora = true
+      await page.goto('/hoje')
+      await page.goto(`/musica/faixa/${ID}`)
+      await expect(page.getByRole('alert')).toBeVisible()
+      estado.spotifyFora = false
+      await page.getByRole('button', { name: 'Tentar de novo' }).click()
+      await expect(page.getByTestId('letra')).toHaveText('Verso inventado 42')
+
+      // A faixa sai das recentes com a página aberta: a cifra em digitação continua.
+      estado.recentes = false
+      await page.getByRole('button', { name: 'Colar cifra' }).click()
+      const campo = page.getByRole('textbox', { name: 'Cifra', exact: true })
+      await campo.fill('C G7')
+      const consulta = page.waitForResponse('**/spotifyControl')
+      await page.getByRole('button', { name: 'Tocar no Spotify' }).click()
+      await consulta
+      await expect(campo).toHaveValue('C G7')
+      await campo.fill('')
+
+      // Fora das recentes: explica e leva de volta.
+      await page.goto('/hoje')
+      await page.goto(`/musica/faixa/${ID}`)
+      await expect(page.getByRole('heading', { name: 'Faixa não encontrada' })).toBeVisible()
+      await page.getByRole('link', { name: 'Voltar a Música' }).click()
+      await expect(page).toHaveURL(/\/musica$/)
+    })
   })
 
   test('favoritos e listas sem conta de música conectada (LIFE-36)', async ({ page }) => {

@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, MicVocal, Guitar, Pause, Pencil, Play, Star, Trash2 } from 'lucide-vue-next'
-import { spotifyTrackIdFrom } from '@/core/music/chart.logic'
-import { useMusicStore } from '@/core/music/music.store'
+import { ArrowLeft, MicVocal, Guitar, Pencil, Star, Trash2 } from 'lucide-vue-next'
+import { parseChart } from '@/core/music/chart.logic'
 import { LICENSE_LABEL } from '@/core/music/songs.logic'
 import { useSongsData, useSongsStore } from '@/core/music/songs.store'
 import { useSpotifyWatch } from '@/core/music/spotify-watch'
-import { showsControls } from '@/core/integrations/spotify.logic'
 import { useToastStore } from '@/core/ui/toast.store'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
@@ -17,13 +15,16 @@ import SongChart from './SongChart.vue'
 import SongForm from './SongForm.vue'
 import SongLists from './SongLists.vue'
 import SongLyrics from './SongLyrics.vue'
+import CifraClubLink from './CifraClubLink.vue'
+import SpotifyPlayButton from './SpotifyPlayButton.vue'
+import SpotifyTrackInfo from './SpotifyTrackInfo.vue'
+import TrackChords from './TrackChords.vue'
 
 /** Página da música (ADR-092): cifra, letra e reprodução pelo Spotify já conectado. */
 useSongsData()
 useSpotifyWatch()
 const store = useSongsStore()
 const toast = useToastStore()
-const music = useMusicStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -31,34 +32,11 @@ const editing = ref<'title' | 'chart' | null>(null)
 const song = computed(() =>
   store.songs.find((item) => item.id === route.params['songId'] && item.state === 'active'),
 )
+const chartLines = computed(() => parseChart(song.value?.chart ?? ''))
 watch(
   () => route.params['songId'],
   () => (editing.value = null),
 )
-
-const isCurrent = computed(
-  () =>
-    !!song.value?.spotifyTrackId &&
-    spotifyTrackIdFrom(music.spotify?.track?.url ?? '') === song.value.spotifyTrackId,
-)
-const canPlay = computed(
-  () => !!song.value?.spotifyTrackId && !!music.spotify?.canControl && !music.spotify.issue,
-)
-const isPlaying = computed(() => isCurrent.value && music.spotify?.state === 'playing')
-const spotifyUrl = computed(() => {
-  if (!song.value) return ''
-  const { spotifyTrackId, title, artist } = song.value
-  return spotifyTrackId
-    ? `https://open.spotify.com/track/${spotifyTrackId}`
-    : `https://open.spotify.com/search/${encodeURIComponent(`${title} ${artist}`.trim())}`
-})
-
-function toggle(): void {
-  if (isPlaying.value) void music.controlSpotify('pause')
-  // Pausada nesta mesma faixa: retoma de onde parou, em vez de recomeçar.
-  else if (isCurrent.value && music.spotify?.state === 'paused') void music.controlSpotify('play')
-  else void music.controlSpotify('play', song.value!.spotifyTrackId!)
-}
 
 async function remove(): Promise<void> {
   const current = song.value
@@ -100,11 +78,7 @@ async function remove(): Promise<void> {
     <template v-else>
       <PageHeader :title="song.title" :description="song.artist || undefined">
         <template v-if="!editing" #actions>
-          <Button v-if="canPlay" size="sm" :busy="music.spotifyBusy" @click="toggle">
-            <Pause v-if="isPlaying" class="size-4" aria-hidden="true" />
-            <Play v-else class="size-4" aria-hidden="true" />
-            {{ isPlaying ? 'Pausar' : 'Tocar no Spotify' }}
-          </Button>
+          <SpotifyPlayButton :track-id="song.spotifyTrackId" />
           <Button
             variant="outline"
             size="sm"
@@ -133,40 +107,14 @@ async function remove(): Promise<void> {
       />
 
       <template v-else>
-        <div class="space-y-1 text-sm">
-          <a
-            :href="spotifyUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-block underline underline-offset-4"
-          >
-            {{ song.spotifyTrackId ? 'Abrir no Spotify' : 'Procurar no Spotify' }} (nova aba)
-          </a>
-          <p
-            v-if="music.spotify?.connected && !song.spotifyTrackId"
-            class="text-xs text-muted-foreground"
-          >
-            Para tocar daqui, cole o link da faixa em Editar.
-          </p>
-          <p
-            v-else-if="music.spotify?.connected && !music.spotify.canControl"
-            class="text-xs text-muted-foreground"
-          >
-            Para tocar daqui, permita o controle de reprodução na página Música.
-          </p>
-          <p
-            v-else-if="canPlay && music.spotify && !showsControls(music.spotify)"
-            class="text-xs text-muted-foreground"
-          >
-            Deixe o Spotify aberto em um aparelho antes de tocar.
-          </p>
-          <p v-if="song.spotifyTrackId && music.spotifyError" role="alert" class="text-destructive">
-            {{ music.spotifyError }}
-          </p>
-          <p v-if="store.actionError" role="alert" class="text-destructive">
-            {{ store.actionError }}
-          </p>
-        </div>
+        <SpotifyTrackInfo
+          :track-id="song.spotifyTrackId"
+          :title="song.title"
+          :artist="song.artist"
+        />
+        <p v-if="store.actionError" role="alert" class="text-sm text-destructive">
+          {{ store.actionError }}
+        </p>
 
         <SongLists :key="song.id" :song="song" />
 
@@ -174,22 +122,35 @@ async function remove(): Promise<void> {
           <section aria-labelledby="musica-cifra" :class="sectionClass" class="space-y-4">
             <h2 id="musica-cifra" :class="sectionTitleClass"><Guitar aria-hidden="true" />Cifra</h2>
             <template v-if="song.chart.trim()">
-              <SongChart :key="song.id" :chart="song.chart" />
+              <SongChart :key="song.id" :lines="chartLines" />
               <p class="text-xs break-words text-muted-foreground">
                 Origem: {{ song.chartSource }}. Licença: {{ LICENSE_LABEL[song.chartLicense] }}.
               </p>
             </template>
-            <div v-else :class="emptyClass">
-              <p>Nenhuma cifra ainda. Cole a sua e mude o tom quando precisar.</p>
-              <Button size="sm" @click="editing = 'chart'">Adicionar cifra</Button>
-            </div>
+            <template v-else>
+              <TrackChords v-if="song.spotifyTrackId" :track-id="song.spotifyTrackId" />
+              <div :class="emptyClass">
+                <p>Nenhuma cifra ainda. Cole a sua e mude o tom quando precisar.</p>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <CifraClubLink :title="song.title" :artist="song.artist" />
+                  <Button size="sm" @click="editing = 'chart'">Adicionar cifra</Button>
+                </div>
+              </div>
+            </template>
           </section>
 
           <section aria-labelledby="musica-letra" :class="sectionClass" class="space-y-4">
             <h2 id="musica-letra" :class="sectionTitleClass">
               <MicVocal aria-hidden="true" />Letra
             </h2>
-            <SongLyrics :song="song" />
+            <SongLyrics
+              :key="song.id"
+              :title="song.title"
+              :artist="song.artist"
+              :lyrics-id="song.lyricsId"
+              :busy="store.isBusy"
+              @choose="store.update(song, { lyricsId: $event })"
+            />
           </section>
         </div>
       </template>
