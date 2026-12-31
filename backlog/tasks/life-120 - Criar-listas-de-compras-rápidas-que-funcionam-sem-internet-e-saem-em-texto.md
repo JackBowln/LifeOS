@@ -4,10 +4,10 @@ title: Criar listas de compras rápidas, que funcionam sem internet e saem em te
 status: Done
 assignee: []
 created_date: '2026-12-31T02:28:56Z'
-updated_date: '2026-12-31T09:24:29Z'
+updated_date: '2026-12-31T10:59:06Z'
 field_updated_at:
   status: '2026-12-31T09:24:29.897Z'
-  content: '2026-12-31T09:24:29.829Z'
+  content: '2026-12-31T10:59:06.673Z'
 labels:
   - pedido
   - casa
@@ -53,6 +53,12 @@ Montar a lista de compras da Casa é lento, porque o app espera cada item ser gr
 - [x] #2 Fluxo com tela coberto por E2E em desktop e celular
 - [x] #3 docs/IMPLEMENTATION_STATUS.md atualizado
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Publicado em produção em 2026-12-31, na versão 196b11e (regras do Firestore, função saveCasaPurchase e site). Falta testar em aparelho físico.
+<!-- SECTION:NOTES:END -->
 
 ## Final Summary
 

@@ -4,10 +4,10 @@ title: Concluir a lista de compras e dividir o total
 status: Done
 assignee: []
 created_date: '2026-12-31T02:28:56Z'
-updated_date: '2026-12-31T09:47:57Z'
+updated_date: '2026-12-31T11:41:28Z'
 field_updated_at:
   status: '2026-12-31T09:47:57.562Z'
-  content: '2026-12-31T09:47:57.489Z'
+  content: '2026-12-31T11:41:28.397Z'
 labels:
   - pedido
   - casa
@@ -54,6 +54,14 @@ Depois do mercado é preciso digitar a compra de novo para dividir o valor. Conc
 - [x] #2 Fluxo com tela coberto por E2E em desktop e celular
 - [x] #3 docs/IMPLEMENTATION_STATUS.md atualizado
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Publicado em produção em 2026-12-31, na versão 196b11e (regras do Firestore, função saveCasaPurchase e site). Falta testar em aparelho físico.
+
+Função deleteCasaPurchase também publicada em 2026-12-31, para a exclusão manter os nomes dos itens da lista.
+<!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
