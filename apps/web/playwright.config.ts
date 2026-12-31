@@ -2,7 +2,7 @@ import process from 'node:process'
 import { defineConfig, devices } from '@playwright/test'
 
 const isCI = !!process.env.CI
-// O CI divide os testes em partes (E2E_PARTE=1/4). Sem a variável, roda tudo.
+// O CI divide os testes em partes (E2E_PARTE=1/8). Sem a variável, roda tudo.
 const [current, total] = (process.env.E2E_PARTE ?? '1/1').split('/').map(Number)
 
 // Portas dedicadas ao LifeOS nos testes. Não reaproveitamos servidores já abertos:
