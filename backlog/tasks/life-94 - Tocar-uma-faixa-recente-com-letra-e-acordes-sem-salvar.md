@@ -1,15 +1,15 @@
 ---
 id: LIFE-94
 title: Tocar uma faixa recente com letra e acordes, sem salvar
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-24T11:50:41Z'
-updated_date: '2026-12-31T19:20:05Z'
+updated_date: '2026-12-31T19:23:09Z'
 field_updated_at:
-  status: '2026-12-31T17:44:14.982Z'
+  status: '2026-12-31T19:23:09.461Z'
   assignee: '2026-12-31T17:44:14.982Z'
-  content: '2026-12-31T19:20:05.392Z'
+  content: '2026-12-31T19:23:09.388Z'
 labels:
   - pedido
   - musica
@@ -29,6 +29,9 @@ workflow_history:
     checked: {ac: [1, 2, 6, 8]}
   - at: '2026-12-31T19:20:05Z'
     checked: {ac: [3, 4, 5, 7], dod: [1, 2, 3]}
+  - at: '2026-12-31T19:23:09Z'
+    from: In Progress
+    status: Done
 ---
 
 ## Description
@@ -64,4 +67,6 @@ Tocar uma música recém-ouvida exige sair do app para procurar a cifra ou salva
 Cobertura medida em 2026-12-31 com 100 faixas indicadas pelo dono: 28 na base, acima do mínimo de 4 em 20. Das 28, 13 têm três ou mais partes, 4 têm uma ou duas e 11 são só a sequência de acordes. O índice precisa aceitar faixa sem partes e mais de 60 partes.
 
 2026-12-31: segunda parte pronta (ADR-156): índice, função songChords restrita a contas e acordes por parte na tela. Regras 233, E2E completo 556 passaram e 4 pulados. Função conferida no emulador com um arquivo real do índice. Não testado com a conta real do Spotify (LIFE-61).
+
+Publicado em 2026-12-31 na versão 6e7ad55: índice, função songChords e site, nesta ordem. Falta o dono conferir com a própria conta.
 <!-- SECTION:NOTES:END -->

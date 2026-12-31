@@ -1,13 +1,13 @@
 ---
 id: LIFE-79
 title: Mostrar o desenho dos acordes na cifra
-status: In Progress
+status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-22T19:56:52Z'
-updated_date: '2026-12-31T19:20:05Z'
+updated_date: '2026-12-31T19:23:09Z'
 field_updated_at:
-  status: '2026-12-24T12:15:49.673Z'
+  status: '2026-12-31T19:23:09.541Z'
   assignee: '2026-12-24T12:15:49.673Z'
   content: '2026-12-31T19:20:05.464Z'
 labels:
@@ -28,6 +28,9 @@ workflow_history:
     checked: {ac: [1, 2, 3, 4, 6], dod: [1, 2, 3]}
   - at: '2026-12-31T19:20:05Z'
     checked: {ac: [5]}
+  - at: '2026-12-31T19:23:09Z'
+    from: In Progress
+    status: Done
 ---
 
 ## Description
