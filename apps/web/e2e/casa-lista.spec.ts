@@ -210,6 +210,17 @@ test.describe('Listas de compras (LIFE-120)', () => {
     }
     await compartilhar()
     await expect.poll(enviados).toEqual([texto])
+    // O WhatsApp abre em outra aba, com a lista escrita. Aqui o endereço é interceptado: nada sai.
+    await page.context().route('https://wa.me/**', (route) => route.fulfill({ body: 'WhatsApp' }))
+    const aberta = page.waitForEvent('popup')
+    await acionarBotao(lista(page).getByRole('button', { name: 'Compartilhar' }))
+    await page.getByRole('menuitem', { name: 'WhatsApp' }).press('Enter')
+    const conversa = await aberta
+    await conversa.waitForURL('https://wa.me/**')
+    expect(new URL(conversa.url()).searchParams.get('text')).toBe(
+      '*Compras*\n\n*Falta comprar*\n- Arroz (2 kg)\n\n*Já comprado*\n- ~Leite~',
+    )
+    await conversa.close()
     // Desistir no menu do aparelho não é erro.
     await compartilhar()
     await expect.poll(enviados).toHaveLength(2)

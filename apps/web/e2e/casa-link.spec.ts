@@ -7,7 +7,6 @@ import {
   abrirFormulario,
   accountDoc,
   acionarBotao,
-  aviso,
   convidar,
   criarEspaco,
   enviarFolha,
@@ -251,12 +250,8 @@ test.describe('Lista de compras por link (LIFE-122)', () => {
     await convidar(page, leitor, 'viewer')
     await abrirCasa(leitor)
     await expect(lista(leitor).getByText('Arroz')).toBeVisible({ timeout: 15_000 })
-    await leitor.evaluate(() =>
-      Object.defineProperty(navigator, 'share', { configurable: true, value: async () => {} }),
-    )
     await acionarBotao(lista(leitor).getByRole('button', { name: 'Compartilhar' }))
-    await expect(leitor.getByRole('menuitem')).toHaveCount(0)
-    await expect(aviso(leitor)).toHaveCount(0)
+    await expect(leitor.getByRole('menuitem')).toHaveText(['WhatsApp', 'Enviar texto'])
     await leitor.context().close()
   })
 })

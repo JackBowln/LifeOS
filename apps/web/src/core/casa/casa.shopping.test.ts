@@ -7,6 +7,7 @@ import {
   sameItems,
   shareText,
   visibleLists,
+  whatsappUrl,
 } from './casa.shopping'
 
 const item = (name: string, createdAt: string, over: Partial<CasaShoppingItem> = {}) =>
@@ -47,6 +48,19 @@ describe('listas de compras (LIFE-120)', () => {
       'Mercado\n\nFalta comprar:\n• Arroz (2 kg)\n\nJá comprado:\n• Pão',
     )
     expect(shareText('Mercado', [rice])).not.toContain('Já comprado')
+  })
+
+  it('no WhatsApp: negrito, tópicos e comprado riscado, sem perder acento nem símbolo', () => {
+    const url = new URL(
+      whatsappUrl('Mercado & Cia', [
+        item('Pão', '1', { state: 'bought' }),
+        item('Arroz #1', '2', { qty: '2 kg' }),
+      ]),
+    )
+    expect(url.origin + url.pathname).toBe('https://wa.me/')
+    expect([...url.searchParams]).toEqual([
+      ['text', '*Mercado & Cia*\n\n*Falta comprar*\n- Arroz #1 (2 kg)\n\n*Já comprado*\n- ~Pão~'],
+    ])
   })
 
   it('percebe qualquer mudança na lista conferida (LIFE-121)', () => {

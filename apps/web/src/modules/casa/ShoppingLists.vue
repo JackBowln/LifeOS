@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Link2, Pencil, Plus, Share2, Trash2 } from 'lucide-vue-next'
+import { Link2, MessageCircle, Pencil, Plus, Share2, Trash2 } from 'lucide-vue-next'
 import {
   CASA_DEFAULT_LIST_ID,
   CASA_MAX_LISTS,
@@ -14,6 +14,7 @@ import {
   boughtText,
   itemsOfList,
   shareText,
+  whatsappUrl,
   type ShoppingListView,
 } from '@/core/casa/casa.shopping'
 import { ExpectedError } from '@/core/offline/errors'
@@ -197,10 +198,19 @@ const share = () =>
   })
 
 const { open: linkOpen, dismiss: dismissLink } = useSheet(() => false)
-/** Lista vazia ainda abre o menu: pode haver um link a desligar. */
+const whatsapp = () =>
+  window.open(whatsappUrl(list.value.name, items.value), '_blank', 'noopener,noreferrer')
+/** Lista vazia ainda abre o menu para quem edita: pode haver um link a desligar. */
 const shareActions = computed(() => [
-  ...(items.value.length ? [{ label: 'Enviar texto', icon: Share2, run: share }] : []),
-  { label: 'Enviar link', icon: Link2, run: () => (linkOpen.value = true) },
+  ...(items.value.length
+    ? [
+        { label: 'WhatsApp', icon: MessageCircle, run: whatsapp },
+        { label: 'Enviar texto', icon: Share2, run: share },
+      ]
+    : []),
+  ...(props.canEdit && casa.shoppingLists
+    ? [{ label: 'Enviar link', icon: Link2, run: () => (linkOpen.value = true) }]
+    : []),
 ])
 </script>
 
@@ -210,17 +220,14 @@ const shareActions = computed(() => [
       <h2 id="casa-lista" :class="sectionTitleClass">Lista de compras</h2>
       <div class="flex items-center gap-1">
         <ActionMenu
-          v-if="canEdit && casa.shoppingLists"
           :label="`Compartilhar ${list.name}`"
           :items="shareActions"
+          :disabled="!shareActions.length"
         >
-          <Button variant="ghost" size="sm">
+          <Button variant="ghost" size="sm" :disabled="!shareActions.length">
             <Share2 class="size-4" aria-hidden="true" />Compartilhar
           </Button>
         </ActionMenu>
-        <Button v-else variant="ghost" size="sm" :disabled="!items.length" @click="share">
-          <Share2 class="size-4" aria-hidden="true" />Compartilhar
-        </Button>
         <ActionMenu
           v-if="canEdit && casa.shoppingLists"
           :label="`Mais ações de ${list.name}`"

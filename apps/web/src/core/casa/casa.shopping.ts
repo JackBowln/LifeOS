@@ -66,6 +66,28 @@ export function shareText(
   return [name, ...block('Falta comprar', 'to_buy'), ...block('Já comprado', 'bought')].join('\n\n')
 }
 
+/**
+ * Endereço que abre o WhatsApp com a lista escrita, para a pessoa escolher a conversa e enviar. Usa a
+ * marcação do próprio WhatsApp: *negrito*, ~riscado~ e "- " para tópicos.
+ */
+export function whatsappUrl(
+  name: string,
+  items: readonly Pick<CasaShoppingItem, 'name' | 'qty' | 'state'>[],
+): string {
+  const block = (title: string, state: CasaShoppingItem['state'], mark = '') => {
+    const lines = items
+      .filter((item) => item.state === state)
+      .map((item) => `- ${mark}${itemText(item)}${mark}`)
+    return lines.length ? [[`*${title}*`, ...lines].join('\n')] : []
+  }
+  const text = [
+    `*${name}*`,
+    ...block('Falta comprar', 'to_buy'),
+    ...block('Já comprado', 'bought', '~'),
+  ].join('\n\n')
+  return `https://wa.me/?text=${encodeURIComponent(text)}`
+}
+
 /** Até quando o link vale, no fuso do aparelho de quem lê. */
 export const linkUntil = (expiresAt: string): string =>
   `até ${new Date(expiresAt).toLocaleString('pt-BR', {
