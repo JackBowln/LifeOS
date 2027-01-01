@@ -99,6 +99,18 @@ router.beforeEach(async (to) => {
   return redirect ?? true
 })
 
+// Versão nova publicada com o app aberto: os arquivos da antiga somem e a tela não carrega. Recarregar
+// traz a nova (ADR-161). Na primeira navegação não, para nunca repetir sem fim.
+let missingFile: unknown
+window.addEventListener('vite:preloadError', (event) => {
+  missingFile = event.payload
+})
+router.onError((error, to, from) => {
+  const canReload = navigator.onLine || navigator.serviceWorker?.controller
+  if (error === missingFile && from.matched.length > 0 && canReload)
+    window.location.assign(to.fullPath)
+})
+
 router.afterEach((to) => {
   const title = typeof to.meta.title === 'string' ? to.meta.title : undefined
   document.title = title ? `${title} · LifeOS` : 'LifeOS'

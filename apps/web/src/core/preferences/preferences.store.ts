@@ -98,10 +98,12 @@ export const usePreferencesStore = defineStore('preferences', () => {
     }
   }
 
+  /** Saiu da conta: filtros, colunas e metas são dela, e a próxima conta não os herda. Fica só o tema. */
   function unbindRemote(): void {
     remoteUid.value = null
     loadingRemote = false
     lastRemoteJson = ''
+    prefs.value = { ...DEFAULT_PREFERENCES, theme: prefs.value.theme }
   }
   watch(resolvedTheme, (theme) => applyTheme(theme), { immediate: true })
 

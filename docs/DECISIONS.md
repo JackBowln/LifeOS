@@ -1641,3 +1641,13 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Calendário:** o painel de planejamento só aparece com o mês pronto. Antes, a tela pulava (CLS de 0,44; agora 0).
 - **Teclado:** varredura por Tab nos 26 módulos, em computador e celular. No celular, o foco sumia atrás da barra inferior em 8 telas, e uma aba focada ficava quase toda fora da faixa; `scroll-padding` resolve os dois. `teclado.spec.ts` cobre cinco telas.
 - **Leitor de tela:** trocar de tela não dizia nada; agora `App.vue` anuncia o nome da nova.
+
+## ADR-161 — App instalado: versão nova com o app aberto e saída sem restos
+
+- **O que faz (LIFE-55):** testa o build com o service worker de verdade, que os outros testes E2E bloqueiam, e corrige dois problemas que isso mostrou.
+- **Versão nova com o app aberto:** ao publicar, o service worker novo assume e os arquivos da versão anterior somem. Quem estava com o app aberto tocava numa tela ainda não visitada e nada acontecia. Agora o roteador percebe o arquivo que falta e recarrega direto na tela pedida. Não recarrega na primeira navegação, para não repetir sem fim, nem sem rede quando não há service worker.
+- **Descartado:** deixar a versão nova esperando o app fechar. No celular ele passa semanas aberto em segundo plano, e as correções demorariam a chegar.
+- **Saída da conta:** as preferências ficavam no aparelho, com filtros salvos, nomes de colunas, metas e feriados, e uma conta nova as herdava. Agora voltam ao padrão ao sair, menos o tema. Saem também o espaço ativo e os avisos dispensados, que levam identificadores da conta.
+- **O que continua no aparelho, de propósito:** tema, telas favoritas (ADR-133) e opções dos cartões do quadro. Se a sessão cair sem a pessoa sair, a fila e os rascunhos esperam a mesma conta voltar (ADR-113, ADR-059).
+- **Testes:** `pwa.spec.ts` sobe um servidor próprio, que sai do ar e publica uma segunda versão. Precisa do build, então só roda com `CI=1`.
+- **Limites:** a recarga cobre a troca de tela. PDF, mapa e planilha, abertos depois de uma publicação, ainda podem pedir para recarregar a página à mão. O navegador pode manter em seu próprio cache as respostas de arquivos baixados, que a página não consegue apagar.

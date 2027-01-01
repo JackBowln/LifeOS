@@ -1,12 +1,15 @@
 ---
 id: LIFE-55
 title: Testar o PWA em celular real
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22T16:27:44Z'
-updated_date: '2026-12-22T16:33:13Z'
+updated_date: '2027-01-01T20:31:17Z'
 field_updated_at:
-  content: '2026-12-22T16:33:13.984Z'
+  status: '2027-01-01T20:12:33.043Z'
+  assignee: '2027-01-01T20:12:33.043Z'
+  content: '2027-01-01T20:31:17.893Z'
 labels:
   - qualidade
 milestone: m-2
@@ -19,6 +22,11 @@ ordinal: 59000
 workflow_history:
   - at: '2026-12-22T16:27:44Z'
     status: To Do
+  - at: '2027-01-01T20:12:33Z'
+    from: To Do
+    status: In Progress
+  - at: '2027-01-01T20:31:17Z'
+    checked: {dod: [1, 2, 3]}
 ---
 
 ## Description
@@ -35,7 +43,20 @@ O Claude prepara o roteiro, e o teste precisa de um aparelho.
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 pnpm check passa
-- [ ] #2 Fluxo com tela coberto por E2E em desktop e celular
-- [ ] #3 docs/IMPLEMENTATION_STATUS.md atualizado
+- [x] #1 pnpm check passa
+- [x] #2 Fluxo com tela coberto por E2E em desktop e celular
+- [x] #3 docs/IMPLEMENTATION_STATUS.md atualizado
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2027-01-01, no computador: abrir sem rede, editar e enviar ao reconectar passou com o service worker real (Chromium e WebKit). Dois problemas achados e corrigidos (ADR-161): tela que não abria depois de uma publicação e preferências que ficavam no aparelho ao sair. 
+
+Roteiro no celular, com a versão nova publicada:
+1. Instalar: Safari, Compartilhar, Adicionar à Tela de Início (Android: menu do Chrome, Instalar app). Abrir pelo ícone: sem barra do navegador.
+2. Offline: Configurações, Sem conexão, Guardar cópia neste aparelho. Abrir Tarefas, fechar o app, ligar o modo avião, abrir pelo ícone. As tarefas aparecem; criar uma.
+3. Reconexão: desligar o modo avião. A faixa some em até 40 s e a tarefa aparece no computador.
+4. Saída: sair da conta, ligar o modo avião e abrir pelo ícone. Só a tela de entrada aparece.
+5. Atualização: deixar o app aberto durante a publicação seguinte e tocar numa tela ainda não visitada. Ela abre.
+<!-- SECTION:NOTES:END -->

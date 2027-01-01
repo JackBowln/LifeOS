@@ -46,6 +46,13 @@ function toAuthUser(user: User): AuthUser {
   }
 }
 
+/** O que o aparelho guarda com identificadores da conta. Rascunhos e fila têm regra própria. */
+const ACCOUNT_KEYS = [
+  'lifeos.activeSpace.v1',
+  'lifeos.assistant-notice.seen',
+  'lifeos.habit-reminders.dismissed',
+]
+
 /**
  * Sessão do usuário. Em modo "unavailable" (sem Firebase), o app segue sem contas.
  * Ao entrar: garante perfil, espaço pessoal, preferências da conta e a lista de espaços.
@@ -122,6 +129,7 @@ export const useAuthStore = defineStore('auth', () => {
     outbox.close()
     usePreferencesStore().unbindRemote()
     useSpacesStore().stop()
+    for (const key of ACCOUNT_KEYS) browserStorage()?.removeItem(key)
   }
 
   /** Perfil mínimo (sem e-mail): users/{uid}. Criado na primeira entrada. */

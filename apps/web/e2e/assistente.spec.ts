@@ -71,6 +71,9 @@ async function semViolacoes(page: Page, nome: string): Promise<void> {
 }
 
 test.describe('Assistente (LIFE-49)', () => {
+  // Um pedido ainda em andamento no fim do teste não é falha.
+  test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
   })

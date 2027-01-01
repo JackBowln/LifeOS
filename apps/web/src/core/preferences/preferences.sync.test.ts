@@ -46,6 +46,18 @@ describe('mudança feita enquanto a conta carrega', () => {
     expect(saveRemotePreferences).toHaveBeenCalledOnce()
   })
 
+  it('depois de sair, a próxima conta não herda nada além do tema', async () => {
+    const store = usePreferencesStore()
+    const bound = store.bindRemote('u1')
+    answer({ ...DEFAULT_PREFERENCES, theme: 'dark', currency: 'BRL' })
+    await bound
+    store.unbindRemote()
+    await flushPromises()
+    expect(store.prefs).toEqual({ ...DEFAULT_PREFERENCES, theme: 'dark' })
+    expect(localStorage.getItem('lifeos.preferences.v1')).not.toContain('BRL')
+    expect(saveRemotePreferences).not.toHaveBeenCalled()
+  })
+
   it('sem mudança, a conta vence o dispositivo e nada é gravado', async () => {
     const store = usePreferencesStore()
     const bound = store.bindRemote('u1')
