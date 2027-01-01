@@ -44,13 +44,14 @@ export default defineConfig({
       : []),
   ],
   webServer: {
-    // Variável de processo sobrescreve apps/web/.env: os testes nunca tocam um projeto real.
     command: isCI
-      ? `VITE_USE_FIREBASE_EMULATORS=true pnpm run build && pnpm run preview --port ${PREVIEW_PORT} --strictPort`
+      ? `pnpm run build && pnpm run preview --port ${PREVIEW_PORT} --strictPort`
       : // --bypass-lock: outro servidor Vite deste projeto (ex.: o do desenvolvedor) não deve impedir os testes.
-        `VITE_USE_FIREBASE_EMULATORS=true pnpm run dev --port ${DEV_PORT} --strictPort --bypass-lock`,
+        `pnpm run dev --port ${DEV_PORT} --strictPort --bypass-lock`,
+    // Variável de processo sobrescreve apps/web/.env: os testes nunca tocam um projeto real. Vale para
+    // o build e para a prévia, que também a lê para liberar os emuladores na CSP.
+    env: { VITE_USE_FIREBASE_EMULATORS: 'true', E2E_CSP: '1' },
     url: `http://localhost:${isCI ? PREVIEW_PORT : DEV_PORT}`,
-    env: { E2E_CSP: '1' },
     reuseExistingServer: false,
   },
 })
