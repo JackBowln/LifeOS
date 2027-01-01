@@ -10,7 +10,8 @@ const props = defineProps<{
   title: string
   load: () => Promise<T[] | null>
   describe: (entry: T) => string
-  restore: (entry: T) => Promise<boolean>
+  /** Sem ela, o histórico é só para leitura. */
+  restore?: (entry: T) => Promise<boolean>
   disabled?: boolean
 }>()
 
@@ -34,7 +35,7 @@ function onToggle(event: Event): void {
 }
 
 async function restoreEntry(entry: T): Promise<void> {
-  if (await props.restore(entry)) await reload()
+  if (await props.restore?.(entry)) await reload()
 }
 </script>
 
@@ -60,6 +61,7 @@ async function restoreEntry(entry: T): Promise<void> {
       >
         <span>{{ describe(entry) }}</span>
         <Button
+          v-if="restore"
           variant="outline"
           size="sm"
           :disabled="disabled"

@@ -96,6 +96,14 @@ export function createMemoryStore(
         addAudit(entry) {
           state.audit.push(entry)
         },
+        async listAudit(workspaceId, max, after) {
+          const entries = state.audit
+            .map((entry, index) => ({ ...entry, id: String(index) }))
+            .filter((entry) => entry.workspaceId === workspaceId)
+            .reverse()
+          const start = after ? entries.findIndex((entry) => entry.id === after) + 1 : 0
+          return after && start === 0 ? null : entries.slice(start, start + max)
+        },
       }
       return work(tx)
     },

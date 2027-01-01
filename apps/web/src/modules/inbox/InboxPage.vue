@@ -5,14 +5,20 @@ import {
   INBOX_KINDS,
   INBOX_TEXT_MAX,
   parseInboxCaptureHash,
+  type InboxItem,
   type InboxKind,
+  type InboxVersion,
 } from '@lifeos/contracts'
 import { env } from '@/core/config/env'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useCreateLink } from '@/core/ui/useRecordLink'
+import { useAuthStore } from '@/core/auth/auth.store'
+import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useToastStore } from '@/core/ui/toast.store'
+import { formatDateTime } from '@/shared/lib/format'
+import HistoryPanel from '@/shared/ui/HistoryPanel.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
@@ -31,6 +37,8 @@ const work = useWorkStore()
 const spaces = useSpacesStore()
 const canEdit = computed(() => spaces.activeSpace?.role !== 'viewer')
 const toast = useToastStore()
+const auth = useAuthStore()
+const preferences = usePreferencesStore()
 
 const KIND_LABEL: Record<InboxKind, string> = {
   note: 'Nota',
@@ -73,6 +81,30 @@ if (sent) {
 }
 
 const pending = computed(() => work.inboxItems.filter((item) => item.state === 'active'))
+
+/** Itens que já saíram da caixa, do mais recente para o mais antigo. A lixeira fica de fora. */
+const HANDLED_STEP = 20
+const handledMax = ref(HANDLED_STEP)
+const handled = computed(() =>
+  work.inboxItems
+    .filter((item) => item.state === 'archived')
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+)
+
+function stepOf(entry: InboxItem | InboxVersion): string {
+  const what =
+    entry.state === 'deleted'
+      ? 'Na lixeira'
+      : entry.state === 'active'
+        ? entry.version === 0
+          ? 'Capturado'
+          : 'De volta à caixa'
+        : entry.processedTaskId
+          ? 'Virou tarefa'
+          : 'Arquivado'
+  const when = formatDateTime(entry.updatedAt, preferences.prefs.timeZone || env.defaultTimeZone)
+  return `${what} em ${when}, por ${entry.updatedBy === auth.user?.uid ? 'você' : 'outra pessoa'}`
+}
 
 async function capture(): Promise<void> {
   feedback.value = null
@@ -233,6 +265,12 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
               >Lixeira</Button
             >
           </div>
+          <HistoryPanel
+            v-if="item.version > 0"
+            :title="item.text"
+            :load="() => work.loadInboxHistory(item)"
+            :describe="stepOf"
+          />
         </li>
       </ul>
 
@@ -241,6 +279,38 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
           >Ir para tarefas</RouterLink
         >
       </p>
+    </section>
+
+    <section
+      v-if="handled.length"
+      aria-labelledby="tratados"
+      :class="sectionClass"
+      class="space-y-3"
+    >
+      <h2 id="tratados" :class="sectionTitleClass">Já tratados ({{ handled.length }})</h2>
+      <ul :class="ruledListClass">
+        <li
+          v-for="item in handled.slice(0, handledMax)"
+          :key="item.id"
+          class="min-w-0 space-y-1 px-3 py-4"
+        >
+          <p class="text-sm break-words whitespace-pre-line">{{ item.text }}</p>
+          <p class="text-xs text-muted-foreground">{{ stepOf(item) }}</p>
+          <HistoryPanel
+            :title="item.text"
+            :load="() => work.loadInboxHistory(item)"
+            :describe="stepOf"
+          />
+        </li>
+      </ul>
+      <Button
+        v-if="handled.length > handledMax"
+        variant="outline"
+        size="sm"
+        @click="handledMax += HANDLED_STEP"
+      >
+        Mostrar mais
+      </Button>
     </section>
 
     <GmailSection v-if="env.gmail" />

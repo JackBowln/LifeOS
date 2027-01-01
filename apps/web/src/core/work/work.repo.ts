@@ -317,8 +317,12 @@ export async function processInboxItemRecord(
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(itemRef)
     if (!snapshot.exists()) throw new Error('Item não encontrado.')
-    const current = snapshot.data() as { version?: unknown; state?: unknown }
+    const current = snapshot.data()
     if (current.version !== expectedVersion || current.state !== 'active') throw new ConflictError()
+    transaction.set(
+      doc(itemRef, 'history', String(expectedVersion)),
+      historyEntryOf('inboxItems', current, expectedVersion),
+    )
     transaction.set(taskRef, taskData)
     transaction.update(itemRef, {
       state: 'archived',

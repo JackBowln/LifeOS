@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import {
+  EMULATOR_ADMIN,
   abrirTarefa,
   acaoDaTarefa,
   acaoDe,
@@ -53,8 +54,10 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
   })
 
   test('captura, vira tarefa, muda de coluna e vai e volta da lixeira', async ({ page }) => {
+    // Único: a conferência no emulador procura pelo texto em todas as contas.
+    const texto = `Ligar para a escola ${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     await page.goto('/caixa-de-entrada')
-    await page.getByLabel('O que você quer guardar?').fill('Ligar para a escola')
+    await page.getByLabel('O que você quer guardar?').fill(texto)
     await page.getByRole('button', { name: 'Capturar', exact: true }).click()
     await expect(page.getByRole('status')).toHaveText(/Capturado/)
 
@@ -62,25 +65,54 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.getByRole('status')).toHaveText(/transformado em tarefa/)
     await expect(page.getByText('Pendentes (0)')).toBeVisible()
 
+    // O item sai da caixa, mas o caminho dele continua à vista (LIFE-50).
+    const tratados = page.getByRole('region', { name: 'Já tratados (1)' })
+    await expect(tratados.getByText(/^Virou tarefa em .+, por você$/)).toBeVisible()
+    await tratados.getByText('Histórico', { exact: true }).click()
+    const versoes = tratados.getByRole('list', {
+      name: `Versões anteriores de ${texto}`,
+    })
+    await expect(versoes.getByRole('listitem')).toHaveText([/^Capturado em .+, por você$/])
+    await expect(versoes.getByRole('button')).toHaveCount(0)
+    const gravadas = await page.request.post(
+      'http://localhost:8080/v1/projects/demo-lifeos/databases/(default)/documents:runQuery',
+      {
+        headers: EMULATOR_ADMIN,
+        data: {
+          structuredQuery: {
+            from: [{ collectionId: 'history', allDescendants: true }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'text' },
+                op: 'EQUAL',
+                value: { stringValue: texto },
+              },
+            },
+          },
+        },
+      },
+    )
+    expect(await gravadas.text()).toContain('/history/0')
+
     await page.goto('/tarefas')
     const todo = page.locator('section[aria-labelledby="coluna-todo"]')
-    await expect(todo.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
+    await expect(todo.getByRole('heading', { name: texto })).toBeVisible()
 
-    await acaoDaTarefa(page, 'Ligar para a escola', 'Mover para Concluído')
+    await acaoDaTarefa(page, texto, 'Mover para Concluído')
     await expect(page.getByRole('status')).toHaveText(/Movida para "Concluído"/)
     await verColuna(page, 'Concluído')
     const done = page.locator('section[aria-labelledby="coluna-done"]')
-    await expect(done.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
+    await expect(done.getByRole('heading', { name: texto })).toBeVisible()
 
-    await acaoDaTarefa(page, 'Ligar para a escola', 'Enviar para a lixeira')
+    await acaoDaTarefa(page, texto, 'Enviar para a lixeira')
     await expect(aviso(page)).toContainText('enviada para a lixeira')
     await page.getByRole('tab', { name: /Lixeira \(1\)/ }).click()
-    await expect(page.getByText('Ligar para a escola')).toBeVisible()
+    await expect(page.getByText(texto)).toBeVisible()
 
     await page.getByRole('button', { name: 'Restaurar', exact: true }).click()
     await expect(page.getByRole('status')).toHaveText(/restaurada/)
     await page.getByRole('tab', { name: 'Kanban' }).click()
-    await expect(done.getByRole('heading', { name: 'Ligar para a escola' })).toBeVisible()
+    await expect(done.getByRole('heading', { name: texto })).toBeVisible()
   })
 
   test('descrição: cria em Mais opções, conta caracteres e edita na folha (LIFE-1)', async ({

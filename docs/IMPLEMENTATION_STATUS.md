@@ -161,6 +161,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 ## Casa — o que existe agora
 
+- **Histórico da caixa e atividade do espaço (LIFE-50, ADR-157):** a Caixa de entrada mostra os itens já tratados e o caminho de cada um; em Espaços, o dono consulta convites, papéis, saídas e leituras por assistentes conectados, sem e-mails nem conteúdo. Corrige o histórico que faltava ao virar tarefa. E2E em desktop e celular. **Não publicado:** faltam o índice, a função `listSpaceAudit` e o site.
 - **Tocar uma faixa sem salvar (LIFE-94, ADR-155 e ADR-156):** em Música, "Tocar no violão" abre a faixa atual ou uma recente com a letra automática, os acordes por parte quando a faixa está na base privada, um atalho para o Cifra Club e o espaço para colar a cifra, que salva a música. **Publicado em 2026-12-31**, na versão `6e7ad55`, antes do fim do CI: índice (484 arquivos iguais aos locais), função `songChords` (recusa quem não entrou) e site (116 arquivos iguais aos do build). O índice responde 403 a quem tenta abri-lo direto. E2E em desktop e celular com Spotify, LRCLIB e a função simulados; a função foi conferida no emulador com um arquivo real do índice. Não testado com a conta real do Spotify.
 - **Lista direto no WhatsApp (LIFE-123):** em Compartilhar, WhatsApp abre o aplicativo com a lista escrita, em negrito, tópicos e comprados riscados; a pessoa escolhe a conversa e envia. O texto vai no endereço `wa.me`, e a política de privacidade cita isso. Publicado em 2026-12-31, na versão `d8f5d88`, com o CI verde; só o site mudou. E2E em desktop e celular com o endereço interceptado; não testado no WhatsApp real nem com lista muito longa.
 - **Link para marcar a lista sem conta (LIFE-122, ADR-154):** em Compartilhar, Enviar link gera um endereço para ver e marcar uma lista no navegador, sem conta. Vale até concluir a compra, por no máximo 7 dias, e pode ser desligado antes. Leitor só envia o texto. A política de privacidade cita o link. Publicado em 2026-12-31. E2E em desktop e celular; não testado em aparelho físico nem no navegador interno do WhatsApp.
@@ -240,7 +241,7 @@ Veja `docs/DECISIONS.md` (ADR-001 a ADR-023). Destaques da Fase 1:
 - [x] **Deploy das funções no projeto real**: as nove funções estão ativas em `europe-west1` (nodejs22), verificadas com `firebase functions:list` em 2026-12-17.
 - [ ] **Regras do Firestore e do Storage no projeto real**: não conferidas pelo CLI. O espaço pessoal e as preferências na nuvem dependem das regras publicadas, então confirmar que são as do repositório (`firestore.rules`).
 - [ ] **Regras do projeto real desatualizadas** para as coleções de trabalho (ver Fase 2).
-- [ ] **Preferências na nuvem** e **auditoria** sem teste de integração no emulador; auditoria sem tela de consulta.
+- [ ] **Preferências na nuvem** sem teste de integração no emulador; a auditoria ganhou teste e tela de consulta na LIFE-50.
 - [ ] **Google** nunca foi testado com projeto real (popup e domínios autorizados).
 - [~] **Envio de e-mails**: a confirmação de conta sai pelo Firebase; o convite pode sair pelo Resend (LIFE-65), depois que o dono verificar o domínio.
 - [ ] **Firebase real**: projeto criado pelo usuário e configurado em `apps/web/.env`. Ainda não validado com login real (Google nem e-mail).

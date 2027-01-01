@@ -1,12 +1,15 @@
 ---
 id: LIFE-50
 title: Mostrar histórico da caixa e tela de auditoria
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@claude'
 created_date: '2026-12-22T16:27:43Z'
-updated_date: '2026-12-22T16:33:13Z'
+updated_date: '2027-01-01T00:08:03Z'
 field_updated_at:
-  content: '2026-12-22T16:33:13.936Z'
+  status: '2027-01-01T00:08:03.925Z'
+  assignee: '2026-12-31T23:56:31.249Z'
+  content: '2027-01-01T00:08:03.859Z'
 labels:
   - seguranca
 milestone: m-2
@@ -19,6 +22,14 @@ ordinal: 54000
 workflow_history:
   - at: '2026-12-22T16:27:43Z'
     status: To Do
+  - at: '2026-12-31T23:56:31Z'
+    from: To Do
+    status: In Progress
+  - at: '2027-01-01T00:08:03Z'
+    checked: {ac: [1, 2], dod: [1, 2, 3]}
+  - at: '2027-01-01T00:08:03Z'
+    from: In Progress
+    status: Done
 ---
 
 ## Description
@@ -29,13 +40,25 @@ Os dados já são gravados, mas sem tela.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 A caixa de entrada mostra o histórico do item
-- [ ] #2 O dono do espaço consulta a auditoria sem dados sensíveis
+- [x] #1 A caixa de entrada mostra o histórico do item
+- [x] #2 O dono do espaço consulta a auditoria sem dados sensíveis
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 pnpm check passa
-- [ ] #2 Fluxo com tela coberto por E2E em desktop e celular
-- [ ] #3 docs/IMPLEMENTATION_STATUS.md atualizado
+- [x] #1 pnpm check passa
+- [x] #2 Fluxo com tela coberto por E2E em desktop e celular
+- [x] #3 docs/IMPLEMENTATION_STATUS.md atualizado
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Caixa: seção Já tratados e histórico só leitura por item. 2. Função listSpaceAudit, só para o dono, com lista fechada de campos. 3. Atividade do espaço na tela Espaços. 4. Testes, ADR-157 e documentos.
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Já tratados na Caixa de entrada, com histórico só para leitura, e Atividade do espaço em Espaços, só para o dono (ADR-157). Corrigido: virar tarefa não gravava a versão anterior. Verificado: 558 E2E em desktop e celular, 234 de regras, unitários e build. Ainda não publicado: índice do Firestore, função listSpaceAudit e site, nesta ordem. Fora: perguntas ao assistente de IA e nomes de quem agiu.
+<!-- SECTION:NOTES:END -->

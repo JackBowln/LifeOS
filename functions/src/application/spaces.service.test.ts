@@ -7,6 +7,7 @@ import {
   type MemoryState,
 } from '../infrastructure/memory-store'
 import {
+  AUDIT_PAGE,
   createSpaceService,
   MAX_OWNED_SHARED_SPACES,
   MAX_PENDING_INVITES,
@@ -514,6 +515,55 @@ describe('auditoria', () => {
       'member.removed',
     ])
     expect(JSON.stringify(h.state.audit)).not.toContain(RODRIGO_EMAIL)
+  })
+
+  it('o dono lê do mais recente ao mais antigo, sem uid nem hash (LIFE-50)', async () => {
+    const h = harness()
+    const workspaceId = await sharedSpaceWithOwner(h)
+    await joinAs(h, workspaceId, 'viewer')
+    await h.service.createSharedSpace({ uid: OWNER, name: 'Outro' })
+
+    const page = await h.service.listAudit({ uid: OWNER, workspaceId })
+    expect(page.next).toBeNull()
+    expect(page.entries.map(({ action, byYou, role }) => ({ action, byYou, role }))).toEqual([
+      { action: 'invite.accepted', byYou: false, role: 'viewer' },
+      { action: 'invite.created', byYou: true, role: 'viewer' },
+      { action: 'space.shared_created', byYou: true, role: null },
+    ])
+    expect(Object.keys(page.entries[0]!).sort()).toEqual(['action', 'at', 'byYou', 'id', 'role'])
+  })
+
+  it('só o dono lê: editor e estranho são recusados', async () => {
+    const h = harness()
+    const workspaceId = await sharedSpaceWithOwner(h)
+    await joinAs(h, workspaceId, 'editor')
+    for (const uid of [RODRIGO, 'estranho'])
+      expect(await codeOf(h.service.listAudit({ uid, workspaceId }))).toBe('space.forbidden')
+  })
+
+  it('o espaço pessoal também mostra a auditoria ao dono', async () => {
+    const h = harness()
+    const { workspaceId } = await h.service.ensurePersonalSpace({ uid: OWNER })
+    const { entries } = await h.service.listAudit({ uid: OWNER, workspaceId })
+    expect(entries.map(({ action }) => action)).toEqual(['space.personal_created'])
+  })
+
+  it('pagina sem repetir nem pular, e recusa o cursor de outro espaço', async () => {
+    const h = harness()
+    const workspaceId = await sharedSpaceWithOwner(h)
+    const other = await sharedSpaceWithOwner(h)
+    const [own, foreign] = h.state.audit
+    for (let i = 0; i < AUDIT_PAGE; i++) h.state.audit.push({ ...own!, action: `x.${i}` })
+    expect(foreign?.workspaceId).toBe(other)
+
+    const first = await h.service.listAudit({ uid: OWNER, workspaceId })
+    expect(first.entries).toHaveLength(AUDIT_PAGE)
+    const second = await h.service.listAudit({ uid: OWNER, workspaceId, after: first.next! })
+    expect(second.entries.map(({ action }) => action)).toEqual(['space.shared_created'])
+    expect(second.next).toBeNull()
+    expect(await codeOf(h.service.listAudit({ uid: OWNER, workspaceId, after: '1' }))).toBe(
+      'validation.failed',
+    )
   })
 })
 

@@ -15,11 +15,12 @@ export default defineConfig({
     // Cada arquivo usa o emulador com seu próprio projectId e roda em série:
     // clearFirestore() de um arquivo não pode apagar dados semeados por outro.
     fileParallelism: false,
-    // Conexões, e-mails, servidor MCP e assistente também precisam do emulador do Firestore.
+    // Conexões, e-mails, auditoria, servidor MCP e assistente também precisam do emulador do Firestore.
     include: [
       'tests/rules/**/*.test.ts',
       'functions/src/infrastructure/integration-store.test.ts',
       'functions/src/infrastructure/email-store.test.ts',
+      'functions/src/infrastructure/firestore-store.test.ts',
       'functions/src/endpoints/mcp-server.test.ts',
       'functions/src/infrastructure/assistant-store.test.ts',
     ],

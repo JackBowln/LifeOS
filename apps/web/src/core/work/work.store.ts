@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import {
   InboxCaptureSchema,
   InboxItemSchema,
+  InboxVersionSchema,
   ProjectDraftSchema,
   ProjectSchema,
   ProjectTemplateDraftSchema,
@@ -20,6 +21,7 @@ import {
   searchKeyOf,
   type InboxCapture,
   type InboxItem,
+  type InboxVersion,
   type Project,
   type Recurrence,
   type ProjectVersion,
@@ -776,6 +778,33 @@ export const useWorkStore = defineStore('work', () => {
     }, 'Não foi possível transformar o item em tarefa.')
   }
 
+  /** Estados anteriores de um item, mais recente primeiro. null se a leitura falhar. */
+  async function loadInboxHistory(item: InboxItem): Promise<InboxVersion[] | null> {
+    try {
+      const raw = await fetchHistory(currentWorkspace(), 'inboxItems', item.id)
+      const versions = raw.flatMap((entry) => {
+        const parsed = InboxVersionSchema.safeParse(entry)
+        return parsed.success ? [parsed.data] : []
+      })
+      // Até a LIFE-50, virar tarefa não guardava a versão anterior. A captura ainda está no item.
+      if (item.version === 1 && !versions.length)
+        versions.push({
+          version: 0,
+          text: item.text,
+          url: item.url,
+          kind: item.kind,
+          processedTaskId: null,
+          state: 'active',
+          deletedAt: null,
+          updatedBy: item.createdBy,
+          updatedAt: item.createdAt,
+        })
+      return versions
+    } catch {
+      return null
+    }
+  }
+
   function setInboxState(
     item: InboxItem,
     state: 'active' | 'archived' | 'deleted',
@@ -832,6 +861,7 @@ export const useWorkStore = defineStore('work', () => {
     captureInbox,
     processInbox,
     setInboxState,
+    loadInboxHistory,
     loadProjectHistory,
     restoreProjectVersion,
   }

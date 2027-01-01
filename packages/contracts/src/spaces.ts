@@ -113,6 +113,32 @@ export const RemoveMemberInputSchema = z.object({
 
 export const LeaveSpaceInputSchema = z.object({ workspaceId: WorkspaceIdSchema })
 
+/** `after`: o `next` da página anterior. */
+export const SpaceAuditInputSchema = z.object({
+  workspaceId: WorkspaceIdSchema,
+  after: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,80}$/, 'Identificador inválido')
+    .optional(),
+})
+export type SpaceAuditInput = z.infer<typeof SpaceAuditInputSchema>
+
+/** O que o dono vê de um registro de auditoria (ADR-157): sem uid, e-mail nem os demais metadados. */
+export interface SpaceAuditEntry {
+  id: string
+  action: string
+  at: string
+  byYou: boolean
+  /** Papel dado no convite ou na mudança de papel. */
+  role: InvitableRole | null
+}
+
+export interface SpaceAuditPage {
+  /** Do mais recente para o mais antigo. */
+  entries: SpaceAuditEntry[]
+  next: string | null
+}
+
 /** Códigos de erro estáveis do domínio de espaços (usados pelo cliente para mensagens). */
 export const SpaceErrorCodes = [
   'space.not_found',

@@ -35,6 +35,15 @@ export interface SpaceTx {
   setCasaLink(link: CasaPersonLink): void
   deleteCasaLink(workspaceId: string, personId: string): void
   addAudit(entry: AuditEntry): void
+  /**
+   * Auditoria do espaço, da mais recente para a mais antiga, depois do registro `after`.
+   * Nulo quando `after` não é deste espaço.
+   */
+  listAudit(
+    workspaceId: string,
+    max: number,
+    after?: string,
+  ): Promise<(AuditEntry & { id: string })[] | null>
 }
 
 /** Porta de persistência dos espaços. Implementada pelo Firestore e por memória (testes). */

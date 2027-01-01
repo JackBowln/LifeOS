@@ -21,6 +21,7 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import { compactFieldClass, fieldClass } from '@/shared/ui/field.variants'
 import Button from '@/shared/ui/Button.vue'
 import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
+import SpaceAudit from './SpaceAudit.vue'
 
 const auth = useAuthStore()
 const confirm = useConfirmStore()
@@ -428,6 +429,13 @@ function expiryLabel(iso: string): string {
           </p>
         </div>
       </template>
+
+      <SpaceAudit
+        v-if="active.role === 'owner'"
+        :key="active.id"
+        :workspace-id="active.id"
+        :role-label="roleLabel"
+      />
     </section>
 
     <FormSheet

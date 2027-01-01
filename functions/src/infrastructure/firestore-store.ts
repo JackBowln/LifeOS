@@ -124,6 +124,20 @@ export function createFirestoreStore(db: Firestore): SpaceStore {
           addAudit(entry: AuditEntry) {
             t.set(db.collection(paths.audit()).doc(), entry)
           },
+          async listAudit(workspaceId, max, after) {
+            let query = db
+              .collection(paths.audit())
+              .where('workspaceId', '==', workspaceId)
+              .orderBy('at', 'desc')
+              .limit(max)
+            if (after) {
+              const last = await t.get(db.collection(paths.audit()).doc(after))
+              if (last.get('workspaceId') !== workspaceId) return null
+              query = query.startAfter(last)
+            }
+            const snap = await t.get(query)
+            return snap.docs.map((d) => ({ ...(d.data() as AuditEntry), id: d.id }))
+          },
         }
         return work(tx)
       })

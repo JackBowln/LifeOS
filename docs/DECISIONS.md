@@ -1581,3 +1581,14 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Sem partes:** 37% dos registros trazem só a sequência. A tela diz isso e não inventa verso nem refrão.
 - **Limites:** a busca é pelo identificador exato; outra gravação da mesma música não é achada, e a base não traz títulos. Em uma amostra de 100 faixas do dono, 28 estavam nela. Os acordes não se alinham à letra.
 - **Publicação:** índice, função e, por último, o site. Esvaziar `CHORDS_ALLOWED_UIDS` e publicar a função desliga só a base.
+
+## ADR-157 — Atividade do espaço e histórico da caixa de entrada
+
+- **O que faz (LIFE-50):** em Espaços, o dono abre Atividade do espaço e vê convites, papéis, saídas, vínculos e leituras por assistentes conectados. Na Caixa de entrada, Já tratados lista o que virou tarefa ou foi arquivado, com o histórico de cada item.
+- **Função em vez de regra:** `securityAudit` continua negada a todo cliente. `listSpaceAudit` confere se quem chama é o dono e devolve só ação, data, papel e se foi a própria pessoa. Os metadados guardam o hash do e-mail convidado, e abrir a coleção o exporia. A lista de campos é fechada: um metadado novo não aparece sem uma mudança aqui.
+- **Sem nome de quem agiu:** a tela diz "você" ou "outra pessoa", como a lista de membros. O espaço não guarda nomes de contas.
+- **Páginas de 30**, a partir do último registro, e não da data: aceitar um convite grava dois registros no mesmo instante. A consulta pede um índice composto (`workspaceId`, `at`), em `firestore.indexes.json`.
+- **Histórico da caixa, completa a ADR-035:** ela deixou a caixa sem painel porque um item pendente nunca muda. O histórico só existe depois que ele é tratado, e por isso os tratados passam a aparecer. É só leitura.
+- **Correção:** virar tarefa não guardava a versão anterior, ao contrário de arquivar. Agora guarda, na mesma transação. Nos itens convertidos antes, a tela usa a data e o autor da criação do próprio item.
+- **Limites:** as perguntas ao assistente de IA (ADR-150) são registradas por conta, sem espaço único, e ficam de fora; a tela avisa. O mesmo vale para criar e revogar acessos MCP. O histórico exige internet.
+- **Publicação:** índice, função `listSpaceAudit` e, por último, o site. Sem o índice pronto, a função falha.

@@ -12,6 +12,7 @@ export {
   ensurePersonalSpace,
   leaveSpace,
   linkOwnCasaPerson,
+  listSpaceAudit,
   removeMember,
   revokeInvite,
   revokeMySessions,

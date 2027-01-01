@@ -14,6 +14,7 @@ import {
   RemoveMemberInputSchema,
   RevokeInviteInputSchema,
   SCHEMA_VERSION,
+  SpaceAuditInputSchema,
   type SpaceErrorCode,
 } from '@lifeos/contracts'
 import { DomainError } from '../domain/errors'
@@ -227,6 +228,13 @@ export const leaveSpace = onCall(callableOptions, (request) => {
   return run('leaveSpace', () =>
     spaces().leaveSpace({ uid: caller.uid, workspaceId: input.workspaceId }),
   )
+})
+
+/** Auditoria do espaço para o dono. As regras negam a coleção a qualquer cliente (ADR-157). */
+export const listSpaceAudit = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(SpaceAuditInputSchema, request.data)
+  return run('listSpaceAudit', () => spaces().listAudit({ uid: caller.uid, ...input }))
 })
 
 /** Vincula a conta de quem chama. O uid nunca vem do pedido (ADR-089). */

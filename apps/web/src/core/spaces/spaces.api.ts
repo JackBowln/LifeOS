@@ -5,6 +5,8 @@ import type {
   CreateMcpAccessInput,
   InvitableRole,
   McpAccessSummary,
+  SpaceAuditInput,
+  SpaceAuditPage,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
 import { functionMessage } from '@/core/firebase/function-error'
@@ -103,6 +105,8 @@ export const spacesApi = {
     call<void>('removeMember', input),
 
   leaveSpace: (workspaceId: string) => call<void>('leaveSpace', { workspaceId }),
+
+  listSpaceAudit: (input: SpaceAuditInput) => call<SpaceAuditPage>('listSpaceAudit', { ...input }),
 
   revokeMySessions: () => call<{ revoked: boolean }>('revokeMySessions', {}),
 

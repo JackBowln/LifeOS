@@ -1,10 +1,12 @@
 import {
   INVITE_TTL_DAYS,
+  InvitableRoleSchema,
   SCHEMA_VERSION,
   UidSchema,
   WorkspaceIdSchema,
   type Invite,
   type InvitableRole,
+  type SpaceAuditPage,
   type Workspace,
   type WorkspaceRole,
 } from '@lifeos/contracts'
@@ -18,6 +20,9 @@ export const MAX_OWNED_SHARED_SPACES = 10
 
 /** Convites ainda válidos (pendentes e não expirados) por espaço. Revogar ou expirar libera vaga. */
 export const MAX_PENDING_INVITES = 20
+
+/** Registros de auditoria por página. */
+export const AUDIT_PAGE = 30
 
 export interface SpaceServiceDeps {
   store: SpaceStore
@@ -65,6 +70,12 @@ export interface SpaceService {
     personId: string
   }): Promise<void>
   getRole(input: { uid: string; workspaceId: string }): Promise<WorkspaceRole | null>
+  /** Só o dono lê, também no espaço pessoal. */
+  listAudit(input: {
+    uid: string
+    workspaceId: string
+    after?: string | undefined
+  }): Promise<SpaceAuditPage>
 }
 
 /** ID determinístico do espaço pessoal: um por usuário, criado uma única vez. */
@@ -412,6 +423,28 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
           targetUid: link.uid,
           metadata: { personId },
         })
+      })
+    },
+
+    async listAudit({ uid, workspaceId, after }) {
+      return store.transaction(async (tx) => {
+        const member = await tx.getMember(workspaceId, uid)
+        if (!canManageMembers(member?.role ?? null)) throw new DomainError('space.forbidden')
+        // Um a mais que a página: diz se há próxima.
+        const found = await tx.listAudit(workspaceId, AUDIT_PAGE + 1, after)
+        if (!found) throw new DomainError('validation.failed')
+        const page = found.slice(0, AUDIT_PAGE)
+        return {
+          // Campo a campo: um metadado novo não aparece na tela sem alguém decidir isso aqui.
+          entries: page.map(({ id, action, at, actorUid, metadata }) => ({
+            id,
+            action,
+            at,
+            byYou: actorUid === uid,
+            role: InvitableRoleSchema.safeParse(metadata.role).data ?? null,
+          })),
+          next: found.length > AUDIT_PAGE ? (page.at(-1)?.id ?? null) : null,
+        }
       })
     },
 
