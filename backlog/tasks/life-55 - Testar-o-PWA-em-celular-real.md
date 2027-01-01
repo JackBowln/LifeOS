@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T16:27:44Z'
-updated_date: '2027-01-01T20:31:17Z'
+updated_date: '2027-01-01T21:09:55Z'
 field_updated_at:
   status: '2027-01-01T20:12:33.043Z'
   assignee: '2027-01-01T20:12:33.043Z'
-  content: '2027-01-01T20:31:17.893Z'
+  content: '2027-01-01T21:09:55.985Z'
 labels:
   - qualidade
 milestone: m-2
@@ -59,4 +59,6 @@ Roteiro no celular, com a versão nova publicada:
 3. Reconexão: desligar o modo avião. A faixa some em até 40 s e a tarefa aparece no computador.
 4. Saída: sair da conta, ligar o modo avião e abrir pelo ícone. Só a tela de entrada aparece.
 5. Atualização: deixar o app aberto durante a publicação seguinte e tocar numa tela ainda não visitada. Ela abre.
+
+Publicado em 2027-01-01 (f54d63a). Falta seguir o roteiro no celular.
 <!-- SECTION:NOTES:END -->
