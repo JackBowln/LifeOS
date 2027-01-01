@@ -5,11 +5,11 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2027-01-01T21:52:38Z'
-updated_date: '2027-01-01T22:21:57Z'
+updated_date: '2027-01-01T22:26:22Z'
 field_updated_at:
   status: '2027-01-01T22:21:57.096Z'
   assignee: '2027-01-01T22:06:17.925Z'
-  content: '2027-01-01T22:21:57.096Z'
+  content: '2027-01-01T22:26:22.769Z'
 labels:
   - qualidade
 milestone: m-2
@@ -50,6 +50,12 @@ Quando o aparelho acha que tem internet, mas o servidor não responde (metrô, e
 - [x] #2 Fluxo com tela coberto por E2E em desktop e celular
 - [x] #3 docs/IMPLEMENTATION_STATUS.md atualizado
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Publicado em 2027-01-01 (1515e56).
+<!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
