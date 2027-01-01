@@ -1,6 +1,14 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { collection, doc, getDoc, getDocs, onSnapshot } from 'firebase/firestore'
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromCache,
+  getDocs,
+  onSnapshot,
+  type DocumentSnapshot,
+} from 'firebase/firestore'
 import {
   MemberSchema,
   MembershipSchema,
@@ -11,6 +19,7 @@ import {
   type WorkspaceType,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
+import { deviceCopyOwner } from '@/core/offline/device-copy'
 
 /** Espaço ativo escolhido pelo usuário neste dispositivo (visível na sidebar). */
 export const ACTIVE_SPACE_KEY = 'lifeos.activeSpace.v1'
@@ -94,8 +103,7 @@ export const useSpacesStore = defineStore('spaces', () => {
     const missing = list.filter((m) => !names.value[m.workspaceId])
     await Promise.all(
       missing.map(async (m) => {
-        try {
-          const snap = await getDoc(doc(db, 'workspaces', m.workspaceId))
+        const show = (snap: DocumentSnapshot) => {
           const parsed = snap.exists() ? WorkspaceSchema.safeParse(snap.data()) : null
           if (parsed?.success) {
             names.value = {
@@ -107,6 +115,12 @@ export const useSpacesStore = defineStore('spaces', () => {
               },
             }
           }
+        }
+        const ref = doc(db, 'workspaces', m.workspaceId)
+        // Com a cópia no aparelho, o nome guardado aparece já: sem ele, o espaço pessoal não é reconhecido.
+        if (deviceCopyOwner()) await getDocFromCache(ref).then(show, () => undefined)
+        try {
+          show(await getDoc(ref))
         } catch {
           error.value = 'Não foi possível carregar o nome de alguns espaços.'
         }

@@ -1652,3 +1652,11 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Testes:** `pwa.spec.ts` sobe um servidor próprio, que sai do ar e publica uma segunda versão. Precisa do build, então só roda com `CI=1`.
 - **Abertura com a rede pendente:** o login do Firebase confirma a conta no servidor antes de liberar o app. Se o pedido é recusado na hora, o app abre logo; se fica pendente, espera 5 s sem rede, como no Firefox do CI. Com sinal ruim, em que o aparelho acha que tem rede, não abriu em 90 s nos testes, mesmo com a cópia ligada. Ficou para a LIFE-125.
 - **Limites:** a recarga cobre a troca de tela. PDF, mapa e planilha, abertos depois de uma publicação, ainda podem pedir para recarregar a página à mão. O navegador pode manter em seu próprio cache as respostas de arquivos baixados, que a página não consegue apagar.
+
+## ADR-162 — Abrir pela cópia do aparelho quando o servidor não responde
+
+- **Problema (LIFE-125):** com sinal ruim, o aparelho acha que tem rede e os pedidos ficam sem resposta nem erro. O app esperava, em sequência, a confirmação do login (até 30 s por pedido), o perfil e a função do espaço pessoal (até 70 s), e só então mostrava o que já estava guardado.
+- **O que muda, só com a cópia no aparelho ligada (ADR-113):** os pedidos de login feitos ao abrir desistem juntos depois de 3 s, e o Firebase segue com a sessão guardada. Os espaços e os dados aparecem sem esperar o servidor, e os nomes dos espaços vêm primeiro da cópia.
+- **Segurança:** se o login foi interrompido, a conta é confirmada em segundo plano, a cada 30 s até haver resposta. Conta bloqueada ou sessão encerrada sai, e a cópia é apagada. Até lá, a pessoa vê só o que já estava no aparelho, como já acontecia no modo avião.
+- **Como:** o SDK não tem opção para esse tempo. `core/auth/quick-start.ts` troca `window.fetch` só durante a abertura e só para os servidores de login, e depois o devolve. Se o SDK mudar a forma de pedir, a abertura só volta a ser lenta.
+- **Limites:** sem a cópia ligada, nada muda, porque não há o que mostrar. Com o servidor mudo, cada gravação ainda espera 10 s antes de ir para a fila, e listas vazias levam o mesmo tempo para dizer que estão vazias.

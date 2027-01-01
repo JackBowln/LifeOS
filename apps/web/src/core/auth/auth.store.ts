@@ -7,6 +7,7 @@ import {
   linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
+  reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -22,6 +23,7 @@ import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { spacesApi } from '@/core/spaces/spaces.api'
 import type { AuthGate } from './guard'
+import { limitAuthStart } from './quick-start'
 import { authErrorMessage } from './auth.errors'
 import { browserStorage, clearUserDrafts } from '@/core/notes/note-recovery'
 import { deviceCopyOwner, finishPendingWipe, wipeDeviceCopy } from '@/core/offline/device-copy'
@@ -45,6 +47,10 @@ function toAuthUser(user: User): AuthUser {
     providerIds: user.providerData.map((provider) => provider.providerId),
   }
 }
+
+/** Com a cópia no aparelho, quanto esperar o servidor ao abrir e de quanto em quanto tentar de novo. */
+const START_MS = 3_000
+const CONFIRM_MS = 30_000
 
 /** O que o aparelho guarda com identificadores da conta. Rascunhos e fila têm regra própria. */
 const ACCOUNT_KEYS = [
@@ -74,6 +80,7 @@ export const useAuthStore = defineStore('auth', () => {
       return ready
     }
     const { auth, db } = getFirebase()
+    const endLimit = deviceCopyOwner() ? limitAuthStart(START_MS) : () => false
     // Se a limpeza falhar de novo, ela fica marcada para a próxima abertura.
     const wiped = finishPendingWipe(db).catch(() => undefined)
     ready = new Promise<void>((resolve) => {
@@ -98,6 +105,7 @@ export const useAuthStore = defineStore('auth', () => {
         }
         if (first) {
           first = false
+          if (endLimit()) void confirmUser()
           resolve()
         }
       }
@@ -106,21 +114,36 @@ export const useAuthStore = defineStore('auth', () => {
     return ready
   }
 
+  /** O app abriu sem resposta do servidor: confirma a conta quando der. Se ela não vale mais, o SDK sai. */
+  async function confirmUser(): Promise<void> {
+    const current = getFirebase().auth.currentUser
+    if (!current) return
+    try {
+      await reload(current)
+      if (user.value?.uid === current.uid) user.value = toAuthUser(current)
+    } catch (error) {
+      if ((error as { code?: string }).code === 'auth/network-request-failed')
+        setTimeout(() => void confirmUser(), CONFIRM_MS)
+    }
+  }
+
   async function onSignedIn(uid: string, displayName: string | null): Promise<void> {
     const preferences = usePreferencesStore()
     const spaces = useSpacesStore()
     // Começa já: não depende do perfil nem do espaço, e a tela aceita mudanças desde o início.
     const preferencesBound = preferences.bindRemote(uid)
+    // Com a cópia no aparelho, os dados guardados aparecem sem esperar o servidor (ADR-162).
+    const copied = deviceCopyOwner() === uid
+    if (copied) spaces.start(uid)
     try {
-      // Sem conexão, a conta que já entrou aqui abre pela cópia do aparelho.
       if (isOnline.value) {
         await ensureProfile(uid, displayName)
         await spacesApi.ensurePersonalSpace()
       }
       await preferencesBound
-      spaces.start(uid)
+      if (!copied) spaces.start(uid)
     } catch {
-      if (deviceCopyOwner() === uid) return spaces.start(uid)
+      if (copied) return
       actionError.value = 'Não foi possível carregar sua conta agora. Tente novamente.'
     }
   }

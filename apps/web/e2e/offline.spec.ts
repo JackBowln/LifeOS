@@ -5,6 +5,7 @@ import {
   abrirNota,
   acaoDaTarefa,
   acionarBotao as acionarJa,
+  bloquearConta,
   criarTarefa,
   novaNota,
   responder,
@@ -197,4 +198,66 @@ test('Sem conexão: conflito mostra as duas versões e a pessoa decide (LIFE-27)
   await expect(faixa(page)).toHaveCount(0)
   await verNota(outro, 'Levar chapéu')
   await outro.context().close()
+})
+
+test('Servidor mudo: abre pela cópia, atualiza quando ele volta (LIFE-125)', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000)
+  const email = uniqueEmail('mudo')
+  await signUpAndEnter(page, email)
+  await page.goto('/configuracoes?grupo=sem-conexao')
+  await acionarBotao(page.getByRole('button', { name: 'Guardar cópia neste aparelho' }))
+  await expect(page.getByText('Cópia neste aparelho: ligada')).toBeVisible()
+  await page.goto('/tarefas')
+  await criarTarefa(page, 'Comprar pão')
+
+  // Sinal ruim: o aparelho acha que tem rede, e nenhum pedido recebe resposta nem erro.
+  await page.route(EMULADORES, () => undefined)
+  await page.goto('/tarefas')
+  await expect(page.getByRole('heading', { name: 'Comprar pão', exact: true })).toBeVisible({
+    timeout: 10_000,
+  })
+  await expect(page.locator('#espaco-ativo option:checked')).toHaveText('Pessoal (pessoal)')
+  // Sem resposta nem erro, a gravação espera 10 s antes de ir para a fila.
+  await criarTarefa(page, 'Lavar o carro', {}, 15_000)
+  await expect(faixa(page)).toContainText('1 alteração')
+
+  const outro = await (await browser.newContext()).newPage()
+  await entrar(outro, email)
+  await outro.goto('/tarefas')
+  await criarTarefa(outro, 'Pagar a luz')
+
+  // O servidor volta, e os pedidos antigos seguem presos: sem recarregar, a fila sai e chega o que mudou em outro aparelho.
+  await page.unroute(EMULADORES)
+  await expect(page.getByRole('heading', { name: 'Pagar a luz', exact: true })).toBeVisible({
+    timeout: 60_000,
+  })
+  await expect(faixa(page)).toHaveCount(0, { timeout: 40_000 })
+  await expect(outro.getByRole('heading', { name: 'Lavar o carro', exact: true })).toBeVisible()
+  await outro.context().close()
+})
+
+test('Servidor mudo: conta bloqueada nesse meio-tempo sai quando ele volta (LIFE-125)', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  const email = uniqueEmail('bloqueada')
+  await signUpAndEnter(page, email)
+  await page.goto('/configuracoes?grupo=sem-conexao')
+  await acionarBotao(page.getByRole('button', { name: 'Guardar cópia neste aparelho' }))
+  await expect(page.getByText('Cópia neste aparelho: ligada')).toBeVisible()
+  await page.goto('/tarefas')
+  await criarTarefa(page, 'Comprar pão')
+
+  await page.route(EMULADORES, () => undefined)
+  await page.goto('/tarefas')
+  await expect(page.getByRole('heading', { name: 'Comprar pão', exact: true })).toBeVisible({
+    timeout: 10_000,
+  })
+  await bloquearConta(page, email)
+  await page.unroute(EMULADORES)
+  await expect(page).toHaveURL(/\/entrar/, { timeout: 60_000 })
+  await expect(page.getByLabel('E-mail')).toBeVisible()
 })

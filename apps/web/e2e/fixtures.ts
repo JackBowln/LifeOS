@@ -80,6 +80,15 @@ export async function confirmEmail(page: Page, email: string): Promise<void> {
   expect(response.ok(), 'e-mail confirmado no emulador').toBe(true)
 }
 
+/** Bloqueia a conta, como faria o dono do projeto no console do Firebase. */
+export async function bloquearConta(page: Page, email: string): Promise<void> {
+  const response = await page.request.post(`${AUTH_ADMIN}:update`, {
+    headers: EMULATOR_ADMIN,
+    data: { localId: await uidOf(page, email), disableUser: true },
+  })
+  expect(response.ok(), 'conta bloqueada no emulador').toBe(true)
+}
+
 /** Endereço REST de um documento da conta no emulador do Firestore. */
 export async function accountDoc(page: Page, email: string, path: string): Promise<string> {
   const uid = await uidOf(page, email)
@@ -144,6 +153,7 @@ export async function criarTarefa(
   page: Page,
   titulo: string,
   opcoes: NovaTarefa = {},
+  espera = 5_000,
 ): Promise<void> {
   if (new URL(page.url()).pathname !== '/tarefas') await page.goto('/tarefas')
   await acionarBotao(page.getByRole('button', { name: 'Nova tarefa', exact: true }).first())
@@ -164,7 +174,7 @@ export async function criarTarefa(
   if (resto.estimativa)
     await expect(folha.locator('#tarefa-estimativa')).toHaveValue(String(resto.estimativa))
   await acionarBotao(adicionar)
-  await expect(folha).toHaveCount(0)
+  await expect(folha).toHaveCount(0, { timeout: espera })
   await expect(page.getByText('Tarefa criada.', { exact: true })).toBeVisible()
 }
 
