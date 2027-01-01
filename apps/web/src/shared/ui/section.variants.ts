@@ -13,7 +13,7 @@ export const sectionTitleClass =
   'flex min-h-8 min-w-0 pointer-coarse:min-h-11 items-center gap-2 text-lg font-semibold tracking-tight [&_.lucide]:size-4 [&_.lucide]:shrink-0 [&_.lucide]:text-muted-foreground'
 
 /** Barra de abas em trilho: a aba ativa sobe do fundo; no celular rola para o lado em vez de quebrar linha. */
-export const tabListClass = 'flex gap-1 overflow-x-auto rounded-xl bg-muted p-1'
+export const tabListClass = 'flex scroll-px-12 gap-1 overflow-x-auto rounded-xl bg-muted p-1'
 
 /** Lista dentro de um cartão: linhas separadas por um fio, sem um cartão por item. */
 export const ruledListClass = 'divide-y divide-border'

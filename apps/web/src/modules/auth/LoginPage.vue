@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { EmailSchema } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
@@ -9,6 +9,8 @@ import Button from '@/shared/ui/Button.vue'
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+
+onMounted(auth.prepareGoogle)
 
 const mode = ref<'signin' | 'signup'>('signin')
 const name = ref('')

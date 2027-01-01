@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Plus } from 'lucide-vue-next'
 import {
@@ -11,9 +11,11 @@ import {
   DialogTrigger,
 } from 'reka-ui'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
-import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import Button from '@/shared/ui/Button.vue'
 import { createActionsFor, type CreateAction } from './create-actions'
+
+// Só a barra do computador usa o menu suspenso, que pesa 17 KB (ADR-160).
+const ActionMenu = defineAsyncComponent(() => import('@/shared/ui/ActionMenu.vue'))
 
 /** Botão + (ADR-133): folha na barra do celular, menu suspenso na barra de cima. */
 defineProps<{ sheet?: boolean }>()

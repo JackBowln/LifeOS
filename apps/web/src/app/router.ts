@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppShell from './AppShell.vue'
 import PlannedModulePage from './PlannedModulePage.vue'
+import LoginPage from '@/modules/auth/LoginPage.vue'
 import { MODULES } from '@/modules/registry'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { resolveAuthRedirect } from '@/core/auth/guard'
@@ -11,7 +12,8 @@ export function buildRoutes(): RouteRecordRaw[] {
     {
       path: '/entrar',
       name: 'login',
-      component: () => import('@/modules/auth/LoginPage.vue'),
+      // Vai no pacote inicial (2 KB): é a primeira tela de quem não entrou.
+      component: LoginPage,
       meta: { title: 'Entrar', guestOnly: true },
     },
     {
@@ -82,6 +84,11 @@ export const router = createRouter({
 // Guarda de autenticação: aguarda a primeira resposta do Firebase antes de decidir.
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
+  // A tela começa a baixar junto com a consulta do login, e não depois dela. Falha aparece na navegação.
+  for (const { components } of to.matched) {
+    const page = components?.default
+    if (typeof page === 'function') (page as () => Promise<unknown>)().catch(() => undefined)
+  }
   await auth.init()
   const redirect = resolveAuthRedirect({
     requiresAuth: to.matched.some((record) => record.meta.requiresAuth === true),

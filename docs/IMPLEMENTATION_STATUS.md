@@ -161,6 +161,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 ## Casa — o que existe agora
 
+- **Desempenho e acessibilidade (LIFE-54, ADR-160):** Lighthouse de 92 a 98 no celular e 100 no computador, em Entrar, Hoje, Tarefas, Projetos e Calendário. A abertura não espera mais o script do Google, o pacote inicial caiu de 325 para 244 KB e a troca de tela é anunciada. Teclado revisado nos 26 módulos; E2E em `teclado.spec.ts`. **Falta a revisão com leitor de tela real. Ainda não publicado.**
 - **Política de segurança CSP (LIFE-52, ADR-159):** o navegador recusa endereços fora da lista do `firebase.json` e avisa a função `cspReport`, que grava só a regra, a origem e a área do app. A suíte E2E roda sob a mesma política e falha se algo for bloqueado. **Publicado em 2027-01-01**, na versão `c83e813`, antes do CI: função e site (116 arquivos iguais aos do build). Conferido no ar: o login com Google abre a janela em Chromium e WebKit, um endereço de fora é bloqueado e o aviso chega ao log. Não testado: entrada completa com uma conta Google real, câmera e reprodução do Spotify em aparelho físico.
 - **Transferir, sair e excluir espaços (LIFE-51, ADR-158):** em Espaços, o dono vê e revoga convites pendentes, passa a propriedade a um membro, e então pode sair, ou exclui o espaço para todos digitando o nome. A exclusão alcança anexos, links públicos da lista e índice do assistente. E2E com duas contas em desktop e celular. **Publicado em 2027-01-01**, na versão `4e8f98e`, antes do CI: funções `transferSpace`, `deleteSpace` e `listSpaceInvites` (recusam quem não entrou) e site (116 arquivos iguais aos do build). Não testado em produção com uma conta real.
 - **Histórico da caixa e atividade do espaço (LIFE-50, ADR-157):** a Caixa de entrada mostra os itens já tratados e o caminho de cada um; em Espaços, o dono consulta convites, papéis, saídas e leituras por assistentes conectados, sem e-mails nem conteúdo. Corrige o histórico que faltava ao virar tarefa. E2E em desktop e celular. **Publicado em 2027-01-01**, na versão `b375c65`, antes do CI: índice de `securityAudit` (pronto), função `listSpaceAudit` (recusa quem não entrou) e site (116 arquivos iguais aos do build). Não testado em produção com uma conta real.
@@ -250,7 +251,7 @@ Veja `docs/DECISIONS.md` (ADR-001 a ADR-023). Destaques da Fase 1:
 - [x] **Região**: `europe-west1`, confirmada pelo usuário (ADR-017).
 - [ ] **CI** executa `pnpm test:e2e` com os emuladores, mas **nunca rodou no GitHub** (sem push, por instrução).
 - [ ] **Commits**: os da Fase 3 são locais e ainda não foram enviados ao remoto (envio depende de autorização).
-- Pendências da Fase 0 seguem válidas: PWA offline não testado em aparelho; Lighthouse não medido; CSP imposta desde 2027-01-01 (ADR-159); Firefox e WebKit entram no CI desde o ADR-082 (WebKit passa localmente; Firefox não abre neste macOS).
+- Pendências da Fase 0 seguem válidas: PWA offline não testado em aparelho; Lighthouse medido na LIFE-54 (ADR-160); CSP imposta desde 2027-01-01 (ADR-159); Firefox e WebKit entram no CI desde o ADR-082 (WebKit passa localmente; Firefox não abre neste macOS).
 
 ## Decisões pendentes do usuário
 

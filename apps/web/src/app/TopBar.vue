@@ -41,7 +41,8 @@ onUnmounted(() => mediaQuery?.removeEventListener('change', onMediaChange))
       <span class="hidden md:inline">{{ pageTitle }}</span>
     </p>
 
-    <div class="hidden md:block"><CreateMenu /></div>
+    <!-- Tamanho fixo: o menu chega depois e não empurra a busca. -->
+    <div class="hidden size-10 md:block pointer-coarse:size-11"><CreateMenu /></div>
 
     <!-- Quem esconde é a caixa de fora: no botão, `hidden` perde para o `inline-flex` da base. -->
     <div class="hidden sm:block">

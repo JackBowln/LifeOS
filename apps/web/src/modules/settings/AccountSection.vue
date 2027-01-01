@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { SpaceApiError, spacesApi } from '@/core/spaces/spaces.api'
@@ -20,6 +20,9 @@ const error = ref<string | null>(null)
 const isUnavailable = computed(() => auth.gate === 'unavailable')
 const links = computed(() => linkableProviders(auth.user?.providerIds ?? []))
 const newPassword = ref('')
+onMounted(() => {
+  if (links.value.google) auth.prepareGoogle()
+})
 
 async function linkGoogle(): Promise<void> {
   feedback.value = null

@@ -5,7 +5,6 @@ import { PanelLeftClose, PanelLeftOpen } from 'lucide-vue-next'
 import { isAvailable } from '@/modules/registry'
 import { useFavoritesStore } from '@/core/ui/favorites.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
-import { cn } from '@/shared/lib/cn'
 import ModuleIcon from '@/shared/ui/ModuleIcon.vue'
 import { favoriteModules, menuSections } from './navigation'
 import SpaceSwitcher from './SpaceSwitcher.vue'
@@ -22,12 +21,8 @@ function toggle(): void {
 
 <template>
   <aside
-    :class="
-      cn(
-        'flex flex-col border-r border-border bg-card transition-[width] duration-200 motion-reduce:transition-none',
-        collapsed ? 'w-18' : 'w-64',
-      )
-    "
+    class="flex flex-col border-r border-border bg-card transition-[width] duration-200 motion-reduce:transition-none"
+    :class="collapsed ? 'w-18' : 'w-64'"
   >
     <div
       class="flex items-center justify-between gap-2"

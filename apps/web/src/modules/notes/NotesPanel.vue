@@ -865,7 +865,7 @@ onBeforeUnmount(() => {
             ref="editorHeading"
             tabindex="-1"
             :class="sectionTitleClass"
-            class="flex-1 scroll-mt-24"
+            class="flex-1 scroll-mt-6"
           >
             <PenLine aria-hidden="true" class="max-lg:hidden" />
             {{ editingExisting ? 'Editar nota' : 'Nova nota' }}

@@ -214,12 +214,7 @@ const dishCount = (menu: CasaMenu): string => {
   <template v-else>
     <section aria-labelledby="casa-cardapio-semana" :class="sectionClass" class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2
-          id="casa-cardapio-semana"
-          tabindex="-1"
-          :class="sectionTitleClass"
-          class="scroll-mt-20 outline-none"
-        >
+        <h2 id="casa-cardapio-semana" tabindex="-1" :class="sectionTitleClass" class="outline-none">
           Semana de {{ weekLabel(week) }}
         </h2>
         <div class="flex flex-wrap gap-2">
@@ -362,12 +357,7 @@ const dishCount = (menu: CasaMenu): string => {
       :class="sectionClass"
       class="space-y-3"
     >
-      <h2
-        id="casa-cardapio-revisao"
-        tabindex="-1"
-        :class="sectionTitleClass"
-        class="scroll-mt-20 outline-none"
-      >
+      <h2 id="casa-cardapio-revisao" tabindex="-1" :class="sectionTitleClass" class="outline-none">
         Itens para a lista de compras
       </h2>
       <p class="text-sm text-muted-foreground">Nada entra na lista até você confirmar.</p>

@@ -11,12 +11,23 @@
     <meta name="theme-color" content="#0a0b0f" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- A consulta do login e os dados começam com a conexão já aberta. -->
+    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
     <title>LifeOS</title>
     <script src="/tema-inicial.js"></script>
   </head>
   <body>
     <a href="#conteudo" class="skip-link">Ir para o conteúdo</a>
-    <div id="app"></div>
+    <!-- Aparece antes do JavaScript chegar. App.vue repete este bloco até a primeira tela abrir. -->
+    <div id="app">
+      <div class="grid min-h-dvh place-items-center">
+        <p class="flex items-center gap-3 text-sm text-muted-foreground">
+          <img src="/icon.svg" alt="" width="32" height="32" class="size-8" />
+          Abrindo o LifeOS…
+        </p>
+      </div>
+    </div>
     <noscript>Para usar o LifeOS, ative o JavaScript no navegador.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

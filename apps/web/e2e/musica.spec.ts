@@ -206,7 +206,7 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     // Daqui em diante sem recarregar: o que estava na memória continuaria nela.
     await page.evaluate(() => Object.assign(window, { semRecarregar: true }))
     await page.keyboard.press('ControlOrMeta+k')
-    await page.getByRole('combobox').fill('Configurações')
+    await page.getByRole('dialog').getByRole('combobox').fill('Configurações')
     await page.keyboard.press('Enter')
     await page.getByRole('link', { name: /^Conta/ }).click()
     await page.getByRole('button', { name: 'Sair da conta', exact: true }).click()

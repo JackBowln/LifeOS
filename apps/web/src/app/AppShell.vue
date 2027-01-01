@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, defineAsyncComponent, useTemplateRef, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import Sidebar from './Sidebar.vue'
 import TopBar from './TopBar.vue'
 import MobileNav from './MobileNav.vue'
-import CommandPalette from './CommandPalette.vue'
-import FavoritesDialog from './FavoritesDialog.vue'
 import OfflineBar from './OfflineBar.vue'
 import HabitReminderBar from './HabitReminderBar.vue'
 import AssistantNoticeBar from './AssistantNoticeBar.vue'
 import { useUiStore } from '@/core/ui/ui.store'
+
+// Só aparecem depois de um toque ou atalho: chegam logo após a primeira tela, sem atrasá-la (ADR-160).
+const CommandPalette = defineAsyncComponent(() => import('./CommandPalette.vue'))
+const FavoritesDialog = defineAsyncComponent(() => import('./FavoritesDialog.vue'))
 
 const ui = useUiStore()
 const paletteOpen = computed({

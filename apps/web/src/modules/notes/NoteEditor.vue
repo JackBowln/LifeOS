@@ -844,7 +844,7 @@ onBeforeUnmount(() => {
   font-weight: 650;
   line-height: 1.25;
   /* O índice não pode levar o título para trás do cabeçalho e da barra fixa. */
-  scroll-margin-top: 10rem;
+  scroll-margin-top: 5.5rem;
 }
 .note-doc .note-found {
   background: var(--accent);

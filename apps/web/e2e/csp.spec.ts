@@ -38,6 +38,10 @@ test('a política bloqueia um endereço fora da lista e avisa o servidor', async
  */
 test('o login com o Google abre a janela e o quadro de resposta', async ({ page }) => {
   await page.goto('/entrar')
+  // O apoio do Google carrega sozinho: o Safari só abre a janela se nada esperar depois do toque.
+  await expect
+    .poll(() => page.frames().some((quadro) => quadro.url().includes('/emulator/auth/iframe')))
+    .toBe(true)
   const abrindo = page.waitForEvent('popup')
   await page.getByRole('button', { name: 'Continuar com Google' }).click()
   await (

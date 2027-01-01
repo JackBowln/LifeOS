@@ -17,6 +17,7 @@ import {
 } from 'firebase/auth'
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore'
 import { firebaseMode, getFirebase } from '@/core/firebase/firebase'
+import { preparePopup } from '@/core/firebase/popup'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { spacesApi } from '@/core/spaces/spaces.api'
@@ -193,6 +194,11 @@ export const useAuthStore = defineStore('auth', () => {
     }, 'Não foi possível definir a senha agora.')
   }
 
+  /** Chamada pelas telas que mostram um botão do Google. */
+  function prepareGoogle(): void {
+    if (firebaseMode !== 'unavailable') preparePopup(getFirebase().auth)
+  }
+
   function signInWithGoogle() {
     return run(async () => {
       await signInWithPopup(getFirebase().auth, new GoogleAuthProvider())
@@ -264,6 +270,7 @@ export const useAuthStore = defineStore('auth', () => {
     init,
     signInWithEmail,
     signUpWithEmail,
+    prepareGoogle,
     signInWithGoogle,
     linkGoogle,
     addPassword,

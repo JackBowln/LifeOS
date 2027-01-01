@@ -51,6 +51,7 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
+      re2js: fileURLToPath(new URL('./src/core/firebase/re2js-vazio.ts', import.meta.url)),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },

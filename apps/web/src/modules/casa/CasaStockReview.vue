@@ -72,7 +72,7 @@ async function confirm(): Promise<void> {
       ref="heading"
       tabindex="-1"
       :class="sectionTitleClass"
-      class="scroll-mt-20 outline-none"
+      class="outline-none"
     >
       {{ title }}
     </h2>

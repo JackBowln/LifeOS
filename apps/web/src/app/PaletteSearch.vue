@@ -10,7 +10,6 @@ import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
-import { cn } from '@/shared/lib/cn'
 import { createActionsFor } from './create-actions'
 import { filterCommands, type Command } from './commands'
 import { CONTENT_KINDS, CONTENT_LABEL, searchContent, type ContentKind } from './content-search'
@@ -248,12 +247,8 @@ function onEnter(): void {
       :key="option.id"
       role="option"
       :aria-selected="index === active"
-      :class="
-        cn(
-          'flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2.5 text-sm',
-          index === active ? 'bg-accent text-accent-foreground' : 'text-foreground',
-        )
-      "
+      class="flex cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-2.5 text-sm"
+      :class="index === active ? 'bg-accent text-accent-foreground' : 'text-foreground'"
       @mousemove="active = index"
       @click="execute(option)"
     >

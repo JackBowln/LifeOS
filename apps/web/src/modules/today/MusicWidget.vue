@@ -67,9 +67,7 @@ const music = useMusicStore()
   <p v-else-if="music.spotify?.issue" class="text-sm text-destructive">
     {{ issueText(music.spotify.issue) }}
   </p>
-  <p v-else-if="music.spotify" class="text-sm text-muted-foreground">
-    Spotify não conectado. Conecte em Música para ver o que está tocando.
-  </p>
+  <p v-else-if="music.spotify" class="text-sm text-muted-foreground">Spotify não conectado.</p>
   <p v-else-if="music.spotifyError" class="text-sm text-destructive">
     {{ music.spotifyError }}
   </p>

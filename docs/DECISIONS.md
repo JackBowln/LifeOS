@@ -1617,3 +1617,27 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Sem a semana de espera da ADR-081:** ninguém coletava as violações, então ela não traria informação. No lugar entrou a suíte sob bloqueio; a coleta continua depois de publicar.
 - **Limites:** `style-src` mantém `'unsafe-inline'` e `img-src` aceita qualquer `https:` (capas de vários serviços). `*.googleapis.com` e `*.cloudfunctions.net` são amplos: a CSP dificulta, mas não impede, o envio de dados a outro projeto do Google.
 - **Publicação:** primeiro a função `cspReport`, depois o site. Sem a função, o Hosting recusa a publicação.
+
+## ADR-160 — Abertura mais rápida e revisão por teclado
+
+- **O que faz (LIFE-54):** mede o fluxo principal (Entrar, Hoje, Tarefas, Projetos e Calendário) com o Lighthouse 13.9.1 no build de produção e corrige o que segurava a primeira tela.
+- **Login sem esperar o Google:** em celular e no Safari, o SDK do Firebase carrega `apis.google.com` antes de dizer quem entrou, para a janela do Google poder abrir no toque. Isso atrasava toda tela, mesmo de quem já entrou. `core/firebase/popup.ts` tira essa espera e carrega o apoio em segundo plano nas telas com botão do Google. Depende de dois nomes internos do SDK: se mudarem, a abertura só volta a ser mais lenta.
+- **Pacote inicial de 325 para 244 KB** (brotli). Saíram a paleta de busca, o editor de favoritas, as confirmações, o menu suspenso e o Storage, que chegam depois da primeira tela. `tailwind-merge` e `clsx` foram removidos.
+- **`re2js` trocado por um módulo vazio** no Vite (47 KB): o Firestore só o usa em consultas "pipeline" com LIKE ou regex, que o app não faz. Quem passar a usá-las precisa tirar o alias.
+- **Aviso "Abrindo o LifeOS…"** no `index.html`, repetido em `App.vue` até o login responder. Antes a tela ficava em branco. A tela de destino baixa junto com a consulta do login.
+- **Descartado:** dividir a entrada em um arquivo pequeno de login e outro com o resto. Medido em duas formas, piorou: os arquivos disputam a mesma banda.
+- **Como medir:** o modo padrão do Lighthouse simula a rede e deu 100 à versão antiga da tela de entrada, por não notar que ela dependia do JavaScript. Por isso há também a medida com a limitação aplicada de verdade. O servidor precisa imitar o Hosting (HTTP/2 e brotli): o `vite preview` usa HTTP/1.1 e piora as telas com muitos arquivos. Login e dados vêm dos emuladores.
+- **Notas de desempenho** (mediana de 3; antes, uma medida). Acessibilidade e boas práticas deram 100 em todas:
+
+  | Tela       | Celular, modo padrão | Computador | Celular, rede aplicada (antes) |
+  | ---------- | -------------------- | ---------- | ------------------------------ |
+  | Entrar     | 98                   | 100        | 96 (67)                        |
+  | Hoje       | 92                   | 100        | 89 (68)                        |
+  | Tarefas    | 92                   | 100        | 87 (70)                        |
+  | Projetos   | 94                   | 100        | 89 (70)                        |
+  | Calendário | 94                   | 100        | 90 (50)                        |
+
+- **Limites:** é a primeira visita, sem cache; nas seguintes, o service worker já tem os arquivos. Na rede aplicada, três telas ficam de 1 a 3 pontos abaixo de 90: falta a ida ao servidor do login e o peso do Firestore (cerca de 100 KB). Quem abrir a paleta no primeiro segundo pode perder as primeiras letras.
+- **Calendário:** o painel de planejamento só aparece com o mês pronto. Antes, a tela pulava (CLS de 0,44; agora 0).
+- **Teclado:** varredura por Tab nos 26 módulos, em computador e celular. No celular, o foco sumia atrás da barra inferior em 8 telas, e uma aba focada ficava quase toda fora da faixa; `scroll-padding` resolve os dois. `teclado.spec.ts` cobre cinco telas.
+- **Leitor de tela:** trocar de tela não dizia nada; agora `App.vue` anuncia o nome da nova.

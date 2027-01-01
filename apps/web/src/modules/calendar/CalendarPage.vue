@@ -284,7 +284,7 @@ async function addOnDay(): Promise<void> {
           ref="daySection"
           aria-labelledby="dia-titulo-secao"
           :class="sectionClass"
-          class="scroll-mt-20 scroll-mb-28 space-y-3"
+          class="space-y-3"
         >
           <h2 id="dia-titulo-secao" :class="sectionTitleClass">{{ longDate(selected) }}</h2>
           <ul v-if="holidaysIn(selected).length" aria-label="Feriados do dia" class="text-sm">
@@ -348,7 +348,8 @@ async function addOnDay(): Promise<void> {
       </aside>
     </div>
 
-    <PlanningPanel />
+    <!-- Só com o mês na tela: antes, ele descia de repente quando as tarefas chegavam. -->
+    <PlanningPanel v-if="work.ready || work.error" />
 
     <FormSheet
       :open="sheetOpen"

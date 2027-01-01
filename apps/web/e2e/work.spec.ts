@@ -512,6 +512,8 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     await expect(page.locator('#coluna-waiting')).toHaveCount(0)
     await expect(page.getByText('1 tarefa(s) em colunas ocultas, fora do quadro.')).toBeVisible()
 
+    // No topo: com a página rolada, o axe mede um botão que passa por baixo do cabeçalho fixo.
+    await page.evaluate(() => window.scrollTo(0, 0))
     const results = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze()

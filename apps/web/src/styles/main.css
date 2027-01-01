@@ -59,6 +59,14 @@
     font-family: var(--font-sans);
     -webkit-text-size-adjust: 100%;
     scrollbar-color: var(--input) transparent;
+    /* Quem navega por Tab não perde o foco atrás da barra do topo nem da barra inferior (ADR-160). */
+    scroll-padding-block: 4.5rem calc(5rem + env(safe-area-inset-bottom));
+  }
+
+  @media (width >= 48rem) {
+    html {
+      scroll-padding-bottom: 1rem;
+    }
   }
 
   body {

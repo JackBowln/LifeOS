@@ -49,6 +49,12 @@ test.describe('Carregamento: skeletons e botões ocupados (LIFE-2)', () => {
     })
   }
 
+  test('a tela abre mesmo com o script de login do Google parado (LIFE-54)', async ({ page }) => {
+    await segurar(page, /apis\.google\.com/)
+    await page.goto('/projetos')
+    await expect(page.getByRole('heading', { level: 1, name: 'Projetos' })).toBeVisible()
+  })
+
   test('/musica: skeleton do histórico e do Spotify somem ao carregar', async ({ page }) => {
     const soltar = await segurar(page, /(listenBrainzRecent|spotifyPlayback)$/)
     await page.goto('/musica')

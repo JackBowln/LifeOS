@@ -10,7 +10,7 @@ defineProps<{ active: boolean }>()
   <div
     aria-hidden="true"
     :data-previa="active || undefined"
-    class="grid scroll-mt-24 scroll-mb-32 transition-[grid-template-rows] duration-150 ease-out motion-reduce:transition-none"
+    class="grid scroll-mt-6 scroll-mb-12 md:scroll-mb-28 transition-[grid-template-rows] duration-150 ease-out motion-reduce:transition-none"
     :class="active ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
   >
     <div class="min-h-0 overflow-hidden" :class="active ? '' : 'invisible'">

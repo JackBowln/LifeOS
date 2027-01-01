@@ -1,5 +1,12 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from 'firebase/app'
-import { connectAuthEmulator, getAuth, type Auth } from 'firebase/auth'
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  connectAuthEmulator,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  type Auth,
+} from 'firebase/auth'
 import {
   connectFirestoreEmulator,
   getFirestore,
@@ -9,16 +16,21 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import { connectFunctionsEmulator, getFunctions, type Functions } from 'firebase/functions'
-import { connectStorageEmulator, getStorage, type FirebaseStorage } from 'firebase/storage'
 import { env } from '@/core/config/env'
 import { deviceCopyOwner } from '@/core/offline/device-copy'
 import { resolveFirebaseMode, type FirebaseMode } from './mode'
+import { backgroundPopupResolver } from './popup'
 
 /** Região das funções. Alinhada aos dados na Europa (ADR-017). */
 export const FUNCTIONS_REGION = 'europe-west1'
 
-const EMULATOR_HOST = '127.0.0.1'
-const EMULATOR_PORTS = { auth: 9099, firestore: 8080, functions: 5001, storage: 9199 } as const
+export const EMULATOR_HOST = '127.0.0.1'
+export const EMULATOR_PORTS = {
+  auth: 9099,
+  firestore: 8080,
+  functions: 5001,
+  storage: 9199,
+} as const
 
 export const firebaseMode: FirebaseMode = resolveFirebaseMode({
   useEmulators: env.useFirebaseEmulators,
@@ -31,7 +43,6 @@ export interface FirebaseServices {
   auth: Auth
   db: Firestore
   functions: Functions
-  storage: FirebaseStorage
 }
 
 let services: FirebaseServices | undefined
@@ -68,7 +79,11 @@ export function getFirebase(): FirebaseServices {
         }
 
   const app = getApps().length > 0 ? getApp() : initializeApp(config)
-  const auth = getAuth(app)
+  // Igual ao getAuth, menos a espera pela janela do Google.
+  const auth = initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+    popupRedirectResolver: backgroundPopupResolver(),
+  })
   // A cópia no aparelho só existe quando a pessoa a ligou nas configurações (ADR-113).
   const db = deviceCopyOwner()
     ? initializeFirestore(app, {
@@ -76,7 +91,6 @@ export function getFirebase(): FirebaseServices {
       })
     : getFirestore(app)
   const functions = getFunctions(app, FUNCTIONS_REGION)
-  const storage = getStorage(app)
 
   if (firebaseMode === 'emulator') {
     connectAuthEmulator(auth, `http://${EMULATOR_HOST}:${EMULATOR_PORTS.auth}`, {
@@ -84,10 +98,9 @@ export function getFirebase(): FirebaseServices {
     })
     connectFirestoreEmulator(db, EMULATOR_HOST, EMULATOR_PORTS.firestore)
     connectFunctionsEmulator(functions, EMULATOR_HOST, EMULATOR_PORTS.functions)
-    connectStorageEmulator(storage, EMULATOR_HOST, EMULATOR_PORTS.storage)
   }
 
-  services = { app, auth, db, functions, storage }
+  services = { app, auth, db, functions }
   return services
 }
 
