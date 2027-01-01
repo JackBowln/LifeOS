@@ -5,11 +5,11 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2027-01-01T21:52:38Z'
-updated_date: '2027-01-01T22:26:22Z'
+updated_date: '2027-01-01T22:39:45Z'
 field_updated_at:
   status: '2027-01-01T22:21:57.096Z'
   assignee: '2027-01-01T22:06:17.925Z'
-  content: '2027-01-01T22:26:22.769Z'
+  content: '2027-01-01T22:39:45.693Z'
 labels:
   - qualidade
 milestone: m-2
@@ -55,6 +55,8 @@ Quando o aparelho acha que tem internet, mas o servidor não responde (metrô, e
 
 <!-- SECTION:NOTES:BEGIN -->
 Publicado em 2027-01-01 (1515e56).
+
+Volta da rede sem o aviso do navegador: publicada em 2027-01-01 (b4d49b5). Verificado: E2E 588, regras 235, unitários 787, app instalado 28 (Android e WebKit). Falta o CI confirmar no Firefox.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
