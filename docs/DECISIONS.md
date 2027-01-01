@@ -1605,3 +1605,15 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **O que fica:** os registros de `securityAudit`, sem nome, e-mail nem conteúdo, e as cópias de segurança que o dono do app já salvou no computador (ADR-098). Conversas da pessoa com o assistente são dela e não mudam.
 - **Limites:** o que o dono gravar em outro aparelho durante a exclusão pode sobrar, sem ninguém com acesso. Não há lixeira nem exportação do espaço inteiro (LIFE-69). As folgas de quem sai continuam gravadas (LIFE-93).
 - **Publicação:** funções `transferSpace`, `deleteSpace` e `listSpaceInvites`; por último, o site. Não muda regras nem índices.
+
+## ADR-159 — CSP passa a bloquear, com coleta das violações
+
+- **O que faz (LIFE-52):** encerra o modo de relatório da ADR-081. O navegador passa a recusar script, conexão, quadro ou imagem de endereço fora da lista em `firebase.json`.
+- **Coleta:** `report-uri` aponta para `/csp-relatorio`, que o Hosting entrega à função `cspReport`. Ela é aberta, porque a tela de entrada também avisa. Grava no log só a regra, a origem bloqueada, a origem do script e o primeiro trecho do caminho da página; descarta extensões do navegador e o que não tem forma de aviso. Uma instância limita o custo. Para ler: `firebase functions:log --only cspReport`.
+- **`report-uri` e não `report-to`:** o segundo ainda não funciona em todos os navegadores, e com os dois o Chrome ignora o primeiro.
+- **Uma política só:** `apps/web/csp.ts` lê o `firebase.json` e a aplica nos servidores de desenvolvimento e de prévia, somando apenas os emuladores. A suíte E2E inteira roda sob o bloqueio, e qualquer violação a derruba no fim, mesmo sem quebrar a tela.
+- **Achados:** o SDK do Firestore testa a internet com `https://www.google.com/images/cleardot.gif` quando a conexão falha. Só esse arquivo entrou na lista. A biblioteca de login do Google mede o próprio carregamento em `apis.google.com/js/gen_204`, e o editor de notas cria imagens com o endereço interno `anexo:`, que nenhum navegador carrega; os dois foram liberados para não encher a coleta de avisos falsos.
+- **Service worker:** ele guarda o `index.html` com os cabeçalhos da época e só o troca se o conteúdo mudar. O build grava um resumo da política em `<meta name="csp-versao">`, para que mudar só a CSP também chegue a quem já usa o app. Reverter exige novo build, não só o cabeçalho.
+- **Sem a semana de espera da ADR-081:** ninguém coletava as violações, então ela não traria informação. No lugar entrou a suíte sob bloqueio; a coleta continua depois de publicar.
+- **Limites:** `style-src` mantém `'unsafe-inline'` e `img-src` aceita qualquer `https:` (capas de vários serviços). `*.googleapis.com` e `*.cloudfunctions.net` são amplos: a CSP dificulta, mas não impede, o envio de dados a outro projeto do Google.
+- **Publicação:** primeiro a função `cspReport`, depois o site. Sem a função, o Hosting recusa a publicação.

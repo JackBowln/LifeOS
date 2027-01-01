@@ -120,7 +120,7 @@ Fluxo no cliente: `core/auth` (sessão e guarda de rotas) → `core/spaces/space
 - Regras do Firestore e do Storage negam por padrão, com testes automatizados (115 testes de regras, inclusive isolamento A/B entre espaços e anexos de coleções).
 - Tokens de convite: 256 bits, só o hash é guardado, uso único e validade de 7 dias (ADR-020).
 - Revogação de sessões (`revokeMySessions`) invalida os refresh tokens do usuário.
-- Cabeçalhos de CSP ainda não configurados (previsto na Fase 8; o script inline de tema precisará de hash ou nonce).
+- A CSP bloqueia o que não está na lista (ADR-159). A política fica só no `firebase.json`; `apps/web/csp.ts` a aplica também nos servidores locais. Serviço novo chamado pelo navegador precisa entrar nela, e a suíte E2E falha se faltar.
 
 ## Qualidade
 

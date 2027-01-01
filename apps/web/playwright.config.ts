@@ -14,6 +14,8 @@ const PREVIEW_PORT = 4173
 // Matriz: Chromium desktop e Android (Pixel 5); Firefox e WebKit desktop na Fase 8, no CI.
 export default defineConfig({
   testDir: './e2e',
+  // A suíte roda sob a CSP de produção e falha se algo for bloqueado (ADR-159).
+  globalTeardown: './e2e/csp-teardown.ts',
   // No CI (mais lento, um worker) o cadastro inicial de cada teste passa de 30 s em celular.
   timeout: isCI ? 60_000 : 30_000,
   expect: { timeout: 5_000 },
@@ -48,6 +50,7 @@ export default defineConfig({
       : // --bypass-lock: outro servidor Vite deste projeto (ex.: o do desenvolvedor) não deve impedir os testes.
         `VITE_USE_FIREBASE_EMULATORS=true pnpm run dev --port ${DEV_PORT} --strictPort --bypass-lock`,
     url: `http://localhost:${isCI ? PREVIEW_PORT : DEV_PORT}`,
+    env: { E2E_CSP: '1' },
     reuseExistingServer: false,
   },
 })

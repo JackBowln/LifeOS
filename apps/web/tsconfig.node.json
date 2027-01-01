@@ -1,7 +1,7 @@
 // Configuração para arquivos executados pelo Node (Vite, Vitest, Playwright).
 {
   "extends": "@tsconfig/node26/tsconfig.json",
-  "include": ["vite.config.*", "vitest.config.*", "playwright.config.*"],
+  "include": ["csp.ts", "vite.config.*", "vitest.config.*", "playwright.config.*"],
   "compilerOptions": {
     "module": "preserve",
     "moduleResolution": "bundler",

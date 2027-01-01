@@ -50,6 +50,8 @@ export function getFirebase(): FirebaseServices {
     firebaseMode === 'emulator'
       ? {
           apiKey: 'demo-api-key',
+          // Sem domínio o SDK recusa o login com Google, mesmo no emulador.
+          authDomain: 'demo-lifeos.firebaseapp.com',
           projectId: 'demo-lifeos',
           appId: 'demo-app',
           // O emulador aceita qualquer bucket; sem ele o Storage recusa todo envio.

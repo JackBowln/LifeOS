@@ -37,6 +37,7 @@ export {
   revokeCasaListLink,
 } from './endpoints/casa-link'
 export { sendDailyDigests, sendInviteEmail } from './endpoints/emails'
+export { cspReport } from './endpoints/csp-report'
 export { songChords } from './endpoints/song-chords'
 export {
   askAssistant,

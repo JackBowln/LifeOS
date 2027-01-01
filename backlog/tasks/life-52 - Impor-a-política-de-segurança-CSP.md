@@ -1,12 +1,15 @@
 ---
 id: LIFE-52
 title: Impor a política de segurança CSP
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-22T16:27:43Z'
-updated_date: '2026-12-22T16:33:13Z'
+updated_date: '2027-01-01T14:55:48Z'
 field_updated_at:
   content: '2026-12-22T16:33:13.959Z'
+  status: '2027-01-01T14:55:48.750Z'
+  assignee: '2027-01-01T14:55:48.750Z'
 labels:
   - seguranca
 milestone: m-2
@@ -20,6 +23,9 @@ ordinal: 56000
 workflow_history:
   - at: '2026-12-22T16:27:43Z'
     status: To Do
+  - at: '2027-01-01T14:55:48Z'
+    from: To Do
+    status: In Progress
 ---
 
 ## Description
