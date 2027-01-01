@@ -17,8 +17,8 @@ export interface SpaceTx {
   listMembers(workspaceId: string): Promise<Member[]>
   listMemberships(uid: string): Promise<Membership[]>
   getInvite(inviteId: string): Promise<Invite | null>
-  /** Convites com status pending do espaço (inclui expirados; quem chama filtra pela validade). */
-  listPendingInvites(workspaceId: string): Promise<Invite[]>
+  /** Convites do espaço, em qualquer estado (inclui expirados; quem chama filtra pela validade). */
+  listInvites(workspaceId: string): Promise<(Invite & { id: string })[]>
 
   /** Pessoa da Casa do espaço, ou nulo quando não existe. */
   getCasaPerson(workspaceId: string, personId: string): Promise<{ active: boolean } | null>
@@ -27,11 +27,14 @@ export interface SpaceTx {
   findCasaLinkOf(workspaceId: string, uid: string): Promise<CasaPersonLink | null>
 
   setWorkspace(workspace: Workspace): void
+  /** Só o documento: o conteúdo sai antes, com `purge`. */
+  deleteWorkspace(id: string): void
   setMember(workspaceId: string, member: Member): void
   deleteMember(workspaceId: string, uid: string): void
   setMembership(uid: string, membership: Membership): void
   deleteMembership(uid: string, workspaceId: string): void
   setInvite(inviteId: string, invite: Invite): void
+  deleteInvite(inviteId: string): void
   setCasaLink(link: CasaPersonLink): void
   deleteCasaLink(workspaceId: string, personId: string): void
   addAudit(entry: AuditEntry): void
@@ -49,4 +52,9 @@ export interface SpaceTx {
 /** Porta de persistência dos espaços. Implementada pelo Firestore e por memória (testes). */
 export interface SpaceStore {
   transaction<T>(work: (tx: SpaceTx) => Promise<T>): Promise<T>
+  /**
+   * Apaga o conteúdo do espaço, dentro e fora dele: registros, anexos, links públicos e índice do
+   * assistente. Mantém o espaço e os membros. Pode ser repetido depois de uma falha.
+   */
+  purge(workspaceId: string): Promise<void>
 }

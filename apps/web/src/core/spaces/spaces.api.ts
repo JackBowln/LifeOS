@@ -3,10 +3,12 @@ import { FirebaseError } from 'firebase/app'
 import type {
   CreatedMcpAccess,
   CreateMcpAccessInput,
+  DeleteSpaceInput,
   InvitableRole,
   McpAccessSummary,
   SpaceAuditInput,
   SpaceAuditPage,
+  SpaceInvites,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
 import { functionMessage } from '@/core/firebase/function-error'
@@ -105,6 +107,15 @@ export const spacesApi = {
     call<void>('removeMember', input),
 
   leaveSpace: (workspaceId: string) => call<void>('leaveSpace', { workspaceId }),
+
+  transferSpace: (input: { workspaceId: string; targetUid: string }) =>
+    call<void>('transferSpace', input),
+
+  /** O servidor tem 5 minutos: o tempo depende do que há no espaço. */
+  deleteSpace: (input: DeleteSpaceInput) => call<void>('deleteSpace', { ...input }, 300_000),
+
+  listSpaceInvites: (workspaceId: string) =>
+    call<SpaceInvites>('listSpaceInvites', { workspaceId }),
 
   listSpaceAudit: (input: SpaceAuditInput) => call<SpaceAuditPage>('listSpaceAudit', { ...input }),
 

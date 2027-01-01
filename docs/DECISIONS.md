@@ -119,6 +119,8 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 
 ## ADR-021 — Limites de espaço compartilhado nesta fase
 
+> Transferência, exclusão e lista de convites chegaram na ADR-158.
+
 - Dono não pode sair do próprio espaço, e não há transferência de propriedade (`space.last_owner`).
 - Não há exclusão de espaço compartilhado nem listagem de convites pendentes. O dono vê o link apenas na criação e pode revogá-lo por ID.
 - Nomes de membros não são exibidos (privacidade): a lista mostra "Você" ou "Outra pessoa" com o papel.
@@ -1592,3 +1594,14 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Correção:** virar tarefa não guardava a versão anterior, ao contrário de arquivar. Agora guarda, na mesma transação. Nos itens convertidos antes, a tela usa a data e o autor da criação do próprio item.
 - **Limites:** as perguntas ao assistente de IA (ADR-150) são registradas por conta, sem espaço único, e ficam de fora; a tela avisa. O mesmo vale para criar e revogar acessos MCP. O histórico exige internet.
 - **Publicação:** índice, função `listSpaceAudit` e, por último, o site. Sem o índice pronto, a função falha.
+
+## ADR-158 — Transferir, sair e excluir espaços compartilhados
+
+- **O que faz (LIFE-51):** encerra os limites da ADR-021. Em Espaços, o dono vê e revoga os convites pendentes, passa a propriedade a um membro e exclui o espaço digitando o nome dele.
+- **Transferir não pede aceite:** quem recebe já é membro. O dono anterior vira editor e sai com o mesmo Sair dos demais. A cota de 10 espaços vale também para quem recebe. A autorização do assistente de IA continua como estava, e o dono novo pode desligá-la.
+- **Quem é quem:** passar a propriedade entre duas "Outra pessoa" seria às cegas. `listSpaceInvites` devolve ao dono só os e-mails que ele mesmo convidou. O dono novo não recebe os que o anterior convidou, salvo os dos convites ainda pendentes, que ele precisa poder revogar. Para os demais, a tela mostra a data de entrada.
+- **Excluir, nesta ordem:** uma transação tira os outros membros e apaga os convites; depois saem links públicos da lista, anexos, índice do assistente e registros; por último, o dono e o espaço. Se falhar no meio, o dono continua com acesso e repete. O nome é conferido também no servidor.
+- **Subcoleções lidas do banco**, e não de uma lista no código: um módulo novo também é apagado. Dado de espaço guardado fora de `workspaces/{id}` precisa entrar em `purge`.
+- **O que fica:** os registros de `securityAudit`, sem nome, e-mail nem conteúdo, e as cópias de segurança que o dono do app já salvou no computador (ADR-098). Conversas da pessoa com o assistente são dela e não mudam.
+- **Limites:** o que o dono gravar em outro aparelho durante a exclusão pode sobrar, sem ninguém com acesso. Não há lixeira nem exportação do espaço inteiro (LIFE-69). As folgas de quem sai continuam gravadas (LIFE-93).
+- **Publicação:** funções `transferSpace`, `deleteSpace` e `listSpaceInvites`; por último, o site. Não muda regras nem índices.

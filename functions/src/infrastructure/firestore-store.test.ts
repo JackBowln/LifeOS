@@ -1,14 +1,19 @@
 import { deleteApp, initializeApp, type App } from 'firebase-admin/app'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
+import { getStorage } from 'firebase-admin/storage'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createSpaceService } from '../application/spaces.service'
 import { createFirestoreStore } from './firestore-store'
 
 /** Precisa do emulador do Firestore: roda em `pnpm test:rules` e é pulado em `pnpm test:unit`. */
-describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('auditoria no Firestore', () => {
+describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('espaços no Firestore', () => {
   let app: App
   let db: Firestore
   beforeAll(async () => {
-    app = initializeApp({ projectId: 'demo-spaces-store' }, 'spaces-store')
+    app = initializeApp(
+      { projectId: 'demo-spaces-store', storageBucket: 'demo-spaces-store.appspot.com' },
+      'spaces-store',
+    )
     db = getFirestore(app)
     await db.recursiveDelete(db.collection('securityAudit'))
     const add = (id: string, workspaceId: string, minute: number) =>
@@ -32,7 +37,7 @@ describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('auditoria no Firestore
   afterAll(() => deleteApp(app))
 
   it('pagina só o espaço pedido, sem perder registros do mesmo instante', async () => {
-    const store = createFirestoreStore(db)
+    const store = createFirestoreStore(db, () => getStorage(app).bucket())
     const page = (after?: string) =>
       store.transaction(async (tx) => (await tx.listAudit('casa', 2, after))?.map(({ id }) => id))
     const first = await page()
@@ -43,5 +48,73 @@ describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('auditoria no Firestore
     expect(await page('a')).toEqual([])
     expect(await page('x')).toBeUndefined()
     expect(await page('nao-existe')).toBeUndefined()
+  })
+
+  it('excluir apaga o espaço, o que é dele fora dele e nada dos outros (LIFE-51)', async () => {
+    const bucket = getStorage(app).bucket()
+    let created = 0
+    const service = createSpaceService({
+      store: createFirestoreStore(db, () => bucket),
+      now: () => new Date('2027-01-01T10:00:00.000Z'),
+      newWorkspaceId: () => `ws${++created}`,
+      newToken: () => `token-${created}`,
+    })
+    const fill = async (name: string) => {
+      const { workspaceId } = await service.createSharedSpace({ uid: 'ana', name })
+      const { token } = await service.createInvite({
+        actorUid: 'ana',
+        workspaceId,
+        email: 'bia@example.com',
+        role: 'editor',
+      })
+      await service.acceptInvite({
+        uid: 'bia',
+        authEmail: 'bia@example.com',
+        emailVerified: true,
+        token,
+      })
+      await Promise.all([
+        db.doc(`workspaces/${workspaceId}/notes/n1`).set({ body: 'x' }),
+        db.doc(`workspaces/${workspaceId}/notes/n1/history/1`).set({ body: 'y' }),
+        db.doc(`workspaces/${workspaceId}/moduloNovo/m1`).set({ a: 1 }),
+        db.doc(`assistantVectors/${workspaceId}/records/r1`).set({ hash: 'h' }),
+        db.doc(`casaListLinks/link-${workspaceId}`).set({ workspaceId, revokedAt: null }),
+        bucket.file(`workspaces/${workspaceId}/attachments/a1/foto.png`).save('foto'),
+      ])
+      return workspaceId
+    }
+    /** Caminho de tudo o que existe de um espaço, no banco e no Storage. */
+    const left = async (id: string): Promise<string[]> => {
+      const walk = async (path: string): Promise<string[]> => {
+        const nested = await Promise.all(
+          (await db.doc(path).listCollections()).map(async (collection) => {
+            const docs = await collection.listDocuments()
+            return Promise.all(docs.map((entry) => walk(entry.path)))
+          }),
+        )
+        const self = (await db.doc(path).get()).exists ? [path] : []
+        return [...self, ...nested.flat(2)]
+      }
+      const [invites, [files], ...paths] = await Promise.all([
+        db.collection('invites').where('workspaceId', '==', id).get(),
+        bucket.getFiles({ prefix: `workspaces/${id}/` }),
+        ...[
+          `workspaces/${id}`,
+          `assistantVectors/${id}`,
+          `casaListLinks/link-${id}`,
+          `users/ana/memberships/${id}`,
+          `users/bia/memberships/${id}`,
+        ].map(walk),
+      ])
+      return [...paths.flat(), ...invites.docs.map(({ id }) => id), ...files.map((f) => f.name)]
+    }
+
+    const gone = await fill('Sai')
+    const kept = await fill('Fica')
+    const before = (await left(kept)).sort()
+    expect(before).toHaveLength(12)
+    await service.deleteSpace({ uid: 'ana', workspaceId: gone, name: 'Sai' })
+    expect(await left(gone)).toEqual([])
+    expect((await left(kept)).sort()).toEqual(before)
   })
 })

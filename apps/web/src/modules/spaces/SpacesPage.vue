@@ -8,6 +8,7 @@ import {
   type CasaPerson,
   type InvitableRole,
   type Member,
+  type PendingInvite,
 } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { env } from '@/core/config/env'
@@ -50,6 +51,8 @@ const invitePersonId = ref('')
 
 const formError = ref<string | null>(null)
 const spaceSheet = useDraftSheet(() => newName.value)
+const typedName = ref('')
+const deleteSheet = useDraftSheet(() => typedName.value)
 const inviteSheet = useDraftSheet(() => [inviteEmail.value, inviteRole.value, invitePersonId.value])
 
 function writeSpace(): void {
@@ -68,6 +71,10 @@ function writeInvite(_event?: Event, personId = ''): void {
 }
 
 const members = ref<Member[]>([])
+/** Só o dono recebe (ADR-158). */
+const pendingInvites = ref<PendingInvite[]>([])
+const invitedByYou = ref<Record<string, string>>({})
+const invitesError = ref<string | null>(null)
 const membersError = ref<string | null>(null)
 
 const active = computed<SpaceSummary | null>(() => spaces.activeSpace)
@@ -87,6 +94,31 @@ async function loadMembers(): Promise<void> {
   } catch {
     membersError.value = 'Não foi possível carregar os membros agora.'
   }
+}
+
+async function loadInvites(): Promise<void> {
+  const spaceId = active.value?.id
+  invitesError.value = null
+  if (!spaceId || !isOwnerOfActive.value) {
+    pendingInvites.value = []
+    invitedByYou.value = {}
+    return
+  }
+  try {
+    const found = await spacesApi.listSpaceInvites(spaceId)
+    if (active.value?.id !== spaceId) return
+    pendingInvites.value = found.pending
+    invitedByYou.value = found.invitedByYou
+  } catch {
+    if (active.value?.id === spaceId)
+      invitesError.value = 'Não foi possível carregar os convites agora.'
+  }
+}
+
+/** O dono reconhece quem ele convidou pelo e-mail; os outros só pela data de entrada. */
+function memberName(member: Member): string {
+  if (member.uid === auth.user?.uid) return 'Você'
+  return invitedByYou.value[member.uid] ?? 'Outra pessoa'
 }
 
 async function loadCasaPeople(): Promise<void> {
@@ -109,10 +141,15 @@ async function loadCasaPeople(): Promise<void> {
 }
 
 watch(
-  () => `${active.value?.id}/${active.value?.type}`,
+  // O papel entra: receber ou passar a propriedade muda o que a tela mostra.
+  () => `${active.value?.id}/${active.value?.type}/${active.value?.role}`,
   () => {
     invite.value = null
+    deleteSheet.open.value = false
+    pendingInvites.value = []
+    invitedByYou.value = {}
     void loadMembers()
+    void loadInvites()
     void loadCasaPeople()
   },
   { immediate: true },
@@ -185,6 +222,7 @@ async function createInvite(): Promise<void> {
       sent: false,
     }
     inviteSheet.open.value = false
+    await loadInvites()
   } else moveErrorToSheet()
 }
 
@@ -211,14 +249,15 @@ async function sendInviteEmail(): Promise<void> {
   if (ok && invite.value === current) current.sent = true
 }
 
-async function revokeInvite(): Promise<void> {
-  if (!active.value || !invite.value) return
-  const current = invite.value
+async function revokeInvite(inviteId: string): Promise<void> {
+  if (!active.value) return
+  const workspaceId = active.value.id
   const ok = await perform(
-    () => spacesApi.revokeInvite({ workspaceId: active.value!.id, inviteId: current.inviteId }),
+    () => spacesApi.revokeInvite({ workspaceId, inviteId }),
     'Convite revogado. O link não funciona mais.',
   )
-  if (ok) invite.value = null
+  if (ok && invite.value?.inviteId === inviteId) invite.value = null
+  await loadInvites()
 }
 
 async function changeRole(member: Member, role: InvitableRole): Promise<void> {
@@ -248,6 +287,46 @@ async function removeMember(member: Member): Promise<void> {
   await loadMembers()
 }
 
+async function transferSpace(member: Member): Promise<void> {
+  if (!active.value) return
+  const { id, name } = active.value
+  const accepted = await confirm.ask({
+    title: `Passar "${name}" para ${memberName(member)}?`,
+    text: 'Essa pessoa passa a ser a dona: convida, remove e pode excluir o espaço. Você vira editor e só volta a ser dono se ela devolver. Depois disso, você pode sair.',
+    action: 'Passar propriedade',
+    destructive: true,
+  })
+  if (!accepted) return
+  await perform(
+    () => spacesApi.transferSpace({ workspaceId: id, targetUid: member.uid }),
+    'Propriedade transferida. Agora você é editor e pode sair do espaço.',
+  )
+}
+
+function askDelete(): void {
+  typedName.value = ''
+  formError.value = null
+  deleteSheet.show()
+}
+
+async function deleteSpace(): Promise<void> {
+  if (!active.value) return
+  const { id, name } = active.value
+  if (typedName.value.trim() !== name) {
+    formError.value = `Digite "${name}" para confirmar.`
+    return
+  }
+  const ok = await perform(
+    () => spacesApi.deleteSpace({ workspaceId: id, name }),
+    `Espaço "${name}" excluído.`,
+  )
+  if (ok) deleteSheet.open.value = false
+  else {
+    moveErrorToSheet()
+    await loadMembers()
+  }
+}
+
 async function leaveSpace(space: SpaceSummary): Promise<void> {
   const accepted = await confirm.ask({
     title: `Sair de "${space.name}"?`,
@@ -262,6 +341,13 @@ async function leaveSpace(space: SpaceSummary): Promise<void> {
 function selectSpace(space: SpaceSummary): void {
   spaces.setActive(space.id)
   feedback.value = `Espaço "${space.name}" selecionado.`
+}
+
+function dayLabel(iso: string): string {
+  return new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeZone: 'Europe/Lisbon',
+  }).format(new Date(iso))
 }
 
 function expiryLabel(iso: string): string {
@@ -367,11 +453,16 @@ function expiryLabel(iso: string): string {
             :key="member.uid"
             class="flex flex-wrap items-center justify-between gap-3 py-3"
           >
-            <p class="text-sm">
-              {{ member.uid === auth.user?.uid ? 'Você' : 'Outra pessoa' }}
-              <span class="text-muted-foreground">· {{ roleLabel(member.role) }}</span>
+            <p class="min-w-0 text-sm">
+              <span class="break-all">{{ memberName(member) }}</span>
+              <span class="text-muted-foreground">
+                · {{ roleLabel(member.role) }} · desde {{ dayLabel(member.joinedAt) }}
+              </span>
             </p>
-            <div v-if="isOwnerOfActive && member.role !== 'owner'" class="flex items-center gap-2">
+            <div
+              v-if="isOwnerOfActive && member.role !== 'owner'"
+              class="flex flex-wrap items-center gap-2"
+            >
               <label class="sr-only" :for="`papel-${member.uid}`">Papel</label>
               <select
                 :id="`papel-${member.uid}`"
@@ -390,9 +481,12 @@ function expiryLabel(iso: string): string {
                   {{ option.label }}
                 </option>
               </select>
-              <Button variant="ghost" size="sm" :disabled="busy" @click="removeMember(member)"
-                >Remover</Button
-              >
+              <Button variant="ghost" size="sm" :disabled="busy" @click="transferSpace(member)">
+                Tornar dono
+              </Button>
+              <Button variant="ghost" size="sm" :disabled="busy" @click="removeMember(member)">
+                Remover
+              </Button>
             </div>
           </li>
         </ul>
@@ -421,12 +515,47 @@ function expiryLabel(iso: string): string {
               >
                 {{ invite.sent ? 'Enviado' : 'Enviar por e-mail' }}
               </Button>
-              <Button variant="ghost" :disabled="busy" @click="revokeInvite">Revogar</Button>
+              <Button variant="ghost" :disabled="busy" @click="revokeInvite(invite.inviteId)"
+                >Revogar</Button
+              >
             </div>
           </div>
           <p class="text-xs text-muted-foreground">
             Válido até {{ expiryLabel(invite.expiresAt) }}.
           </p>
+        </div>
+
+        <div v-if="isOwnerOfActive && (pendingInvites.length || invitesError)" class="space-y-1">
+          <h3 class="text-sm font-medium">Convites pendentes</h3>
+          <p v-if="invitesError" role="alert" class="text-sm text-destructive">
+            {{ invitesError }}
+          </p>
+          <ul v-else :class="ruledListClass" aria-label="Convites pendentes">
+            <li
+              v-for="item in pendingInvites"
+              :key="item.inviteId"
+              class="flex flex-wrap items-center justify-between gap-3 py-3"
+            >
+              <div class="min-w-0 text-sm">
+                <p>
+                  <span class="break-all">{{ item.email }}</span>
+                  <span class="text-muted-foreground"> · {{ roleLabel(item.role) }}</span>
+                </p>
+                <p class="text-xs text-muted-foreground">
+                  Válido até {{ expiryLabel(item.expiresAt) }}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                :disabled="busy"
+                :aria-label="`Revogar o convite de ${item.email}`"
+                @click="revokeInvite(item.inviteId)"
+              >
+                Revogar
+              </Button>
+            </li>
+          </ul>
         </div>
       </template>
 
@@ -436,6 +565,16 @@ function expiryLabel(iso: string): string {
         :workspace-id="active.id"
         :role-label="roleLabel"
       />
+
+      <div v-if="isOwnerOfActive" class="space-y-2 border-t border-border pt-4">
+        <p class="text-sm text-muted-foreground">
+          Para sair deste espaço, antes passe a propriedade em Tornar dono. Excluir encerra o espaço
+          para todos.
+        </p>
+        <Button variant="outline" size="sm" :disabled="busy" @click="askDelete">
+          Excluir espaço
+        </Button>
+      </div>
     </section>
 
     <FormSheet
@@ -512,6 +651,36 @@ function expiryLabel(iso: string): string {
         e-mail confirmado. Depois de criar,
         {{ env.email ? 'copie o link ou envie por e-mail.' : 'copie o link e envie você mesmo.' }}
       </p>
+    </FormSheet>
+
+    <FormSheet
+      :open="deleteSheet.open.value"
+      :title="`Excluir ${active?.name ?? 'o espaço'}`"
+      submit-label="Excluir para sempre"
+      destructive
+      :dirty="deleteSheet.dirty.value"
+      :busy="busy"
+      :offline="deleteSheet.offline.value"
+      :error="formError"
+      @dismiss="deleteSheet.dismiss"
+      @submit="deleteSpace"
+    >
+      <p class="text-sm">
+        Apaga, para todos os membros, tudo o que está neste espaço: tarefas, notas, coleções, Casa,
+        viagens, anexos e convites. <strong>Não dá para desfazer nem recuperar.</strong>
+      </p>
+      <div class="space-y-1">
+        <label for="excluir-nome" class="text-sm font-medium">
+          Digite "{{ active?.name }}" para confirmar
+        </label>
+        <input
+          id="excluir-nome"
+          v-model="typedName"
+          type="text"
+          autocomplete="off"
+          :class="fieldClass"
+        />
+      </div>
     </FormSheet>
   </div>
 </template>

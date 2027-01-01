@@ -500,6 +500,139 @@ describe('cota de espaços compartilhados', () => {
   })
 })
 
+describe('transferir, excluir e listar convites (LIFE-51)', () => {
+  const transfer = (h: Harness, workspaceId: string, actorUid: string, targetUid: string) =>
+    h.service.transferSpace({ actorUid, workspaceId, targetUid })
+
+  it('transfere a propriedade, e quem era dono vira editor e pode sair', async () => {
+    const h = harness()
+    const workspaceId = await sharedSpaceWithOwner(h)
+    await joinAs(h, workspaceId, 'viewer')
+    await transfer(h, workspaceId, OWNER, RODRIGO)
+
+    expect(h.state.workspaces.get(workspaceId)?.ownerUid).toBe(RODRIGO)
+    expect(h.state.members.get(`${workspaceId}/${RODRIGO}`)?.role).toBe('owner')
+    expect(h.state.memberships.get(`${RODRIGO}/${workspaceId}`)?.role).toBe('owner')
+    expect(h.state.memberships.get(`${OWNER}/${workspaceId}`)?.role).toBe('editor')
+    expect(h.state.audit.at(-1)).toMatchObject({ action: 'space.transferred', targetUid: RODRIGO })
+
+    await h.service.leaveSpace({ uid: OWNER, workspaceId })
+    expect(h.state.members.has(`${workspaceId}/${OWNER}`)).toBe(false)
+    expect(await codeOf(h.service.leaveSpace({ uid: RODRIGO, workspaceId }))).toBe(
+      'space.last_owner',
+    )
+  })
+
+  it('recusa transferir sem ser dono, para si, para quem não é membro ou no espaço pessoal', async () => {
+    const h = harness()
+    const workspaceId = await sharedSpaceWithOwner(h)
+    await joinAs(h, workspaceId, 'editor')
+    expect(await codeOf(transfer(h, workspaceId, RODRIGO, RODRIGO))).toBe('space.forbidden')
+    expect(await codeOf(transfer(h, workspaceId, OWNER, OWNER))).toBe('space.invalid_target')
+    expect(await codeOf(transfer(h, workspaceId, OWNER, 'mallory'))).toBe('space.invalid_target')
+    const personal = await h.service.ensurePersonalSpace({ uid: OWNER })
+    expect(await codeOf(transfer(h, personal.workspaceId, OWNER, RODRIGO))).toBe(
+      'space.personal_locked',
+    )
+    expect(h.state.workspaces.get(workspaceId)?.ownerUid).toBe(OWNER)
+  })
+
+  it('não passa da cota de quem recebe', async () => {
+    const h = harness()
+    const workspaceId = await sharedSpaceWithOwner(h)
+    await joinAs(h, workspaceId, 'editor')
+    for (let i = 0; i < MAX_OWNED_SHARED_SPACES; i++)
+      await h.service.createSharedSpace({ uid: RODRIGO, name: `Espaço ${i}` })
+    expect(await codeOf(transfer(h, workspaceId, OWNER, RODRIGO))).toBe('space.target_quota')
+  })
+
+  it('exclui para todos, com os convites, e só com o nome certo', async () => {
+    const h = harness()
+    const workspaceId = await sharedSpaceWithOwner(h)
+    await joinAs(h, workspaceId, 'editor')
+    const { token } = await h.service.createInvite({
+      actorUid: OWNER,
+      workspaceId,
+      email: 'outra@example.com',
+      role: 'viewer',
+    })
+    const remove = (uid: string, name: string) => h.service.deleteSpace({ uid, workspaceId, name })
+    expect(await codeOf(remove(RODRIGO, 'Família'))).toBe('space.forbidden')
+    expect(await codeOf(remove(OWNER, 'Familia'))).toBe('space.name_mismatch')
+    expect(h.state.members.size).toBe(2)
+
+    await remove(OWNER, 'Família')
+    for (const map of [h.state.workspaces, h.state.members, h.state.memberships, h.state.invites])
+      expect(map.size).toBe(0)
+    const late = { uid: 'x', authEmail: 'outra@example.com', emailVerified: true, token }
+    expect(await codeOf(h.service.acceptInvite(late))).toBe('invite.invalid')
+  })
+
+  it('se apagar os dados falhar, os outros já saíram e o dono consegue repetir', async () => {
+    const state = createMemoryState()
+    const store = createMemoryStore(state)
+    let fail = true
+    const service = createSpaceService({
+      store: {
+        ...store,
+        async purge(id) {
+          if (fail) throw new Error('sem resposta')
+          await store.purge(id)
+        },
+      },
+      now: () => new Date('2027-01-01T10:00:00.000Z'),
+      newWorkspaceId: () => 'ws-1',
+      newToken: generateInviteToken,
+    })
+    const h: Harness = { service, state, advanceDays: () => {} }
+    const workspaceId = await sharedSpaceWithOwner(h)
+    await joinAs(h, workspaceId, 'editor')
+    const remove = () => service.deleteSpace({ uid: OWNER, workspaceId, name: 'Família' })
+    await expect(remove()).rejects.toThrow('sem resposta')
+    expect([...state.members.keys()]).toEqual([`${workspaceId}/${OWNER}`])
+    fail = false
+    await remove()
+    expect(state.workspaces.size).toBe(0)
+  })
+
+  it('o espaço pessoal não é excluído', async () => {
+    const h = harness()
+    const { workspaceId } = await h.service.ensurePersonalSpace({ uid: OWNER })
+    expect(await codeOf(h.service.deleteSpace({ uid: OWNER, workspaceId, name: 'Pessoal' }))).toBe(
+      'space.personal_locked',
+    )
+  })
+
+  it('lista só ao dono os convites válidos, e só os e-mails que ele mesmo convidou', async () => {
+    const h = harness()
+    const workspaceId = await sharedSpaceWithOwner(h)
+    const invite = (email: string) =>
+      h.service.createInvite({ actorUid: OWNER, workspaceId, email, role: 'viewer' })
+    await invite('vencido@example.com')
+    h.advanceDays(8)
+    await joinAs(h, workspaceId, 'editor')
+    const revoked = await invite('revogado@example.com')
+    await h.service.revokeInvite({ actorUid: OWNER, workspaceId, inviteId: revoked.inviteId })
+    const open = await invite('aberto@example.com')
+
+    const list = (uid: string) => h.service.listInvites({ uid, workspaceId })
+    expect(await list(OWNER)).toEqual({
+      pending: [
+        {
+          inviteId: open.inviteId,
+          email: 'aberto@example.com',
+          role: 'viewer',
+          expiresAt: open.expiresAt,
+        },
+      ],
+      invitedByYou: { [RODRIGO]: RODRIGO_EMAIL },
+    })
+    expect(await codeOf(list(RODRIGO))).toBe('space.forbidden')
+    await transfer(h, workspaceId, OWNER, RODRIGO)
+    expect((await list(RODRIGO)).invitedByYou).toEqual({})
+  })
+})
+
 describe('auditoria', () => {
   it('registra criação, aceite e remoção, sem dados pessoais em claro', async () => {
     const h = harness()

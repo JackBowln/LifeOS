@@ -1,4 +1,5 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore'
+import type { Storage } from 'firebase-admin/storage'
 import {
   CasaPersonLinkSchema,
   InviteSchema,
@@ -41,7 +42,10 @@ function parseStored<T>(
 }
 
 /** SpaceStore sobre Firestore (Admin SDK). Transações garantem leitura e escrita atômicas. */
-export function createFirestoreStore(db: Firestore): SpaceStore {
+export function createFirestoreStore(
+  db: Firestore,
+  bucket: () => ReturnType<Storage['bucket']>,
+): SpaceStore {
   return {
     transaction<T>(work: (tx: SpaceTx) => Promise<T>): Promise<T> {
       return db.runTransaction(async (t: Transaction) => {
@@ -72,14 +76,14 @@ export function createFirestoreStore(db: Firestore): SpaceStore {
               ? parseStored(InviteSchema, snap.data(), paths.invite(inviteId))
               : null
           },
-          async listPendingInvites(workspaceId) {
+          async listInvites(workspaceId) {
             const snap = await t.get(
-              db
-                .collection('invites')
-                .where('workspaceId', '==', workspaceId)
-                .where('status', '==', 'pending'),
+              db.collection('invites').where('workspaceId', '==', workspaceId),
             )
-            return snap.docs.map((d) => parseStored(InviteSchema, d.data(), d.ref.path))
+            return snap.docs.map((d) => ({
+              ...parseStored(InviteSchema, d.data(), d.ref.path),
+              id: d.id,
+            }))
           },
           async getCasaPerson(workspaceId, personId) {
             const snap = await t.get(db.doc(paths.casaPerson(workspaceId, personId)))
@@ -100,6 +104,9 @@ export function createFirestoreStore(db: Firestore): SpaceStore {
           setWorkspace(workspace: Workspace) {
             t.set(db.doc(paths.workspace(workspace.id)), workspace)
           },
+          deleteWorkspace(id: string) {
+            t.delete(db.doc(paths.workspace(id)))
+          },
           setMember(workspaceId: string, member: Member) {
             t.set(db.doc(paths.member(workspaceId, member.uid)), member)
           },
@@ -114,6 +121,9 @@ export function createFirestoreStore(db: Firestore): SpaceStore {
           },
           setInvite(inviteId: string, invite: Invite) {
             t.set(db.doc(paths.invite(inviteId)), invite)
+          },
+          deleteInvite(inviteId: string) {
+            t.delete(db.doc(paths.invite(inviteId)))
           },
           setCasaLink(link: CasaPersonLink) {
             t.set(db.doc(paths.casaLink(link.workspaceId, link.personId)), link)
@@ -141,6 +151,21 @@ export function createFirestoreStore(db: Firestore): SpaceStore {
         }
         return work(tx)
       })
+    },
+
+    async purge(workspaceId) {
+      const links = await db
+        .collection('casaListLinks')
+        .where('workspaceId', '==', workspaceId)
+        .get()
+      // Os links públicos saem primeiro: são a única porta que não pede conta.
+      await Promise.all(links.docs.map(({ ref }) => ref.delete()))
+      await bucket().deleteFiles({ prefix: `workspaces/${workspaceId}/` })
+      await db.recursiveDelete(db.doc(`assistantVectors/${workspaceId}`))
+      // As subcoleções vêm do banco, e não de uma lista: um módulo novo também é apagado.
+      const collections = await db.doc(paths.workspace(workspaceId)).listCollections()
+      for (const collection of collections)
+        if (collection.id !== 'members') await db.recursiveDelete(collection)
     },
   }
 }

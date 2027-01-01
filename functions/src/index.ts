@@ -9,13 +9,16 @@ export {
   changeMemberRole,
   createInvite,
   createSharedSpace,
+  deleteSpace,
   ensurePersonalSpace,
   leaveSpace,
   linkOwnCasaPerson,
   listSpaceAudit,
+  listSpaceInvites,
   removeMember,
   revokeInvite,
   revokeMySessions,
+  transferSpace,
   unlinkCasaPerson,
 } from './endpoints/callables'
 export { attachmentStorageUsage, cleanupOrphanAttachments } from './endpoints/attachments'

@@ -1,12 +1,15 @@
 ---
 id: LIFE-51
 title: Transferir, sair e excluir espaços compartilhados
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@claude'
 created_date: '2026-12-22T16:27:43Z'
-updated_date: '2026-12-22T16:33:13Z'
+updated_date: '2027-01-01T12:09:50Z'
 field_updated_at:
-  content: '2026-12-22T16:33:13.947Z'
+  status: '2027-01-01T12:09:41.445Z'
+  assignee: '2027-01-01T12:00:05.865Z'
+  content: '2027-01-01T12:09:50.710Z'
 labels:
   - espacos
 milestone: m-2
@@ -19,6 +22,13 @@ ordinal: 55000
 workflow_history:
   - at: '2026-12-22T16:27:43Z'
     status: To Do
+  - at: '2027-01-01T11:58:22Z'
+    from: To Do
+    status: In Progress
+  - at: '2027-01-01T12:09:41Z'
+    from: In Progress
+    status: Done
+    checked: {ac: [1, 2, 3], dod: [1, 2, 3]}
 ---
 
 ## Description
@@ -29,14 +39,29 @@ Limites conhecidos do ADR-021.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 O dono pode transferir a propriedade e sair
-- [ ] #2 A exclusão exige confirmação
-- [ ] #3 Convites pendentes aparecem em lista
+- [x] #1 O dono pode transferir a propriedade e sair
+- [x] #2 A exclusão exige confirmação
+- [x] #3 Convites pendentes aparecem em lista
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 pnpm check passa
-- [ ] #2 Fluxo com tela coberto por E2E em desktop e celular
-- [ ] #3 docs/IMPLEMENTATION_STATUS.md atualizado
+- [x] #1 pnpm check passa
+- [x] #2 Fluxo com tela coberto por E2E em desktop e celular
+- [x] #3 docs/IMPLEMENTATION_STATUS.md atualizado
 <!-- DOD:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. Contratos e serviço: transferSpace, deleteSpace, listSpaceInvites, só para o dono.
+2. Exclusão: tira membros e convites, apaga dados, anexos, links públicos e índice do assistente, e por último o dono; pode ser repetida.
+3. Tela de Espaços: convites pendentes com Revogar, Tornar dono, Excluir com o nome digitado.
+4. Testes unitários, no emulador e E2E; ADR-158.
+<!-- SECTION:PLAN:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Em Espaços, o dono vê e revoga convites pendentes, passa a propriedade a um membro e então pode sair, ou exclui o espaço para todos digitando o nome (ADR-158). A exclusão alcança anexos, links públicos da lista e índice do assistente, e pode ser repetida se falhar no meio. Verificado: 560 E2E em desktop e celular, 235 de regras e emulador, unitários e build. Ainda não publicado: funções transferSpace, deleteSpace e listSpaceInvites, e depois o site. Fora: lixeira e exportação do espaço.
+<!-- SECTION:FINAL_SUMMARY:END -->

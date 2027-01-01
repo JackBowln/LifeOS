@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { z } from 'zod'
 import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
+import { getStorage } from 'firebase-admin/storage'
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https'
 import { logger } from 'firebase-functions'
 import {
@@ -10,11 +11,14 @@ import {
   ChangeMemberRoleInputSchema,
   CreateInviteInputSchema,
   CreateSharedSpaceInputSchema,
+  DeleteSpaceInputSchema,
   LeaveSpaceInputSchema,
+  ListSpaceInvitesInputSchema,
   RemoveMemberInputSchema,
   RevokeInviteInputSchema,
   SCHEMA_VERSION,
   SpaceAuditInputSchema,
+  TransferSpaceInputSchema,
   type SpaceErrorCode,
 } from '@lifeos/contracts'
 import { DomainError } from '../domain/errors'
@@ -45,6 +49,8 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'space.last_owner': 'failed-precondition',
   'space.invalid_target': 'invalid-argument',
   'space.quota_exceeded': 'resource-exhausted',
+  'space.target_quota': 'failed-precondition',
+  'space.name_mismatch': 'invalid-argument',
   'invite.invalid': 'not-found',
   'invite.expired': 'failed-precondition',
   'invite.already_used': 'failed-precondition',
@@ -93,7 +99,7 @@ let service: SpaceService | undefined
 /** Serviço criado sob demanda, para que importar o módulo não toque no banco. */
 function spaces(): SpaceService {
   service ??= createSpaceService({
-    store: createFirestoreStore(getFirestore()),
+    store: createFirestoreStore(getFirestore(), () => getStorage().bucket()),
     now: () => new Date(),
     newWorkspaceId: () => randomBytes(12).toString('base64url'),
     newToken: generateInviteToken,
@@ -228,6 +234,25 @@ export const leaveSpace = onCall(callableOptions, (request) => {
   return run('leaveSpace', () =>
     spaces().leaveSpace({ uid: caller.uid, workspaceId: input.workspaceId }),
   )
+})
+
+export const transferSpace = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(TransferSpaceInputSchema, request.data)
+  return run('transferSpace', () => spaces().transferSpace({ actorUid: caller.uid, ...input }))
+})
+
+/** Apaga o espaço e tudo o que é dele (ADR-158). Prazo maior: o tempo depende do que há nele. */
+export const deleteSpace = onCall({ ...callableOptions, timeoutSeconds: 300 }, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(DeleteSpaceInputSchema, request.data)
+  return run('deleteSpace', () => spaces().deleteSpace({ uid: caller.uid, ...input }))
+})
+
+export const listSpaceInvites = onCall(callableOptions, (request) => {
+  const caller = requireCaller(request)
+  const input = parseInput(ListSpaceInvitesInputSchema, request.data)
+  return run('listSpaceInvites', () => spaces().listInvites({ uid: caller.uid, ...input }))
 })
 
 /** Auditoria do espaço para o dono. As regras negam a coleção a qualquer cliente (ADR-157). */

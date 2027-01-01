@@ -14,6 +14,8 @@ const props = defineProps<{ workspaceId: string; roleLabel: (role: string) => st
 const ACTION_LABEL: Record<string, string> = {
   'space.personal_created': 'Espaço criado',
   'space.shared_created': 'Espaço criado',
+  'space.transferred': 'Propriedade do espaço transferida',
+  'space.delete_requested': 'Exclusão do espaço pedida',
   'invite.created': 'Convite criado',
   'invite.accepted': 'Convite aceito',
   'invite.revoked': 'Convite revogado',

@@ -26,7 +26,7 @@ test('o dono vê a atividade do espaço; quem é convidado, não (LIFE-50)', asy
     ],
     PRIMEIRA_CHAMADA,
   )
-  await expect(page.getByRole('main')).not.toContainText('@example.test')
+  await expect(lista).not.toContainText('@example.test')
   const { violations } = await new AxeBuilder({ page }).include('main').analyze()
   expect(violations).toEqual([])
 

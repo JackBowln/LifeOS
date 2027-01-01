@@ -32,6 +32,8 @@ const props = defineProps<{
   error?: string | null
   /** Sem internet, e este formulário não tem fila: avisa antes de a pessoa preencher. */
   offline?: boolean
+  /** O envio apaga algo: o botão avisa pela cor. */
+  destructive?: boolean
   /** Diálogo largo no computador, para formulário longo ou com leitor de arquivo. */
   wide?: boolean
 }>()
@@ -149,9 +151,15 @@ const FOOTER_CLASS = 'flex flex-wrap justify-end gap-2 px-5 pt-3 pb-5'
                 <Button variant="outline" :disabled="busy" @click="emit('dismiss')">
                   {{ submitLabel ? 'Cancelar' : 'Fechar' }}
                 </Button>
-                <Button v-if="submitLabel" type="submit" :busy="busy" :disabled="disabled">{{
-                  submitLabel
-                }}</Button>
+                <Button
+                  v-if="submitLabel"
+                  type="submit"
+                  :variant="destructive ? 'destructive' : 'default'"
+                  :busy="busy"
+                  :disabled="disabled"
+                >
+                  {{ submitLabel }}
+                </Button>
               </div>
             </component>
           </component>

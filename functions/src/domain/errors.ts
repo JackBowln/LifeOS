@@ -8,6 +8,9 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'space.last_owner': 'Transfira a propriedade do espaço antes de sair.',
   'space.invalid_target': 'Esta ação não pode ser feita com esse membro.',
   'space.quota_exceeded': 'Você atingiu o limite de espaços compartilhados.',
+  'space.target_quota':
+    'Essa pessoa já é dona do máximo de espaços compartilhados. Nada foi alterado.',
+  'space.name_mismatch': 'O nome digitado não é o deste espaço. Nada foi excluído.',
   'invite.invalid': 'Convite inválido ou inexistente.',
   'invite.expired': 'Este convite expirou. Peça um novo convite.',
   'invite.already_used': 'Este convite já foi usado.',

@@ -6,7 +6,9 @@ import {
   WorkspaceIdSchema,
   type Invite,
   type InvitableRole,
+  type Membership,
   type SpaceAuditPage,
+  type SpaceInvites,
   type Workspace,
   type WorkspaceRole,
 } from '@lifeos/contracts'
@@ -61,6 +63,12 @@ export interface SpaceService {
   }): Promise<void>
   removeMember(input: { actorUid: string; workspaceId: string; targetUid: string }): Promise<void>
   leaveSpace(input: { uid: string; workspaceId: string }): Promise<void>
+  /** Quem transfere passa a ser editor; para sair, usa `leaveSpace` depois. */
+  transferSpace(input: { actorUid: string; workspaceId: string; targetUid: string }): Promise<void>
+  /** Apaga para todos. Se falhar no meio, o dono continua com acesso e repete. */
+  deleteSpace(input: { uid: string; workspaceId: string; name: string }): Promise<void>
+  /** Só o dono lê. */
+  listInvites(input: { uid: string; workspaceId: string }): Promise<SpaceInvites>
   /** O dono vincula a própria conta. Os demais só se vinculam aceitando um convite (ADR-089). */
   linkOwnCasaPerson(input: { uid: string; workspaceId: string; personId: string }): Promise<void>
   /** A própria pessoa ou o dono desfaz. Pessoa, compras e acertos não mudam. */
@@ -100,6 +108,13 @@ async function requireOwner(
   if (!canManageMembers(actor?.role ?? null)) throw new DomainError('space.forbidden')
   return workspace
 }
+
+/** Pendente e dentro do prazo. */
+const isOpen = (invite: Invite, now: Date): boolean =>
+  invite.status === 'pending' && Date.parse(invite.expiresAt) > now.getTime()
+
+const ownedShared = (memberships: Membership[], uid: string): number =>
+  memberships.filter((m) => m.role === 'owner' && m.workspaceId !== personalWorkspaceId(uid)).length
 
 /** A pessoa da Casa precisa existir, estar ativa e não representar outra conta. */
 async function requireFreePerson(
@@ -184,12 +199,7 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
     async createSharedSpace({ uid, name }) {
       const workspaceId = WorkspaceIdSchema.parse(deps.newWorkspaceId())
       return store.transaction(async (tx) => {
-        const memberships = await tx.listMemberships(uid)
-        const personalId = personalWorkspaceId(uid)
-        const ownedShared = memberships.filter(
-          (m) => m.role === 'owner' && m.workspaceId !== personalId,
-        )
-        if (ownedShared.length >= MAX_OWNED_SHARED_SPACES)
+        if (ownedShared(await tx.listMemberships(uid), uid) >= MAX_OWNED_SHARED_SPACES)
           throw new DomainError('space.quota_exceeded')
 
         const at = iso(now())
@@ -234,9 +244,7 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
         await requireOwner(tx, workspaceId, actorUid)
         if (casaPersonId) await requireFreePerson(tx, workspaceId, casaPersonId)
         const createdAt = now()
-        const open = (await tx.listPendingInvites(workspaceId)).filter(
-          (item) => Date.parse(item.expiresAt) > createdAt.getTime(),
-        )
+        const open = (await tx.listInvites(workspaceId)).filter((item) => isOpen(item, createdAt))
         if (open.length >= MAX_PENDING_INVITES) throw new DomainError('invite.limit_reached')
         const expiresAt = inviteExpiry(createdAt)
         const invite: Invite = {
@@ -382,7 +390,6 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
         if (workspace.type === 'personal') throw new DomainError('space.personal_locked')
         const member = await tx.getMember(workspaceId, uid)
         if (!member) throw new DomainError('space.not_found')
-        // Sem transferência de propriedade nesta fase, o owner não pode sair.
         if (member.role === 'owner') throw new DomainError('space.last_owner')
         const link = await tx.findCasaLinkOf(workspaceId, uid)
         if (link) tx.deleteCasaLink(workspaceId, link.personId)
@@ -395,6 +402,89 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
           targetUid: uid,
           metadata: {},
         })
+      })
+    },
+
+    async transferSpace({ actorUid, workspaceId, targetUid }) {
+      return store.transaction(async (tx) => {
+        const workspace = await requireOwner(tx, workspaceId, actorUid)
+        const actor = await tx.getMember(workspaceId, actorUid)
+        const target = await tx.getMember(workspaceId, targetUid)
+        if (!actor || !target || targetUid === actorUid)
+          throw new DomainError('space.invalid_target')
+        if (ownedShared(await tx.listMemberships(targetUid), targetUid) >= MAX_OWNED_SHARED_SPACES)
+          throw new DomainError('space.target_quota')
+
+        tx.setWorkspace({ ...workspace, ownerUid: targetUid, updatedAt: iso(now()) })
+        for (const member of [
+          { ...target, role: 'owner' as const },
+          { ...actor, role: 'editor' as const },
+        ]) {
+          tx.setMember(workspaceId, member)
+          tx.setMembership(member.uid, {
+            workspaceId,
+            role: member.role,
+            joinedAt: member.joinedAt,
+            schemaVersion: SCHEMA_VERSION,
+          })
+        }
+        audit(tx, { action: 'space.transferred', actorUid, workspaceId, targetUid, metadata: {} })
+      })
+    },
+
+    async deleteSpace({ uid, workspaceId, name }) {
+      // Primeiro saem os outros e os convites: ninguém mais lê, escreve ou entra enquanto apaga.
+      await store.transaction(async (tx) => {
+        const workspace = await requireOwner(tx, workspaceId, uid)
+        if (workspace.name !== name) throw new DomainError('space.name_mismatch')
+        const members = await tx.listMembers(workspaceId)
+        const invites = await tx.listInvites(workspaceId)
+        for (const member of members) {
+          if (member.uid === uid) continue
+          tx.deleteMember(workspaceId, member.uid)
+          tx.deleteMembership(member.uid, workspaceId)
+        }
+        for (const invite of invites) tx.deleteInvite(invite.id)
+        audit(tx, {
+          action: 'space.delete_requested',
+          actorUid: uid,
+          workspaceId,
+          targetUid: null,
+          metadata: {},
+        })
+      })
+      // shortcut: o que o dono gravar em outro aparelho durante estes segundos pode sobrar, sem
+      // ninguém com acesso; apagar de novo depois da última transação se isso aparecer.
+      await store.purge(workspaceId)
+      await store.transaction(async (tx) => {
+        tx.deleteMember(workspaceId, uid)
+        tx.deleteMembership(uid, workspaceId)
+        tx.deleteWorkspace(workspaceId)
+      })
+    },
+
+    async listInvites({ uid, workspaceId }) {
+      return store.transaction(async (tx) => {
+        await requireOwner(tx, workspaceId, uid)
+        const invites = await tx.listInvites(workspaceId)
+        const at = now()
+        return {
+          pending: invites
+            .filter((invite) => isOpen(invite, at))
+            .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt))
+            .map(({ id, emailLower, role, expiresAt }) => ({
+              inviteId: id,
+              email: emailLower,
+              role,
+              expiresAt,
+            })),
+          // Só o que a própria pessoa digitou: o dono novo não recebe os e-mails do anterior.
+          invitedByYou: Object.fromEntries(
+            invites.flatMap(({ createdBy, acceptedBy, emailLower }) =>
+              createdBy === uid && acceptedBy ? [[acceptedBy, emailLower]] : [],
+            ),
+          ),
+        }
       })
     },
 

@@ -113,6 +113,32 @@ export const RemoveMemberInputSchema = z.object({
 
 export const LeaveSpaceInputSchema = z.object({ workspaceId: WorkspaceIdSchema })
 
+export const TransferSpaceInputSchema = RemoveMemberInputSchema
+
+/** `name`: o nome do espaço, digitado por quem exclui. O servidor confere de novo. */
+export const DeleteSpaceInputSchema = z.object({
+  workspaceId: WorkspaceIdSchema,
+  name: z.string().trim().max(60),
+})
+export type DeleteSpaceInput = z.infer<typeof DeleteSpaceInputSchema>
+
+export const ListSpaceInvitesInputSchema = z.object({ workspaceId: WorkspaceIdSchema })
+
+export interface PendingInvite {
+  inviteId: string
+  email: string
+  role: InvitableRole
+  expiresAt: string
+}
+
+/** Só para o dono (ADR-158). */
+export interface SpaceInvites {
+  /** Ainda válidos, do que vence antes ao que vence depois. */
+  pending: PendingInvite[]
+  /** E-mail que quem chama convidou, por uid de quem aceitou: serve para reconhecer os membros. */
+  invitedByYou: Record<string, string>
+}
+
 /** `after`: o `next` da página anterior. */
 export const SpaceAuditInputSchema = z.object({
   workspaceId: WorkspaceIdSchema,
@@ -147,6 +173,8 @@ export const SpaceErrorCodes = [
   'space.last_owner',
   'space.invalid_target',
   'space.quota_exceeded',
+  'space.target_quota',
+  'space.name_mismatch',
   'invite.invalid',
   'invite.expired',
   'invite.already_used',

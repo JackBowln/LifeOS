@@ -54,10 +54,10 @@ export function createMemoryStore(
         async getInvite(inviteId) {
           return state.invites.get(inviteId) ?? null
         },
-        async listPendingInvites(workspaceId) {
-          return [...state.invites.values()].filter(
-            (invite) => invite.workspaceId === workspaceId && invite.status === 'pending',
-          )
+        async listInvites(workspaceId) {
+          return [...state.invites]
+            .map(([id, invite]) => ({ ...invite, id }))
+            .filter((invite) => invite.workspaceId === workspaceId)
         },
         async getCasaPerson(workspaceId, personId) {
           return state.casaPeople.get(`${workspaceId}/${personId}`) ?? null
@@ -71,6 +71,9 @@ export function createMemoryStore(
         },
         setWorkspace(workspace) {
           state.workspaces.set(workspace.id, workspace)
+        },
+        deleteWorkspace(id) {
+          state.workspaces.delete(id)
         },
         setMember(workspaceId, member) {
           state.members.set(memberKey(workspaceId, member.uid), member)
@@ -86,6 +89,9 @@ export function createMemoryStore(
         },
         setInvite(inviteId, invite) {
           state.invites.set(inviteId, invite)
+        },
+        deleteInvite(inviteId) {
+          state.invites.delete(inviteId)
         },
         setCasaLink(link) {
           state.casaLinks.set(`${link.workspaceId}/${link.personId}`, link)
@@ -106,6 +112,10 @@ export function createMemoryStore(
         },
       }
       return work(tx)
+    },
+    async purge(workspaceId) {
+      for (const map of [state.casaPeople, state.casaLinks])
+        for (const key of map.keys()) if (key.startsWith(`${workspaceId}/`)) map.delete(key)
     },
   }
 }

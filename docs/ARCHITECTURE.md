@@ -104,7 +104,7 @@ infrastructure/ firestore-store (Admin SDK) e memory-store (testes)
 endpoints/     callables onCall em europe-west1; traduz DomainError → HttpsError
 ```
 
-Callables: `ensurePersonalSpace`, `createSharedSpace`, `createInvite`, `acceptInvite`, `revokeInvite`, `changeMemberRole`, `removeMember`, `leaveSpace`, `revokeMySessions`. Todas exigem autenticação, validam entrada com os schemas de `@lifeos/contracts` e gravam auditoria sem dados sensíveis. `listSpaceAudit` mostra essa auditoria só ao dono do espaço (ADR-157).
+Callables: `ensurePersonalSpace`, `createSharedSpace`, `createInvite`, `acceptInvite`, `revokeInvite`, `changeMemberRole`, `removeMember`, `leaveSpace`, `transferSpace`, `deleteSpace`, `listSpaceInvites` (ADR-158), `revokeMySessions`. Todas exigem autenticação, validam entrada com os schemas de `@lifeos/contracts` e gravam auditoria sem dados sensíveis. `listSpaceAudit` mostra essa auditoria só ao dono do espaço (ADR-157).
 
 Servidor MCP (ADR-149): a função HTTP `mcp` atende assistentes de IA com token próprio, criado por `createMcpAccess`, listado por `listMcpAccess` e encerrado por `revokeMcpAccess`. Como o Admin SDK ignora as regras, o serviço confere permissão, espaço e papel a cada chamada.
 
