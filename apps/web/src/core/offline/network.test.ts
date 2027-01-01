@@ -1,7 +1,19 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { isUnreachable, withinReach } from './network'
+import { isOnline, isUnreachable, withinReach } from './network'
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+it('percebe a volta da rede mesmo sem o evento do navegador', () => {
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  window.dispatchEvent(new Event('offline'))
+  expect(isOnline.value).toBe(false)
+  onLine.mockReturnValue(true)
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(isOnline.value).toBe(true)
+})
 
 it('gravação sem resposta desiste como servidor fora de alcance; recusa passa como veio', async () => {
   vi.useFakeTimers()

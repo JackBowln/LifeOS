@@ -261,3 +261,19 @@ test('Servidor mudo: conta bloqueada nesse meio-tempo sai quando ele volta (LIFE
   await expect(page).toHaveURL(/\/entrar/, { timeout: 60_000 })
   await expect(page.getByLabel('E-mail')).toBeVisible()
 })
+
+test('A rede volta sem o navegador avisar: a fila sai sozinha (LIFE-125)', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => {
+    // Como no Firefox do CI: o estado muda e o evento não chega.
+    window.addEventListener('online', (evento) => evento.stopImmediatePropagation(), true)
+  })
+  await signUpAndEnter(page, uniqueEmail('sem-aviso'))
+  await page.goto('/tarefas')
+  await criarTarefa(page, 'Comprar pão')
+  await page.context().setOffline(true)
+  await criarTarefa(page, 'Lavar o carro')
+  await expect(faixa(page)).toContainText('1 alteração espera o envio.')
+  await page.context().setOffline(false)
+  await expect(faixa(page)).toHaveCount(0, { timeout: 40_000 })
+})

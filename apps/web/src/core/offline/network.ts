@@ -2,10 +2,18 @@ import { readonly, ref } from 'vue'
 import { OfflineError } from './errors'
 
 /** O navegador só garante o "sem rede". Com rede, o servidor ainda pode estar fora de alcance. */
-const online = ref(typeof navigator === 'undefined' || navigator.onLine !== false)
+const connected = () => typeof navigator === 'undefined' || navigator.onLine !== false
+const online = ref(connected())
+
+/** O evento do navegador pode se perder (app suspenso no celular, Firefox): lê o estado de novo. */
+export function refreshOnline(): void {
+  online.value = connected()
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => (online.value = true))
   window.addEventListener('offline', () => (online.value = false))
+  document.addEventListener('visibilitychange', refreshOnline)
 }
 
 export const isOnline = readonly(online)
