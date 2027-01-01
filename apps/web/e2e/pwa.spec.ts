@@ -78,7 +78,14 @@ test.skip(!process.env.CI, 'Precisa do build: rode com CI=1.')
 const instalado = (page: Page) =>
   page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
 
+/**
+ * Sem rede, o login do Firebase espera até 5 s pela conta quando o navegador deixa o pedido pendente em
+ * vez de recusar na hora, como o Firefox do CI (ADR-161). O app abre depois disso.
+ */
+const ABERTURA_SEM_REDE = { timeout: 20_000 }
+
 test('abre sem rede, edita e envia ao reconectar', async ({ page, context }) => {
+  test.setTimeout(120_000)
   await signUpAndEnter(page, uniqueEmail('pwa'))
   await instalado(page)
   await page.goto('/configuracoes?grupo=sem-conexao')
@@ -90,13 +97,17 @@ test('abre sem rede, edita e envia ao reconectar', async ({ page, context }) => 
   noAr = false
   await context.setOffline(true)
   await page.goto('/tarefas')
-  await expect(page.getByRole('heading', { name: 'Comprar pão', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Comprar pão', exact: true })).toBeVisible(
+    ABERTURA_SEM_REDE,
+  )
   await criarTarefa(page, 'Lavar o carro')
   const faixa = page.getByRole('complementary', { name: 'Conexão e envio' })
   await expect(faixa).toContainText('1 alteração espera o envio.')
   // Uma tela que nunca foi aberta também vem do aparelho.
   await page.goto('/habitos')
-  await expect(page.getByRole('heading', { level: 1, name: 'Hábitos' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Hábitos' })).toBeVisible(
+    ABERTURA_SEM_REDE,
+  )
 
   noAr = true
   await context.setOffline(false)
@@ -177,7 +188,7 @@ test('sair não deixa dados da conta no aparelho', async ({ page, context }) => 
   noAr = false
   await context.setOffline(true)
   await page.goto('/tarefas')
-  await expect(page.getByLabel('E-mail')).toBeVisible()
+  await expect(page.getByLabel('E-mail')).toBeVisible(ABERTURA_SEM_REDE)
   await expect(page.getByText('Segredo')).toHaveCount(0)
   noAr = true
   await context.setOffline(false)

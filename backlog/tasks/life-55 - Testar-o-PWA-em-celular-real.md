@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T16:27:44Z'
-updated_date: '2027-01-01T21:09:55Z'
+updated_date: '2027-01-01T21:52:38Z'
 field_updated_at:
   status: '2027-01-01T20:12:33.043Z'
   assignee: '2027-01-01T20:12:33.043Z'
-  content: '2027-01-01T21:09:55.985Z'
+  content: '2027-01-01T21:52:38.804Z'
 labels:
   - qualidade
 milestone: m-2
@@ -61,4 +61,6 @@ Roteiro no celular, com a versão nova publicada:
 5. Atualização: deixar o app aberto durante a publicação seguinte e tocar numa tela ainda não visitada. Ela abre.
 
 Publicado em 2027-01-01 (f54d63a). Falta seguir o roteiro no celular.
+
+CI do 10df732: falhou só o teste de abrir sem rede no Firefox. O relatório mostrou que o pedido do login ficou pendente e o app abriu 5 s depois, no instante em que o teste desistiu. O teste passou a aceitar essa espera. O caso de sinal ruim, bem mais demorado, virou a LIFE-125.
 <!-- SECTION:NOTES:END -->
