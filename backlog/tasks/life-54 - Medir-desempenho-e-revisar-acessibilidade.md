@@ -5,11 +5,11 @@ status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-22T16:27:43Z'
-updated_date: '2027-01-01T18:56:38Z'
+updated_date: '2027-01-01T19:26:27Z'
 field_updated_at:
   status: '2027-01-01T17:45:40.857Z'
   assignee: '2027-01-01T17:45:40.857Z'
-  content: '2027-01-01T18:56:38.011Z'
+  content: '2027-01-01T19:26:27.179Z'
 labels:
   - qualidade
 milestone: m-2
@@ -46,4 +46,6 @@ workflow_history:
 
 <!-- SECTION:NOTES:BEGIN -->
 Lighthouse 13.9.1, build de produção: 92 a 98 no celular (modo padrão), 100 no computador; 87 a 96 com a rede aplicada. Teclado revisado nos 26 módulos. Falta ouvir o fluxo com leitor de tela real para fechar o critério 2. Detalhes na ADR-160.
+
+Publicado em 2027-01-01 (19ed15b). No ar, a tela de entrada deu 91 (modo padrão) e 95 (rede aplicada). Falta o leitor de tela real.
 <!-- SECTION:NOTES:END -->
