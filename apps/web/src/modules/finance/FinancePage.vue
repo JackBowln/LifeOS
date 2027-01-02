@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
-import { Plus, Trash2 } from 'lucide-vue-next'
+import { FileUp, Plus, Trash2 } from 'lucide-vue-next'
 import type { Transaction } from '@lifeos/contracts'
 import { periodLabel } from '@/core/casa/casa.report'
 import { useFinanceData } from '@/core/finance/useFinanceData'
@@ -33,6 +33,7 @@ import {
 } from '@/shared/ui/section.variants'
 import FinanceBudgets from './FinanceBudgets.vue'
 import RecurringExpenses from './RecurringExpenses.vue'
+import TransactionImport from './TransactionImport.vue'
 import TransactionSheet from './TransactionSheet.vue'
 
 /**
@@ -55,6 +56,7 @@ const month = computed(() => monthField.value || monthOf(today.value))
 const view = ref<'active' | 'deleted'>('active')
 const listError = ref<string | null>(null)
 const sheet = useTemplateRef('sheet')
+const importer = useTemplateRef('importer')
 
 /** Valores no formato da conta: moeda e idioma escolhidos em Configurações. */
 function money(cents: number): string {
@@ -143,6 +145,14 @@ async function toggle(transaction: Transaction): Promise<void> {
       description="Lançamentos em centavos, só na sua conta. Divisão de despesas entre pessoas ainda não está disponível."
     >
       <template #actions>
+        <Button
+          variant="outline"
+          size="sm"
+          :disabled="!store.ready || !store.loaded"
+          @click="importer?.open()"
+        >
+          <FileUp class="size-4" aria-hidden="true" />Importar extrato
+        </Button>
         <Button size="sm" :disabled="!store.ready" @click="sheet?.open()">
           <Plus class="size-4" aria-hidden="true" />Novo lançamento
         </Button>
@@ -273,6 +283,12 @@ async function toggle(transaction: Transaction): Promise<void> {
     <datalist :id="CATEGORY_LIST_ID">
       <option v-for="name in knownCategories" :key="name" :value="name" />
     </datalist>
+    <TransactionImport
+      ref="importer"
+      :category-list-id="CATEGORY_LIST_ID"
+      :money="money"
+      @saved="onSaved"
+    />
     <TransactionSheet ref="sheet" :category-list-id="CATEGORY_LIST_ID" @saved="onSaved" />
   </div>
 </template>

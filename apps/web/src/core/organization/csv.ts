@@ -19,6 +19,15 @@ export function detectDelimiter(text: string): Delimiter {
   return semicolons > commas ? ';' : ','
 }
 
+/** Texto de um arquivo em UTF-8 ou, como muitos bancos exportam, na codificação antiga do Windows. */
+export function decodeText(bytes: ArrayBuffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes)
+  }
+}
+
 /** Converte o texto em linhas de células. Linhas totalmente vazias são ignoradas. */
 export function parseCsv(text: string, delimiter: Delimiter = detectDelimiter(text)): string[][] {
   const source = text.replace(/^\uFEFF/, '')

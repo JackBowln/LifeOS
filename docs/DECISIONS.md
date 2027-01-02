@@ -1708,3 +1708,13 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Aviso sem valor:** a central pode estar aberta num espaço compartilhado, como nos orçamentos (ADR-126).
 - **Sem exclusão:** encerrar tira os avisos e mantém o registro. O menor intervalo é um mês.
 - **Publicação:** as regras do Firestore vão antes do site. Sem elas, só a seção de recorrentes mostra erro.
+
+## ADR-168 — Importar extrato sem adivinhar
+
+- **Lido no aparelho (LIFE-71):** CSV e XLSX passam pelos leitores que já existiam. O arquivo não é enviado, e só os lançamentos confirmados são gravados, num lote de até 500: todos ou nenhum.
+- **A pessoa confirma as colunas:** data, valor, descrição e categoria são sugeridas pelos títulos, que podem vir depois das linhas do banco.
+- **Dúvida vira erro na linha:** `1.234` pode ser mil ou um e pouco, então a linha fica de fora com o motivo. Datas são dia/mês/ano ou ano-mês-dia, com o ano escrito.
+- **O sinal decide o tipo:** valor negativo é despesa. Sem sinal, é receita se o arquivo tiver negativos e despesa se não tiver; dá para trocar.
+- **Possível repetido começa desmarcado:** contra o que já existe, bastam tipo, valor e data iguais, porque o banco escreve outra descrição. Dentro do arquivo, a descrição também precisa ser igual.
+- **Codificação:** CSV que não é UTF-8 é lido como Windows-1252, comum em bancos.
+- **Limites:** crédito e débito em colunas separadas, `.xls`, PDF e OFX não são lidos.

@@ -19,6 +19,7 @@ import { controlFieldsFor } from '@/core/organization/organization.logic'
 import {
   createOrg,
   createOrgAndUpdate,
+  createOrgBatch,
   createOrgIfAbsent,
   subscribeOrg,
   updateOrg,
@@ -166,6 +167,20 @@ export const useFinanceStore = defineStore('finance', () => {
         ...fieldsOf(draft),
       })
     }, 'Não foi possível registrar o lançamento agora.')
+  }
+
+  /** Grava os lançamentos importados num lote: tudo ou nada. */
+  function importTransactions(inputs: readonly unknown[]): Promise<boolean> {
+    return run(async () => {
+      const by = currentUid()
+      const now = new Date().toISOString()
+      const records = inputs.map((input) => {
+        const id = newRecordId()
+        const control = controlFieldsFor({ ownerId: by }, id, by, now)
+        return { id, data: { ...control, ...fieldsOf(parseDraft(input)) } }
+      })
+      await createOrgBatch({ uid: by }, 'transactions', records)
+    }, 'Não foi possível importar os lançamentos agora. Nada foi gravado.')
   }
 
   /** Edita um lançamento. A versão lida vai junto: edição concorrente vira conflito, não sobrescrita. */
@@ -343,6 +358,7 @@ export const useFinanceStore = defineStore('finance', () => {
     start,
     stop,
     createTransaction,
+    importTransactions,
     updateTransaction,
     setState,
   }
