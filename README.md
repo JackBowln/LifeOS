@@ -76,10 +76,11 @@ docs/               Arquitetura, decisões, roteiro, status e integrações
 - [docs/ROADMAP.md](docs/ROADMAP.md): histórico das fases
 - [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md): o que foi feito, como foi validado e o próximo passo
 - [docs/BACKUP.md](docs/BACKUP.md): como salvar e restaurar os dados
+- [docs/DEPLOY.md](docs/DEPLOY.md): publicação, reversão, custos e limitações
 - [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md): matriz de integrações externas e credenciais necessárias
 
 A especificação de produto é o arquivo `LifeOS_Prompt_Mestre.md`, na raiz do repositório.
 
 ## Guia de produção
 
-Ainda não existe. Ele será escrito na Fase 8, separado deste guia de desenvolvimento, e incluirá custos, plano de cobrança e a checklist de consoles (Firebase, Google Cloud, Apple). Nenhum deploy é feito automaticamente.
+Como publicar, voltar atrás e quanto custa: [docs/DEPLOY.md](docs/DEPLOY.md). Nenhum deploy é feito automaticamente.

@@ -161,6 +161,8 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 ## Casa — o que existe agora
 
+- **Guia de publicação (LIFE-57):** [DEPLOY.md](DEPLOY.md) cobre publicação, reversão, custos e limitações. A reversão foi ensaiada até a compilação, sem publicar.
+- **Duas abas no Firefox (LIFE-56, ADR-163):** o teste de conflito em Notas não é mais pulado, e o Firefox dos testes abre no macOS. Falta o CI confirmar.
 - **Abertura com sinal ruim (LIFE-125, ADR-162):** com a cópia no aparelho ligada, o app mostra os dados guardados mesmo quando o servidor não responde, e confirma a conta em segundo plano. E2E em desktop e celular. **Publicado em 2027-01-01**, na versão `1515e56`, antes do CI (125 arquivos iguais aos do build). A volta da rede sem o aviso do navegador foi publicada no mesmo dia, na versão `b4d49b5`, também antes do CI.
 - **App instalado (LIFE-55, ADR-161):** depois de uma publicação, o app aberto carrega a tela seguinte em vez de travar, e sair da conta apaga também preferências e espaço ativo. Abrir sem rede, editar e enviar ao reconectar foi testado com o service worker real em Chromium e WebKit (`pwa.spec.ts`). **Publicado em 2027-01-01**, na versão `f54d63a`, antes do CI (125 arquivos iguais aos do build). Falta o teste em celular real.
 - **Desempenho e acessibilidade (LIFE-54, ADR-160):** Lighthouse de 92 a 98 no celular e 100 no computador, em Entrar, Hoje, Tarefas, Projetos e Calendário. A abertura não espera mais o script do Google, o pacote inicial caiu de 325 para 244 KB e a troca de tela é anunciada. Teclado revisado nos 26 módulos; E2E em `teclado.spec.ts`. **Publicado em 2027-01-01**, na versão `19ed15b`, antes do CI (125 arquivos iguais aos do build). Falta a revisão com leitor de tela real.

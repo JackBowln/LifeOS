@@ -38,11 +38,11 @@ Colunas da matriz (conforme a especificação, seção 16):
 
 Nota (Fase 3): o planejador e os avisos rodam no navegador, sobre os dados já carregados. Não chamam serviço externo.
 
-Nota: Cloud Functions (`functions/`) de espaços e convites estão implementadas e testadas no emulador. Não estão implantadas no projeto real (exige plano Blaze, decisão do usuário).
+Nota: Cloud Functions (`functions/`) de espaços e convites estão implementadas e testadas no emulador. Estão no projeto real, no plano Blaze.
 
 Nota: a confirmação de conta e a troca de senha saem pelo próprio Firebase. O convite pode ser copiado ou, com o e-mail ligado, enviado pelo Resend.
 
-Nota: a integração de Firebase Hosting está configurada em `firebase.json` apenas para desenvolvimento; nenhum deploy foi feito.
+Nota: como publicar o site, as funções e as regras está em [DEPLOY.md](DEPLOY.md).
 
 ## Segredos do backend (ADR-046)
 
