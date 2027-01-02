@@ -1793,3 +1793,11 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Compras diz "Retirados e comprados":** concluir a compra grava no item o mesmo estado de removê-lo, e o registro não separa os dois. Restaurar põe o item de volta como "a comprar", sem mexer na compra.
 - **Limites:** nada é apagado de vez pela lixeira. Lista de compras inteira removida continua sem tela para restaurar depois do Desfazer.
 - **Publicação:** só o site. As regras já aceitavam a volta, usada pelo Desfazer.
+
+## ADR-178 — Vínculo de documento pessoal fica na conta do dono
+
+- **Uma coleção própria, `users/{uid}/documentLinks` (LIFE-110)**, com o mesmo formato do vínculo do espaço (ADR-141) mais o espaço do registro. Em `recordLinks`, os outros membros veriam que o documento existe; lá, a regra continua recusando documentos.
+- **A junção é feita na tela do dono:** "Vínculos" soma as duas listas. Os outros membros não recebem nem a contagem. O rótulo diz "só você vê".
+- **Regra:** só o dono lê, cria e apaga. Criar exige documento ativo, registro ativo e participação no espaço. Quem só lê o espaço também pode vincular o próprio documento, pela folha do documento.
+- **Limites:** vale para todos os tipos já vinculáveis, um espaço por vez; a folha avisa quando há vínculos em outro espaço. Ao sair do espaço, o vínculo continua na conta, mas deixa de aparecer.
+- **Publicação:** regras antes do site. Sem elas, a seção Vínculos mostra erro em todas as telas.

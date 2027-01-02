@@ -1847,6 +1847,42 @@ describe('vínculos entre módulos (ADR-141)', () => {
     await assertSucceeds(pair(note, trip))
   })
 
+  it('o vínculo com documento fica na conta do dono, e só ele vê (ADR-178)', async () => {
+    const own = (uid: string, id: string, owner = 'alice') =>
+      doc(env.authenticatedContext(uid).firestore(), `users/${owner}/documentLinks/${id}`)
+    const DOC = 'documents_d1__trips_v1'
+    const docLink = (overrides: Record<string, unknown> = {}) => ({
+      ...personalControl('alice', DOC),
+      workspaceId: 'ws1',
+      a: { kind: 'documents', id: 'd1' },
+      b: { kind: 'trips', id: 'v1' },
+      ...overrides,
+    })
+    const other = (id: string, overrides: Record<string, unknown>) =>
+      setDoc(own('alice', id), docLink({ id, ...overrides }))
+    await assertFails(setDoc(own('bob', DOC), docLink()))
+    await assertFails(other('documents_nada__trips_v1', { a: { kind: 'documents', id: 'nada' } }))
+    await assertFails(other('documents_d1__trips_lixo', { b: { kind: 'trips', id: 'lixo' } }))
+    // Espaço de que a pessoa não participa.
+    await assertFails(
+      other('documents_d1__trips_fora', { workspaceId: 'ws2', b: { kind: 'trips', id: 'fora' } }),
+    )
+    await assertFails(other('outro', {}))
+    await assertFails(other(DOC, { title: 'Passaporte' }))
+    await assertSucceeds(setDoc(own('alice', DOC), docLink()))
+    await assertSucceeds(getDoc(own('alice', DOC)))
+    await assertFails(updateDoc(own('alice', DOC), { version: 1 }))
+    // bob e carol são do mesmo espaço.
+    for (const uid of ['bob', 'carol', 'mallory']) {
+      await assertFails(getDoc(own(uid, DOC)))
+      await assertFails(
+        getDocs(collection(env.authenticatedContext(uid).firestore(), 'users/alice/documentLinks')),
+      )
+      await assertFails(deleteDoc(own(uid, DOC)))
+    }
+    await assertSucceeds(deleteDoc(own('alice', DOC)))
+  })
+
   it('o id é o do par, e nada além dos campos previstos entra', async () => {
     await assertFails(setDoc(at('alice', 'outro'), link('alice', { id: 'outro' })))
     await assertFails(setDoc(at('alice', ID), link('alice', { extra: true })))

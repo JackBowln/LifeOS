@@ -359,6 +359,20 @@ service cloud.firestore {
         && linkId == d.a.kind + '_' + d.a.id + '__' + d.b.kind + '_' + d.b.id;
     }
 
+    // Vínculo de um documento com um registro de um espaço (ADR-178): na conta do dono, para os outros
+    // membros não saberem que o documento existe.
+    function validDocumentLink(uid, linkId) {
+      let d = request.resource.data;
+      return personalOk(uid, linkId)
+        && d.keys().hasOnly(['id', 'ownerId', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'searchKey', 'deletedAt', 'a', 'b'])
+        && d.a is map && d.a.keys().hasOnly(['kind', 'id']) && d.a.kind == 'documents'
+        && d.a.id is string && d.a.id.size() <= 128 && d.a.id.matches('^[^/]+$')
+        && get(/databases/$(database)/documents/users/$(uid)/documents/$(d.a.id)).data.state == 'active'
+        && d.workspaceId is string && d.workspaceId.matches('^[^/]+$') && isMember(d.workspaceId)
+        && linkEndOk(d.workspaceId, d.b)
+        && linkId == 'documents_' + d.a.id + '__' + d.b.kind + '_' + d.b.id;
+    }
+
     function validCollection(ws, collectionId) {
       let d = request.resource.data;
       return commonOk(ws, collectionId)
@@ -813,6 +827,17 @@ service cloud.firestore {
           && request.resource.data.updatedBy == uid
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
+      }
+
+      match /documentLinks/{linkId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validDocumentLink(uid, linkId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active';
+        allow update: if false;
+        allow delete: if signedIn() && request.auth.uid == uid;
       }
 
       // Hábitos e check-ins (ADR-045): privados, sem exclusão física do hábito.

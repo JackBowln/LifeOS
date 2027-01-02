@@ -26,6 +26,7 @@ const source = {
   collections: [{ id: 'c1', state: 'deleted' }],
   trips: [record('v1', 'Porto')],
   mindMaps: [record('m1', 'Ideias')],
+  documents: [record('d1', 'Seguro')],
 } as unknown as LinkSource
 const targets = linkTargets(source)
 const task: LinkEnd = { kind: 'tasks', id: 't1' }
@@ -34,7 +35,7 @@ const link = (one: LinkEnd, other: LinkEnd) => linkPair(one, other) as unknown a
 
 describe('vínculos entre módulos', () => {
   it('só oferece registros ativos que têm onde abrir', () => {
-    expect(targets.map(({ id }) => id)).toEqual(['t1', 'p1', 'n1', 'i1', 'v1', 'm1'])
+    expect(targets.map(({ id }) => id)).toEqual(['t1', 'p1', 'n1', 'i1', 'v1', 'm1', 'd1'])
     expect(targets.find(({ id }) => id === 'v1')?.to).toEqual({
       path: '/viagens',
       query: { viagem: 'v1' },
@@ -61,5 +62,6 @@ describe('vínculos entre módulos', () => {
     expect(found([task], 'pass')).toEqual([])
     expect(found([], 'ferias')).toEqual(['p1'])
     expect(found([], '  ')).toEqual([])
+    expect(found([], 'seguro')).toEqual(['d1'])
   })
 })

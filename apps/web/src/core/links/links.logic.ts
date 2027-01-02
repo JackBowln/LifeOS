@@ -1,9 +1,10 @@
 import type { RouteLocationRaw } from 'vue-router'
 import type {
   Collection,
+  Document,
+  DocumentLink,
   Item,
   LinkEnd,
-  LinkKind,
   MindMap,
   Note,
   Project,
@@ -16,7 +17,8 @@ import { itemLink, matchesSearch } from '@/core/organization/organization.logic'
 
 /** Vínculos entre módulos (ADR-141). Funções puras sobre o que as regras já deixaram ler. */
 
-export const LINK_KIND_LABEL: Record<LinkKind, string> = {
+export const LINK_KIND_LABEL: Record<LinkEnd['kind'], string> = {
+  documents: 'Documento, só você vê',
   items: 'Item de coleção',
   mindMaps: 'Mapa mental',
   notes: 'Nota',
@@ -33,6 +35,8 @@ export interface LinkSource {
   collections: Collection[]
   trips: Trip[]
   mindMaps: MindMap[]
+  /** Da própria pessoa, não do espaço (ADR-178). */
+  documents: Document[]
 }
 
 export interface LinkTarget extends LinkEnd {
@@ -47,7 +51,7 @@ export function linkTargets(source: LinkSource): LinkTarget[] {
     source.collections.filter((entry) => entry.state === 'active').map((entry) => entry.id),
   )
   const of = <T extends { id: string; state: string; searchKey: string }>(
-    kind: LinkKind,
+    kind: LinkEnd['kind'],
     records: T[],
     title: (record: T) => string,
     to: (record: T) => RouteLocationRaw,
@@ -77,13 +81,14 @@ export function linkTargets(source: LinkSource): LinkTarget[] {
     ...of('items', items, named, itemLink),
     ...of('trips', source.trips, named, page('/viagens', 'viagem')),
     ...of('mindMaps', source.mindMaps, named, page('/mapas-mentais', 'mapa')),
+    ...of('documents', source.documents, named, page('/documentos', 'documento')),
   ]
 }
 
 const isSame = (one: LinkEnd, other: LinkEnd) => one.kind === other.kind && one.id === other.id
 
 /** A outra ponta de cada vínculo do registro, de qualquer lado em que ele esteja. */
-export function otherEnds(record: LinkEnd, links: RecordLink[]): LinkEnd[] {
+export function otherEnds(record: LinkEnd, links: (RecordLink | DocumentLink)[]): LinkEnd[] {
   return links.flatMap(({ a, b }) => (isSame(a, record) ? [b] : isSame(b, record) ? [a] : []))
 }
 

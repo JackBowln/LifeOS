@@ -15,6 +15,7 @@ import {
   documentStatus,
   matchesSearch,
 } from '@/core/organization/organization.logic'
+import RecordLinks from '@/core/links/RecordLinks.vue'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useDraftSheet } from '@/core/ui/useSheet'
 import { useToastStore } from '@/core/ui/toast.store'
@@ -32,6 +33,7 @@ import {
   ruledListClass,
   sectionClass,
   sectionTitleClass,
+  subsectionClass,
 } from '@/shared/ui/section.variants'
 import { dateText } from '@/shared/lib/format'
 
@@ -367,6 +369,15 @@ async function restore(item: Document): Promise<void> {
       <p class="text-xs text-muted-foreground">
         Só metadados por enquanto: o arquivo do documento ainda não é anexado.
       </p>
+      <!-- Dados da própria conta: vale também para quem só lê o espaço. -->
+      <RecordLinks
+        v-if="selected"
+        :key="`vinculos-${selected.id}`"
+        :class="subsectionClass"
+        :record="{ kind: 'documents', id: selected.id }"
+        :title="selected.title"
+        can-edit
+      />
     </FormSheet>
   </div>
 </template>

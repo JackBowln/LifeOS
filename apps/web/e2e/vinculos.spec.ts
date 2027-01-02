@@ -13,6 +13,7 @@ import {
   criarProjeto,
   criarTarefa,
   enviarFolha,
+  fecharFolha,
   novaNota,
   signUpAndEnter,
   todayLisbon,
@@ -157,4 +158,68 @@ test('Vínculos: nota e item se ligam, e quem só lê abre sem poder mudar (LIFE
   await abrirSecao(leitor)
   await vinculados(leitor, 'Furadeira').getByRole('link', { name: 'Garantia da furadeira' }).click()
   await expect(leitor.locator('#nota-titulo')).toHaveValue('Garantia da furadeira')
+})
+
+test('Vínculos: documento pessoal abre nos dois sentidos, e os outros membros não o veem (LIFE-110)', async ({
+  page,
+  browser,
+}) => {
+  test.slow()
+  await criarEspaco(page, 'Família')
+  await criarViagem(page, 'Porto')
+  await page.goto('/tarefas')
+  await criarTarefa(page, 'Renovar passaporte')
+  await page.goto('/documentos')
+  const folha = await abrirFormulario(page, 'Novo documento')
+  await folha.getByLabel('Título').fill('Passaporte')
+  await enviarFolha(page, 'Cadastrar documento')
+  await acionarBotao(page.getByRole('button', { name: 'Abrir documento Passaporte' }))
+  await abrirSecao(page)
+  await vincular(page, 'Porto')
+  await semViolacoes(page, 'folha do documento')
+  if (process.env.CAPTURA)
+    await page.screenshot({ path: `${process.env.CAPTURA}/l110-${test.info().project.name}.png` })
+
+  // Do documento para a viagem, e de volta.
+  await vinculados(page, 'Passaporte').getByRole('link', { name: 'Porto' }).click()
+  await expect(page).toHaveURL(/\/viagens$/)
+  await abrirSecao(page)
+  await expect(vinculados(page, 'Porto')).toContainText('Passaporte (Documento, só você vê)')
+  await vinculados(page, 'Porto').getByRole('link', { name: 'Passaporte' }).click()
+  await expect(page).toHaveURL(/\/documentos$/)
+  await expect(page.getByRole('dialog', { name: 'Editar documento' })).toBeVisible()
+  await fecharFolha(page, 'Cancelar')
+
+  // Pela tarefa também dá para vincular.
+  await page.goto('/tarefas')
+  await abrirTarefa(page, 'Renovar passaporte')
+  await abrirSecao(page)
+  await vincular(page, 'Passaporte')
+  await page.keyboard.press('Escape')
+
+  const editora = await (await browser.newContext()).newPage()
+  await convidar(page, editora, 'editor')
+  await editora.goto('/viagens')
+  await acionarBotao(editora.getByRole('button', { name: 'Roteiro de Porto', exact: true }))
+  await expect(secao(editora).locator('summary')).toHaveText(/Vínculos \(0\)/)
+  await abrirSecao(editora)
+  await expect(editora.getByText('Nenhum ainda.')).toBeVisible()
+  await secao(editora).getByLabel('Vincular a', { exact: true }).fill('Passaporte')
+  await expect(editora.getByRole('button', { name: 'Vincular a Renovar passaporte' })).toBeVisible()
+  await expect(editora.getByRole('button', { name: 'Vincular a Passaporte' })).toHaveCount(0)
+
+  await page.goto('/documentos')
+  await acionarBotao(page.getByRole('button', { name: 'Abrir documento Passaporte' }))
+  await expect(secao(page).locator('summary')).toHaveText(/Vínculos \(2\)/)
+  await abrirSecao(page)
+  await acionarBotao(page.getByRole('button', { name: 'Desfazer vínculo com Porto' }))
+  await expect(secao(page).locator('summary')).toHaveText(/Vínculos \(1\)/)
+  await fecharFolha(page, 'Cancelar')
+
+  // Em outro espaço, o vínculo não some sem explicação.
+  await criarEspaco(page, 'Trabalho')
+  await page.goto('/documentos')
+  await acionarBotao(page.getByRole('button', { name: 'Abrir documento Passaporte' }))
+  await abrirSecao(page)
+  await expect(page.getByText('Há 1 vínculo em outro espaço.')).toBeVisible()
 })

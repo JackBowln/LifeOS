@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import type { LinkEnd } from '@lifeos/contracts'
+import { useAuthStore } from '@/core/auth/auth.store'
 import { useMindMapsStore } from '@/core/mindmaps/mindmaps.store'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
@@ -20,9 +21,13 @@ import {
 } from './links.logic'
 import { useLinksStore } from './links.store'
 
-/** Vínculos de um registro com os de outros módulos do espaço (ADR-141). Grava na hora. */
+/**
+ * Vínculos de um registro com os de outros módulos do espaço (ADR-141) e com documentos da própria pessoa
+ * (ADR-178). Grava na hora.
+ */
 const props = defineProps<{ record: LinkEnd; title: string; canEdit: boolean }>()
 
+const auth = useAuthStore()
 const spaces = useSpacesStore()
 const store = useLinksStore()
 const work = useWorkStore()
@@ -38,10 +43,14 @@ const feedback = ref('')
 const actionError = ref<string | null>(null)
 
 const spaceId = computed(() => spaces.activeSpace?.id ?? null)
-watch(spaceId, (id) => (id ? store.start(id) : store.stop()), { immediate: true })
+const ownerId = computed(() => auth.user?.uid ?? null)
+watch([spaceId, ownerId], ([id, owner]) => (id && owner ? store.start(id, owner) : store.stop()), {
+  immediate: true,
+})
 // Os registros dos outros módulos só são lidos quando a seção é aberta.
-watch([spaceId, open], ([id, isOpen]) => {
-  if (!id || !isOpen) return
+watch([spaceId, ownerId, open], ([id, owner, isOpen]) => {
+  if (!id || !owner || !isOpen) return
+  organization.startPersonal(owner)
   work.start(id)
   organization.startWorkspace(id)
   organization.loadSpaceItems()
@@ -59,6 +68,7 @@ const ready = computed(
     organization.loaded.notes &&
     organization.loaded.collections &&
     organization.loaded.spaceItems &&
+    organization.loaded.documents &&
     travel.loaded &&
     mindmaps.loaded,
 )
@@ -72,10 +82,28 @@ const targets = computed(() =>
         collections: organization.collections,
         trips: travel.trips,
         mindMaps: mindmaps.maps,
+        documents: organization.documents,
       })
     : [],
 )
-const ends = computed(() => otherEnds(props.record, store.links))
+const ends = computed(() =>
+  otherEnds(props.record, [
+    ...store.links,
+    ...store.documentLinks.filter((link) => link.workspaceId === spaceId.value),
+  ]),
+)
+/** Só documento tem vínculo em mais de um espaço. Dos espaços de que a pessoa saiu, não há o que abrir. */
+const elsewhere = computed(
+  () =>
+    otherEnds(
+      props.record,
+      store.documentLinks.filter(
+        (link) =>
+          link.workspaceId !== spaceId.value &&
+          spaces.spaces.some((space) => space.id === link.workspaceId),
+      ),
+    ).length,
+)
 const linked = computed(() => linkedTargets(ends.value, targets.value))
 const hidden = computed(() => ends.value.length - linked.value.length)
 const candidates = computed(() =>
@@ -135,6 +163,10 @@ async function link(target: LinkTarget): Promise<void> {
         <p v-if="hidden > 0" class="text-xs text-muted-foreground">
           {{ hidden === 1 ? '1 registro vinculado está' : `${hidden} registros vinculados estão` }}
           na lixeira. Ao restaurar, o vínculo volta.
+        </p>
+        <p v-if="elsewhere > 0" class="text-xs text-muted-foreground">
+          Há {{ elsewhere === 1 ? '1 vínculo' : `${elsewhere} vínculos` }} em outro espaço. Troque
+          de espaço para abrir.
         </p>
         <template v-if="canEdit">
           <div class="space-y-1">
