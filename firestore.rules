@@ -366,15 +366,26 @@ service cloud.firestore {
 
     // Item: a regra confere formato e tamanho; o tipo de cada valor é conferido pelo contrato (checkItemValues).
     // collectionId null é item avulso (ADR-066). Fotos são opcionais, até 10.
+    // Garantia do item (ADR-169): vencimento, antecedência do aviso e recibos.
+    function validWarranty(w) {
+      return w is map
+        && w.keys().hasOnly(['expiryDate', 'reminderDays', 'receipts'])
+        && w.keys().hasAll(['expiryDate', 'reminderDays', 'receipts'])
+        && w.expiryDate is string && w.expiryDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && (w.reminderDays == null || (w.reminderDays is int && w.reminderDays >= 0 && w.reminderDays <= 365))
+        && w.receipts is list && w.receipts.size() <= 10;
+    }
+
     function validItem(ws, itemId) {
       let d = request.resource.data;
       return commonOk(ws, itemId)
-        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'photos', 'discogsId', 'relatedIds', 'deletedAt'])
+        && d.keys().hasOnly(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'photos', 'discogsId', 'relatedIds', 'warranty', 'deletedAt'])
         && d.keys().hasAll(['id', 'workspaceId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'collectionId', 'title', 'values', 'searchKey', 'deletedAt'])
         && (d.collectionId == null || (d.collectionId is string && exists(/databases/$(database)/documents/workspaces/$(ws)/collections/$(d.collectionId))))
         && (!d.keys().hasAny(['photos']) || (d.photos is list && d.photos.size() <= 10))
         && (!d.keys().hasAny(['discogsId']) || d.discogsId == null || (d.discogsId is int && d.discogsId > 0))
         && (!d.keys().hasAny(['relatedIds']) || (d.relatedIds is list && d.relatedIds.size() <= 20))
+        && (!d.keys().hasAny(['warranty']) || d.warranty == null || validWarranty(d.warranty))
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 200
         && d.values is map && d.values.size() <= 20;
     }

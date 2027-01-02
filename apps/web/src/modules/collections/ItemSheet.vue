@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   ATTACHMENTS_PER_FIELD_MAX,
+  REMINDER_MAX_DAYS,
   isValidBarcode,
   normalizeBarcode,
   type Attachment,
@@ -9,6 +10,7 @@ import {
   type CollectionField,
   type DiscogsRelease,
   type Item,
+  type ItemWarranty,
 } from '@lifeos/contracts'
 import AttachmentThumb from '@/core/attachments/AttachmentThumb.vue'
 import { useAttachmentsStore } from '@/core/attachments/attachments.store'
@@ -16,6 +18,7 @@ import { lookupBook, type CatalogSuggestion } from '@/core/catalog/openlibrary'
 import { discValues, suggestionValues } from '@/core/catalog/suggestion-fields'
 import { findDuplicates } from '@/core/organization/capture.logic'
 import RecordLinks from '@/core/links/RecordLinks.vue'
+import { dateText } from '@/core/studies/studies.logic'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { useToastStore } from '@/core/ui/toast.store'
 import { useSheet } from '@/core/ui/useSheet'
@@ -61,6 +64,35 @@ const itemAttachments = ref<Record<string, Attachment[]>>({})
 const storedAttachments = ref<Attachment[]>([])
 const droppedAttachments = ref<Attachment[]>([])
 const uploading = computed(() => attachments.uploads.some((entry) => entry.status === 'uploading'))
+
+/** Recibos da garantia entre os anexos do formulário. Campo de coleção não começa por `_`. */
+const RECEIPTS = '_recibo'
+const hasWarranty = ref(false)
+const warrantyUntil = ref('')
+const warrantyReminder = ref<string | number>('')
+
+function addWarranty(): void {
+  hasWarranty.value = true
+  warrantyReminder.value = 30
+}
+
+function removeWarranty(): void {
+  attachments.discardPending(RECEIPTS)
+  itemAttachments.value[RECEIPTS]?.forEach(onRemoved)
+  itemAttachments.value[RECEIPTS] = []
+  hasWarranty.value = false
+  warrantyUntil.value = ''
+  warrantyReminder.value = ''
+}
+
+function warrantyInput(): ItemWarranty | null {
+  if (!hasWarranty.value) return null
+  return {
+    expiryDate: warrantyUntil.value,
+    reminderDays: warrantyReminder.value === '' ? null : Number(warrantyReminder.value),
+    receipts: itemAttachments.value[RECEIPTS] ?? [],
+  }
+}
 
 function onAttachments(key: string, value: Attachment[]): void {
   itemAttachments.value[key] = value
@@ -232,6 +264,9 @@ const snapshot = () =>
     itemTitle.value,
     itemValues.value,
     editCollectionId.value,
+    hasWarranty.value,
+    warrantyUntil.value,
+    warrantyReminder.value,
     Object.values(itemAttachments.value).map((files) => files.map((file) => file.id)),
   ])
 const initial = ref('')
@@ -261,6 +296,11 @@ async function open(item: Item | null = null): Promise<void> {
       .filter(isAttachmentField)
       .map((field) => [field.key, attachmentList(item?.values[field.key])]),
   )
+  const warranty = item?.warranty
+  hasWarranty.value = Boolean(warranty)
+  warrantyUntil.value = warranty?.expiryDate ?? ''
+  warrantyReminder.value = warranty?.reminderDays ?? ''
+  itemAttachments.value[RECEIPTS] = [...(warranty?.receipts ?? [])]
   storedAttachments.value = Object.values(itemAttachments.value).flat()
   itemSource.value = item?.discogsId
     ? { id: item.discogsId, code: normalizeBarcode(barcodeValue.value) }
@@ -283,9 +323,15 @@ async function saveItem(): Promise<void> {
     itemError.value = moveReport.value.blocked
     return
   }
+  if (hasWarranty.value && warrantyUntil.value === '') {
+    itemError.value = 'Informe quando a garantia vence ou remova a garantia.'
+    return
+  }
+  const warranty = warrantyInput()
   const input = {
     title: itemTitle.value,
     values: { ...itemValues.value, ...itemAttachments.value },
+    ...(warranty || current?.warranty ? { warranty } : {}),
   }
   const ok = current
     ? await organization.updateItem(current, target, {
@@ -450,6 +496,56 @@ defineExpose({ open })
           </template>
         </div>
       </div>
+      <section
+        v-if="hasWarranty"
+        aria-labelledby="garantia-titulo"
+        :class="subsectionClass"
+        class="space-y-3"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 id="garantia-titulo" class="text-sm font-medium">Garantia</h3>
+          <Button variant="ghost" size="sm" @click="removeWarranty">Remover garantia</Button>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label for="garantia-vencimento" class="text-sm font-medium">Garantia até</label>
+            <input
+              id="garantia-vencimento"
+              v-model="warrantyUntil"
+              type="date"
+              :class="fieldClass"
+            />
+          </div>
+          <div>
+            <label for="garantia-aviso" class="text-sm font-medium"
+              >Avisar quantos dias antes</label
+            >
+            <input
+              id="garantia-aviso"
+              v-model="warrantyReminder"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              :max="REMINDER_MAX_DAYS"
+              aria-describedby="garantia-aviso-ajuda"
+              :class="fieldClass"
+            />
+            <p id="garantia-aviso-ajuda" class="text-xs text-muted-foreground">
+              Aparece em Automações. Deixe vazio para não avisar.
+            </p>
+          </div>
+        </div>
+        <AttachmentField
+          :field-key="RECEIPTS"
+          label="Recibo"
+          kind="receipt"
+          :workspace-id="workspaceId"
+          :model-value="itemAttachments[RECEIPTS] ?? []"
+          @update:model-value="(value) => onAttachments(RECEIPTS, value)"
+          @removed="onRemoved"
+        />
+      </section>
+      <Button v-else variant="outline" size="sm" @click="addWarranty">Adicionar garantia</Button>
       <DuplicateWarning v-if="!organization.isBusy" :duplicates="itemDuplicates" />
       <section
         v-if="barcodeField"
@@ -521,6 +617,10 @@ defineExpose({ open })
         >
           <dt class="text-muted-foreground">{{ field.label }}</dt>
           <dd class="break-words">{{ textOf(field, editingItem.values[field.key]) || '—' }}</dd>
+        </div>
+        <div v-if="editingItem.warranty">
+          <dt class="text-muted-foreground">Garantia até</dt>
+          <dd>{{ dateText(editingItem.warranty.expiryDate) }}</dd>
         </div>
       </dl>
       <DiscogsCredit v-if="editingItem.discogsId" :id="editingItem.discogsId" />

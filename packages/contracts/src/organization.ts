@@ -246,6 +246,14 @@ export const ItemValueSchema = z.union([
 export type ItemValue = z.infer<typeof ItemValueSchema>
 export type ItemValues = Record<string, ItemValue>
 
+/** Garantia de um item (ADR-169). Sem `reminderDays`, não há aviso. */
+export const ItemWarrantySchema = z.object({
+  expiryDate: CivilDateSchema,
+  reminderDays: z.number().int().min(0).max(REMINDER_MAX_DAYS).nullable(),
+  receipts: z.array(AttachmentSchema).max(ATTACHMENTS_PER_FIELD_MAX),
+})
+export type ItemWarranty = z.infer<typeof ItemWarrantySchema>
+
 export const ItemSchema = RecordBaseSchema.extend({
   /** Sem coleção (null) é um item avulso (ADR-066). */
   collectionId: z.string().min(1).nullable(),
@@ -263,6 +271,7 @@ export const ItemSchema = RecordBaseSchema.extend({
   discogsId: z.number().int().positive().nullable().optional(),
   /** Itens ligados a este. A ligação fica gravada em um dos dois e aparece em ambos (ADR-115). */
   relatedIds: z.array(z.string().min(1).max(128)).max(ITEM_RELATIONS_MAX).optional(),
+  warranty: ItemWarrantySchema.nullable().optional(),
   deletedAt: UtcInstantSchema.nullable(),
 })
 export type Item = z.infer<typeof ItemSchema>

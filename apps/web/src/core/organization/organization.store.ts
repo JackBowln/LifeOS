@@ -10,6 +10,7 @@ import {
   DocumentDraftSchema,
   DocumentSchema,
   ItemSchema,
+  ItemWarrantySchema,
   JournalDraftSchema,
   JournalEntrySchema,
   NoteDraftSchema,
@@ -25,6 +26,7 @@ import {
   type CollectionField,
   type Document,
   type Item,
+  type ItemWarranty,
   type JournalEntry,
   type Note,
   type NoteVersion,
@@ -59,6 +61,8 @@ export interface ItemInput {
   photos?: Attachment[]
   /** Só vai quando muda: null tira a origem do item. */
   discogsId?: number | null
+  /** Só vai quando muda: null tira a garantia. */
+  warranty?: ItemWarranty | null
 }
 
 export const useOrganizationStore = defineStore('organization', () => {
@@ -67,6 +71,8 @@ export const useOrganizationStore = defineStore('organization', () => {
   const items = ref<Item[]>([])
   /** Itens de todas as coleções do espaço, para a busca. Só carregam quando alguém busca. */
   const spaceItems = ref<Item[]>([])
+  /** Itens com garantia, para a central de avisos. Só carregam lá. */
+  const warrantyItems = ref<Item[]>([])
   const journal = ref<JournalEntry[]>([])
   const documents = ref<Document[]>([])
   const selectedCollectionId = ref<string | null>(null)
@@ -93,6 +99,7 @@ export const useOrganizationStore = defineStore('organization', () => {
   let personalSubs: Subscription[] = []
   let itemsSub: Subscription | null = null
   let spaceItemsSub: Subscription | null = null
+  let warrantiesSub: Subscription | null = null
 
   /** Itens da coleção escolhida. A assinatura pode trazer restos da coleção anterior: filtra aqui. */
   const selectedItems = computed(() => {
@@ -145,12 +152,15 @@ export const useOrganizationStore = defineStore('organization', () => {
     itemsSub = null
     spaceItemsSub?.()
     spaceItemsSub = null
+    warrantiesSub?.()
+    warrantiesSub = null
     workspaceId = null
     workspaceReady.value = false
     notes.value = []
     collections.value = []
     items.value = []
     spaceItems.value = []
+    warrantyItems.value = []
     loaded.notes = loaded.collections = loaded.items = loaded.spaceItems = false
     selectedCollectionId.value = null
   }
@@ -231,6 +241,27 @@ export const useOrganizationStore = defineStore('organization', () => {
         reportError(message)
       },
     })
+  }
+
+  /** Assina só os itens com garantia, para não ler o espaço inteiro. */
+  function loadWarranties(): void {
+    if (!workspaceId || warrantiesSub) return
+    warrantiesSub = subscribeOrg(
+      { workspaceId },
+      'items',
+      ItemSchema,
+      {
+        onData(list) {
+          warrantyItems.value = list
+        },
+        onError(message) {
+          warrantiesSub = null
+          warrantyItems.value = []
+          reportError(message)
+        },
+      },
+      { field: 'warranty.expiryDate', from: '0000-01-01', to: '9999-12-31' },
+    )
   }
 
   // ---------- Escrita ----------
@@ -529,6 +560,7 @@ export const useOrganizationStore = defineStore('organization', () => {
         collectionId: collection?.id ?? null,
         photos: input.photos ?? [],
         ...(input.discogsId ? { discogsId: input.discogsId } : {}),
+        ...(input.warranty ? { warranty: parse(ItemWarrantySchema, input.warranty) } : {}),
         ...payload,
       })
     }, 'Não foi possível salvar o item agora.')
@@ -551,6 +583,9 @@ export const useOrganizationStore = defineStore('organization', () => {
             collectionId: collection?.id ?? null,
             ...(input.photos ? { photos: input.photos } : {}),
             ...(input.discogsId === undefined ? {} : { discogsId: input.discogsId }),
+            ...(input.warranty === undefined
+              ? {}
+              : { warranty: input.warranty && parse(ItemWarrantySchema, input.warranty) }),
           },
           currentUid(),
           new Date().toISOString(),
@@ -655,6 +690,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     collections,
     items,
     spaceItems,
+    warrantyItems,
     selectedItems,
     selectedCollectionId,
     journal,
@@ -672,6 +708,7 @@ export const useOrganizationStore = defineStore('organization', () => {
     stopPersonal,
     selectCollection,
     loadSpaceItems,
+    loadWarranties,
     saveNoteDraft,
     loadNoteHistory,
     currentWorkspaceId,

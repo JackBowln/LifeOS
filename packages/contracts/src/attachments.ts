@@ -18,7 +18,8 @@ export const FILE_CONTENT_TYPES = [
 ] as const
 
 /** Tipos aceitos por campo. A mesma lista vale para o contrato, para a interface e para o Storage. */
-export function acceptedContentTypes(type: 'image' | 'file'): readonly string[] {
+export function acceptedContentTypes(type: 'image' | 'file' | 'receipt'): readonly string[] {
+  if (type === 'receipt') return [...IMAGE_CONTENT_TYPES, 'application/pdf']
   return type === 'image' ? IMAGE_CONTENT_TYPES : FILE_CONTENT_TYPES
 }
 

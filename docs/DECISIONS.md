@@ -1718,3 +1718,12 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Possível repetido começa desmarcado:** contra o que já existe, bastam tipo, valor e data iguais, porque o banco escreve outra descrição. Dentro do arquivo, a descrição também precisa ser igual.
 - **Codificação:** CSV que não é UTF-8 é lido como Windows-1252, comum em bancos.
 - **Limites:** crédito e débito em colunas separadas, `.xls`, PDF e OFX não são lidos.
+
+## ADR-169 — Garantia é do item, não um campo da coleção
+
+- **Campo próprio (LIFE-72):** `warranty` guarda vencimento, antecedência do aviso e até 10 recibos (foto ou PDF). Fora de `values`, a garantia continua no item quando ele muda de coleção.
+- **Aviso só antes de vencer:** garantia vencida sai da central, porque não há mais o que fazer. Documentos vencidos continuam avisando.
+- **Desligar:** a regra inteira em Automações, ou um item só, com a antecedência vazia.
+- **Leitura:** a central busca apenas os itens com garantia, e não o espaço inteiro.
+- **Limpeza de arquivos:** a função conhece os recibos. Por isso **as regras e as funções vão ao ar antes do site**: a versão antiga da limpeza apagaria os recibos.
+- **Limites:** item sem coleção não tem tela de edição, então a garantia só muda depois de movê-lo. A exportação da coleção em arquivo não leva a garantia.

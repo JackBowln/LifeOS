@@ -35,6 +35,7 @@ const reading = ref<string | null>(null)
 const ACCEPT = {
   image: acceptedContentTypes('image').join(','),
   file: acceptedContentTypes('file').join(','),
+  receipt: acceptedContentTypes('receipt').join(','),
 } as const
 
 const mine = computed(() => uploads.uploads.filter((entry) => entry.fieldKey === props.fieldKey))

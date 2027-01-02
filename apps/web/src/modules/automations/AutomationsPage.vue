@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
+import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { useOrganizationData } from '@/core/organization/useOrganizationData'
 import { useApplicationsStore } from '@/core/career/applications.store'
@@ -30,6 +31,12 @@ useApplicationsData()
 const work = useWorkStore()
 const organization = useOrganizationStore()
 const applications = useApplicationsStore()
+const spaces = useSpacesStore()
+watch(
+  () => spaces.activeSpace?.id,
+  () => organization.loadWarranties(),
+  { immediate: true },
+)
 const preferences = usePreferencesStore()
 const { due: habitReminders } = useHabitReminders()
 const finance = useFinanceStore()
@@ -45,6 +52,7 @@ const reports = computed(() => {
     projects: work.projects,
     inboxItems: work.inboxItems,
     documents: organization.documents,
+    warrantyItems: organization.warrantyItems,
     applications: applications.applications,
     habitReminders: habitReminders.value,
     recurring: finance.recurring ?? [],

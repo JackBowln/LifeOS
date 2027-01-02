@@ -35,7 +35,10 @@ export function createAttachmentsStore(db: Firestore): AttachmentStore {
 
     async referencedIds(workspaceId) {
       const [snap, tasks, notes] = await Promise.all([
-        db.collection(`workspaces/${workspaceId}/items`).select('photos', 'values').get(),
+        db
+          .collection(`workspaces/${workspaceId}/items`)
+          .select('photos', 'values', 'warranty')
+          .get(),
         db.collection(`workspaces/${workspaceId}/tasks`).select('cover').get(),
         db.collection(`workspaces/${workspaceId}/notes`).select('body').get(),
       ])
@@ -49,6 +52,7 @@ export function createAttachmentsStore(db: Firestore): AttachmentStore {
         for (const id of noteImageIds(String(doc.get('body') ?? ''))) ids.add(id)
       for (const doc of snap.docs) {
         idsIn(doc.get('photos'), ids)
+        idsIn(doc.get('warranty')?.receipts, ids)
         const values = doc.get('values')
         if (values && typeof values === 'object') {
           for (const value of Object.values(values as Record<string, unknown>)) idsIn(value, ids)

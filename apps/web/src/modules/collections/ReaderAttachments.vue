@@ -14,6 +14,7 @@ const props = defineProps<{ item: Item }>()
 const files = computed<Attachment[]>(() => [
   ...props.item.photos,
   ...Object.values(props.item.values).flatMap((value) => (Array.isArray(value) ? value : [])),
+  ...(props.item.warranty?.receipts ?? []),
 ])
 const error = ref<string | null>(null)
 /** PDF aberto no leitor. Nulo quando nenhum está aberto. */

@@ -66,6 +66,7 @@ function attachmentsOf(item: Item): Attachment[] {
   return [
     ...item.photos,
     ...Object.values(item.values).flatMap((value) => (Array.isArray(value) ? value : [])),
+    ...(item.warranty?.receipts ?? []),
   ]
 }
 

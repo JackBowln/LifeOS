@@ -4,13 +4,14 @@ import {
   type Document,
   type Habit,
   type InboxItem,
+  type Item,
   type Project,
   type RecurringExpense,
   type Task,
 } from '@lifeos/contracts'
 import type { FinanceBudgetUsage } from '@/core/finance/finance.logic'
 import { addDaysTo } from '@/core/work/work.logic'
-import { documentStatus } from '@/core/organization/organization.logic'
+import { documentStatus, itemLink } from '@/core/organization/organization.logic'
 import { daysWithoutContact, isFollowUpDue } from '@/core/career/applications.logic'
 
 /**
@@ -29,6 +30,8 @@ export interface AlertContext {
   inboxItems: InboxItem[]
   /** Documentos privados do usuário. Ausente = sem documentos para avisar. */
   documents?: Document[]
+  /** Itens do espaço com garantia. Ausente = nada para avisar. */
+  warrantyItems?: Item[]
   /** Candidaturas de emprego do usuário. Ausente = nada para avisar. */
   applications?: Application[]
   /** Hábitos com o horário do lembrete já passado (`dueReminders`). Ausente = nada para avisar. */
@@ -193,6 +196,23 @@ export const ALERT_RULES: readonly AlertRuleDefinition[] = [
           const key = `documento-vencendo:${document.id}`
           return [{ key, title: document.title, detail, href: '/documentos' }]
         }),
+  },
+  {
+    id: 'garantia-vencendo',
+    title: 'Garantias perto do vencimento',
+    description: 'Itens de coleção cuja garantia vence dentro do prazo de aviso escolhido.',
+    href: '/colecoes',
+    // Só antes de vencer: depois disso não há o que fazer, e o aviso ficaria para sempre.
+    evaluate: ({ warrantyItems = [], today }) =>
+      warrantyItems.flatMap((item) => {
+        const { warranty } = item
+        if (item.state !== 'active' || !warranty || warranty.expiryDate < today) return []
+        const detail = dueDetail(warranty, today)
+        if (!detail) return []
+        const { path, query } = itemLink(item)
+        const key = `garantia-vencendo:${item.id}`
+        return [{ key, title: item.title, detail, href: `${path}?${new URLSearchParams(query)}` }]
+      }),
   },
   {
     id: 'despesa-recorrente',

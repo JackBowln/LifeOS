@@ -16,6 +16,8 @@ import {
   setDoc,
   updateDoc,
   writeBatch,
+  query,
+  where,
 } from 'firebase/firestore'
 
 const rules = readFileSync(join(import.meta.dirname, '../../firestore.rules'), 'utf8')
@@ -338,6 +340,30 @@ describe('coleções e itens (espaço)', () => {
     await assertFails(setDoc(doc(carol, 'workspaces/ws1/items/i4'), itemDoc('ws1', 'i4', 'carol')))
     await assertFails(updateDoc(doc(carol, 'workspaces/ws1/items/i1'), { title: 'Outro' }))
     await assertFails(deleteDoc(doc(carol, 'workspaces/ws1/items/i1')))
+  })
+
+  it('aceita a garantia do item e recusa a que foge do formato (ADR-169)', async () => {
+    const bob = env.authenticatedContext('bob').firestore()
+    const warranty = { expiryDate: '2028-01-31', reminderDays: 30, receipts: [] }
+    const gravar = (id: string, value: unknown) =>
+      setDoc(doc(bob, `workspaces/ws1/items/${id}`), itemDoc('ws1', id, 'bob', { warranty: value }))
+    await assertSucceeds(gravar('g1', warranty))
+    await assertSucceeds(gravar('g2', { ...warranty, reminderDays: null }))
+    await assertSucceeds(gravar('g3', null))
+    for (const invalida of [
+      'sim',
+      { ...warranty, expiryDate: '31/01/2028' },
+      { ...warranty, reminderDays: 366 },
+      { ...warranty, receipts: 'recibo.pdf' },
+      { ...warranty, loja: 'x' },
+      { expiryDate: '2028-01-31' },
+    ])
+      await assertFails(gravar('g4', invalida))
+    await assertSucceeds(
+      getDocs(
+        query(collection(bob, 'workspaces/ws1/items'), where('warranty.expiryDate', '>=', '0000')),
+      ),
+    )
   })
 
   it('recusa item com mais de 20 valores', async () => {

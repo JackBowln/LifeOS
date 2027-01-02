@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Application, Document, InboxItem, Project, Task } from '@lifeos/contracts'
+import type { Application, Document, InboxItem, Item, Project, Task } from '@lifeos/contracts'
 import type { FinanceBudgetUsage } from '@/core/finance/finance.logic'
 import { ALERT_RULES, daysSince, evaluateRules, type AlertContext } from './alert-rules'
 
@@ -230,6 +230,41 @@ describe('documentos com vencimento', () => {
     const documents = [documentFixture({ expiryDate: '2026-12-10' })]
     const report = evaluateRules(context({ documents }), ['documento-vencendo'])
     expect(report.find((item) => item.id === 'documento-vencendo')?.enabled).toBe(false)
+  })
+})
+
+describe('garantia de itens', () => {
+  const item = (id: string, expiryDate: string, reminderDays: number | null = 30) =>
+    ({
+      id,
+      title: id,
+      state: 'active',
+      collectionId: 'c1',
+      warranty: { expiryDate, reminderDays, receipts: [] },
+    }) as unknown as Item
+
+  it('avisa só antes de vencer e dentro do prazo, e leva ao item', () => {
+    const warrantyItems = [
+      item('breve', '2027-01-05'),
+      item('hoje', '2026-12-17', 0),
+      item('vencida', '2026-12-16'),
+      item('longe', '2028-01-01'),
+      item('sem-aviso', '2026-12-18', null),
+      { ...item('lixeira', '2026-12-18'), state: 'deleted' as const },
+      { ...item('sem-garantia', '2026-12-18'), warranty: null },
+    ]
+    const rule = evaluateRules(context({ warrantyItems }), []).find(
+      ({ id }) => id === 'garantia-vencendo',
+    )
+    expect(rule?.items).toEqual([
+      {
+        key: 'garantia-vencendo:breve',
+        title: 'breve',
+        detail: 'Vence em 19 dias',
+        href: '/colecoes?colecao=c1&item=breve',
+      },
+      expect.objectContaining({ title: 'hoje', detail: 'Vence hoje' }),
+    ])
   })
 })
 

@@ -5,7 +5,7 @@ import { acceptedContentTypes, ATTACHMENT_MAX_BYTES } from '@lifeos/contracts'
  * direto. O tipo real vem dos primeiros bytes; o declarado pelo navegador só vale para texto.
  */
 
-export type AttachmentKind = 'image' | 'file'
+export type AttachmentKind = 'image' | 'file' | 'receipt'
 
 /** Tipo pelos primeiros bytes, para os formatos binários aceitos. Nulo quando não reconhece. */
 export function sniffBinaryType(bytes: Uint8Array): string | null {
@@ -56,10 +56,11 @@ export function checkAttachmentFile(
   if (!contentType || !accepted.includes(contentType)) {
     return {
       ok: false,
-      message:
-        kind === 'image'
-          ? 'Este arquivo não é uma imagem JPEG, PNG ou WebP.'
-          : 'Este formato de arquivo não é aceito neste campo.',
+      message: {
+        image: 'Este arquivo não é uma imagem JPEG, PNG ou WebP.',
+        file: 'Este formato de arquivo não é aceito neste campo.',
+        receipt: 'Use uma foto (JPEG, PNG ou WebP) ou um PDF.',
+      }[kind],
     }
   }
   return { ok: true, contentType }
