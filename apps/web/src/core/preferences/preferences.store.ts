@@ -11,19 +11,24 @@ import { loadRemotePreferences, saveRemotePreferences } from './preferences.remo
 
 /** Chave local das preferências. O script inline de index.html também a lê. */
 export const PREFERENCES_STORAGE_KEY = 'lifeos.preferences.v1'
+/** O que mudou aqui e a conta ainda não confirmou: `{ uid, patch }` (LIFE-89). */
+export const PREFERENCES_PENDING_KEY = 'lifeos.preferences.pendente.v1'
 
-function readStorage(): unknown {
+type PreferencesPatch = Partial<Omit<UserPreferences, 'schemaVersion'>>
+
+function readStorage(key: string): unknown {
   try {
-    const raw = window.localStorage.getItem(PREFERENCES_STORAGE_KEY)
+    const raw = window.localStorage.getItem(key)
     return raw === null ? null : JSON.parse(raw)
   } catch {
     return null
   }
 }
 
-function writeStorage(value: UserPreferences): void {
+function writeStorage(key: string, value: unknown): void {
   try {
-    window.localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(value))
+    if (value === null) window.localStorage.removeItem(key)
+    else window.localStorage.setItem(key, JSON.stringify(value))
   } catch {
     // Armazenamento indisponível (modo privado, cota cheia): a sessão segue com os valores em memória.
   }
@@ -34,22 +39,36 @@ function writeStorage(value: UserPreferences): void {
  * persistida por conta no backend; o contrato de dados não muda.
  */
 export const usePreferencesStore = defineStore('preferences', () => {
-  const prefs = ref<UserPreferences>(parsePreferencesSafely(readStorage()))
+  const prefs = ref<UserPreferences>(parsePreferencesSafely(readStorage(PREFERENCES_STORAGE_KEY)))
   const systemDark = ref(systemPrefersDark())
 
-  /** Mudanças feitas enquanto a conta carrega: aplicadas por cima do que vier dela. */
   let loadingRemote = false
-  let pending: Partial<UserPreferences> = {}
+  /** Mudanças que a conta ainda não confirmou: aplicadas por cima do que vier dela. */
+  let pending: PreferencesPatch = {}
+
+  function setPending(uid: string, patch: PreferencesPatch): void {
+    pending = patch
+    writeStorage(PREFERENCES_PENDING_KEY, Object.keys(patch).length > 0 ? { uid, patch } : null)
+  }
+
+  /** O que ficou por enviar antes de recarregar, só se for desta conta e ainda couber no contrato. */
+  function storedPending(uid: string): PreferencesPatch {
+    const stored = readStorage(PREFERENCES_PENDING_KEY) as { uid?: unknown; patch?: object } | null
+    if (stored?.uid !== uid) return {}
+    return UserPreferencesSchema.safeParse({ ...prefs.value, ...stored.patch }).success
+      ? (stored.patch as PreferencesPatch)
+      : {}
+  }
 
   const resolvedTheme = computed(() => resolveTheme(prefs.value.theme, systemDark.value))
 
-  function update(patch: Partial<Omit<UserPreferences, 'schemaVersion'>>): void {
+  function update(patch: PreferencesPatch): void {
     prefs.value = UserPreferencesSchema.parse({ ...prefs.value, ...patch })
-    if (loadingRemote) pending = { ...pending, ...patch }
+    if (remoteUid.value) setPending(remoteUid.value, { ...pending, ...patch })
   }
 
   function reset(): void {
-    prefs.value = { ...DEFAULT_PREFERENCES }
+    update(DEFAULT_PREFERENCES)
   }
 
   function toggleSidebar(): void {
@@ -59,35 +78,45 @@ export const usePreferencesStore = defineStore('preferences', () => {
   // Conta ativa: além do localStorage, as preferências são gravadas na conta (users/{uid}/preferences).
   const remoteUid = ref<string | null>(null)
   let lastRemoteJson = ''
+  let saves = 0
 
   watch(
     prefs,
     (value) => {
-      writeStorage(value)
+      writeStorage(PREFERENCES_STORAGE_KEY, value)
       const uid = remoteUid.value
       const json = JSON.stringify(value)
       if (uid && !loadingRemote && json !== lastRemoteJson) {
         lastRemoteJson = json
-        void saveRemotePreferences(uid, value).catch(() => {
-          // Falha de rede: o valor local continua válido e será enviado na próxima alteração.
-          lastRemoteJson = ''
-        })
+        const save = (saves += 1)
+        // Só a última gravação fala pelo que está na tela.
+        const isLast = () => save === saves && remoteUid.value === uid
+        void saveRemotePreferences(uid, value).then(
+          () => {
+            if (isLast()) setPending(uid, {})
+          },
+          () => {
+            // Falha de rede: vai na próxima alteração ou na próxima vez que o app abrir.
+            if (isLast()) lastRemoteJson = ''
+          },
+        )
       }
     },
     { deep: true },
   )
 
-  /** Ao entrar: a conta vence o dispositivo, menos no que a pessoa mudou durante o carregamento. */
+  /** Ao entrar: a conta vence o dispositivo, menos no que mudou aqui e ela ainda não recebeu. */
   async function bindRemote(uid: string): Promise<void> {
     remoteUid.value = uid
     loadingRemote = true
-    pending = {}
+    setPending(uid, storedPending(uid))
     try {
       const remote = await loadRemotePreferences(uid)
       if (remoteUid.value !== uid) return
       lastRemoteJson = remote ? JSON.stringify(remote) : ''
       if (Object.keys(pending).length > 0) {
         prefs.value = UserPreferencesSchema.parse({ ...(remote ?? prefs.value), ...pending })
+        if (JSON.stringify(prefs.value) === lastRemoteJson) setPending(uid, {})
       } else if (remote) {
         prefs.value = remote
       }
@@ -100,6 +129,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
 
   /** Saiu da conta: filtros, colunas e metas são dela, e a próxima conta não os herda. Fica só o tema. */
   function unbindRemote(): void {
+    setPending('', {})
     remoteUid.value = null
     loadingRemote = false
     lastRemoteJson = ''

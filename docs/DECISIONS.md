@@ -1304,7 +1304,7 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **A faixa é o bloco `urgentes`, e não um bloco novo**, porque a regra do Firestore aceita só 10. Mostra 5 tarefas, por prazo e depois prioridade, direto sobre o fundo, já que cartão não entra em cartão (ADR-130).
 - **`shared/ui/Carousel.vue`** usa a rolagem do navegador com encaixe. Tem botões quando há cursor, rola pelas setas do teclado e nunca avança sozinho.
 - **Desfazer a conclusão usa `undoCompletion`**: em tarefa repetida, devolve também o prazo, as etapas e o progresso, que a conclusão tinha avançado.
-- **Limites:** sem cartões com dados novos, outros tamanhos ou vários painéis. Um cartão adicionado volta para o lugar em que estava. A LIFE-89 (mudança perdida ao recarregar logo em seguida) continua aberta.
+- **Limites:** sem cartões com dados novos, outros tamanhos ou vários painéis. Um cartão adicionado volta para o lugar em que estava. A mudança perdida ao recarregar logo em seguida foi resolvida depois (LIFE-89, ADR-174).
 - **Publicação:** só o site; regras e funções não mudam.
 
 ## ADR-135 — Tarefas e Calendário: cartão só com o essencial, detalhes em folha
@@ -1378,7 +1378,7 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Municipal é digitado** (dia, mês e nome, até 5), em vez de vir de uma lista de cidades. Repete todo ano; 29/02 só aparece em ano bissexto.
 - **A escolha fica em `holidays`, nas preferências da conta.** Sem escolha, vale só Portugal; lista vazia continua vazia. O municipal pode revelar a cidade, então fica só no documento privado da pessoa.
 - **No Calendário, a marca é uma bandeira**, cheia para feriado e vazada para facultativo, com o nome no rótulo do dia. Em Folgas, o texto fica junto da data; feriado não vira folga.
-- **Limites:** nada nacional aparece antes de 2016, quando a lista de Portugal era outra. Lei nova exige mudar o código. Sair da página logo após mudar a escolha pode perder a mudança (LIFE-89).
+- **Limites:** nada nacional aparece antes de 2016, quando a lista de Portugal era outra. Lei nova exige mudar o código. Sair da página logo após mudar a escolha podia perder a mudança (resolvido na LIFE-89, ADR-174).
 - **Publicação:** regras do Firestore antes do site. Com as regras antigas, o site novo não salva nenhuma preferência na conta. Para voltar atrás, basta reverter o site: as regras novas aceitam o formato antigo.
 
 ## ADR-141 — Vínculos entre módulos em uma coleção própria do espaço
@@ -1759,4 +1759,12 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Sem sobrescrever:** cada nota é gravada sobre a versão lida, com as versões anteriores de sempre (ADR-104). Se outra pessoa estava editando a nota, ela vê o aviso de conflito e decide. A que não puder ser gravada aparece em um aviso com "Atualizar links".
 - **Quando não troca:** título novo vazio, com colchetes ou igual ao de uma nota mais antiga, porque o link abriria outra nota. A tela avisa, e o título antigo continua valendo até a nota ser fechada.
 - **Limites:** só a tela de Notas faz a troca. Recarregar a página com o cursor ainda no título, já salvo sozinho, perde a troca.
+- **Publicação:** só o site.
+
+## ADR-174 — Preferência por enviar fica guardada no aparelho
+
+- **Causa (LIFE-89):** ao abrir, a versão da conta substituía a do aparelho. Quem recarregava antes de a gravação chegar, ou mudava algo sem rede, perdia a mudança.
+- **Só os campos mudados:** cada mudança entra em `lifeos.preferences.pendente.v1`, com o identificador da conta, e sai quando a conta confirma a última gravação. Ao abrir, o que restou vai por cima do que veio da conta e é enviado.
+- **Outro aparelho continua vencendo** quando não há nada por enviar. Com algo por enviar, só aqueles campos prevalecem.
+- **Limites:** sair da conta apaga o que não foi enviado, para a próxima conta não herdar nada.
 - **Publicação:** só o site.

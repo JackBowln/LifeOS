@@ -108,6 +108,32 @@ test('organiza só com o teclado: Cancelar volta, Concluído salva na conta', as
   await expect(cartao(page, 'hoje')).not.toHaveClass(/col-span-2/)
 })
 
+test('mudança que não chegou à conta continua depois de recarregar, e então é enviada (LIFE-89)', async ({
+  page,
+}) => {
+  await expect(cartao(page, 'preferencias')).toBeVisible()
+  await page.route('**/Write/channel**', (route) => route.abort())
+  await organizarHoje(page, () => botao(page, 'Esconder Preferências ativas').click())
+  await expect(cartao(page, 'preferencias')).toHaveCount(0)
+  const pendente = () =>
+    page.evaluate(() => localStorage.getItem('lifeos.preferences.pendente.v1') !== null)
+  expect(await pendente()).toBe(true)
+
+  // Recarrega com o envio ainda bloqueado: a conta continua com a versão antiga.
+  await page.reload()
+  await page.unroute('**/Write/channel**')
+  await expect(cartao(page, 'hoje')).toBeVisible()
+  // Espera a conta responder e receber a mudança: só então não há mais nada a enviar.
+  await expect.poll(pendente, { timeout: 15_000 }).toBe(false)
+  await expect(cartao(page, 'preferencias')).toHaveCount(0)
+
+  // Agora vem da conta, sem nada guardado neste aparelho.
+  await page.evaluate(() => localStorage.removeItem('lifeos.preferences.v1'))
+  await page.reload()
+  await expect(cartao(page, 'hoje')).toBeVisible()
+  await expect(cartao(page, 'preferencias')).toHaveCount(0)
+})
+
 test('adicionar cartões lista só os escondidos; sem nenhum cartão, explica', async ({ page }) => {
   await editar(page).click()
   await botao(page, 'Adicionar cartões').click()
