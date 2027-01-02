@@ -954,7 +954,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **E-mail:** função `sendCasaMenu`, com o Resend e o segredo `RESEND_API_KEY`. Vai só para membros do espaço com e-mail confirmado, um e-mail por pessoa, com o texto montado no servidor. A Casa 6 usava uma lista livre de endereços; aqui, como o cadastro é aberto, ela permitiria usar o remetente para spam.
 - **Repetição e limite:** `casaMenuSends` guarda cada envio, sem endereços, e só o servidor escreve. O mesmo pedido não envia duas vezes. São até cinco envios por espaço em 24 horas.
 - **Remetente:** sem `MAIL_FROM`, usa o endereço de teste do Resend, que só entrega ao dono da conta. Para os outros membros, é preciso verificar um domínio no Resend e definir `MAIL_FROM` em `functions/.env.<projeto>` (fora do Git).
-- **Fora deste corte:** importar o texto do e-mail da rotina semanal (LIFE-82), pessoas sem conta no LifeOS (LIFE-83) e baixa do estoque pelo cardápio (LIFE-84).
+- **Fora deste corte:** importar o texto do e-mail da rotina semanal (feito depois, na LIFE-82), pessoas sem conta no LifeOS (LIFE-83) e baixa do estoque pelo cardápio (LIFE-84).
 - **Publicação:** regras, funções e depois o site. Sem as regras, a aba avisa que o cardápio não está disponível.
 
 ## ADR-102 — Casa: acordos

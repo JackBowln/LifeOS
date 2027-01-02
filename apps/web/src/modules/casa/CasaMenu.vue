@@ -13,6 +13,7 @@ import {
   weekLabel,
   type MenuItem,
 } from '@/core/casa/casa.menu'
+import { parseMenuText } from '@/core/casa/casa.menu-text'
 import { addDaysTo, todayIn } from '@/core/work/work.logic'
 import { useConfirmStore } from '@/core/ui/confirm.store'
 import { formatDateTime } from '@/shared/lib/format'
@@ -50,28 +51,76 @@ function load(): void {
 // Mudança feita em outro aparelho entra sozinha, menos por cima do que está sendo digitado.
 watch(saved, () => !dirty.value && load(), { immediate: true })
 
-async function openWeek(target: string): Promise<void> {
-  if (target === week.value) return
-  if (
-    dirty.value &&
-    !(await confirm.ask({
+async function mayDiscard(): Promise<boolean> {
+  return (
+    !dirty.value ||
+    (await confirm.ask({
       title: 'Descartar as alterações do cardápio?',
       text: `O que você mudou em ${weekLabel(week.value)} não foi salvo e será perdido.`,
       action: 'Descartar alterações',
       destructive: true,
     }))
   )
-    return
+}
+
+function showWeek(target: string): void {
   week.value = target
   message.value = ''
   problem.value = ''
+  pasteMessage.value = ''
   review.value = null
   load()
+}
+
+async function openWeek(target: string): Promise<void> {
+  if (target === week.value || !(await mayDiscard())) return
+  showWeek(target)
+  await nextTick(() => document.getElementById('casa-cardapio-semana')?.focus())
+}
+
+// ---------- Texto do e-mail: só preenche o formulário; quem grava é o "Salvar cardápio" ----------
+
+const pasteBox = ref<HTMLDetailsElement | null>(null)
+const pasted = ref('')
+const pasteMessage = ref('')
+const pasteProblem = ref('')
+
+async function readPasted(): Promise<void> {
+  const text = parseMenuText(pasted.value, todayIn(props.timeZone))
+  const found = text.days.filter((day) => day).length
+  pasteProblem.value = ''
+  if (!found)
+    pasteProblem.value =
+      'Nenhum dia da semana foi reconhecido. Cada dia precisa do nome e do prato, como "Segunda-feira: Sopa".'
+  else if (text.ingredients.length > 4000 || text.prep.length > 2000)
+    pasteProblem.value = 'A lista de compras ou as preparações são longas demais para um cardápio.'
+  if (pasteProblem.value || !(await mayDiscard())) return
+  showWeek(text.week ?? week.value)
+  const replaces = saved.value !== null && !isEmptyMenu(saved.value)
+  // O que o texto não traz continua como estava.
+  text.days.forEach((day, index) => day && (form.days[index] = day))
+  form.ingredients = text.ingredients || form.ingredients
+  form.prep = text.prep || form.prep
+  const count = (value: string, one: string, many: string) => {
+    const lines = value.split('\n').filter(Boolean).length
+    return `${lines} ${lines === 1 ? one : many}`
+  }
+  pasteMessage.value = [
+    `Encontrado no texto: ${found} ${found === 1 ? 'prato' : 'pratos'}, ${count(text.ingredients, 'ingrediente', 'ingredientes')} e ${count(text.prep, 'preparação', 'preparações')}.`,
+    text.week ? '' : 'O texto não diz a semana: confira se é a que está aberta.',
+    replaces ? 'Esta semana já tem um cardápio, que muda se você salvar.' : '',
+    'Nada foi salvo ainda.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  pasted.value = ''
+  if (pasteBox.value) pasteBox.value.open = false
   await nextTick(() => document.getElementById('casa-cardapio-semana')?.focus())
 }
 
 function discard(): void {
   problem.value = ''
+  pasteMessage.value = ''
   load()
 }
 
@@ -96,6 +145,7 @@ async function save(): Promise<void> {
     base.value = await casa.saveMenu(base.value, week.value, trimmed, props.uid)
     Object.assign(form, menuFields(base.value))
     review.value = null
+    pasteMessage.value = ''
     message.value = 'Cardápio salvo.'
   } catch {
     problem.value = 'Não foi possível salvar o cardápio. Confira sua conexão e tente de novo.'
@@ -245,6 +295,34 @@ const dishCount = (menu: CasaMenu): string => {
           </Button>
         </div>
       </div>
+
+      <details v-if="canEdit" ref="pasteBox" class="text-sm">
+        <summary class="cursor-pointer py-2">Preencher com o texto do e-mail</summary>
+        <form class="space-y-3 pt-1" @submit.prevent="readPasted">
+          <div class="space-y-1">
+            <label for="casa-cardapio-texto" class="text-sm font-medium">Texto do e-mail</label>
+            <textarea
+              id="casa-cardapio-texto"
+              v-model="pasted"
+              aria-describedby="casa-cardapio-texto-dica"
+              :class="areaClass"
+              rows="8"
+              maxlength="20000"
+            />
+            <p id="casa-cardapio-texto-dica" class="text-xs text-muted-foreground">
+              Cole o e-mail inteiro. Os pratos, os ingredientes e as preparações vão para os campos
+              abaixo, para você conferir antes de salvar.
+            </p>
+          </div>
+          <p v-if="pasteProblem" role="alert" class="text-sm text-destructive">
+            {{ pasteProblem }}
+          </p>
+          <Button type="submit" variant="outline" :disabled="busy || !pasted.trim()">
+            Preencher o cardápio
+          </Button>
+        </form>
+      </details>
+      <p v-if="pasteMessage" role="status" class="text-sm">{{ pasteMessage }}</p>
 
       <form v-if="canEdit" class="space-y-4" @submit.prevent="save">
         <fieldset :disabled="busy" class="space-y-4">

@@ -620,6 +620,68 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     expect(pedidos).toBe(1)
   })
 
+  test('cardápio: preencher com o texto do e-mail, sem salvar sozinho (LIFE-82)', async ({
+    page,
+  }, info) => {
+    await abrirAbaDaCasa(page, 'Cardápio')
+    const semana = page.getByRole('region', { name: /^Semana de/ })
+    const colar = async (texto: string) => {
+      await semana.getByText('Preencher com o texto do e-mail').click()
+      await semana.getByLabel('Texto do e-mail').fill(texto)
+      await acionarBotao(semana.getByRole('button', { name: 'Preencher o cardápio' }))
+    }
+    await colar('Oi, tudo bem?')
+    await expect(semana.getByRole('alert')).toContainText('Nenhum dia da semana foi reconhecido')
+    await semana.getByText('Preencher com o texto do e-mail').click()
+    await colar(
+      `Cardápio de 04 a 08 de janeiro de 2027
+
+Segunda-feira
+Jantar: Frango com batata
+
+Terça-feira
+Jantar: Massa
+
+LISTA DE COMPRAS
+Carnes e proteínas
+- Frango: 1,3 kg
+Legumes e verduras
+- Batata: 2 kg
+
+VERIFICAR SE JÁ TEMOS EM CASA
+- Azeite
+
+PREPARAÇÕES QUE PODEM SER ADIANTADAS
+- Temperar o frango`,
+    )
+    await expect(semana).toHaveAccessibleName(/04\/01 a 10/)
+    await expect(semana.getByRole('status')).toContainText(
+      '2 pratos, 2 ingredientes e 1 preparação. Nada foi salvo ainda.',
+    )
+    await expect(page.getByLabel('Prato de Segunda-feira')).toHaveValue('Frango com batata')
+    await expect(page.getByLabel('Ingredientes')).toHaveValue('Frango: 1,3 kg\nBatata: 2 kg')
+    const { violations } = await new AxeBuilder({ page }).analyze()
+    expect(violations).toEqual([])
+    if (process.env.CAPTURA)
+      await semana.screenshot({ path: `${process.env.CAPTURA}/l82-${info.project.name}.png` })
+
+    // Recarregar sem salvar não deixa nada gravado.
+    await page.reload()
+    await abrirAbaDaCasa(page, 'Cardápio')
+    await expect(page.getByText('Nenhum cardápio salvo ainda.')).toBeVisible()
+    await colar('04/01 a 08/01\nSegunda: Sopa')
+    await acionarBotao(page.getByRole('button', { name: 'Salvar cardápio' }))
+    await expect(page.getByText('Cardápio salvo.')).toBeVisible()
+
+    // Outro texto para a mesma semana avisa que substitui e mantém o que não traz.
+    await colar('04/01 a 08/01\nTerça: Ovos')
+    await expect(semana.getByRole('status')).toContainText('muda se você salvar')
+    await expect(page.getByLabel('Prato de Segunda-feira')).toHaveValue('Sopa')
+    await expect(page.getByLabel('Prato de Terça-feira')).toHaveValue('Ovos')
+    await acionarBotao(page.getByRole('button', { name: 'Descartar alterações' }))
+    await expect(page.getByLabel('Prato de Terça-feira')).toHaveValue('')
+  })
+
   test('estoque: cadastro, mínimo e ditado com revisão (LIFE-14)', async ({ page }) => {
     // Ditado simulado: o navegador de teste não tem serviço de voz.
     await page.addInitScript(() => {
