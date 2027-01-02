@@ -161,6 +161,7 @@ Sem Firebase configurado (`VITE_USE_FIREBASE_EMULATORS=false` e sem `VITE_FIREBA
 
 ## Casa — o que existe agora
 
+- **Ensaio da migração da Casa 6 (LIFE-64, ADR-164):** `tools/migrar-casa.mjs` importa o backup no emulador, compara totais e saldos, repete sem duplicar e desfaz. Ensaiado com exemplos e com o backup real. A migração de produção não foi feita. Passos e reversão em [CASA_PARIDADE.md](CASA_PARIDADE.md).
 - **Guia de publicação (LIFE-57):** [DEPLOY.md](DEPLOY.md) cobre publicação, reversão, custos e limitações. A reversão foi ensaiada até a compilação, sem publicar.
 - **Duas abas no Firefox (LIFE-56, ADR-163):** o teste de conflito em Notas não é mais pulado, e o Firefox dos testes abre no macOS. Falta o CI confirmar.
 - **Abertura com sinal ruim (LIFE-125, ADR-162):** com a cópia no aparelho ligada, o app mostra os dados guardados mesmo quando o servidor não responde, e confirma a conta em segundo plano. E2E em desktop e celular. **Publicado em 2027-01-01**, na versão `1515e56`, antes do CI (125 arquivos iguais aos do build). A volta da rede sem o aviso do navegador foi publicada no mesmo dia, na versão `b4d49b5`, também antes do CI.

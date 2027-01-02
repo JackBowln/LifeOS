@@ -2,7 +2,7 @@
 
 Escrito para: quem vai implementar o módulo Casa e validar a migração.
 
-Status: **rascunho, com inventário real**. As linhas foram montadas a partir do código e das regras do projeto de origem (`house-management-app`, lidos sem alteração). O backup de 2026-12-22 foi lido (seção 0). A paridade ainda não foi testada: a simulação da seção 4 é o próximo passo.
+Status: **ensaiada no emulador em 2027-01-02** (LIFE-64, ADR-164), com exemplos e com o backup real de 2026-12-22. As linhas foram montadas a partir do código e das regras do projeto de origem (`house-management-app`, lidos sem alteração). A migração de produção não foi feita nem autorizada.
 
 Projeto de origem: `house-management-app-bbb50`. A origem é somente leitura para este trabalho: nenhuma escrita, nenhuma exclusão e nenhuma sincronização bidirecional (spec §5).
 
@@ -90,6 +90,42 @@ Sem escrita na origem. Passos:
 6. Repetir a importação e confirmar que nada duplica (idempotência).
 7. Ensaiar a restauração: apagar o espaço de teste e importar de novo.
 8. Só então, com autorização explícita, planejar a migração real. A decisão de hoje não autoriza a migração de produção nem a exclusão da origem.
+
+### Como rodar o ensaio
+
+Com os emuladores ligados (`pnpm emulators`):
+
+```bash
+node tools/migrar-casa.mjs importar ~/Documents/lifeos-migracao/house-backup.json --relatorio ~/Documents/lifeos-migracao/relatorio.json
+```
+
+- A ferramenta **só escreve no emulador**: não existe opção de projeto real.
+- O terminal mostra contagens. Nomes e valores ficam no relatório, que é recusado dentro do repositório.
+- O relatório compara contagens, gasto por pessoa e mês, e saldo por pessoa. Qualquer diferença ou registro que não converte deixa a migração **bloqueada**.
+- Repetir não duplica. O que alguém mudou no destino depois da importação não é sobrescrito.
+- `desfazer`, no lugar de `importar`, apaga só o que veio da importação e continua igual.
+- Para ver no app, importe num espaço de uma conta criada no emulador: `--espaco ID --conta UID`.
+
+### O que muda na conversão
+
+- **Arredondamento:** as duas contas dão o centavo que sobra a pessoas diferentes em algumas divisões por peso. Nesses casos, a compra entra com os valores exatos da origem.
+- **Andar e casa inteira:** viram a lista de pessoas que a origem considera hoje. O andar não vira grupo.
+- **Estados da lista:** Comprado fica comprado; Cancelado e Indisponível saem da lista; os demais ficam a comprar.
+- **Estoque:** "2 kg" vira quantidade e unidade. Texto livre entra como 0, com aviso.
+- **Acordos:** só quem importa consegue ler, até incluir os participantes com conta.
+- **Não entram:** categoria, preço e validade de produtos (LIFE-80), preços acompanhados, e-mails do cardápio, convites, observação e forma de pagamento dos acertos.
+
+### Plano de reversão
+
+Vale para a migração real, quando for autorizada.
+
+1. **Antes:** backup do LifeOS ([BACKUP.md](BACKUP.md)) e novo backup da Casa 6, com a casa avisada para não usar os dois ao mesmo tempo. O ensaio é repetido com esse backup novo.
+2. **A origem continua intacta.** Nada é apagado nem escrito nela. Enquanto ela existir, voltar é reabrir o app antigo.
+3. **Voltar logo depois:** `desfazer` apaga o que foi importado. O que já mudou no LifeOS fica, e é listado para decidir caso a caso.
+4. **Voltar depois de dias de uso:** registros novos do LifeOS não voltam para a Casa 6. Eles teriam de ser lançados lá à mão. Por isso, o prazo combinado para desistir deve ser curto.
+5. **Se o banco ficar inconsistente:** restaurar o backup do passo 1 num projeto novo.
+
+A ferramenta atual recusa o projeto real de propósito. Liberar isso é outra tarefa, com autorização do dono.
 
 ## 5. Serviços e custos
 

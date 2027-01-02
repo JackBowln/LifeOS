@@ -1,0 +1,172 @@
+{
+  "exportedAt": "2026-12-20T10:00:00.000Z",
+  "household": {
+    "name": "Casa de exemplo",
+    "currency": "EUR",
+    "people": [
+      { "id": "ana", "name": "Ana", "floor": 1, "active": true },
+      { "id": "bruno", "name": "Bruno", "floor": 1, "active": true },
+      { "id": "caio", "name": "Caio", "floor": 2, "active": true },
+      { "id": "dora", "name": "Dora", "floor": 2, "active": false }
+    ],
+    "couples": [{ "id": "casal1", "name": "Ana e Bruno", "members": ["ana", "bruno"] }],
+    "customGroups": [{ "id": "g1", "name": "Carona", "members": ["bruno", "caio"] }]
+  },
+  "products": [
+    { "id": "p1", "name": "Arroz", "unit": "kg", "category": "mercearia" },
+    { "id": "p2", "name": "Detergente", "unit": "", "category": "limpeza" }
+  ],
+  "inventory": [
+    {
+      "id": "inv1",
+      "name": "arroz",
+      "qtyText": "2,5 kg",
+      "minStock": "1 kg",
+      "location": "despensa"
+    },
+    { "id": "inv2", "name": "Ervas", "qtyText": "um punhado", "location": "frigorifico" }
+  ],
+  "shoppingList": [
+    {
+      "id": "s1",
+      "name": "Batata",
+      "qtyText": "4 kg",
+      "state": "Sugerido",
+      "menuWeek": "2026-12-14",
+      "createdAt": "2026-12-13"
+    },
+    { "id": "s2", "name": "Sal", "state": "Comprado", "createdAt": "2026-12-13" },
+    { "id": "s3", "name": "Gelo", "state": "Cancelado", "createdAt": "2026-12-13" }
+  ],
+  "purchases": [
+    {
+      "id": "c1",
+      "date": "2026-11-10",
+      "market": "Mercado",
+      "createdAt": 1794300000000,
+      "paidBy": [{ "personId": "ana", "amountCents": 1000 }],
+      "items": [
+        {
+          "name": "Limpeza",
+          "unitPriceCents": 500,
+          "qty": 2,
+          "group": { "type": "house" },
+          "method": "equal"
+        }
+      ]
+    },
+    {
+      "id": "c2",
+      "date": "2026-11-12",
+      "market": "Talho",
+      "createdAt": 1794480000000,
+      "paidBy": [{ "personId": "ana", "amountCents": 100 }],
+      "items": [
+        {
+          "name": "Queijo",
+          "unitPriceCents": 100,
+          "qty": 1,
+          "group": { "type": "floor", "ref": 1 },
+          "method": "weight",
+          "details": { "ana": 5, "bruno": 1 }
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "date": "2026-11-15",
+      "market": "",
+      "createdAt": 1794740000000,
+      "paidBy": [{ "personId": "caio", "amountCents": -400 }],
+      "items": [
+        {
+          "name": "Garrafas devolvidas",
+          "unitPriceCents": -400,
+          "qty": 1,
+          "group": { "type": "couple", "ref": "casal1" },
+          "method": "equal"
+        }
+      ]
+    },
+    {
+      "id": "c4",
+      "date": "2026-12-02",
+      "market": "Feira",
+      "createdAt": 1796200000000,
+      "deliveryFeeCents": 90,
+      "generalDiscountCents": 30,
+      "paidBy": [
+        { "personId": "ana", "amountCents": 500 },
+        { "personId": "caio", "amountCents": 460 }
+      ],
+      "items": [
+        {
+          "name": "Peixe",
+          "unitPriceCents": 600,
+          "qty": 1,
+          "group": { "type": "person", "ref": "caio" },
+          "method": "equal"
+        },
+        {
+          "name": "Fruta",
+          "unitPriceCents": 300,
+          "qty": 1,
+          "group": { "type": "couple", "ref": "casal1" },
+          "method": "percentage",
+          "details": { "ana": 75, "bruno": 25 }
+        }
+      ]
+    },
+    {
+      "id": "c5",
+      "date": "2026-12-05",
+      "market": "Farmácia",
+      "createdAt": 1796500000000,
+      "paidBy": [{ "personId": "bruno", "amountCents": 2000 }],
+      "items": [
+        {
+          "name": "Remédios",
+          "unitPriceCents": 2000,
+          "qty": 1,
+          "group": { "type": "custom", "ref": "g1" },
+          "method": "combo",
+          "details": { "fixed": { "bruno": 500 }, "proportional": { "bruno": 1, "caio": 2 } }
+        }
+      ]
+    }
+  ],
+  "settlements": [
+    {
+      "id": "a1",
+      "fromPersonId": "bruno",
+      "toPersonId": "ana",
+      "amountCents": 300,
+      "date": "2026-12-06",
+      "createdAt": 1796600000000
+    }
+  ],
+  "menus": [
+    {
+      "id": "2026-12-14",
+      "weekStart": "2026-12-14",
+      "importedAt": 1797000000000,
+      "prepTasks": ["Lavar a salada"],
+      "days": [
+        { "label": "Segunda-feira", "dish": "Sopa", "note": "" },
+        { "label": "Quarta-feira", "dish": "Peixe assado" }
+      ]
+    }
+  ],
+  "menuHistory": [{ "weekStart": "2026-12-07", "dishes": ["Massa", "Arroz de forno"] }],
+  "agreements": [
+    {
+      "id": "acordo_1",
+      "text": "Silêncio depois das 22h.",
+      "validFrom": "2026-10-01",
+      "active": true,
+      "history": [
+        { "text": "Silêncio depois das 23h.", "validFrom": "2026-09-01", "validTo": "2026-10-01" }
+      ]
+    }
+  ]
+}

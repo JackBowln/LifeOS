@@ -1667,3 +1667,12 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Firefox local (LIFE-56, corrige o ADR-082):** no macOS 27, o Firefox do Playwright falha com "Could not find profile folder" porque não acha a pasta pessoal. Com `CFFIXED_USER_HOME` apontando para uma pasta temporária, ele abre. A configuração dos testes faz isso só no macOS, com `E2E_TODOS_NAVEGADORES=1`.
 - **Duas abas:** o teste de conflito em Notas deixa de ser pulado no Firefox, e o de edição de compra na Casa volta a usar duas abas da mesma sessão. No Mac, os dois passam em repetições seguidas, com o build e com o servidor de desenvolvimento, e também com a cópia no aparelho ligada.
 - **Causa da falha antiga:** não identificada. Ela só apareceu no CI, e aqui não se repete. Se voltar lá, o relatório do CI diz se é do app.
+
+## ADR-164 — Ensaio da migração da Casa 6 só no emulador
+
+- **Conversão testada, gravação separada (LIFE-64):** `functions/src/domain/casa-migration.ts` transforma o backup em registros da Casa e compara os dois lados. `tools/migrar-casa.mjs` lê o arquivo e grava. A conversão não entra nas funções publicadas.
+- **A conta antiga foi copiada, não reaproveitada:** o relatório precisa de uma segunda conta independente. Se as duas usassem a mesma divisão, um erro passaria nos dois lados.
+- **Nenhum centavo muda:** quando o arredondamento difere, a compra é gravada com os valores exatos da origem. O preço é perder o nome do método original naquela compra.
+- **Compra que não fecha bloqueia:** a origem aceita pagamento diferente do total e ignora compras que não sabe dividir. O LifeOS não aceita, e inventar a correção mudaria saldos.
+- **Ids da origem mantidos:** por isso repetir não duplica, e desfazer encontra só o que foi importado.
+- **Emulador por construção:** não há opção de projeto real, e um endereço de fora do computador é recusado.

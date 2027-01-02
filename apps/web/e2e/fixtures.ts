@@ -63,7 +63,7 @@ export const EMULATOR_ADMIN = { authorization: 'Bearer owner' }
 const AUTH_ADMIN =
   'http://localhost:9099/identitytoolkit.googleapis.com/v1/projects/demo-lifeos/accounts'
 
-async function uidOf(page: Page, email: string): Promise<string> {
+export async function uidOf(page: Page, email: string): Promise<string> {
   const response = await page.request.post(`${AUTH_ADMIN}:lookup`, {
     headers: EMULATOR_ADMIN,
     data: { email: [email] },
