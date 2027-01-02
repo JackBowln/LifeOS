@@ -120,7 +120,7 @@ export function completionRate(
 }
 
 /** A mesma taxa em um intervalo qualquer, com as duas pontas incluídas. */
-function rateBetween(
+export function rateBetween(
   habit: Pick<Habit, 'weekdays' | 'target'>,
   checkins: CheckinsByDate,
   period: { today: string; startDate: string; from: string; to: string },

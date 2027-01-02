@@ -219,7 +219,9 @@ for (const tamanho of [CELULAR, COMPUTADOR])
     await page.locator('#casa-nova-pessoa').fill('Ana')
     await page.getByRole('button', { name: 'Adicionar pessoa' }).click()
     await expect(
-      page.getByRole('button', { name: 'Editar Ana' }).or(page.getByText('Ana').first()),
+      page
+        .getByRole('button', { name: 'Editar Ana' })
+        .or(page.getByText('Ana', { exact: true }).first()),
     ).toBeVisible()
     await criar('Compra')
     await expect(page.locator('#casa-compra-descricao')).toBeFocused()

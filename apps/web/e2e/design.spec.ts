@@ -194,6 +194,7 @@ test.describe('Design comum a todos os módulos (LIFE-23)', () => {
       '/caixa-de-entrada',
       '/projetos',
       '/calendario',
+      '/revisao',
       '/colecoes',
       '/carreira',
       '/habitos',

@@ -1676,3 +1676,12 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Compra que não fecha bloqueia:** a origem aceita pagamento diferente do total e ignora compras que não sabe dividir. O LifeOS não aceita, e inventar a correção mudaria saldos.
 - **Ids da origem mantidos:** por isso repetir não duplica, e desfazer encontra só o que foi importado.
 - **Emulador por construção:** não há opção de projeto real, e um endereço de fora do computador é recusado.
+
+## ADR-165 — Revisão semanal calculada na hora
+
+- **Nada é gravado (LIFE-68):** a tela `/revisao` soma o que os módulos já guardam. Um resumo salvo ficaria errado quando um registro antigo mudasse, e criaria outra cópia de dados privados.
+- **Privacidade pelas regras atuais:** hábitos, foco e finanças ficam em `users/{uid}`, que só a própria pessoa lê. As tarefas são do espaço ativo, que os membros já veem, e a tela diz isso.
+- **As contas são as dos módulos:** dia cumprido, tempo de foco e saldo usam as mesmas funções das telas de origem, com um intervalo de datas.
+- **Vazio é diferente de zero:** seção sem registro mostra texto, nunca "0".
+- **Tarefa repetida não entra nas concluídas:** ao ser concluída, ela volta para A fazer e não guarda a data. Contar exigiria gravar um histórico novo.
+- **Só hábitos ativos:** o arquivamento não guarda data, e contar um arquivado mostraria falhas que não existiram.

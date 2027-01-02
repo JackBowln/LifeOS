@@ -62,9 +62,23 @@ export interface MonthSummary {
 
 /** Receitas, despesas e saldo de um mês. Lixeira e outros meses não entram. */
 export function summaryOf(transactions: readonly Transaction[], month: string): MonthSummary {
+  return totalsOf(activeIn(transactions, month))
+}
+
+/** O mesmo resumo entre duas datas civis, com as duas pontas: uma semana pode cruzar dois meses. */
+export function summaryBetween(
+  transactions: readonly Transaction[],
+  from: string,
+  to: string,
+): MonthSummary {
+  return totalsOf(
+    transactions.filter(({ state, date }) => state === 'active' && date >= from && date <= to),
+  )
+}
+
+function totalsOf(list: readonly Transaction[]): MonthSummary {
   let incomeCents = 0
   let expenseCents = 0
-  const list = activeIn(transactions, month)
   for (const transaction of list) {
     if (transaction.kind === 'receita') incomeCents += transaction.amountCents
     else expenseCents += transaction.amountCents

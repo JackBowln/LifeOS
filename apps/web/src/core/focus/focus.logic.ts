@@ -121,6 +121,25 @@ export function focusSummary(
   }
 }
 
+/** Foco registrado entre duas datas civis, com as duas pontas. Conta no mesmo dia que o resumo. */
+export function focusBetween(
+  sessions: FocusSession[],
+  now: Date,
+  timeZone: string,
+  from: string,
+  to: string,
+): { seconds: number; sessions: number } {
+  const inRange = sessions.filter((session) => {
+    if (!countsInSummary(session)) return false
+    const day = todayIn(timeZone, new Date(session.endedAt ?? session.startedAt))
+    return day >= from && day <= to
+  })
+  return {
+    seconds: inRange.reduce((total, session) => total + actualSeconds(session, now), 0),
+    sessions: inRange.length,
+  }
+}
+
 export interface FocusTotal {
   id: string
   title: string
