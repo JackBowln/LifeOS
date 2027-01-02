@@ -149,6 +149,7 @@ async function remove(): Promise<void> {
               :title="song.title"
               :artist="song.artist"
               :lyrics-id="song.lyricsId"
+              :track-id="song.spotifyTrackId"
               :busy="store.isBusy"
               @choose="store.update(song, { lyricsId: $event })"
             />

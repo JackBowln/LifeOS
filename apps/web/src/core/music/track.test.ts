@@ -29,6 +29,7 @@ const lyrics = (id: number, extra: Partial<Lyrics> = {}): Lyrics => ({
   album: null,
   duration: 200,
   text: 'Verso inventado',
+  lines: [],
   ...extra,
 })
 
@@ -66,6 +67,8 @@ describe('página de tocar uma faixa (LIFE-94)', () => {
     ]
     expect(exactLyrics(others, wanted)).toBeNull()
     expect(exactLyrics([...others, lyrics(5, { duration: 202 })], wanted)?.id).toBe(5)
+    const timed = lyrics(6, { lines: [{ atMs: 0, text: 'Um' }] })
+    expect(exactLyrics([lyrics(5), timed], wanted)?.id).toBe(6)
   })
 
   it('mostra as partes da base, com número só quando se repetem', () => {

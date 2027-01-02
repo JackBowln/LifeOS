@@ -50,20 +50,22 @@ export function searchTerms(track: SpotifyTrack): { title: string; artist: strin
 /** Diferença de duração aceita, em segundos, como faz a própria LRCLIB. */
 const DURATION_TOLERANCE = 2
 
-/** Registro com o mesmo título, artista e duração. Nulo na dúvida: a pessoa escolhe. */
+/**
+ * Registro com o mesmo título, artista e duração, de preferência com os tempos dos versos. Nulo na
+ * dúvida: a pessoa escolhe.
+ */
 export function exactLyrics(
   options: readonly Lyrics[],
   wanted: { title: string; artist: string; durationMs: number },
 ): Lyrics | null {
-  return (
-    options.find(
-      (option) =>
-        searchKeyOf(option.title) === searchKeyOf(wanted.title) &&
-        searchKeyOf(option.artist) === searchKeyOf(wanted.artist) &&
-        option.duration !== null &&
-        Math.abs(option.duration - wanted.durationMs / 1000) <= DURATION_TOLERANCE,
-    ) ?? null
+  const same = options.filter(
+    (option) =>
+      searchKeyOf(option.title) === searchKeyOf(wanted.title) &&
+      searchKeyOf(option.artist) === searchKeyOf(wanted.artist) &&
+      option.duration !== null &&
+      Math.abs(option.duration - wanted.durationMs / 1000) <= DURATION_TOLERANCE,
   )
+  return same.find((option) => option.lines.length > 0) ?? same[0] ?? null
 }
 
 const PART_LABEL: Record<NonNullable<SongPart['kind']>, string> = {

@@ -755,6 +755,145 @@ test.describe('Fase 5: música pelo ListenBrainz', () => {
     })
   })
 
+  test('a letra acompanha a faixa do Spotify, com ajuste e rolagem à mão (LIFE-95)', async ({
+    page,
+  }, info) => {
+    test.setTimeout(90_000)
+    const ID = '4uLU6hMCjMI75M1A2tKUQC'
+    const inicio = new Date('2027-01-02T10:00:00.000Z')
+    const estado = { id: ID, state: 'playing', progressMs: 10_000, comTempos: true }
+    // Versos inventados, um a cada 5 segundos.
+    const versos = Array.from({ length: 40 }, (_, n) => `Verso inventado ${n + 1}`)
+    const tempo = (n: number) =>
+      `[${String(Math.floor((n * 5) / 60)).padStart(2, '0')}:${String((n * 5) % 60).padStart(2, '0')}.00]`
+    await page.route('https://lrclib.net/**', (route) =>
+      route.fulfill({
+        headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+        json: [
+          {
+            id: 42,
+            trackName: 'Barco de papel',
+            artistName: 'Banda Teste',
+            duration: 200,
+            instrumental: false,
+            plainLyrics: versos.join('\n'),
+            syncedLyrics: estado.comTempos
+              ? versos.map((verso, n) => `${tempo(n)} ${verso}`).join('\n')
+              : null,
+          },
+        ],
+      }),
+    )
+    const faixa = (id: string, progressMs: number | null) => ({
+      name: 'Barco de papel',
+      artist: 'Banda Teste',
+      album: null,
+      imageUrl: null,
+      mainArtist: null,
+      url: `https://open.spotify.com/track/${id}`,
+      durationMs: 200_000,
+      progressMs,
+    })
+    await mockFunction(page, 'spotifyPlayback', async () => ({
+      connected: true,
+      state: estado.state,
+      track: faixa(estado.id, estado.progressMs),
+      playedAt: null,
+      fetchedAt: new Date(await page.evaluate(() => Date.now())).toISOString(),
+      canControl: false,
+      issue: null,
+    }))
+    await mockFunction(page, 'spotifyRecent', async () => ({
+      connected: true,
+      issue: null,
+      items: [{ playedAt: '2027-01-02T09:00:00.000Z', track: faixa(ID, null) }],
+    }))
+    await mockFunction(page, 'songChords', async () => ({ status: 'not_found' }))
+
+    await page.clock.install({ time: inicio })
+    await page.goto(`/musica/faixa/${ID}`)
+    const regiao = page.getByRole('region', { name: 'Letra', exact: true })
+    const letra = page.getByTestId('letra')
+    const atual = letra.locator('[aria-current]')
+    const acompanhar = regiao.getByRole('button', { name: 'Acompanhar a música' })
+    await expect(letra).toContainText('Verso inventado 1')
+    await expect(atual).toHaveCount(0)
+    await page.clock.pauseAt(new Date(inicio.getTime() + 60_000))
+    await page.clock.runFor(30_000)
+    await expect(acompanhar).toBeVisible()
+    // A leitura diz 10 segundos de faixa; o relógio do teste leva o resto.
+    await acionarBotao(acompanhar)
+    await expect(atual).toHaveCount(1)
+    const numero = async () => Number((await atual.textContent())!.match(/\d+/)![0])
+    const partida = await numero()
+    await page.clock.runFor(15_000)
+    await expect.poll(numero).toBe(partida + 3)
+    await expect(atual).toBeInViewport()
+
+    // Rolar com a mão segura a letra; um toque volta ao verso atual.
+    await letra.focus()
+    await page.keyboard.press('End')
+    await expect(letra.getByText('Verso inventado 40')).toBeInViewport()
+    await page.clock.runFor(5_000)
+    await expect(letra.getByText('Verso inventado 40')).toBeInViewport()
+    await acionarBotao(regiao.getByRole('button', { name: 'Voltar ao verso atual' }))
+    await expect(atual).toBeInViewport()
+    await expect(letra).toBeFocused()
+    await letra.hover()
+    await page.mouse.wheel(0, 2000)
+    await acionarBotao(regiao.getByRole('button', { name: 'Voltar ao verso atual' }))
+    await expect(atual).toBeInViewport()
+
+    // O axe usa temporizadores e não termina com o relógio parado.
+    await page.clock.resume()
+    for (const tema of ['light', 'dark'] as const) {
+      await usarTema(page, tema)
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+        .analyze()
+      expect(violations, `violações no tema ${tema}`).toEqual([])
+      if (process.env['CAPTURA'])
+        await page.screenshot({
+          path: `${process.env['CAPTURA']}/l95-${tema}-${info.project.name}.png`,
+        })
+    }
+
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2000)
+
+    // Dez passos de meio segundo valem um verso.
+    const antes = await numero()
+    for (let n = 0; n < 10; n += 1)
+      await acionarBotao(regiao.getByRole('button', { name: 'Adiantar a letra meio segundo' }))
+    await expect(regiao.getByText('Ajuste: +5,0 s')).toBeVisible()
+    await expect.poll(numero).toBe(antes + 1)
+    for (let n = 0; n < 10; n += 1)
+      await acionarBotao(regiao.getByRole('button', { name: 'Atrasar a letra meio segundo' }))
+    await expect.poll(numero).toBe(antes)
+
+    // Pausa feita no celular: para na consulta seguinte, no ponto informado.
+    Object.assign(estado, { state: 'paused', progressMs: 51_000 })
+    await page.clock.runFor(30_000)
+    await expect(regiao.getByText('Em pausa no Spotify.')).toBeVisible()
+    await expect(atual).toHaveText('Verso inventado 11')
+    await page.clock.runFor(12_000)
+    await expect(atual).toHaveText('Verso inventado 11')
+
+    // Outra faixa: explica e deixa a letra parada.
+    Object.assign(estado, { state: 'playing', id: '1111111111111111111111' })
+    await page.clock.runFor(30_000)
+    await expect(regiao.getByText(/toque esta faixa no Spotify/)).toBeVisible()
+    await expect(atual).toHaveCount(0)
+    await expect(acompanhar).toHaveCount(0)
+    await expect(letra).toContainText('Verso inventado 40')
+
+    Object.assign(estado, { id: ID, comTempos: false })
+    await page.clock.resume()
+    await page.reload()
+    await expect(regiao.getByText(/não tem o tempo dos versos/)).toBeVisible()
+    await expect(letra).toContainText('Verso inventado 40')
+    await expect(acompanhar).toHaveCount(0)
+  })
+
   test('favoritos e listas sem conta de música conectada (LIFE-36)', async ({ page }) => {
     await page.goto('/musica')
     // Nenhum serviço conectado: tudo abaixo funciona só com o que a pessoa escreve.

@@ -133,6 +133,7 @@ watch(
           <SongLyrics
             v-bind="terms"
             :lyrics-id="lyricsId"
+            :track-id="trackId"
             :auto-duration-ms="track.durationMs"
             @choose="lyricsId = $event"
           />

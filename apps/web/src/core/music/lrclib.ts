@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { timedLines, type LyricLine } from './lyrics-sync'
 
 /**
  * Letras pela LRCLIB (ADR-092), sem chave. Só título e artista saem do app, e só quando a pessoa
@@ -17,6 +18,8 @@ export interface Lyrics {
   duration: number | null
   /** Vazio em faixa instrumental. */
   text: string
+  /** Versos com o tempo de cada um; vazio quando a LRCLIB não os tem. */
+  lines: LyricLine[]
 }
 
 export type LyricsFailure = 'not-found' | 'busy' | 'network'
@@ -51,6 +54,7 @@ function toLyrics(value: unknown): Lyrics | null {
     album: record.albumName || null,
     duration: record.duration ?? null,
     text,
+    lines: timedLines(record.syncedLyrics ?? ''),
   }
 }
 

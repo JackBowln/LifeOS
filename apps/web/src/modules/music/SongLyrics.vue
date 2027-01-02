@@ -12,6 +12,7 @@ import { exactLyrics } from '@/core/music/track'
 import Button from '@/shared/ui/Button.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
 import { emptyClass, ruledListClass } from '@/shared/ui/section.variants'
+import FollowLyrics from './FollowLyrics.vue'
 
 /** Letra da LRCLIB (ADR-092): buscada na hora, com a origem ao lado. O texto não é guardado. */
 const props = defineProps<{
@@ -19,6 +20,8 @@ const props = defineProps<{
   artist: string
   /** Registro escolhido. Quem usa o componente decide se grava ou só guarda na tela. */
   lyricsId: number | null
+  /** Faixa do Spotify que a letra pode acompanhar. */
+  trackId: string | null
   busy?: boolean
   /** Com a duração da faixa, busca ao abrir e usa a versão exata, se houver (ADR-155). */
   autoDurationMs?: number
@@ -83,6 +86,7 @@ function detail(option: Lyrics): string {
     option.album,
     option.duration ? durationText(option.duration) : null,
     option.text ? null : 'instrumental',
+    option.lines.length ? 'com tempos' : null,
   ]
     .filter(Boolean)
     .join(', ')
@@ -102,9 +106,7 @@ if (props.autoDurationMs !== undefined && props.lyricsId === null) void search(p
     <p v-if="failure" role="alert" class="text-sm text-destructive">{{ failure }}</p>
 
     <template v-if="lyrics && options.length === 0">
-      <p v-if="lyrics.text" class="text-base leading-7 whitespace-pre-line" data-testid="letra">
-        {{ lyrics.text }}
-      </p>
+      <FollowLyrics v-if="lyrics.text" :key="lyrics.id" :lyrics="lyrics" :track-id="trackId" />
       <p v-else class="text-sm">Faixa instrumental, sem letra.</p>
       <p class="text-xs text-muted-foreground">
         Origem:

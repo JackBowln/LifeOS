@@ -1776,3 +1776,12 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Sem volta:** quem é convidado de novo começa sem folgas.
 - **Limites:** períodos de quem já saiu antes desta versão continuam gravados. Limpá-los mexe em dados de produção e depende de autorização.
 - **Publicação:** funções `leaveSpace`, `removeMember` e `deleteMyAccount`, e depois o site, porque o texto do aviso só vale com elas.
+
+## ADR-176 — Letra que acompanha a faixa do Spotify
+
+- **Posição estimada (LIFE-95):** última posição informada mais o tempo desde `fetchedAt`, só com a faixa tocando. O servidor guarda cada leitura por 15 segundos, então contar da chegada da resposta atrasaria a letra. A consulta continua a cada 30 segundos.
+- **Rolagem em uma área própria**, e não na página: a cifra fica no lugar, e os controles, à vista. A pessoa liga o acompanhamento. Roda, toque, barra de rolagem ou tecla seguram a letra até "Voltar ao verso atual".
+- **Os tempos vêm da LRCLIB**, que já os enviava. Entre registros iguais, a busca automática prefere o que os tem. Nada é gravado, nem o ajuste de meio segundo.
+- **Acessibilidade:** sem animação com movimento reduzido, e sem anúncio a cada verso. O verso atual leva `aria-current`.
+- **Limites:** pausa ou troca feita fora do LifeOS leva até 30 segundos para aparecer, ou 45 se a leitura estiver guardada. O relógio do aparelho precisa estar certo; a diferença constante sai no ajuste. A cifra colada não rola, e a tela do celular pode apagar sozinha.
+- **Publicação:** só o site.
