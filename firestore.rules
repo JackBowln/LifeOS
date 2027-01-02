@@ -682,6 +682,23 @@ service cloud.firestore {
         && d.limitCents is int && d.limitCents >= 1 && d.limitCents <= 100000000000;
     }
 
+    // Despesa recorrente (ADR-167). Encerrar é um estado dela: não há lixeira.
+    function validRecurringExpense(uid, expenseId) {
+      let d = request.resource.data;
+      let fields = ['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'description', 'category', 'amountCents', 'everyMonths', 'nextDue', 'dueDay', 'reminderDays', 'status', 'searchKey', 'deletedAt'];
+      return personalOk(uid, expenseId)
+        && d.keys().hasOnly(fields) && d.keys().hasAll(fields)
+        && d.state == 'active'
+        && d.description is string && d.description.size() >= 1 && d.description.size() <= 200
+        && d.category is string && d.category.size() >= 1 && d.category.size() <= 40
+        && d.amountCents is int && d.amountCents >= 1 && d.amountCents <= 100000000000
+        && d.everyMonths in [1, 2, 3, 6, 12]
+        && d.nextDue is string && d.nextDue.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.dueDay is int && d.dueDay >= 1 && d.dueDay <= 31
+        && d.reminderDays is int && d.reminderDays >= 0 && d.reminderDays <= 30
+        && d.status in ['active', 'paused', 'ended'];
+    }
+
     // E-mails que a pessoa aceitou receber (ADR-145). Fora de users/{uid} para o servidor achar
     // quem ligou o resumo sem ler todas as contas.
     match /emailPreferences/{uid} {
@@ -981,6 +998,23 @@ service cloud.firestore {
         allow update: if signedIn() && request.auth.uid == uid && validFinanceBudget(uid, budgetId)
           && resource.data.ownerId == uid
           && request.resource.data.searchKey == resource.data.searchKey
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == resource.data.version + 1;
+        allow delete: if false;
+      }
+
+      // Despesas recorrentes (ADR-167): privadas. Só avisam; o lançamento vai para transactions.
+      match /recurringExpenses/{expenseId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validRecurringExpense(uid, expenseId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.status == 'active';
+        allow update: if signedIn() && request.auth.uid == uid && validRecurringExpense(uid, expenseId)
+          && resource.data.ownerId == uid
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.updatedBy == uid

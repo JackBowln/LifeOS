@@ -32,6 +32,7 @@ import {
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
 import FinanceBudgets from './FinanceBudgets.vue'
+import RecurringExpenses from './RecurringExpenses.vue'
 import TransactionSheet from './TransactionSheet.vue'
 
 /**
@@ -82,6 +83,7 @@ const knownCategories = computed(() =>
   [
     ...new Set([
       ...store.transactions.filter((item) => item.state === 'active').map((item) => item.category),
+      ...(store.recurring ?? []).map((item) => item.category),
       ...(store.budgets ?? [])
         .filter((item) => item.state === 'active')
         .map((item) => item.category),
@@ -263,6 +265,8 @@ async function toggle(transaction: Transaction): Promise<void> {
         }}
       </p>
     </section>
+
+    <RecurringExpenses :category-list-id="CATEGORY_LIST_ID" @saved="onSaved" />
 
     <FinanceBudgets :month="month" :category-list-id="CATEGORY_LIST_ID" />
 

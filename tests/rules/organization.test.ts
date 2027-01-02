@@ -1432,6 +1432,50 @@ describe('finanças privadas (ADR-054)', () => {
     )
     await assertFails(deleteDoc(doc(alice, path)))
   })
+
+  it('despesa recorrente: só da própria pessoa, com campos válidos e versão seguida (LIFE-70)', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    const path = 'users/alice/recurringExpenses/r1'
+    const expense = (overrides: Record<string, unknown> = {}) => ({
+      ...personalControl('alice', 'r1'),
+      description: 'Internet',
+      category: 'Casa',
+      amountCents: 9990,
+      everyMonths: 1,
+      nextDue: '2027-01-31',
+      dueDay: 31,
+      reminderDays: 3,
+      status: 'active',
+      ...overrides,
+    })
+    for (const invalid of [
+      { amountCents: 0 },
+      { amountCents: 10.5 },
+      { description: '' },
+      { category: 'x'.repeat(41) },
+      { everyMonths: 4 },
+      { nextDue: '2027-13-01' },
+      { dueDay: 32 },
+      { reminderDays: 31 },
+      { status: 'paused' },
+      { state: 'deleted', deletedAt: NOW },
+      { ownerId: 'bob' },
+      { extra: true },
+    ])
+      await assertFails(setDoc(doc(alice, path), expense(invalid)))
+    await assertFails(setDoc(doc(bob, path), expense()))
+    await assertSucceeds(setDoc(doc(alice, path), expense()))
+    await assertFails(getDoc(doc(bob, path)))
+    await assertSucceeds(getDoc(doc(alice, path)))
+
+    await assertFails(setDoc(doc(alice, path), expense({ status: 'paused' })))
+    await assertFails(setDoc(doc(alice, path), expense({ version: 1, status: 'outro' })))
+    await assertFails(setDoc(doc(alice, path), expense({ version: 1, createdBy: 'bob' })))
+    await assertSucceeds(setDoc(doc(alice, path), expense({ version: 1, status: 'paused' })))
+    await assertSucceeds(setDoc(doc(alice, path), expense({ version: 2, status: 'ended' })))
+    await assertFails(deleteDoc(doc(alice, path)))
+  })
 })
 
 describe('folgas e dias de trabalho do espaço (LIFE-90)', () => {

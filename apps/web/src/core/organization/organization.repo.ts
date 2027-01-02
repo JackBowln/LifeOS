@@ -48,6 +48,7 @@ export type OrgName =
   | 'studyEntries'
   | 'transactions'
   | 'financeBudgets'
+  | 'recurringExpenses'
   | 'songs'
   | 'pdfAnnotations'
   | 'scheduleEntries'
@@ -199,6 +200,37 @@ export async function createOrgIfAbsent(
     assertOnline()
     await direct()
   }
+}
+
+/**
+ * Cria um registro e atualiza outro, juntos ou nenhum. Id já usado ou versão trocada vira conflito:
+ * dois aparelhos que confirmam a mesma coisa gravam uma vez só.
+ */
+export async function createOrgAndUpdate(
+  owner: Owner,
+  create: { name: OrgName; id: string; data: Record<string, unknown> },
+  update: { name: OrgName; id: string; version: number; changes: Record<string, unknown> },
+  uid: string,
+  now: string,
+): Promise<void> {
+  assertOnline()
+  const { db } = getFirebase()
+  const created = doc(db, pathOf(owner, create.name), create.id)
+  const updated = doc(db, pathOf(owner, update.name), update.id)
+  await runTransaction(db, async (transaction) => {
+    const existing = await transaction.get(created)
+    const current = await transaction.get(updated)
+    // Resposta perdida: a transação se repete e encontra o que ela mesma gravou.
+    if (existing.exists() && existing.get('createdAt') === now) return
+    if (existing.exists() || current.get('version') !== update.version) throw new ConflictError()
+    transaction.set(created, create.data)
+    transaction.update(updated, {
+      ...update.changes,
+      version: update.version + 1,
+      updatedBy: uid,
+      updatedAt: now,
+    })
+  })
 }
 
 /**

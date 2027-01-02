@@ -70,3 +70,38 @@ export const FinanceBudgetSchema = PersonalRecordBaseSchema.extend({
   deletedAt: UtcInstantSchema.nullable(),
 })
 export type FinanceBudget = z.infer<typeof FinanceBudgetSchema>
+
+/** Meses entre dois vencimentos: mensal, bimestral, trimestral, semestral e anual. */
+export const RECURRING_MONTHS = [1, 2, 3, 6, 12] as const
+export const RECURRING_STATUSES = ['active', 'paused', 'ended'] as const
+export type RecurringStatus = (typeof RECURRING_STATUSES)[number]
+export const RECURRING_REMINDER_MAX_DAYS = 30
+
+/**
+ * Despesa recorrente ou assinatura (ADR-167), em users/{uid}/recurringExpenses. Só avisa: o lançamento
+ * depende de confirmação e nenhum pagamento é feito.
+ */
+export const RecurringExpenseDraftSchema = TransactionDraftSchema.pick({
+  amountCents: true,
+  category: true,
+  description: true,
+}).extend({
+  everyMonths: z.union(RECURRING_MONTHS.map((months) => z.literal(months))),
+  nextDue: CivilDateSchema,
+  reminderDays: z
+    .number('Informe de quantos dias antes quer ser avisado')
+    .int('Use dias inteiros')
+    .min(0, 'Use 0 dias ou mais')
+    .max(RECURRING_REMINDER_MAX_DAYS, `Use até ${RECURRING_REMINDER_MAX_DAYS} dias`),
+})
+export type RecurringExpenseDraft = z.output<typeof RecurringExpenseDraftSchema>
+
+export const RecurringExpenseSchema = PersonalRecordBaseSchema.extend({
+  ...RecurringExpenseDraftSchema.shape,
+  /** Dia escolhido: o vencimento do dia 31 cai no fim de fevereiro e volta ao 31 em março. */
+  dueDay: z.number().int().min(1).max(31),
+  status: z.enum(RECURRING_STATUSES),
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type RecurringExpense = z.infer<typeof RecurringExpenseSchema>

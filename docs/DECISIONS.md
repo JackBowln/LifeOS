@@ -1697,3 +1697,14 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **A conta de acesso sai por último:** se algo falhar no meio, a pessoa ainda entra e repete.
 - **O que fica:** registros criados no espaço de outra pessoa, com o código da conta como autor; a auditoria, sem nome nem e-mail; e os backups feitos antes.
 - **Limites:** cada parte precisa caber em 32 MB de resposta, sem contar os anexos. A revogação no Google e no GitHub é pedida pelo navegador antes; se falhar, o token é apagado aqui, mas a autorização continua na conta do serviço. Outro aparelho já aberto mantém o token por até 1 hora: não acha mais os dados, mas as regras ainda o deixariam gravar em `users/{uid}`.
+
+## ADR-167 — Despesas recorrentes que avisam e esperam confirmação
+
+- **Coleção própria e privada (LIFE-70):** `users/{uid}/recurringExpenses` guarda valor, intervalo em meses, próximo vencimento, dia escolhido e prazo de aviso. O lançamento continua em `transactions`, sem campo novo.
+- **Nada é lançado sozinho:** a pessoa confirma valor e data. O app não faz pagamentos, e a tela diz isso.
+- **Nunca duplica:** o id do lançamento junta a despesa e o mês do vencimento, e é gravado na mesma transação que avança a data. Dois aparelhos confirmando juntos gravam uma vez, e um lançamento na lixeira também conta.
+- **O dia 31 é guardado à parte:** em fevereiro o vencimento cai no último dia e, em março, volta ao 31.
+- **Retomar não cobra a pausa:** vale o primeiro vencimento de hoje em diante.
+- **Aviso sem valor:** a central pode estar aberta num espaço compartilhado, como nos orçamentos (ADR-126).
+- **Sem exclusão:** encerrar tira os avisos e mantém o registro. O menor intervalo é um mês.
+- **Publicação:** as regras do Firestore vão antes do site. Sem elas, só a seção de recorrentes mostra erro.

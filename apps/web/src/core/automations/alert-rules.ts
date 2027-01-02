@@ -5,6 +5,7 @@ import {
   type Habit,
   type InboxItem,
   type Project,
+  type RecurringExpense,
   type Task,
 } from '@lifeos/contracts'
 import type { FinanceBudgetUsage } from '@/core/finance/finance.logic'
@@ -34,6 +35,8 @@ export interface AlertContext {
   habitReminders?: Habit[]
   /** Uso dos orçamentos pessoais no mês atual. Ausente = nada para avisar. */
   budgets?: FinanceBudgetUsage[]
+  /** Despesas recorrentes da conta. Ausente = sem dados para avaliar. */
+  recurring?: RecurringExpense[]
 }
 
 export interface AlertItem {
@@ -69,6 +72,18 @@ export function daysSince(iso: string, now: Date): number {
 
 function openTasks(tasks: Task[]): Task[] {
   return tasks.filter((task) => task.state === 'active' && !isTaskDone(task))
+}
+
+/** Texto do vencimento quando já passou ou está dentro do prazo de aviso; nulo fora disso. */
+function dueDetail(
+  record: Pick<Document, 'expiryDate' | 'reminderDays'>,
+  today: string,
+): string | null {
+  const status = documentStatus(record, today)
+  if (status.kind !== 'vencido' && status.kind !== 'vence-em-breve') return null
+  if (status.days === 0) return 'Vence hoje'
+  const days = `${status.days} ${status.days === 1 ? 'dia' : 'dias'}`
+  return status.kind === 'vencido' ? `Venceu há ${days}` : `Vence em ${days}`
 }
 
 export const ALERT_RULES: readonly AlertRuleDefinition[] = [
@@ -173,29 +188,27 @@ export const ALERT_RULES: readonly AlertRuleDefinition[] = [
       documents
         .filter((document) => document.state === 'active')
         .flatMap((document) => {
-          const status = documentStatus(document, today)
-          if (status.kind === 'vencido')
-            return [
-              {
-                key: `documento-vencendo:${document.id}`,
-                title: document.title,
-                detail: `Venceu há ${status.days} ${status.days === 1 ? 'dia' : 'dias'}`,
-                href: '/documentos',
-              },
-            ]
-          if (status.kind === 'vence-em-breve')
-            return [
-              {
-                key: `documento-vencendo:${document.id}`,
-                title: document.title,
-                detail:
-                  status.days === 0
-                    ? 'Vence hoje'
-                    : `Vence em ${status.days} ${status.days === 1 ? 'dia' : 'dias'}`,
-                href: '/documentos',
-              },
-            ]
-          return []
+          const detail = dueDetail(document, today)
+          if (!detail) return []
+          const key = `documento-vencendo:${document.id}`
+          return [{ key, title: document.title, detail, href: '/documentos' }]
+        }),
+  },
+  {
+    id: 'despesa-recorrente',
+    title: 'Despesas recorrentes perto do vencimento',
+    description:
+      'Contas e assinaturas vencidas ou dentro do prazo de aviso escolhido. O app não paga nada.',
+    href: '/financas',
+    // Sem valores, como nos orçamentos.
+    evaluate: ({ recurring = [], today }) =>
+      recurring
+        .filter(({ status }) => status === 'active')
+        .flatMap(({ id, description, nextDue, reminderDays }) => {
+          const detail = dueDetail({ expiryDate: nextDue, reminderDays }, today)
+          if (!detail) return []
+          const key = `despesa-recorrente:${id}`
+          return [{ key, title: description, detail, href: '/financas' }]
         }),
   },
   {

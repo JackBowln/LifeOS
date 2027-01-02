@@ -1,6 +1,7 @@
 import {
   searchKeyOf,
   type FinanceBudget,
+  type RecurringExpense,
   type Transaction,
   type TransactionKind,
 } from '@lifeos/contracts'
@@ -206,4 +207,47 @@ export async function financeBudgetId(category: string): Promise<string> {
   const bytes = new TextEncoder().encode(searchKeyOf(category))
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+// ---------- Despesas recorrentes (ADR-167) ----------
+
+export const RECURRING_LABEL: Record<RecurringExpense['everyMonths'], string> = {
+  1: 'Mensal',
+  2: 'A cada 2 meses',
+  3: 'Trimestral',
+  6: 'Semestral',
+  12: 'Anual',
+}
+
+type Schedule = Pick<RecurringExpense, 'nextDue' | 'dueDay' | 'everyMonths'>
+
+/** Vencimento seguinte, no dia escolhido ou no último dia de um mês mais curto. */
+export function followingDue({ nextDue, dueDay, everyMonths }: Schedule): string {
+  const { year, month } = shiftMonth(monthRefOf(nextDue), everyMonths)
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  return civilDate(year, month, Math.min(dueDay, lastDay))
+}
+
+/** Ao retomar, os meses da pausa não são cobrados: vale o primeiro vencimento de hoje em diante. */
+export function dueFrom(expense: Schedule, today: string): string {
+  let nextDue = expense.nextDue
+  while (nextDue < today) nextDue = followingDue({ ...expense, nextDue })
+  return nextDue
+}
+
+/** Um lançamento por despesa e mês de vencimento: o mesmo id em qualquer aparelho. */
+export function recurringTransactionId(expense: Pick<RecurringExpense, 'id' | 'nextDue'>): string {
+  return `recorrente-${expense.id}-${monthOf(expense.nextDue)}`
+}
+
+const STATUS_ORDER = { active: 0, paused: 1, ended: 2 }
+
+/** Ativas pelo vencimento mais próximo; depois as pausadas e as encerradas. */
+export function sortRecurring(expenses: readonly RecurringExpense[]): RecurringExpense[] {
+  return [...expenses].sort(
+    (a, b) =>
+      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+      a.nextDue.localeCompare(b.nextDue) ||
+      a.description.localeCompare(b.description, 'pt-BR'),
+  )
 }

@@ -309,3 +309,36 @@ describe('orçamento no limite (LIFE-38)', () => {
     ])
   })
 })
+
+describe('despesas recorrentes (LIFE-70)', () => {
+  it('avisa só as ativas, vencidas ou dentro do prazo, sem valores', () => {
+    const today = '2027-01-10'
+    const expense = (description: string, nextDue: string, status = 'active') =>
+      ({
+        id: description,
+        description,
+        nextDue,
+        status,
+        reminderDays: 3,
+        amountCents: 98765,
+      }) as never
+    const items = rule('despesa-recorrente').evaluate(
+      context({
+        today,
+        recurring: [
+          expense('Luz', '2027-01-09'),
+          expense('Água', '2027-01-10'),
+          expense('Net', '2027-01-13'),
+          expense('Gás', '2027-01-14'),
+          expense('Revista', '2027-01-09', 'paused'),
+          expense('Curso', '2027-01-09', 'ended'),
+        ],
+      }),
+    )
+    expect(items.map(({ title, detail }) => `${title}: ${detail}`)).toEqual([
+      'Luz: Venceu há 1 dia',
+      'Água: Vence hoje',
+      'Net: Vence em 3 dias',
+    ])
+  })
+})

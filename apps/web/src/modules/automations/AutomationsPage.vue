@@ -47,6 +47,7 @@ const reports = computed(() => {
     documents: organization.documents,
     applications: applications.applications,
     habitReminders: habitReminders.value,
+    recurring: finance.recurring ?? [],
     budgets: financeBudgetUsage(finance.transactions, finance.budgets ?? [], monthOf(today())),
   }
   return evaluateRules(context, preferences.prefs.disabledAlertRules)
@@ -66,7 +67,7 @@ function setEnabled(ruleId: string, enabled: boolean): void {
   <div class="space-y-6">
     <PageHeader
       title="Automações e avisos"
-      description="Avisos calculados a partir dos seus registros, como tarefas, projetos e orçamentos."
+      description="Avisos calculados a partir dos seus registros, como tarefas, projetos e finanças."
     />
 
     <p v-if="work.error" role="alert" class="text-sm text-destructive">{{ work.error }}</p>

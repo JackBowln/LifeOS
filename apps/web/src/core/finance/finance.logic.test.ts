@@ -9,6 +9,9 @@ import {
   monthList,
   parseAmountToCents,
   summaryOf,
+  dueFrom,
+  followingDue,
+  recurringTransactionId,
 } from './finance.logic'
 
 function tx(
@@ -172,5 +175,37 @@ describe('monthList', () => {
     ]
     expect(monthList(list, '2026-12', 'active').map((t) => t.id)).toEqual(['novo', 'antigo'])
     expect(monthList(list, '2026-12', 'deleted').map((t) => t.id)).toEqual(['apagado'])
+  })
+})
+
+describe('despesas recorrentes (LIFE-70)', () => {
+  const schedule = (nextDue: string, everyMonths: 1 | 2 | 3 | 6 | 12 = 1, dueDay = 31) => ({
+    nextDue,
+    everyMonths,
+    dueDay,
+  })
+
+  it('o dia 31 cai no fim do mês curto e volta ao 31', () => {
+    expect(followingDue(schedule('2027-01-31'))).toBe('2027-02-28')
+    expect(followingDue(schedule('2027-02-28'))).toBe('2027-03-31')
+    expect(followingDue(schedule('2028-01-31'))).toBe('2028-02-29')
+  })
+
+  it('vira o ano e respeita o intervalo', () => {
+    expect(followingDue(schedule('2026-12-05', 1, 5))).toBe('2027-01-05')
+    expect(followingDue(schedule('2026-11-05', 3, 5))).toBe('2027-02-05')
+    expect(followingDue(schedule('2028-02-29', 12, 29))).toBe('2029-02-28')
+  })
+
+  it('ao retomar, pula o que passou e mantém o que vence hoje', () => {
+    expect(dueFrom(schedule('2026-10-10', 1, 10), '2027-01-02')).toBe('2027-01-10')
+    expect(dueFrom(schedule('2026-10-10', 1, 10), '2027-01-10')).toBe('2027-01-10')
+    expect(dueFrom(schedule('2027-03-10', 1, 10), '2027-01-02')).toBe('2027-03-10')
+  })
+
+  it('mudar o dia dentro do mês não cria outro lançamento', () => {
+    expect(recurringTransactionId({ id: 'a', nextDue: '2027-01-05' })).toBe(
+      recurringTransactionId({ id: 'a', nextDue: '2027-01-20' }),
+    )
   })
 })
