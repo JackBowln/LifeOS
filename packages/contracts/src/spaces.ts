@@ -122,6 +122,18 @@ export const DeleteSpaceInputSchema = z.object({
 })
 export type DeleteSpaceInput = z.infer<typeof DeleteSpaceInputSchema>
 
+/** Sem `workspaceId`, a parte pessoal da conta. Com ele, um espaço de que a pessoa é membro. */
+export const ExportMyDataInputSchema = z.object({ workspaceId: WorkspaceIdSchema.optional() })
+
+/** Uma parte da exportação. Anexos vão só pelo caminho: o navegador baixa cada um. */
+export interface ExportedPart {
+  documents: { path: string; data: Record<string, unknown> }[]
+  files: string[]
+}
+
+/** `email`: o da conta, digitado por quem exclui. O servidor confere de novo. */
+export const DeleteMyAccountInputSchema = z.object({ email: z.string().trim().max(320) })
+
 export const ListSpaceInvitesInputSchema = z.object({ workspaceId: WorkspaceIdSchema })
 
 export interface PendingInvite {
@@ -215,5 +227,8 @@ export const SpaceErrorCodes = [
   'assistant.conversation_full',
   'assistant.conversation_missing',
   'assistant.capture_missing',
+  'account.owns_spaces',
+  'account.login_required',
+  'account.email_mismatch',
 ] as const
 export type SpaceErrorCode = (typeof SpaceErrorCodes)[number]

@@ -7,6 +7,8 @@ import {
   linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
@@ -236,6 +238,22 @@ export const useAuthStore = defineStore('auth', () => {
     }, 'Não foi possível entrar com Google agora.')
   }
 
+  /** Entra de novo na mesma conta, antes de uma ação sem volta. Sem senha, pela janela do Google. */
+  function reauthenticate(password?: string) {
+    return run(async () => {
+      const current = getFirebase().auth.currentUser
+      if (!current?.email) throw new Error('no-user')
+      if (password === undefined) await reauthenticateWithPopup(current, new GoogleAuthProvider())
+      else
+        await reauthenticateWithCredential(
+          current,
+          EmailAuthProvider.credential(current.email, password),
+        )
+      // O servidor lê a hora do login no token.
+      await current.getIdToken(true)
+    }, 'Não foi possível confirmar que é você agora.')
+  }
+
   /**
    * Envia o link de redefinição. A resposta é sempre neutra, para não revelar
    * se existe conta com aquele e-mail.
@@ -305,6 +323,7 @@ export const useAuthStore = defineStore('auth', () => {
     signInWithGoogle,
     linkGoogle,
     addPassword,
+    reauthenticate,
     requestPasswordReset,
     resendVerification,
     refreshVerification,

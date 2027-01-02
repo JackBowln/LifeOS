@@ -21,6 +21,7 @@ export {
   transferSpace,
   unlinkCasaPerson,
 } from './endpoints/callables'
+export { deleteMyAccount, exportMyData } from './endpoints/account'
 export { attachmentStorageUsage, cleanupOrphanAttachments } from './endpoints/attachments'
 export { readReceipt } from './endpoints/receipts'
 export {

@@ -477,7 +477,11 @@ export async function enviarConvite(
 }
 
 /** Convida `outra` para o espaço ativo de `page` e aceita o convite com uma conta nova. */
-export async function convidar(page: Page, outra: Page, papel: 'editor' | 'viewer'): Promise<void> {
+export async function convidar(
+  page: Page,
+  outra: Page,
+  papel: 'editor' | 'viewer',
+): Promise<string> {
   const email = uniqueEmail('convidado')
   await page.goto('/espacos')
   await acionarBotao(page.getByRole('button', { name: 'Convidar alguém' }))
@@ -487,4 +491,5 @@ export async function convidar(page: Page, outra: Page, papel: 'editor' | 'viewe
   await outra.goto(convite)
   await outra.getByRole('button', { name: 'Já confirmei o e-mail' }).click()
   await expect(outra.getByRole('status').first()).toBeVisible({ timeout: 15_000 })
+  return email
 }

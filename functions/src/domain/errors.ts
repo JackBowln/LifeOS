@@ -63,6 +63,10 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'assistant.conversation_full': 'Esta conversa chegou ao limite. Comece uma nova.',
   'assistant.conversation_missing': 'Esta conversa não existe mais.',
   'assistant.capture_missing': 'Esta proposta já foi resolvida.',
+  'account.owns_spaces':
+    'Você ainda é dono de um espaço compartilhado. Passe a propriedade ou exclua o espaço antes. Nada foi excluído.',
+  'account.login_required': 'Entre de novo para confirmar a exclusão. Nada foi excluído.',
+  'account.email_mismatch': 'O e-mail digitado não é o desta conta. Nada foi excluído.',
 }
 
 /** Erro de regra de negócio. O código é estável; a mensagem é segura para exibir. */

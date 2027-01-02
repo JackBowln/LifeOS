@@ -26,6 +26,7 @@ import PageHeader from '@/shared/ui/PageHeader.vue'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { ruledListClass, sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
+import AccountDataSection from './AccountDataSection.vue'
 import AccountSection from './AccountSection.vue'
 import EmailsSection from './EmailsSection.vue'
 import HolidaysSection from './HolidaysSection.vue'
@@ -190,7 +191,10 @@ watch(group, async (current, previous) => {
         <ArrowLeft class="size-4" aria-hidden="true" />Todas as configurações
       </RouterLink>
 
-      <AccountSection v-if="group === 'conta'" />
+      <template v-if="group === 'conta'">
+        <AccountSection />
+        <AccountDataSection v-if="auth.user" />
+      </template>
       <EmailsSection v-else-if="group === 'emails'" />
       <McpSection v-else-if="group === 'assistentes'" />
       <OfflineSection v-else-if="group === 'sem-conexao'" />

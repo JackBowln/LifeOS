@@ -92,12 +92,15 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'assistant.conversation_full': 'failed-precondition',
   'assistant.conversation_missing': 'not-found',
   'assistant.capture_missing': 'failed-precondition',
+  'account.owns_spaces': 'failed-precondition',
+  'account.login_required': 'failed-precondition',
+  'account.email_mismatch': 'invalid-argument',
 }
 
 let service: SpaceService | undefined
 
 /** Serviço criado sob demanda, para que importar o módulo não toque no banco. */
-function spaces(): SpaceService {
+export function spaces(): SpaceService {
   service ??= createSpaceService({
     store: createFirestoreStore(getFirestore(), () => getStorage().bucket()),
     now: () => new Date(),

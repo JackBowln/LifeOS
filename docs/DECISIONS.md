@@ -1685,3 +1685,15 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Vazio é diferente de zero:** seção sem registro mostra texto, nunca "0".
 - **Tarefa repetida não entra nas concluídas:** ao ser concluída, ela volta para A fazer e não guarda a data. Contar exigiria gravar um histórico novo.
 - **Só hábitos ativos:** o arquivamento não guarda data, e contar um arquivado mostraria falhas que não existiram.
+
+## ADR-166 — Baixar os dados e excluir a conta
+
+- **O servidor lê, o navegador monta o zip (LIFE-69):** `exportMyData` devolve uma parte por chamada, a da conta ou a de um espaço, e os anexos são baixados um a um com a sessão da pessoa. Nenhum arquivo com todos os dados fica guardado no servidor.
+- **As coleções são descobertas no banco:** um módulo novo entra na exportação e na exclusão sem lista para manter.
+- **A exportação repete a exceção das regras:** o servidor não passa por elas, então os acordos da Casa saem só para os participantes. Uma coleção nova com leitura mais restrita que a do espaço precisa entrar em `exportSpace`.
+- **Tokens nunca saem:** senhas, permissões das contas conectadas e tokens de assistentes ficam de fora, e `CONTEUDO.txt` diz isso.
+- **Dono de espaço compartilhado não exclui a conta:** os registros do espaço são de todos. Antes, a pessoa passa a propriedade ou exclui o espaço.
+- **Login há no máximo 10 minutos, conferido no servidor** pelo `auth_time` do token, além do e-mail digitado.
+- **A conta de acesso sai por último:** se algo falhar no meio, a pessoa ainda entra e repete.
+- **O que fica:** registros criados no espaço de outra pessoa, com o código da conta como autor; a auditoria, sem nome nem e-mail; e os backups feitos antes.
+- **Limites:** cada parte precisa caber em 32 MB de resposta, sem contar os anexos. A revogação no Google e no GitHub é pedida pelo navegador antes; se falhar, o token é apagado aqui, mas a autorização continua na conta do serviço. Outro aparelho já aberto mantém o token por até 1 hora: não acha mais os dados, mas as regras ainda o deixariam gravar em `users/{uid}`.

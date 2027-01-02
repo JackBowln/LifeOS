@@ -4,6 +4,7 @@ import type {
   CreatedMcpAccess,
   CreateMcpAccessInput,
   DeleteSpaceInput,
+  ExportedPart,
   InvitableRole,
   McpAccessSummary,
   SpaceAuditInput,
@@ -120,6 +121,12 @@ export const spacesApi = {
   listSpaceAudit: (input: SpaceAuditInput) => call<SpaceAuditPage>('listSpaceAudit', { ...input }),
 
   revokeMySessions: () => call<{ revoked: boolean }>('revokeMySessions', {}),
+
+  /** Sem espaço, a parte pessoal da conta. */
+  exportMyData: (workspaceId?: string) =>
+    call<ExportedPart>('exportMyData', workspaceId ? { workspaceId } : {}, 300_000),
+
+  deleteMyAccount: (email: string) => call<void>('deleteMyAccount', { email }, 300_000),
 
   listMcpAccess: () => call<McpAccessSummary[]>('listMcpAccess', {}),
 

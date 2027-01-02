@@ -21,6 +21,7 @@ export default defineConfig({
       'functions/src/infrastructure/integration-store.test.ts',
       'functions/src/infrastructure/email-store.test.ts',
       'functions/src/infrastructure/firestore-store.test.ts',
+      'functions/src/infrastructure/account-store.test.ts',
       'functions/src/endpoints/mcp-server.test.ts',
       'functions/src/infrastructure/assistant-store.test.ts',
     ],
