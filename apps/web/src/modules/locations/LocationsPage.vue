@@ -7,6 +7,7 @@ import { MODE_LABEL, routeText } from '@/core/maps/maps.logic'
 import RouteCredit from '@/core/maps/RouteCredit.vue'
 import { usePlacesStore } from '@/core/maps/places.store'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
+import TrashList from '@/core/ui/TrashList.vue'
 import { useToastStore } from '@/core/ui/toast.store'
 import Button from '@/shared/ui/Button.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -33,6 +34,7 @@ const places = computed(() =>
     .filter((place) => place.state === 'active')
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
 )
+const trashed = computed(() => store.places.filter((place) => place.state === 'deleted'))
 const mapOpen = ref(false)
 const points = computed(() =>
   places.value.map(({ id, name, lat, lng }) => ({ id, title: name, lat, lng })),
@@ -178,6 +180,15 @@ async function remove(place: Place): Promise<void> {
           </li>
         </ul>
       </template>
+      <TrashList
+        title="Lixeira de locais"
+        :items="trashed"
+        :label="(place) => place.name"
+        :store="store"
+        :restore="(place) => store.setState(place, 'active')"
+        :can-restore="canWrite"
+        :busy="store.isBusy"
+      />
     </section>
 
     <section

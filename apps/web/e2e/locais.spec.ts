@@ -4,6 +4,8 @@ import {
   abrirFormulario,
   acionarBotao,
   aviso,
+  convidar,
+  criarEspaco,
   enviarFolha,
   mockFunction,
   signUpAndEnter,
@@ -197,5 +199,32 @@ test.describe('Locais, mapas e deslocamento (LIFE-44)', () => {
     )
     await expect(tempos).toHaveCount(0)
     expect(buscas).toHaveLength(3)
+  })
+
+  test('local apagado volta da lixeira, e o leitor só vê (LIFE-126)', async ({ page, browser }) => {
+    test.slow()
+    await criarEspaco(page, 'Família')
+    await simularMapas(page)
+    await page.goto('/locais')
+    await criarLocal(page, 'Casa', 'casa')
+    await acionarBotao(page.getByRole('button', { name: 'Excluir local Casa' }))
+    await expect(aviso(page)).toContainText('Casa: excluído.')
+
+    const leitor = await (await browser.newContext()).newPage()
+    await convidar(page, leitor, 'viewer')
+    await leitor.goto('/locais')
+    await leitor.getByText('Lixeira de locais (1)').click()
+    await expect(leitor.getByRole('list', { name: 'Lixeira de locais' })).toHaveText('Casa')
+    await expect(leitor.getByRole('button', { name: /^Restaurar/ })).toHaveCount(0)
+
+    await page.goto('/locais')
+    await page.getByText('Lixeira de locais (1)').click()
+    await semViolacoes(page, 'lixeira de locais')
+    await acionarBotao(page.getByRole('button', { name: 'Restaurar Casa' }))
+    await expect(aviso(page)).toContainText('Restaurado: Casa')
+    await expect(page.getByRole('list', { name: 'Locais', exact: true })).toContainText(
+      ENDERECOS['casa']!.address,
+    )
+    await expect(page.getByText('Lixeira de locais (1)')).toHaveCount(0)
   })
 })

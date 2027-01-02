@@ -151,3 +151,51 @@ test('lixeira de etapas de curso (LIFE-106)', async ({ page }) => {
   await restaurar(page, 'Lixeira de etapas', 'Prova 1')
   await expect(page.getByRole('list', { name: 'Etapas de Estatística' })).toContainText('Prova 1')
 })
+
+test('lixeira de listas de compras: volta com os itens, e o leitor só vê (LIFE-126)', async ({
+  page,
+  browser,
+}) => {
+  test.slow()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await signUpAndEnter(page, uniqueEmail('listas'))
+  await criarEspaco(page, 'Família')
+  await page.goto('/casa')
+  const folha = await abrirFormulario(page, 'Nova lista')
+  await folha.getByLabel('Nome da lista').fill('Churrasco')
+  await enviarFolha(page, 'Criar lista')
+  const botao = page.getByRole('button', { name: 'Churrasco', exact: true })
+  await expect(botao).toHaveAttribute('aria-pressed', 'true')
+  for (const item of ['Carvão', 'Sal grosso']) {
+    await page.locator('#casa-item-nome').fill(item)
+    await page.locator('#casa-item-nome').press('Enter')
+  }
+  await page.getByRole('checkbox', { name: 'Carvão' }).check()
+  await acaoDe(page, 'Churrasco', 'Remover lista')
+  await expect(aviso(page)).toContainText('A lista Churrasco foi removida.')
+  await expect(botao).toHaveCount(0)
+
+  const leitor: Page = await (await browser.newContext()).newPage()
+  await convidar(page, leitor, 'viewer')
+  await leitor.goto('/casa')
+  await naLixeira(leitor, 'Listas removidas', /Churrasco \(2 itens\)/)
+  await expect(leitor.getByRole('button', { name: /^Restaurar/ })).toHaveCount(0)
+
+  await page.goto('/casa')
+  await naLixeira(page, 'Listas removidas', /Churrasco \(2 itens\)/)
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+    .analyze()
+  expect(violations).toEqual([])
+  if (process.env['CAPTURA'])
+    await page.screenshot({
+      path: `${process.env['CAPTURA']}/l126-${test.info().project.name}.png`,
+      fullPage: true,
+    })
+  await acionarBotao(page.getByRole('button', { name: 'Restaurar Churrasco (2 itens)' }))
+  await expect(aviso(page)).toContainText('Restaurado: Churrasco')
+  await expect(page.getByText('Listas removidas (1)')).toHaveCount(0)
+  await acionarBotao(botao)
+  await expect(page.getByRole('checkbox', { name: 'Carvão' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Sal grosso' })).not.toBeChecked()
+})

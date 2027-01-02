@@ -184,6 +184,23 @@ async function removeList(record: CasaShoppingList): Promise<void> {
   if (done) await openList(CASA_DEFAULT_LIST_ID)
 }
 
+const removedLists = computed(() =>
+  (casa.shoppingLists ?? []).filter(
+    ({ id, state }) => id !== CASA_DEFAULT_LIST_ID && state === 'removed',
+  ),
+)
+function removedLabel(record: CasaShoppingList): string {
+  const count = itemsOfList(casa.shopping, record.id).length
+  return `${record.name} (${count} ${count === 1 ? 'item' : 'itens'})`
+}
+async function bringListBack(record: CasaShoppingList): Promise<boolean> {
+  goneStore.actionError =
+    casa.lists.length >= CASA_MAX_LISTS
+      ? `Use até ${CASA_MAX_LISTS} listas. Remova uma para restaurar esta.`
+      : attempt(() => casa.setShoppingListState(record, 'active', props.uid))
+  return goneStore.actionError === null
+}
+
 const listActions = computed(() => {
   const record = casa.shoppingLists?.find(({ id }) => id === list.value.id)
   return [
@@ -368,6 +385,14 @@ const shareActions = computed(() => [
       :label="(item) => (item.qty ? `${item.name} (${item.qty})` : item.name)"
       :store="goneStore"
       :restore="bringBack"
+      :can-restore="canEdit"
+    />
+    <TrashList
+      title="Listas removidas"
+      :items="removedLists"
+      :label="removedLabel"
+      :store="goneStore"
+      :restore="bringListBack"
       :can-restore="canEdit"
     />
 
