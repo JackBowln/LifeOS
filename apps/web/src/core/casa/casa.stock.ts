@@ -6,6 +6,7 @@ import {
   type CasaPurchaseItem,
   type CasaUnit,
 } from '@lifeos/contracts'
+import { dueDetail } from '@/core/organization/organization.logic'
 
 export const UNIT_LABEL: Record<CasaUnit, string> = {
   un: 'un.',
@@ -24,11 +25,39 @@ export const LOCATION_LABEL: Record<CasaLocation, string> = {
 
 export type ProductFields = Pick<
   CasaProduct,
-  'name' | 'unit' | 'qty' | 'minQty' | 'location' | 'active'
+  | 'name'
+  | 'unit'
+  | 'qty'
+  | 'minQty'
+  | 'location'
+  | 'active'
+  | 'expiryDate'
+  | 'category'
+  | 'brand'
+  | 'personId'
 >
 export interface ProductChange {
   current: CasaProduct | null
   fields: ProductFields
+}
+
+/** Todos os campos da pessoa: toda mudança parte daqui, para não perder o que não está na tela. */
+export function fieldsOf(product: CasaProduct): ProductFields {
+  const { name, unit, qty, minQty, location, active } = product
+  const { expiryDate = null, category = null, brand = null, personId = null } = product
+  return { name, unit, qty, minQty, location, active, expiryDate, category, brand, personId }
+}
+
+/** Dias antes da validade em que o estoque avisa. */
+export const EXPIRY_WARNING_DAYS = 7
+
+/** "Vence em 3 dias", ou nulo. O que acabou não precisa ser usado logo. */
+export function expiryWarning(product: CasaProduct, today: string): string | null {
+  if (product.qty === 0) return null
+  return dueDetail(
+    { expiryDate: product.expiryDate ?? null, reminderDays: EXPIRY_WARNING_DAYS },
+    today,
+  )
 }
 
 /** Somar três vezes 0,1 tem que dar 0,3. */
@@ -226,14 +255,7 @@ export function stockChanges(
     changes.push({
       current,
       fields: current
-        ? {
-            name: current.name,
-            unit,
-            qty,
-            minQty: current.minQty,
-            location: current.location,
-            active: true,
-          }
+        ? { ...fieldsOf(current), qty, active: true }
         : { name, unit, qty, minQty: null, location: row.location, active: true },
     })
   }

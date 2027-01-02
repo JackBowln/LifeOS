@@ -11,7 +11,7 @@ import {
 } from '@lifeos/contracts'
 import type { FinanceBudgetUsage } from '@/core/finance/finance.logic'
 import { addDaysTo } from '@/core/work/work.logic'
-import { documentStatus, itemLink } from '@/core/organization/organization.logic'
+import { dueDetail, itemLink } from '@/core/organization/organization.logic'
 import { daysWithoutContact, isFollowUpDue } from '@/core/career/applications.logic'
 import { dateText } from '@/shared/lib/format'
 
@@ -76,18 +76,6 @@ export function daysSince(iso: string, now: Date): number {
 
 function openTasks(tasks: Task[]): Task[] {
   return tasks.filter((task) => task.state === 'active' && !isTaskDone(task))
-}
-
-/** Texto do vencimento quando já passou ou está dentro do prazo de aviso; nulo fora disso. */
-function dueDetail(
-  record: Pick<Document, 'expiryDate' | 'reminderDays'>,
-  today: string,
-): string | null {
-  const status = documentStatus(record, today)
-  if (status.kind !== 'vencido' && status.kind !== 'vence-em-breve') return null
-  if (status.days === 0) return 'Vence hoje'
-  const days = `${status.days} ${status.days === 1 ? 'dia' : 'dias'}`
-  return status.kind === 'vencido' ? `Venceu há ${days}` : `Vence em ${days}`
 }
 
 export const ALERT_RULES: readonly AlertRuleDefinition[] = [

@@ -260,6 +260,11 @@ describe('Casa — produtos e estoque (LIFE-14)', () => {
   it('editor cria e altera com versão +1; leitor só lê; não membro nem lê', async () => {
     const editor = env.authenticatedContext('bob').firestore()
     await assertSucceeds(setDoc(doc(editor, `${PRODUCTS}/a`), product('a', 'bob')))
+    const extras = { expiryDate: '2027-02-10', category: 'Grãos', brand: 'Boa', personId: 'ana' }
+    await assertSucceeds(setDoc(doc(editor, `${PRODUCTS}/b`), product('b', 'bob', extras)))
+    await assertSucceeds(
+      updateDoc(doc(editor, `${PRODUCTS}/b`), { expiryDate: null, personId: null, version: 1 }),
+    )
     await assertSucceeds(updateDoc(doc(editor, `${PRODUCTS}/a`), { qty: 3, version: 1 }))
     await assertFails(updateDoc(doc(editor, `${PRODUCTS}/a`), { qty: 9, version: 1 }))
     await assertFails(deleteDoc(doc(editor, `${PRODUCTS}/a`)))
@@ -281,6 +286,10 @@ describe('Casa — produtos e estoque (LIFE-14)', () => {
       { minQty: -1 },
       { unit: 'saco' },
       { location: 'quintal' },
+      { expiryDate: '10/02/2027' },
+      { category: '' },
+      { brand: 'a'.repeat(61) },
+      { personId: 1 },
       { extra: 1 },
     ]) {
       await assertFails(setDoc(doc(db, `${PRODUCTS}/a`), product('a', 'bob', over)))

@@ -29,6 +29,18 @@ export function documentStatus(
   return { kind: 'vigente', days }
 }
 
+/** Texto do vencimento quando já passou ou está dentro do prazo de aviso; nulo fora disso. */
+export function dueDetail(
+  record: Pick<Document, 'expiryDate' | 'reminderDays'>,
+  today: string,
+): string | null {
+  const status = documentStatus(record, today)
+  if (status.kind !== 'vencido' && status.kind !== 'vence-em-breve') return null
+  if (status.days === 0) return 'Vence hoje'
+  const days = `${status.days} ${status.days === 1 ? 'dia' : 'dias'}`
+  return status.kind === 'vencido' ? `Venceu há ${days}` : `Vence em ${days}`
+}
+
 export const DOCUMENT_STATUS_LABEL: Record<DocumentStatus['kind'], string> = {
   'sem-vencimento': 'Sem vencimento',
   vigente: 'Em dia',

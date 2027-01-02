@@ -131,6 +131,12 @@ export const CasaProductSchema = z.object({
   /** Abaixo disso a tela avisa. Nulo: sem aviso. */
   minQty: CasaQtySchema.nullable(),
   location: z.enum(CASA_LOCATIONS),
+  /** Opcionais (LIFE-80): produtos antigos não têm os campos. */
+  expiryDate: CivilDateSchema.nullable().optional(),
+  category: z.string().trim().min(1).max(60).nullable().optional(),
+  brand: z.string().trim().min(1).max(60).nullable().optional(),
+  /** Pessoa da Casa a quem o produto pertence. Sem dono, é de todos. */
+  personId: WorkspaceIdSchema.nullable().optional(),
   active: z.boolean(),
   schemaVersion: z.literal(SCHEMA_VERSION),
   createdBy: z.string().min(1),

@@ -551,6 +551,7 @@ const historySettlements = computed(() =>
       <CasaStock
         v-if="tab === 'estoque' && loaded"
         :uid="uid"
+        :time-zone="timeZone"
         :can-edit="canEdit"
         :locale="preferences.prefs.locale"
       />

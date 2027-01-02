@@ -113,7 +113,7 @@ node tools/migrar-casa.mjs importar ~/Documents/lifeos-migracao/house-backup.jso
 - **Estados da lista:** Comprado fica comprado; Cancelado e Indisponível saem da lista; os demais ficam a comprar.
 - **Estoque:** "2 kg" vira quantidade e unidade. Texto livre entra como 0, com aviso.
 - **Acordos:** só quem importa consegue ler, até incluir os participantes com conta.
-- **Não entram:** categoria, preço e validade de produtos (LIFE-80), preços acompanhados, e-mails do cardápio, convites, observação e forma de pagamento dos acertos.
+- **Não entram:** categoria, preço e validade de produtos (a LIFE-80 criou os campos, mas a origem não tinha nenhum documento em `products` nem em `inventory`), preços acompanhados, e-mails do cardápio, convites, observação e forma de pagamento dos acertos.
 
 ### Plano de reversão
 

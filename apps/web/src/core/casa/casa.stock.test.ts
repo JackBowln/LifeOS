@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CasaProduct } from '@lifeos/contracts'
 import {
   convertQty,
+  expiryWarning,
   parseQty,
   parseStockText,
   purchaseToItems,
@@ -131,5 +132,23 @@ describe('revisão do estoque', () => {
     expect(
       stockChanges([row({ name: 'Sal' }), row({ include: false, qty: '' })], products, 'add'),
     ).toHaveLength(1)
+  })
+
+  it('somar ou contar não apaga validade, categoria, marca nem dono (LIFE-80)', () => {
+    const extras = { expiryDate: '2027-02-10', category: 'Grãos', brand: 'Boa', personId: 'ana' }
+    for (const mode of ['add', 'set'] as const)
+      expect(stockChanges([row({})], [product(extras)], mode)).toMatchObject([{ fields: extras }])
+  })
+})
+
+describe('expiryWarning', () => {
+  it('avisa do vencido e do que vence em até 7 dias, se ainda houver', () => {
+    const warn = (expiryDate: string | null, qty = 1) =>
+      expiryWarning(product({ expiryDate, qty }), '2027-01-02')
+    expect(warn('2027-01-01')).toBe('Venceu há 1 dia')
+    expect(warn('2027-01-09')).toBe('Vence em 7 dias')
+    expect(warn('2027-01-10')).toBeNull()
+    expect(warn(null)).toBeNull()
+    expect(warn('2027-01-01', 0)).toBeNull()
   })
 })

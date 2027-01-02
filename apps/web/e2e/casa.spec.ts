@@ -690,6 +690,48 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await expect(estoque.getByText('Arquivados (1)')).toBeVisible()
   })
 
+  test('estoque: validade, categoria, marca e dono, com aviso (LIFE-80)', async ({
+    page,
+  }, info) => {
+    await adicionarPessoas(page, ['Ana', 'Bruno'])
+    await abrirAbaDaCasa(page, 'Estoque')
+    const estoque = page.getByRole('region', { name: 'Produtos e estoque' })
+    const logo = estoque.getByRole('region', { name: /Perto de vencer/ })
+    const validade = new Date(`${todayLisbon()}T12:00:00Z`)
+    validade.setUTCDate(validade.getUTCDate() + 3)
+    const data = validade.toISOString().slice(0, 10)
+    await estoque.getByLabel('Produto', { exact: true }).fill('Iogurte')
+    await estoque.getByLabel('Quantidade').fill('2')
+    await estoque.getByText('Validade, categoria, marca e dono (opcional)').click()
+    await estoque.getByLabel('Validade').fill(data)
+    await estoque.getByLabel('Categoria').fill('Laticínios')
+    await estoque.getByLabel('Marca').fill('Vale Verde')
+    await estoque.getByLabel('De quem é').selectOption({ label: 'Ana' })
+    await acionarBotao(estoque.getByRole('button', { name: 'Adicionar produto' }))
+    const detalhes = `Vale Verde · Laticínios · de Ana · validade ${dataBr(data)}`
+    await expect(estoque.getByText(detalhes)).toBeVisible()
+    await expect(logo).toContainText('Iogurte: Vence em 3 dias')
+    const { violations } = await new AxeBuilder({ page }).analyze()
+    expect(violations, 'estoque com dados opcionais').toEqual([])
+    if (process.env.CAPTURA)
+      await estoque.screenshot({ path: `${process.env.CAPTURA}/l80-${info.project.name}.png` })
+
+    // Mudar a quantidade não apaga os outros dados, nem depois de recarregar.
+    await acionarBotao(estoque.getByRole('button', { name: 'Pôr 1 em Iogurte' }))
+    await expect(estoque.getByText('3 un.', { exact: true })).toBeVisible()
+    await page.reload()
+    await abrirAbaDaCasa(page, 'Estoque')
+    await expect(estoque.getByText('3 un.', { exact: true })).toBeVisible()
+    await expect(estoque.getByText(detalhes)).toBeVisible()
+    await acionarBotao(estoque.getByRole('button', { name: 'Editar Iogurte' }))
+    await expect(estoque.getByLabel('Validade')).toHaveValue(data)
+    await estoque.getByLabel('Validade').fill('')
+    await estoque.getByLabel('De quem é').selectOption({ label: 'De todos' })
+    await acionarBotao(estoque.getByRole('button', { name: 'Salvar alterações' }))
+    await expect(estoque.getByText('Vale Verde · Laticínios', { exact: true })).toBeVisible()
+    await expect(logo).toHaveCount(0)
+  })
+
   test('compra entra no estoque só após confirmar, e uma vez só (LIFE-14)', async ({ page }) => {
     await adicionarPessoas(page, ['Ana'])
     await abrirNovaCompra(page)
