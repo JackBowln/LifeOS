@@ -1661,3 +1661,9 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Como:** o SDK não tem opção para esse tempo. `core/auth/quick-start.ts` troca `window.fetch` só durante a abertura e só para os servidores de login, e depois o devolve. Se o SDK mudar a forma de pedir, a abertura só volta a ser lenta.
 - **Volta da rede:** o aviso do navegador pode se perder (app suspenso, Firefox no CI). O estado da conexão é lido de novo ao voltar para o app e a cada 30 s, antes de tentar enviar a fila.
 - **Limites:** sem a cópia ligada, nada muda, porque não há o que mostrar. Com o servidor mudo, cada gravação ainda espera 10 s antes de ir para a fila, e listas vazias levam o mesmo tempo para dizer que estão vazias.
+
+## ADR-163 — Firefox dos testes no macOS e duas abas sem exceção
+
+- **Firefox local (LIFE-56, corrige o ADR-082):** no macOS 27, o Firefox do Playwright falha com "Could not find profile folder" porque não acha a pasta pessoal. Com `CFFIXED_USER_HOME` apontando para uma pasta temporária, ele abre. A configuração dos testes faz isso só no macOS, com `E2E_TODOS_NAVEGADORES=1`.
+- **Duas abas:** o teste de conflito em Notas deixa de ser pulado no Firefox, e o de edição de compra na Casa volta a usar duas abas da mesma sessão. No Mac, os dois passam em repetições seguidas, com o build e com o servidor de desenvolvimento, e também com a cópia no aparelho ligada.
+- **Causa da falha antiga:** não identificada. Ela só apareceu no CI, e aqui não se repete. Se voltar lá, o relatório do CI diz se é do app.

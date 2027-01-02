@@ -1,7 +1,16 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import process from 'node:process'
 import { defineConfig, devices } from '@playwright/test'
 
 const isCI = !!process.env.CI
+const allBrowsers = process.env.E2E_TODOS_NAVEGADORES === '1'
+// No macOS 27, o Firefox dos testes só abre com uma pasta pessoal própria ("Could not find profile folder").
+const firefoxHome =
+  allBrowsers && process.platform === 'darwin'
+    ? { env: { ...process.env, CFFIXED_USER_HOME: mkdtempSync(join(tmpdir(), 'lifeos-firefox-')) } }
+    : {}
 // O CI divide os testes em partes (E2E_PARTE=1/8). Sem a variável, roda tudo.
 const [current, total] = (process.env.E2E_PARTE ?? '1/1').split('/').map(Number)
 
@@ -34,11 +43,13 @@ export default defineConfig({
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile-android', use: { ...devices['Pixel 5'] } },
-    // Firefox e WebKit rodam no CI (E2E_TODOS_NAVEGADORES=1). Localmente, o Firefox empacotado
-    // não abre no macOS 27 beta ("Could not find profile folder"); use a variável só se abrir.
-    ...(process.env.E2E_TODOS_NAVEGADORES === '1'
+    // Firefox e WebKit rodam no CI. Aqui, só com E2E_TODOS_NAVEGADORES=1.
+    ...(allBrowsers
       ? [
-          { name: 'firefox-desktop', use: { ...devices['Desktop Firefox'] } },
+          {
+            name: 'firefox-desktop',
+            use: { ...devices['Desktop Firefox'], launchOptions: firefoxHome },
+          },
           { name: 'webkit-desktop', use: { ...devices['Desktop Safari'] } },
         ]
       : []),

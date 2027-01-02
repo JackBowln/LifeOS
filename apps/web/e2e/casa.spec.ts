@@ -360,7 +360,6 @@ test.describe('Casa: pessoas, lista e divisão', () => {
   test('editar compra: recalcula, recusa a aba desatualizada e aceita acerto parcial (LIFE-13)', async ({
     page,
     context,
-    browser,
   }) => {
     await abrirCasa(page)
     await adicionarPessoas(page, ['Ana', 'Bruno'])
@@ -374,12 +373,7 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await acionarBotao(page.getByRole('button', { name: 'Desativar Bruno' }))
     await expect(page.getByText('Bruno foi desativada.')).toBeVisible()
 
-    // Sessão separada, como em outro aparelho. Duas abas da mesma sessão travam no Firefox do CI
-    // (LIFE-56).
-    const outroAparelho = await browser.newContext({
-      storageState: await context.storageState({ indexedDB: true }),
-    })
-    const outra = await outroAparelho.newPage()
+    const outra = await context.newPage()
     await outra.emulateMedia({ reducedMotion: 'reduce' })
     await abrirCasa(outra)
     for (const aba of [page, outra]) {
@@ -403,7 +397,7 @@ test.describe('Casa: pessoas, lista e divisão', () => {
     await expect(outra.getByRole('region', { name: 'Compras registradas' })).toContainText(
       /12[,.]00/,
     )
-    await outroAparelho.close()
+    await outra.close()
 
     await abrirAbaDaCasa(page, 'Acertos')
     const saldos = page.getByRole('region', { name: 'Saldos e acertos' })

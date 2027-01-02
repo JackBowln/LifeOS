@@ -105,13 +105,7 @@ test.describe('Notas: proteção do texto', () => {
     await expect(page.locator('#nota-corpo')).toHaveText('Digitado e não salvo')
   })
 
-  test('duas abas: conflito preserva as duas versões e nada é sobrescrito', async ({
-    page,
-    browserName,
-  }) => {
-    // No CI, no Firefox, a segunda aba do mesmo contexto não recebe a nota criada pela primeira.
-    // Não reproduzimos localmente (o Firefox não abre neste macOS). Pendência registrada no ADR-082.
-    test.skip(browserName === 'firefox', 'Firefox: segunda aba não vê a nota (ADR-082)')
+  test('duas abas: conflito preserva as duas versões e nada é sobrescrito', async ({ page }) => {
     await novaNota(page)
     await page.locator('#nota-titulo').fill('Plano compartilhado')
     await page.locator('#nota-corpo').fill('versão inicial')
