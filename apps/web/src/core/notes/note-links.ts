@@ -57,3 +57,47 @@ export function backlinksOf(noteId: string, notes: Note[]): Note[] {
       linkedTitles(note.body).some((title) => targets.get(searchKeyOf(title))?.id === noteId),
   )
 }
+
+/** Título como texto comum do Markdown, para o editor visual não ler "a_b_" como itálico. */
+const asText = (title: string): string =>
+  title
+    .replace(/[\\`*_~]/g, '\\$&')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+
+/** Bloco de código, código na linha (ficam como estão) ou link, com ou sem as barras do editor. */
+const CODE_OR_LINK =
+  /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|$(?![\s\S]))|(?<![\\`])(`+)(?!`)[\s\S]*?(?<!`)\2(?!`)|\\?\[\\?\[((?:\\[^[\]\n]|[^[\]\n\\])+)\\?\]\\?\]/gm
+
+/** O texto da nota com os links de um título trocados pelo título novo. */
+export function relinkBody(body: string, from: string, to: string): string {
+  const key = searchKeyOf(from)
+  return body.replace(CODE_OR_LINK, (whole, _fence, _ticks, inner?: string) => {
+    const [title] = inner === undefined ? [] : linkedTitles(`[[${inner}]]`)
+    return title !== undefined && searchKeyOf(title) === key ? `[[${asText(to)}]]` : whole
+  })
+}
+
+/**
+ * Notas que apontavam para a nota `id` pelo título antigo. `blocked`: um link com o título novo não
+ * chegaria a ela (vazio, com colchetes ou igual ao de uma nota mais antiga).
+ */
+export function renamedLinks(
+  notes: Note[],
+  id: string,
+  from: string,
+  to: string,
+): { notes: Note[]; blocked: boolean } {
+  const opens = (title: string) =>
+    notesByTitle(notes.map((note) => (note.id === id ? { ...note, title } : note))).get(
+      searchKeyOf(title),
+    )?.id === id
+  if (searchKeyOf(from) === searchKeyOf(to) || !opens(from)) return { notes: [], blocked: false }
+  return {
+    notes: notes.filter(
+      (note) => note.state === 'active' && relinkBody(note.body, from, to) !== note.body,
+    ),
+    blocked: !canLinkTo(to) || !opens(to),
+  }
+}

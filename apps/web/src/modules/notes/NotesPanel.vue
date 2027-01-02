@@ -42,7 +42,7 @@ import {
   type NoteSyncStatus,
 } from '@/core/notes/note-draft'
 import { noteClipboard } from '@/core/notes/note-export'
-import { notesByTitle } from '@/core/notes/note-links'
+import { notesByTitle, relinkBody, renamedLinks } from '@/core/notes/note-links'
 import { browserStorage, createRecoveryStore, type RecoveryStore } from '@/core/notes/note-recovery'
 import {
   applyEdit,
@@ -280,8 +280,75 @@ function startSession(base: NoteBase): void {
     base,
   )
   session = next
+  linkedAs.set(next, base.synced ? base.fields.title : '')
   hasSession.value = true
   view.value = next.snapshot()
+}
+
+/** Título pelo qual as outras notas citam a nota de cada sessão. */
+const linkedAs = new WeakMap<NoteDraftSession, string>()
+/** Trocas de título que não chegaram a todas as notas, com o título que ficou nos links. */
+const brokenLinks = ref<{ id: string; from: string; count: number }[]>([])
+
+/**
+ * Depois de renomear, os links das outras notas passam para o título novo (ADR-173). Cada nota é
+ * gravada sobre a versão lida: se mudou em outro lugar, não é sobrescrita e fica para tentar de novo.
+ * shortcut: recarregar a página com o cursor ainda no título perde a troca; guardar o título antigo na
+ * nota se isso acontecer na prática.
+ */
+async function followRename(target: NoteDraftSession): Promise<void> {
+  await target.flush()
+  const { id, status, fields } = target.snapshot()
+  const from = linkedAs.get(target) ?? ''
+  if (!id || status !== 'saved' || fields.title === from) return
+  if (await relink(id, from, fields.title)) linkedAs.set(target, fields.title)
+}
+
+/** Falso quando o título novo não serve para link: o antigo continua valendo para a próxima troca. */
+async function relink(id: string, from: string, to: string): Promise<boolean> {
+  const found = renamedLinks(organization.notes.map(latestOf), id, from, to)
+  if (found.blocked) {
+    if (found.notes.length)
+      feedback.value = `Os links para "${from}" não mudaram: o título novo está vazio, tem colchetes ou é o de outra nota.`
+    return false
+  }
+  let failed = 0
+  for (const note of found.notes) if (!(await relinkNote(note, from, to))) failed += 1
+  const done = found.notes.length - failed
+  if (done)
+    feedback.value = `Links atualizados em ${done === 1 ? '1 nota' : `${done} notas`} para o título novo.`
+  if (failed) brokenLinks.value.push({ id, from, count: failed })
+  return true
+}
+
+async function relinkNote(note: Note, from: string, to: string): Promise<boolean> {
+  const open = session
+  if (open?.snapshot().id === note.id) {
+    const fields = { ...fieldsFromForm(), body: relinkBody(form.body, from, to) }
+    setForm(fields)
+    open.edit(fields)
+    await open.flush()
+    return open.snapshot().status === 'saved'
+  }
+  const fields = { ...fieldsOfNote(note), body: relinkBody(note.body, from, to) }
+  const outcome = await organization.saveNoteDraft({ id: note.id, version: note.version, fields })
+  if (outcome.kind !== 'saved') return false
+  savedHere.set(note.id, { version: outcome.version, fields })
+  return true
+}
+
+function onTitleChange(): void {
+  const current = session
+  if (current) leaving = leaving.then(() => followRename(current))
+}
+
+async function retryLinks(): Promise<void> {
+  const pending = brokenLinks.value
+  brokenLinks.value = []
+  for (const { id, from } of pending) {
+    const note = organization.notes.find((entry) => entry.id === id)
+    if (note) await relink(id, from, latestOf(note).title)
+  }
 }
 
 /**
@@ -295,7 +362,7 @@ function detach(): Promise<void> {
   session = null
   hasSession.value = false
   // Encadeado: uma saída nova não pode apagar a espera de uma saída anterior ainda em andamento.
-  if (previous) leaving = leaving.then(() => previous.flush())
+  if (previous) leaving = leaving.then(() => followRename(previous))
   return leaving
 }
 
@@ -307,15 +374,20 @@ function newNote(): void {
   refreshDrafts()
 }
 
-function loadNote(note: Note): void {
+/** A nota da lista, ou a que esta tela acabou de gravar, se a lista ainda não chegou a ela. */
+function latestOf(note: Note): Note {
   const known = savedHere.get(note.id)
-  const latest =
-    known && known.version > note.version
-      ? known
-      : { version: note.version, fields: fieldsOfNote(note) }
-  setForm(latest.fields)
+  return known && known.version > note.version
+    ? { ...note, ...known.fields, version: known.version }
+    : note
+}
+
+function loadNote(note: Note): void {
+  const latest = latestOf(note)
+  const fields = fieldsOfNote(latest)
+  setForm(fields)
   formError.value = null
-  startSession({ id: note.id, version: latest.version, fields: latest.fields, synced: true })
+  startSession({ id: note.id, version: latest.version, fields, synced: true })
   refreshDrafts()
 }
 
@@ -481,6 +553,8 @@ function loadSavedVersion(): void {
   if (!remote || !current) return
   const mine = current.snapshot().fields
   current.adoptRemote({ version: remote.version, fields: fieldsOfNote(remote) })
+  // Quem renomeou em outro lugar já levou os links.
+  linkedAs.set(current, remote.title)
   setForm(fieldsOfNote(remote))
   recoveryStore().write(remote.id, mine, new Date().toISOString())
   refreshDrafts()
@@ -696,6 +770,13 @@ onBeforeUnmount(() => {
 <template>
   <div class="space-y-6">
     <p v-if="feedback" role="status" class="text-sm text-muted-foreground">{{ feedback }}</p>
+    <div v-if="brokenLinks.length" role="alert" class="flex flex-wrap items-center gap-2 text-sm">
+      <p v-for="entry in brokenLinks" :key="entry.id + entry.from" class="wrap-anywhere">
+        {{ entry.count === 1 ? '1 nota ainda aponta' : `${entry.count} notas ainda apontam` }} para
+        "{{ entry.from }}", o título antigo: não deu para gravar agora.
+      </p>
+      <Button variant="outline" size="sm" @click="retryLinks">Atualizar links</Button>
+    </div>
     <section
       v-if="visibleDrafts.length && !ui.focusMode"
       aria-labelledby="notas-rascunhos"
@@ -893,6 +974,7 @@ onBeforeUnmount(() => {
               class="w-full rounded-md bg-transparent py-1 text-2xl font-bold tracking-tight placeholder:text-muted-foreground"
               placeholder="Título"
               maxlength="200"
+              @change="onTitleChange"
             />
           </div>
           <details v-show="!ui.focusMode" class="space-y-1 text-sm">

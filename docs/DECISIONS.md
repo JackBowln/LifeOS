@@ -995,7 +995,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Escrever:** `[[` abre a lista de notas no editor visual, com o mesmo teclado do menu `/`. No modo Markdown, escreve-se à mão.
 - **Abrir:** clique no texto, no editor visual, ou botão em "Links desta nota", que serve também ao teclado e ao modo Markdown. A nota atual é salva antes da troca.
 - **Quem aponta:** calculado na tela a partir das notas já carregadas. Título sem nota aparece como aviso.
-- **Limites:** renomear uma nota quebra os links para ela (LIFE-86). Clicar num link inexistente não cria a nota. Título com colchetes não pode ser ligado. Não há apelido (`[[nota|texto]]`) nem link para um título dentro da nota. O diário fica de fora.
+- **Limites:** renomear uma nota quebrava os links para ela (resolvido na LIFE-86, ADR-173). Clicar num link inexistente não cria a nota. Título com colchetes não pode ser ligado. Não há apelido (`[[nota|texto]]`) nem link para um título dentro da nota. O diário fica de fora.
 
 ## ADR-106 — Notas: índice, busca e modo foco
 
@@ -1752,3 +1752,11 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Sugestão com o que há:** o cardápio guarda os ingredientes da semana, e não de cada prato. Vem marcado o que o nome do prato cita e existe no estoque. A quantidade só é sugerida quando nenhum outro prato da semana cita o mesmo ingrediente; senão fica vazia. O desconto não passa do que há.
 - **Uma vez por dia:** a marca `cardapio_{semana}_{dia}` entra em `casaStockEntries` no mesmo lote das quantidades, como na compra (ADR-097). Não há desfazer: um engano se corrige no Estoque, e trocar o prato depois não libera o dia.
 - **Publicação:** regras do Firestore antes do site.
+
+## ADR-173 — Renomear uma nota atualiza os links das outras
+
+- **O texto muda, não o formato (LIFE-86):** `[[título]]` continua legível (ADR-105). Depois que o título novo é salvo e a pessoa sai do campo, o app troca o título antigo nas notas que apontavam para ela. Código fica como está.
+- **Sem sobrescrever:** cada nota é gravada sobre a versão lida, com as versões anteriores de sempre (ADR-104). Se outra pessoa estava editando a nota, ela vê o aviso de conflito e decide. A que não puder ser gravada aparece em um aviso com "Atualizar links".
+- **Quando não troca:** título novo vazio, com colchetes ou igual ao de uma nota mais antiga, porque o link abriria outra nota. A tela avisa, e o título antigo continua valendo até a nota ser fechada.
+- **Limites:** só a tela de Notas faz a troca. Recarregar a página com o cursor ainda no título, já salvo sozinho, perde a troca.
+- **Publicação:** só o site.

@@ -69,6 +69,95 @@ test('Notas: [[nota]] abre a nota ligada, que mostra quem aponta para ela (LIFE-
   await expect(apontam).toHaveCount(0)
 })
 
+test('Notas: renomear leva os links junto, sem sobrescrever outra edição (LIFE-86)', async ({
+  page,
+  context,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await signUpAndEnter(page, uniqueEmail('notas-renomear'))
+  await criarNota(page, 'Casa')
+  for (const titulo of ['Obra', 'Compras']) {
+    await criarNota(page, titulo)
+    await corpo(page).fill(`${titulo}: ver [[Casa]]`)
+    await salvar(page)
+  }
+
+  // Outra aba com a nota aberta e texto ainda não enviado.
+  const outra = await context.newPage()
+  await outra.goto('/notas')
+  await abrirNota(outra, 'Compras')
+  await expect(corpo(outra)).toHaveText('Compras: ver [[Casa]]')
+
+  await abrirNota(page, 'Casa')
+  const titulo = page.locator('#nota-titulo')
+  // Vazio no meio do caminho não conta como nome novo.
+  await titulo.fill('')
+  await titulo.blur()
+  await titulo.fill('Lar & cia')
+  let soltar = () => {}
+  const renomeada = new Promise<void>((resolve) => (soltar = resolve))
+  await outra.route('**/documents:commit*', async (route) => {
+    await renomeada
+    await route.continue()
+  })
+  await corpo(outra).fill('Compras: ver [[Casa]] e leite')
+  await page.bringToFront()
+  await titulo.blur()
+  await expect(page.getByText('Links atualizados em 2 notas para o título novo.')).toBeVisible({
+    timeout: 15_000,
+  })
+  await expect(
+    page
+      .getByRole('region', { name: 'Notas que apontam para esta' })
+      .getByRole('button', { name: 'Obra' }),
+  ).toBeVisible()
+
+  soltar()
+
+  // A edição da outra aba não é perdida nem passa por cima: a pessoa decide.
+  await outra.bringToFront()
+  await expect(
+    outra.getByText('Esta nota mudou em outro lugar enquanto você editava.'),
+  ).toBeVisible({ timeout: 15_000 })
+  await expect(corpo(outra)).toHaveText('Compras: ver [[Casa]] e leite')
+
+  // Renomear e abrir logo a nota que cita: ela já vem com o título novo.
+  await page.bringToFront()
+  await titulo.fill('Apartamento')
+  await abrirNota(page, 'Obra')
+  await expect(corpo(page)).toHaveText('Obra: ver [[Apartamento]]')
+  await page.reload()
+  await expect(corpo(page)).toHaveText('Obra: ver [[Apartamento]]')
+  await corpo(page).locator('.note-link').click()
+  await expect(titulo).toHaveValue('Apartamento')
+
+  // Se a conta recusa a gravação, o aviso fica até a nova tentativa dar certo.
+  await page.route('**/documents:commit*', (route) =>
+    route.request().postData()?.includes('[[Sobrado]]')
+      ? route.fulfill({
+          status: 403,
+          headers: {
+            'access-control-allow-origin': new URL(page.url()).origin,
+            'access-control-allow-credentials': 'true',
+          },
+          json: { error: { status: 'PERMISSION_DENIED', message: 'recusado' } },
+        })
+      : route.continue(),
+  )
+  await titulo.fill('Sobrado')
+  await titulo.blur()
+  const aviso = page.getByRole('alert').filter({ hasText: 'ainda apontam para "Apartamento"' })
+  await expect(aviso).toContainText('2 notas')
+  const acessivel = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+    .analyze()
+  expect(acessivel.violations).toEqual([])
+  await page.unroute('**/documents:commit*')
+  await acionarBotao(aviso.getByRole('button', { name: 'Atualizar links' }))
+  await expect(aviso).toHaveCount(0)
+  await expect(page.getByText('Links atualizados em 2 notas para o título novo.')).toBeVisible()
+})
+
 test('Notas: um toque abre o link, e segurar ou arrastar não (LIFE-108)', async ({
   page,
   context,
