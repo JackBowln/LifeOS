@@ -1801,3 +1801,11 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Regra:** só o dono lê, cria e apaga. Criar exige documento ativo, registro ativo e participação no espaço. Quem só lê o espaço também pode vincular o próprio documento, pela folha do documento.
 - **Limites:** vale para todos os tipos já vinculáveis, um espaço por vez; a folha avisa quando há vínculos em outro espaço. Ao sair do espaço, o vínculo continua na conta, mas deixa de aparecer.
 - **Publicação:** regras antes do site. Sem elas, a seção Vínculos mostra erro em todas as telas.
+
+## ADR-179 — Data vazia não trava o envio no WebKit
+
+- **Uma correção só, em `shared/lib/webkit-dates.ts` (LIFE-127):** no WebKit, esvaziar por código um campo de data ou hora deixa o formulário inválido e o navegador bloqueia o envio. Antes de validar, o app esvazia de novo os campos já vazios do formulário, o que destrava.
+- **Por que não um componente de data:** seriam mais de 50 campos para trocar, e um campo novo poderia voltar ao erro.
+- **Data pela metade continua barrada** pelo navegador: a correção não toca em campo com `badInput`.
+- **Limites:** verificado no WebKit dos testes, não no Safari real. Pode sair quando o WebKit corrigir o defeito; o E2E da LIFE-127 mostra se ainda é preciso.
+- **Publicação:** só o site.

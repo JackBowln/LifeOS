@@ -856,6 +856,45 @@ PREPARAÇÕES QUE PODEM SER ADIANTADAS
     await expect(logo).toHaveCount(0)
   })
 
+  // O WebKit bloqueava o envio depois de o app esvaziar a data.
+  test('estoque: validade esvaziada pelo app não trava o próximo cadastro (LIFE-127)', async ({
+    page,
+    isMobile,
+  }) => {
+    await abrirCasa(page)
+    await abrirAbaDaCasa(page, 'Estoque')
+    const estoque = page.getByRole('region', { name: 'Produtos e estoque' })
+    const validade = estoque.getByLabel('Validade')
+    const adicionar = async (nome: string) => {
+      await estoque.getByLabel('Produto', { exact: true }).fill(nome)
+      await estoque.getByLabel('Quantidade').fill('1')
+      await acionarBotao(estoque.getByRole('button', { name: 'Adicionar produto' }))
+    }
+    await estoque.getByText('Validade, categoria, marca e dono (opcional)').click()
+    await validade.fill('2027-03-05')
+    await adicionar('Iogurte')
+    await expect(estoque.getByText('Iogurte: salvo.')).toBeVisible()
+    await adicionar('Leite')
+    await expect(estoque.getByText('Leite: salvo.')).toBeVisible()
+
+    await acionarBotao(estoque.getByRole('button', { name: 'Editar Iogurte' }))
+    await expect(validade).toHaveValue('2027-03-05')
+    await acionarBotao(estoque.getByRole('button', { name: 'Cancelar' }))
+    await adicionar('Queijo')
+    await expect(estoque.getByText('Queijo: salvo.')).toBeVisible()
+
+    // Data pela metade continua barrada. No celular, a data vem do seletor do sistema.
+    if (isMobile) return
+    await validade.focus()
+    await page.keyboard.press('0')
+    await page.keyboard.press('3')
+    await adicionar('Manteiga')
+    await expect
+      .poll(() => validade.evaluate((campo: HTMLInputElement) => campo.validity.badInput))
+      .toBe(true)
+    await expect(estoque.getByRole('button', { name: 'Editar Manteiga' })).toHaveCount(0)
+  })
+
   test('compra entra no estoque só após confirmar, e uma vez só (LIFE-14)', async ({ page }) => {
     await adicionarPessoas(page, ['Ana'])
     await abrirNovaCompra(page)
