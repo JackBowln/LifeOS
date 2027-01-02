@@ -31,8 +31,11 @@ export interface UploadEntry {
   fieldKey: string
   name: string
   status: UploadStatus
-  progress: number
+  /** Nulo enquanto o arquivo é preparado: leitura, metadados, cota e miniatura. */
+  progress: number | null
   message: string | null
+  /** Arquivo escolhido, para reconhecer a mesma escolha repetida. */
+  source: File
   // Dados para tentar de novo.
   workspaceId: string
   attachmentId: string
@@ -113,7 +116,7 @@ export const useAttachmentsStore = defineStore('attachments', () => {
 
   /**
    * Confere e começa o envio. Retorna a mensagem de erro de validação, ou nulo quando o envio
-   * começou. Imagens são regravadas antes, para tirar os metadados.
+   * começou ou foi descartado antes. A linha aparece já na escolha, porque a preparação pode demorar.
    */
   async function add(input: {
     workspaceId: string
@@ -129,6 +132,65 @@ export const useAttachmentsStore = defineStore('attachments', () => {
     if (input.count >= ATTACHMENTS_PER_FIELD_MAX) {
       return `Use até ${ATTACHMENTS_PER_FIELD_MAX} arquivos neste campo.`
     }
+    const { file, workspaceId, fieldKey } = input
+    // A mesma escolha repetida enquanto a primeira ainda está em curso: a linha dela já está na tela.
+    // Sem comparar a data: no celular ela pode mudar a cada escolha da mesma foto.
+    const repeated = uploads.value.some(
+      ({ status, source, ...entry }) =>
+        entry.fieldKey === fieldKey &&
+        status === 'uploading' &&
+        source.name === file.name &&
+        source.size === file.size,
+    )
+    if (repeated) return null
+
+    const id = newRecordId()
+    const attachmentId = newRecordId()
+    const name = attachmentName(file.name)
+    uploads.value = [
+      ...uploads.value,
+      {
+        id,
+        fieldKey,
+        name,
+        status: 'uploading',
+        progress: null,
+        message: null,
+        source: file,
+        workspaceId,
+        attachmentId,
+        path: attachmentPath(workspaceId, attachmentId, name),
+        blob: file,
+        contentType: file.type,
+        thumb: null,
+        imageHash: undefined,
+        onDone: input.onDone,
+        task: null,
+      },
+    ]
+    const prepared = await prepare(input, attachmentId).catch(
+      () => 'Não foi possível ler este arquivo. Tente de novo.',
+    )
+    const entry = uploads.value.find((item) => item.id === id)
+    // Cancelado ou trocado por outro durante a preparação.
+    if (!entry) return null
+    if (typeof prepared === 'string') {
+      dismiss(id)
+      return prepared
+    }
+    Object.assign(entry, prepared)
+    run(entry)
+    return null
+  }
+
+  /**
+   * Confere o arquivo e monta o que vai ser enviado, ou retorna a mensagem de erro. Imagens são
+   * regravadas, para tirar os metadados.
+   */
+  async function prepare(
+    input: { workspaceId: string; kind: AttachmentKind; file: File; withHash?: boolean },
+    attachmentId: string,
+  ): Promise<string | Pick<UploadEntry, 'blob' | 'contentType' | 'thumb' | 'imageHash'>> {
     const bytes = new Uint8Array(await input.file.arrayBuffer())
     const check = checkAttachmentFile(input.kind, input.file, bytes)
     if (!check.ok) return check.message
@@ -149,8 +211,6 @@ export const useAttachmentsStore = defineStore('attachments', () => {
       return `Este espaço chegou ao limite de ${ATTACHMENT_QUOTA_BYTES / 1024 ** 3} GB de anexos. Remova arquivos ou limpe os anexos sem item.`
     }
 
-    const name = attachmentName(input.file.name)
-    const attachmentId = newRecordId()
     // Sem miniatura (falha ao gerar), o anexo continua valendo com a imagem inteira.
     const thumb = check.contentType.startsWith('image/')
       ? await makeThumbnail(blob).then(
@@ -161,16 +221,7 @@ export const useAttachmentsStore = defineStore('attachments', () => {
           () => null,
         )
       : null
-    const entry: UploadEntry = {
-      id: newRecordId(),
-      fieldKey: input.fieldKey,
-      name,
-      status: 'uploading',
-      progress: 0,
-      message: null,
-      workspaceId: input.workspaceId,
-      attachmentId,
-      path: attachmentPath(input.workspaceId, attachmentId, name),
+    return {
       blob,
       contentType: blob.type || check.contentType,
       thumb,
@@ -179,12 +230,7 @@ export const useAttachmentsStore = defineStore('attachments', () => {
         input.withHash && check.contentType.startsWith('image/')
           ? await imageHash(blob).catch(() => undefined)
           : undefined,
-      onDone: input.onDone,
-      task: null,
     }
-    uploads.value = [...uploads.value, entry]
-    run(entry)
-    return null
   }
 
   function retry(id: string): void {
@@ -195,7 +241,9 @@ export const useAttachmentsStore = defineStore('attachments', () => {
   function cancel(id: string): void {
     const entry = uploads.value.find((item) => item.id === id)
     if (!entry) return
-    if (entry.task) entry.task.cancel()
+    // Na preparação não há o que tentar de novo: a imagem ainda está com os metadados.
+    if (entry.progress === null) dismiss(id)
+    else if (entry.task) entry.task.cancel()
     else patch(id, { status: 'canceled', message: 'Envio cancelado.' })
   }
 

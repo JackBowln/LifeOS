@@ -306,9 +306,11 @@ defineExpose({ open })
               class="flex flex-wrap items-center gap-2"
             >
               <span>{{
-                entry.status === 'uploading'
-                  ? `Enviando ${Math.round(entry.progress)}%`
-                  : entry.message
+                entry.status !== 'uploading'
+                  ? entry.message
+                  : entry.progress === null
+                    ? 'Preparando…'
+                    : `Enviando ${Math.round(entry.progress)}%`
               }}</span>
               <Button
                 v-if="entry.status === 'uploading'"

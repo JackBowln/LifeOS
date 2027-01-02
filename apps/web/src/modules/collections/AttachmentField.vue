@@ -183,12 +183,15 @@ async function open(attachment: Attachment, mode: 'view' | 'download'): Promise<
         <span class="min-w-0 break-words">{{ entry.name }}</span>
         <progress
           v-if="entry.status === 'uploading'"
-          :value="entry.progress"
+          :value="entry.progress ?? undefined"
           max="100"
-          :aria-label="`Enviando ${entry.name}`"
+          :aria-label="`${entry.progress === null ? 'Preparando' : 'Enviando'} ${entry.name}`"
         />
         <span class="text-xs text-muted-foreground">
-          {{ entry.status === 'uploading' ? `${Math.round(entry.progress)}%` : entry.message }}
+          <template v-if="entry.status !== 'uploading'">{{ entry.message }}</template>
+          <template v-else>{{
+            entry.progress === null ? 'Preparando…' : `${Math.round(entry.progress)}%`
+          }}</template>
         </span>
         <Button
           v-if="entry.status === 'uploading'"

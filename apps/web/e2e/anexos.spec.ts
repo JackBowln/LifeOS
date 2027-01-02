@@ -79,6 +79,62 @@ test.describe('Imagem e arquivo em coleções (ADR-063)', () => {
     expect(results.violations, 'violações em /colecoes').toEqual([])
   })
 
+  test('arquivo aparece como em preparação, sem repetir nem salvar antes da hora (LIFE-112)', async ({
+    page,
+  }) => {
+    await createCollectionWithImage(page)
+    let liberar = () => {}
+    const cota = new Promise<void>((resolve) => (liberar = resolve))
+    await page.route('**/attachmentStorageUsage', async (route) => {
+      await cota
+      await route.continue()
+    })
+    const capa = page.getByRole('group', { name: 'Capa' })
+    const escolher = (name: string) =>
+      capa
+        .getByLabel('Escolher arquivo para Capa')
+        .setInputFiles({ name, mimeType: 'image/png', buffer: PNG_1X1 })
+    await escolher('capa.png')
+    await expect(capa.getByRole('progressbar', { name: 'Preparando capa.png' })).toBeVisible()
+    await expect(capa.getByText('Preparando…')).toBeVisible()
+    await expect(capa.getByText('Nenhum arquivo.')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Adicionar item', exact: true })).toBeDisabled()
+    const results = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
+      .analyze()
+    expect(results.violations, 'folha durante a preparação').toEqual([])
+    if (process.env.CAPTURA)
+      await page.screenshot({ path: `${process.env.CAPTURA}/l112-${test.info().project.name}.png` })
+
+    // A mesma escolha de novo não repete; outra, cancelada, não chega ao item.
+    await escolher('capa.png')
+    await escolher('outra.png')
+    await expect(capa.getByRole('progressbar')).toHaveCount(2)
+    await acionarBotao(capa.getByRole('button', { name: 'Cancelar envio de outra.png' }))
+    await expect(capa.getByRole('progressbar')).toHaveCount(1)
+    liberar()
+    await expect(capa.getByRole('button', { name: 'Ver capa.png', exact: true })).toHaveCount(1)
+    await expect(capa.getByRole('progressbar')).toHaveCount(0)
+    await enviarFolha(page, 'Adicionar item')
+    await expect(page.getByText('Item adicionado.')).toBeVisible()
+    await expect(
+      page.getByRole('row', { name: /Abbey Road/ }).getByRole('cell', { name: 'capa.png' }),
+    ).toBeVisible()
+    await expect(page.getByText('outra.png')).toHaveCount(0)
+  })
+
+  test('sem resposta da cota, a preparação termina em erro (LIFE-112)', async ({ page }) => {
+    await createCollectionWithImage(page)
+    await page.route('**/attachmentStorageUsage', (route) => route.abort())
+    const capa = page.getByRole('group', { name: 'Capa' })
+    await capa
+      .getByLabel('Escolher arquivo para Capa')
+      .setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: PNG_1X1 })
+    await expect(capa.getByRole('alert')).toContainText('Não foi possível conferir o espaço')
+    await expect(capa.getByRole('progressbar')).toHaveCount(0)
+    await expect(capa.getByText('Nenhum arquivo.')).toBeVisible()
+  })
+
   test('arquivo com nome de imagem e conteúdo de programa é recusado antes do envio', async ({
     page,
   }) => {

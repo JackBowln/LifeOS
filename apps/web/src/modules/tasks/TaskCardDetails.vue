@@ -144,11 +144,12 @@ function setPercent(value: string): Promise<boolean> {
             <progress
               v-if="upload.status === 'uploading'"
               class="w-full accent-primary"
-              :value="upload.progress"
+              :value="upload.progress ?? undefined"
               max="100"
-              :aria-label="`Enviando ${upload.name}`"
+              :aria-label="`${upload.progress === null ? 'Preparando' : 'Enviando'} ${upload.name}`"
             />
             <p v-else role="alert" class="text-destructive">{{ upload.message }}</p>
+            <p v-if="upload.progress === null" class="text-xs text-muted-foreground">Preparando…</p>
             <Button
               v-if="upload.status !== 'uploading'"
               variant="outline"

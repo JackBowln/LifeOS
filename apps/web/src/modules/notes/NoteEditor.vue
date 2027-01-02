@@ -759,9 +759,9 @@ onBeforeUnmount(() => {
         <progress
           v-if="upload.status === 'uploading'"
           class="flex-1 accent-primary"
-          :value="upload.progress"
+          :value="upload.progress ?? undefined"
           max="100"
-          :aria-label="`Enviando ${upload.name}`"
+          :aria-label="`${upload.progress === null ? 'Preparando' : 'Enviando'} ${upload.name}`"
         />
         <template v-else>
           <p role="alert" class="flex-1 text-destructive">{{ upload.message }}</p>
@@ -769,6 +769,9 @@ onBeforeUnmount(() => {
             >Tentar de novo</Button
           >
         </template>
+        <span v-if="upload.progress === null" class="text-xs text-muted-foreground"
+          >Preparando…</span
+        >
         <Button variant="ghost" size="sm" @click="uploads.discardPending(uploadKey)">{{
           upload.status === 'uploading' ? 'Cancelar envio' : 'Descartar'
         }}</Button>
