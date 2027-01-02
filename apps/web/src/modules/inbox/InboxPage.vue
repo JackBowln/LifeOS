@@ -16,6 +16,7 @@ import { useSpacesStore } from '@/core/spaces/spaces.store'
 import { useCreateLink } from '@/core/ui/useRecordLink'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
+import TrashList from '@/core/ui/TrashList.vue'
 import { useToastStore } from '@/core/ui/toast.store'
 import { formatDateTime } from '@/shared/lib/format'
 import HistoryPanel from '@/shared/ui/HistoryPanel.vue'
@@ -90,6 +91,13 @@ const handled = computed(() =>
     .filter((item) => item.state === 'archived')
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
 )
+
+const trashed = computed(() => work.inboxItems.filter((item) => item.state === 'deleted'))
+/** O texto capturado pode ter várias linhas: na lixeira basta o começo. */
+function trashLabel({ text }: InboxItem): string {
+  const line = text.trim().split('\n')[0]!
+  return line.length > 80 ? `${line.slice(0, 80)}…` : line
+}
 
 function stepOf(entry: InboxItem | InboxVersion): string {
   const what =
@@ -312,6 +320,17 @@ async function listAction(action: () => Promise<boolean>, success: string): Prom
         Mostrar mais
       </Button>
     </section>
+
+    <TrashList
+      title="Lixeira"
+      :class="sectionClass"
+      :items="trashed"
+      :label="trashLabel"
+      :store="work"
+      :restore="(item) => work.setInboxState(item, 'active')"
+      :can-restore="canEdit"
+      :busy="work.isBusy"
+    />
 
     <GmailSection v-if="env.gmail" />
   </div>

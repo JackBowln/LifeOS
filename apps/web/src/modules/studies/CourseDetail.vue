@@ -12,6 +12,7 @@ import {
   type StudyEntryStatus,
 } from '@lifeos/contracts'
 import { useStudiesStore } from '@/core/studies/studies.store'
+import TrashList from '@/core/ui/TrashList.vue'
 import { useToastStore } from '@/core/ui/toast.store'
 import {
   ENTRY_KIND_LABEL,
@@ -37,6 +38,9 @@ const uid = useId()
 
 const kinds = computed(() => ENTRY_KINDS_OF[props.course.kind])
 const entries = computed(() => entriesOf(store.entries, props.course.id))
+const trashed = computed(() =>
+  store.entries.filter((entry) => entry.courseId === props.course.id && entry.state === 'deleted'),
+)
 const driving = computed(() =>
   props.course.kind === 'conducao' ? drivingStatus(props.course, entries.value) : null,
 )
@@ -239,6 +243,15 @@ async function remove(entry: StudyEntry): Promise<void> {
         </div>
       </li>
     </ul>
+    <TrashList
+      title="Lixeira de etapas"
+      :items="trashed"
+      :label="entryName"
+      :store="store"
+      :restore="(entry) => store.setState('studyEntries', entry, 'active')"
+      can-restore
+      :busy="store.isBusy"
+    />
 
     <FormSheet
       :open="open"

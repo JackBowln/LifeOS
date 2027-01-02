@@ -12,6 +12,7 @@ import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import RecordLinks from '@/core/links/RecordLinks.vue'
 import { itineraryOf, plannedCents, type ItineraryDay } from '@/core/travel/travel.logic'
 import { useTravelStore } from '@/core/travel/travel.store'
+import TrashList from '@/core/ui/TrashList.vue'
 import { useToastStore } from '@/core/ui/toast.store'
 import { useDraftSheet } from '@/core/ui/useSheet'
 import { formatMoney } from '@/shared/lib/format'
@@ -32,6 +33,9 @@ const uid = useId()
 const money = (cents: number) => formatMoney(cents, props.trip.currency, preferences.prefs.locale)
 
 const days = computed(() => itineraryOf(props.trip, store.items))
+const trashed = computed(() =>
+  store.items.filter((item) => item.tripId === props.trip.id && item.state === 'deleted'),
+)
 /** Só dia com data: sem ela, a ordem dos itens não diz nada sobre o trajeto. */
 const hasRoute = (day: ItineraryDay) =>
   env.maps && day.date !== null && day.items.some((item) => item.place.trim())
@@ -202,6 +206,15 @@ async function remove(item: TripItem): Promise<void> {
           :destination="trip.destination"
         />
       </div>
+      <TrashList
+        title="Lixeira do roteiro"
+        :items="trashed"
+        :label="(item) => item.title"
+        :store="store"
+        :restore="(item) => store.setState('tripItems', item, 'active')"
+        :can-restore="canWrite"
+        :busy="store.isBusy"
+      />
     </section>
 
     <RecordLinks

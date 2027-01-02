@@ -25,6 +25,7 @@ import {
   todayIn,
 } from '@/core/work/work.logic'
 import { useSpacesStore } from '@/core/spaces/spaces.store'
+import TrashList from '@/core/ui/TrashList.vue'
 import { useToastStore } from '@/core/ui/toast.store'
 import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
@@ -52,6 +53,11 @@ const projectSheet = useTemplateRef('projectSheet')
 const templatesSheet = useTemplateRef('templatesSheet')
 
 const active = computed(() => work.projects.filter((project) => project.state === 'active'))
+const trashed = computed(() => work.projects.filter((project) => project.state === 'deleted'))
+/** Aqui, e não na folha Meus modelos, que só abre para quem edita. */
+const trashedTemplates = computed(() =>
+  work.templates.filter((template) => template.state === 'deleted'),
+)
 
 async function run(action: () => Promise<boolean>, success: string): Promise<void> {
   listError.value = null
@@ -448,6 +454,27 @@ const projectsByStatus = computed(
         </tbody>
       </table>
     </div>
+
+    <TrashList
+      title="Lixeira de projetos"
+      :class="sectionClass"
+      :items="trashed"
+      :label="(project) => project.title"
+      :store="work"
+      :restore="(project) => work.setProjectState(project, 'active')"
+      :can-restore="canEdit"
+      :busy="work.isBusy"
+    />
+    <TrashList
+      title="Lixeira de modelos"
+      :class="sectionClass"
+      :items="trashedTemplates"
+      :label="(template) => template.name"
+      :store="work"
+      :restore="(template) => work.setTemplateState(template, 'active')"
+      :can-restore="canEdit"
+      :busy="work.isBusy"
+    />
 
     <template v-if="canEdit">
       <ProjectSheet ref="projectSheet" />

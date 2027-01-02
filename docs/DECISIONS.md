@@ -1785,3 +1785,11 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Acessibilidade:** sem animação com movimento reduzido, e sem anúncio a cada verso. O verso atual leva `aria-current`.
 - **Limites:** pausa ou troca feita fora do LifeOS leva até 30 segundos para aparecer, ou 45 se a leitura estiver guardada. O relógio do aparelho precisa estar certo; a diferença constante sai no ajuste. A cifra colada não rola, e a tela do celular pode apagar sozinha.
 - **Publicação:** só o site.
+
+## ADR-177 — Lixeira recolhida no fim da lista
+
+- **Um componente, `core/ui/TrashList.vue` (LIFE-106):** projetos, modelos, caixa de entrada, etapas de curso, roteiro e compras mostram os apagados no fim da própria lista, com o mais recente primeiro. Minhas músicas passou a usar o mesmo. As telas que já tinham uma visão "Lixeira" continuam como estavam.
+- **A lixeira de modelos fica em Projetos**, e não na folha Meus modelos: a folha só abre para quem edita, e o leitor também precisa vê-la.
+- **Compras diz "Retirados e comprados":** concluir a compra grava no item o mesmo estado de removê-lo, e o registro não separa os dois. Restaurar põe o item de volta como "a comprar", sem mexer na compra.
+- **Limites:** nada é apagado de vez pela lixeira. Lista de compras inteira removida continua sem tela para restaurar depois do Desfazer.
+- **Publicação:** só o site. As regras já aceitavam a volta, usada pelo Desfazer.

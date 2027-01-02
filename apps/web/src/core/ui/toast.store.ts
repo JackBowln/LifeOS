@@ -71,24 +71,30 @@ export const useToastStore = defineStore('toast', () => {
     await action?.()
   }
 
+  /** Grava e avisa se deu certo. Devolve se foi gravado. */
+  async function report(
+    store: { actionError: string | null },
+    action: () => Promise<boolean>,
+    done: Toast,
+  ): Promise<boolean> {
+    const ok = await action()
+    show(ok ? done : { text: store.actionError ?? 'Não foi possível concluir.', failed: true })
+    store.actionError = null
+    return ok
+  }
+
   /** Exclui algo que tem volta e oferece Desfazer. Devolve se a exclusão foi gravada. */
   async function removeWithUndo<T extends Versioned>(
     record: T,
     { store, list, remove, restore, removed, restored }: Removal<T>,
   ): Promise<boolean> {
-    const run = async (action: () => Promise<boolean>, done: Toast): Promise<boolean> => {
-      const ok = await action()
-      show(ok ? done : { text: store.actionError ?? 'Não foi possível concluir.', failed: true })
-      store.actionError = null
-      return ok
-    }
-    return run(remove, {
+    return report(store, remove, {
       text: removed,
       undo: async () => {
-        await run(() => restore(afterRemoval(list(), record)), { text: restored })
+        await report(store, () => restore(afterRemoval(list(), record)), { text: restored })
       },
     })
   }
 
-  return { current, show, dismiss, pause, resume, undo, removeWithUndo }
+  return { current, show, dismiss, pause, resume, undo, report, removeWithUndo }
 })

@@ -13,12 +13,14 @@ import { useCasaStore } from '@/core/casa/casa.store'
 import {
   boughtText,
   itemsOfList,
+  listIdOf,
   shareText,
   whatsappUrl,
   type ShoppingListView,
 } from '@/core/casa/casa.shopping'
 import { ExpectedError } from '@/core/offline/errors'
 import { isOnline } from '@/core/offline/network'
+import TrashList from '@/core/ui/TrashList.vue'
 import { useToastStore } from '@/core/ui/toast.store'
 import { sendText } from '@/core/ui/sendText'
 import { useDraftSheet, useSheet } from '@/core/ui/useSheet'
@@ -125,6 +127,16 @@ const removeItem = (item: CasaShoppingItem) =>
     (target, removed) => casa.setShoppingState(target, removed ? 'removed' : item.state, props.uid),
     { removed: `${item.name} saiu da lista.`, restored: `${item.name} voltou à lista.` },
   )
+
+/** Concluir a compra também tira o item da lista, e o registro não diz qual dos dois foi. */
+const gone = computed(() =>
+  casa.shopping.filter((item) => item.state === 'removed' && listIdOf(item) === list.value.id),
+)
+const goneStore = { actionError: null as string | null }
+async function bringBack(item: CasaShoppingItem): Promise<boolean> {
+  goneStore.actionError = attempt(() => casa.setShoppingState(item, 'to_buy', props.uid))
+  return goneStore.actionError === null
+}
 
 // ---------- Listas ----------
 
@@ -349,6 +361,15 @@ const shareActions = computed(() => [
       </div>
     </template>
     <p v-else class="text-sm text-muted-foreground">A lista está vazia.</p>
+    <TrashList
+      :key="list.id"
+      title="Retirados e comprados"
+      :items="gone"
+      :label="(item) => (item.qty ? `${item.name} (${item.qty})` : item.name)"
+      :store="goneStore"
+      :restore="bringBack"
+      :can-restore="canEdit"
+    />
 
     <ListLinkSheet
       :open="linkOpen"

@@ -8,6 +8,7 @@ import { isInList, listNames } from '@/core/music/songs.logic'
 import { useSongsData, useSongsStore } from '@/core/music/songs.store'
 import { useCreateLink } from '@/core/ui/useRecordLink'
 import { useSheet } from '@/core/ui/useSheet'
+import TrashList from '@/core/ui/TrashList.vue'
 import Button from '@/shared/ui/Button.vue'
 import FormSheet from '@/shared/ui/FormSheet.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
@@ -47,7 +48,7 @@ useCreateLink(
 
 const byTitle = (a: Song, b: Song) => a.title.localeCompare(b.title, 'pt-BR')
 const active = computed(() => store.songs.filter((song) => song.state === 'active').sort(byTitle))
-const deleted = computed(() => store.songs.filter((song) => song.state === 'deleted').sort(byTitle))
+const deleted = computed(() => store.songs.filter((song) => song.state === 'deleted'))
 
 const lists = computed(() => listNames(active.value))
 
@@ -176,29 +177,15 @@ function addTrack(): void {
       {{ store.actionError }}
     </p>
 
-    <details v-if="deleted.length" class="text-sm">
-      <summary class="cursor-pointer py-1 pointer-coarse:py-3">
-        Lixeira ({{ deleted.length }})
-      </summary>
-      <ul :class="ruledListClass" class="mt-2">
-        <li
-          v-for="song in deleted"
-          :key="song.id"
-          class="flex items-center justify-between gap-3 py-2"
-        >
-          <span class="min-w-0 break-words">{{ song.title }}</span>
-          <Button
-            variant="outline"
-            size="sm"
-            :aria-label="`Restaurar ${song.title}`"
-            :busy="store.isBusy"
-            @click="store.setState(song, 'active')"
-          >
-            Restaurar
-          </Button>
-        </li>
-      </ul>
-    </details>
+    <TrashList
+      title="Lixeira"
+      :items="deleted"
+      :label="(song) => song.title"
+      :store="store"
+      :restore="(song) => store.setState(song, 'active')"
+      can-restore
+      :busy="store.isBusy"
+    />
 
     <FormSheet
       :open="creating"
