@@ -1,4 +1,9 @@
-import { ASSISTANT_DAILY_QUESTIONS, MCP_ACCESS_MAX, type SpaceErrorCode } from '@lifeos/contracts'
+import {
+  ASSISTANT_DAILY_QUESTIONS,
+  CASA_MENU_GUESTS_MAX,
+  MCP_ACCESS_MAX,
+  type SpaceErrorCode,
+} from '@lifeos/contracts'
 
 /** Mensagens em PT-BR exibidas ao usuário. Não incluem dados pessoais. */
 const MESSAGES: Record<SpaceErrorCode, string> = {
@@ -43,6 +48,9 @@ const MESSAGES: Record<SpaceErrorCode, string> = {
   'casa.account_linked':
     'Sua conta já está vinculada a outra pessoa desta Casa. Desfaça esse vínculo antes.',
   'casa.menu_missing': 'Salve o cardápio desta semana antes de enviar.',
+  'casa.guest_left':
+    'Esta pessoa saiu da lista. Só ela pode voltar, pelo link do último e-mail que recebeu.',
+  'casa.guests_full': `Até ${CASA_MENU_GUESTS_MAX} pessoas sem conta podem receber o cardápio. Remova uma para convidar outra.`,
   'mail.not_configured': 'O envio de e-mail ainda não está configurado.',
   'mail.no_recipients':
     'Ninguém deste espaço recebe o cardápio por e-mail. Cada pessoa liga o seu em Configurações, em E-mails.',

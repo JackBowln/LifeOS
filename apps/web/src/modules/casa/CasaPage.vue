@@ -568,6 +568,7 @@ const historySettlements = computed(() =>
         :uid="uid"
         :can-edit="canEdit"
         :time-zone="timeZone"
+        :owned-id="isOwner ? (spaces.activeSpace?.id ?? null) : null"
       />
 
       <CasaReport

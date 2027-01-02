@@ -24,6 +24,13 @@ export function buildRoutes(): RouteRecordRaw[] {
       meta: { title: 'Lista de compras' },
     },
     {
+      // Link do e-mail para quem não tem conta aceitar ou sair (ADR-171).
+      path: '/cardapio-email',
+      name: 'menu-email',
+      component: () => import('@/modules/casa/MenuEmailPage.vue'),
+      meta: { title: 'Cardápio por e-mail' },
+    },
+    {
       path: '/',
       component: AppShell,
       meta: { requiresAuth: true },

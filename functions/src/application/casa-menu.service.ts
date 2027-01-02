@@ -8,6 +8,7 @@ import {
   type WorkspaceRole,
 } from '@lifeos/contracts'
 import { DomainError } from '../domain/errors'
+import { guestLink } from './casa-menu-guests.service'
 
 /** Portas: o Firestore e o Resend implementam; os testes usam falsos. */
 export interface CasaMenuStore {
@@ -15,6 +16,8 @@ export interface CasaMenuStore {
   menu(workspaceId: string, weekStart: string): Promise<CasaMenu | null>
   /** E-mails confirmados dos membros que aceitaram receber o cardápio. */
   memberEmails(workspaceId: string): Promise<string[]>
+  /** Pessoas sem conta que confirmaram o próprio endereço, com o token do link de saída. */
+  confirmedGuests(workspaceId: string): Promise<{ email: string; token: string }[]>
   /**
    * Reserva o envio, de forma atômica. Se o id já existe, devolve o que está gravado; se `cap`
    * envios já foram pedidos desde `since`, devolve nulo.
@@ -30,7 +33,16 @@ export interface Mailer {
    * Um e-mail para cada endereço; repetir a mesma chave não envia de novo. Lança
    * `DomainError` quando o serviço recusa, e outro erro quando não se sabe se enviou.
    */
-  send(message: { to: string[]; subject: string; text: string }, key: string): Promise<void>
+  send(
+    message: {
+      to: string[]
+      subject: string
+      text: string
+      /** Fim do texto só para um endereço, como o link de saída dele. */
+      footers?: Map<string, string>
+    },
+    key: string,
+  ): Promise<void>
 }
 
 const dayMonth = (date: string): string => `${date.slice(8, 10)}/${date.slice(5, 7)}`
@@ -64,8 +76,9 @@ export function createCasaMenuService(deps: {
   store: CasaMenuStore
   mailer: Mailer
   now: () => Date
+  appUrl: string
 }) {
-  const { store, mailer, now } = deps
+  const { store, mailer, now, appUrl } = deps
   return {
     async send(
       { workspaceId, weekStart, requestId }: SendMenuInput,
@@ -74,10 +87,18 @@ export function createCasaMenuService(deps: {
       const role = await store.role(workspaceId, uid)
       if (role === null || role === 'viewer') throw new DomainError('space.forbidden')
       if (!mailer.configured) throw new DomainError('mail.not_configured')
-      const [menu, to] = await Promise.all([
+      const [menu, members, guests] = await Promise.all([
         store.menu(workspaceId, weekStart),
         store.memberEmails(workspaceId),
+        store.confirmedGuests(workspaceId),
       ])
+      const footers = new Map(
+        guests.map(({ email, token }) => [
+          email,
+          `Você recebe o cardápio porque confirmou este endereço. Para sair da lista: ${guestLink(appUrl, token)}`,
+        ]),
+      )
+      const to = [...new Set([...members, ...footers.keys()])]
       if (!menu) throw new DomainError('casa.menu_missing')
       if (to.length === 0) throw new DomainError('mail.no_recipients')
 
@@ -100,7 +121,7 @@ export function createCasaMenuService(deps: {
       if (reserved.sentAt) return { recipients: reserved.recipients }
 
       try {
-        await mailer.send({ to, ...menuEmail(menu) }, `${workspaceId}/${requestId}`)
+        await mailer.send({ to, footers, ...menuEmail(menu) }, `${workspaceId}/${requestId}`)
       } catch (error) {
         // Recusa certa não gasta o limite. Na dúvida, a reserva fica, e repetir o pedido é seguro.
         if (error instanceof DomainError) await store.cancelSend(reserved)

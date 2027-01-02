@@ -31,6 +31,11 @@ describe('rotas', () => {
     expect(shared?.meta).toEqual({ title: 'Lista de compras' })
   })
 
+  it('abre o link do cardápio por e-mail sem pedir login', () => {
+    const page = buildRoutes().find((route) => route.path === '/cardapio-email')
+    expect(page?.meta).toEqual({ title: 'Cardápio por e-mail' })
+  })
+
   it('possui rota de convite com token', () => {
     const invite = children.find((child) => child.name === 'accept-invite')
     expect(invite?.path).toBe('convite/:token')

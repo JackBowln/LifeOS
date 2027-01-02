@@ -154,12 +154,11 @@ export function createFirestoreStore(
     },
 
     async purge(workspaceId) {
-      const links = await db
-        .collection('casaListLinks')
-        .where('workspaceId', '==', workspaceId)
-        .get()
       // Os links públicos saem primeiro: são a única porta que não pede conta.
-      await Promise.all(links.docs.map(({ ref }) => ref.delete()))
+      for (const name of ['casaListLinks', 'casaMenuGuests']) {
+        const links = await db.collection(name).where('workspaceId', '==', workspaceId).get()
+        await Promise.all(links.docs.map(({ ref }) => ref.delete()))
+      }
       await bucket().deleteFiles({ prefix: `workspaces/${workspaceId}/` })
       await db.recursiveDelete(db.doc(`assistantVectors/${workspaceId}`))
       // As subcoleções vêm do banco, e não de uma lista: um módulo novo também é apagado.

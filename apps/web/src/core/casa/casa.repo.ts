@@ -49,6 +49,10 @@ import {
   type SavePurchaseInput,
   type SaveSettlementInput,
   type SendMenuInput,
+  type CasaMenuGuest,
+  type CasaMenuGuestView,
+  type ChooseMenuEmailInput,
+  type ManageMenuGuestsInput,
 } from '@lifeos/contracts'
 import { getFirebase } from '@/core/firebase/firebase'
 import { functionMessage } from '@/core/firebase/function-error'
@@ -256,6 +260,21 @@ export function saveSettlementCall(input: SaveSettlementInput): Promise<CasaSett
 
 export function sendMenuCall(input: SendMenuInput): Promise<{ recipients: number }> {
   return callCasa<SendMenuInput, { recipients: number }>('sendCasaMenu', input)
+}
+
+export function manageMenuGuestsCall(
+  input: ManageMenuGuestsInput,
+): Promise<{ guests: CasaMenuGuestView[] }> {
+  return callCasa<ManageMenuGuestsInput, { guests: CasaMenuGuestView[] }>(
+    'manageCasaMenuGuests',
+    input,
+  )
+}
+
+export function chooseMenuEmailCall(
+  input: ChooseMenuEmailInput,
+): Promise<Pick<CasaMenuGuest, 'state'>> {
+  return callCasa<ChooseMenuEmailInput, Pick<CasaMenuGuest, 'state'>>('chooseCasaMenuEmail', input)
 }
 
 export function listLinkCall(input: CasaListInput): Promise<CasaListLinkStatus> {

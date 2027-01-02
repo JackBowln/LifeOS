@@ -76,6 +76,8 @@ const CODE_MAP: Record<SpaceErrorCode, CallableCode> = {
   'casa.person_linked': 'failed-precondition',
   'casa.account_linked': 'failed-precondition',
   'casa.menu_missing': 'failed-precondition',
+  'casa.guest_left': 'failed-precondition',
+  'casa.guests_full': 'resource-exhausted',
   'mail.not_configured': 'failed-precondition',
   'mail.no_recipients': 'failed-precondition',
   'mail.sender_unverified': 'failed-precondition',

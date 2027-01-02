@@ -2,7 +2,7 @@ import type { Auth } from 'firebase-admin/auth'
 import { deleteApp, initializeApp, type App } from 'firebase-admin/app'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createCasaMenuStore } from './casa-menu-store'
+import { createCasaMenuStore, createMenuGuestStore } from './casa-menu-store'
 import { createDigestStore, createInviteEmailStore } from './email-store'
 
 const AT = '2026-12-28T09:00:00.000Z'
@@ -49,6 +49,31 @@ describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('e-mails no Firestore',
     expect(await createCasaMenuStore(db, auth).memberEmails('casa')).toEqual(['bia@example.com'])
     expect(await createCasaMenuStore(db, auth).memberEmails('vazio')).toEqual([])
     expect(await createDigestStore(db, auth).email('caio')).toBeNull()
+  })
+
+  it('um endereço entra uma vez por espaço, e só quem confirmou recebe (ADR-171)', async () => {
+    await db.recursiveDelete(db.collection('casaMenuGuests'))
+    const store = createMenuGuestStore(db)
+    const guest = (token: string, workspaceId = 'casa') => ({
+      token,
+      workspaceId,
+      email: 'z@example.com',
+      state: 'invited' as const,
+      invitedAt: AT,
+      answeredAt: null,
+      schemaVersion: 1 as const,
+    })
+    expect(await store.addGuest(guest('t1'))).toEqual(guest('t1'))
+    expect(await store.addGuest(guest('t2'))).toEqual(guest('t1'))
+    await store.addGuest(guest('t3', 'outra'))
+    const confirmed = () => createCasaMenuStore(db, auth).confirmedGuests('casa')
+    expect(await confirmed()).toEqual([])
+    expect(await store.answer('t1', 'confirmed', AT)).toBe(true)
+    expect(await confirmed()).toMatchObject([{ email: 'z@example.com', token: 't1' }])
+    await store.removeGuest('t1')
+    expect(await store.answer('t1', 'confirmed', AT)).toBe(false)
+    expect(await store.guest('t1')).toBeNull()
+    expect(await store.guest('t3')).toMatchObject({ workspaceId: 'outra' })
   })
 
   it('conta tarefas abertas dos espaços da pessoa e documentos, conforme as regras ligadas', async () => {

@@ -74,6 +74,18 @@ describe('Firestore — deny-by-default', () => {
     }
   })
 
+  it('quem recebe o cardápio sem conta: endereço e token só no servidor (ADR-171)', async () => {
+    await env.withSecurityRulesDisabled((context) =>
+      setDoc(doc(context.firestore(), 'casaMenuGuests/x'), { workspaceId: 'ws1' }),
+    )
+    for (const context of [env.authenticatedContext('alice'), env.unauthenticatedContext()]) {
+      const db = context.firestore()
+      await assertFails(getDoc(doc(db, 'casaMenuGuests/x')))
+      await assertFails(getDocs(collection(db, 'casaMenuGuests')))
+      await assertFails(setDoc(doc(db, 'casaMenuGuests/x'), { state: 'confirmed' }))
+    }
+  })
+
   it('o assistente só fala com o servidor: nem a própria conta lê ou grava direto (ADR-150)', async () => {
     const db = env.authenticatedContext('alice').firestore()
     for (const path of [

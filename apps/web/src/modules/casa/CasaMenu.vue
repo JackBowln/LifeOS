@@ -17,6 +17,7 @@ import { parseMenuText } from '@/core/casa/casa.menu-text'
 import { addDaysTo, todayIn } from '@/core/work/work.logic'
 import { useConfirmStore } from '@/core/ui/confirm.store'
 import { formatDateTime } from '@/shared/lib/format'
+import MenuGuests from './MenuGuests.vue'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
 import {
@@ -26,7 +27,13 @@ import {
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
 
-const props = defineProps<{ uid: string; timeZone: string; canEdit: boolean }>()
+const props = defineProps<{
+  uid: string
+  timeZone: string
+  canEdit: boolean
+  /** Espaço cujo dono é quem está vendo; nulo para os demais. */
+  ownedId: string | null
+}>()
 
 const casa = useCasaStore()
 const confirm = useConfirmStore()
@@ -225,7 +232,7 @@ async function sendEmail(): Promise<void> {
   if (busy.value || !saved.value) return
   const ok = await confirm.ask({
     title: 'Enviar o cardápio por e-mail?',
-    text: `O cardápio de ${weekLabel(week.value)} vai para as pessoas deste espaço que ligaram o cardápio em Configurações, em E-mails.`,
+    text: `O cardápio de ${weekLabel(week.value)} vai para as pessoas deste espaço que ligaram o cardápio em Configurações, em E-mails, e para quem aceitou receber sem ter conta.`,
     action: 'Enviar e-mail',
   })
   // Com o diálogo aberto, o cardápio pode ter mudado em outro aparelho.
@@ -473,6 +480,8 @@ const dishCount = (menu: CasaMenu): string => {
         </div>
       </form>
     </section>
+
+    <MenuGuests v-if="ownedId" :key="ownedId" :workspace-id="ownedId" />
 
     <section aria-labelledby="casa-cardapio-historico" :class="sectionClass" class="space-y-3">
       <h2 id="casa-cardapio-historico" :class="sectionTitleClass">Cardápios salvos</h2>

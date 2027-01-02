@@ -6,14 +6,18 @@ import {
   SavePurchaseInputSchema,
   SaveSettlementInputSchema,
   SendMenuInputSchema,
+  ManageMenuGuestsInputSchema,
+  ChooseMenuEmailInputSchema,
 } from '@lifeos/contracts'
 import { createCasaService, type CasaService } from '../application/casa.service'
 import { createCasaMenuService } from '../application/casa-menu.service'
-import { createCasaMenuStore } from '../infrastructure/casa-menu-store'
+import { createMenuGuestService } from '../application/casa-menu-guests.service'
+import { generateInviteToken } from '../domain/invites'
+import { createCasaMenuStore, createMenuGuestStore } from '../infrastructure/casa-menu-store'
 import { createCasaStore } from '../infrastructure/casa-store'
 import { RESEND_API_KEY } from '../infrastructure/integrations'
 import { createResendMailer } from '../infrastructure/resend'
-import { parseInput, REGION, requireCaller, run } from './callables'
+import { APP_URL, parseInput, REGION, requireCaller, run } from './callables'
 
 let service: CasaService | undefined
 
@@ -57,7 +61,35 @@ export const sendCasaMenu = onCall(
         store: createCasaMenuStore(getFirestore(), getAuth()),
         mailer: createResendMailer(RESEND_API_KEY.value()),
         now: () => new Date(),
+        appUrl: APP_URL,
       }).send(input, caller.uid),
     )
   },
 )
+
+const menuGuests = (apiKey: string) =>
+  createMenuGuestService({
+    store: createMenuGuestStore(getFirestore()),
+    mailer: createResendMailer(apiKey),
+    now: () => new Date(),
+    appUrl: APP_URL,
+    newToken: generateInviteToken,
+  })
+
+/** Lista, convida ou remove quem recebe o cardápio sem ter conta (ADR-171). */
+export const manageCasaMenuGuests = onCall(
+  { region: REGION, secrets: [RESEND_API_KEY], timeoutSeconds: 60 },
+  (request) => {
+    const caller = requireCaller(request)
+    const input = parseInput(ManageMenuGuestsInputSchema, request.data)
+    return run('manageCasaMenuGuests', () =>
+      menuGuests(RESEND_API_KEY.value()).manage(input, caller),
+    )
+  },
+)
+
+/** Sem conta: confirma ou sai pelo link do e-mail. O limite de instâncias segura quem insiste. */
+export const chooseCasaMenuEmail = onCall({ region: REGION, maxInstances: 3 }, (request) => {
+  const { token, receive } = parseInput(ChooseMenuEmailInputSchema, request.data)
+  return run('chooseCasaMenuEmail', () => menuGuests('').choose(token, receive))
+})

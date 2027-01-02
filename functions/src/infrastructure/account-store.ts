@@ -94,6 +94,7 @@ export function createAccountStore(
         // Convites que outras pessoas fizeram para este e-mail, aceitos ou não.
         invites.where('emailLower', '==', email),
         invites.where('acceptedBy', '==', uid),
+        db.collection('casaMenuGuests').where('email', '==', email),
       ]
       const found = await Promise.all(queries.map((query) => query.get()))
       // Acessos e tokens primeiro: são as portas que não pedem a senha da conta.

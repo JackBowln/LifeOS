@@ -954,7 +954,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **E-mail:** função `sendCasaMenu`, com o Resend e o segredo `RESEND_API_KEY`. Vai só para membros do espaço com e-mail confirmado, um e-mail por pessoa, com o texto montado no servidor. A Casa 6 usava uma lista livre de endereços; aqui, como o cadastro é aberto, ela permitiria usar o remetente para spam.
 - **Repetição e limite:** `casaMenuSends` guarda cada envio, sem endereços, e só o servidor escreve. O mesmo pedido não envia duas vezes. São até cinco envios por espaço em 24 horas.
 - **Remetente:** sem `MAIL_FROM`, usa o endereço de teste do Resend, que só entrega ao dono da conta. Para os outros membros, é preciso verificar um domínio no Resend e definir `MAIL_FROM` em `functions/.env.<projeto>` (fora do Git).
-- **Fora deste corte:** importar o texto do e-mail da rotina semanal (feito depois, na LIFE-82), pessoas sem conta no LifeOS (LIFE-83) e baixa do estoque pelo cardápio (LIFE-84).
+- **Fora deste corte:** importar o texto do e-mail da rotina semanal (feito depois, na LIFE-82), pessoas sem conta no LifeOS (feito depois, na LIFE-83, ADR-171) e baixa do estoque pelo cardápio (LIFE-84).
 - **Publicação:** regras, funções e depois o site. Sem as regras, a aba avisa que o cardápio não está disponível.
 
 ## ADR-102 — Casa: acordos
@@ -1736,3 +1736,12 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Só entra o que abre:** o arquivo é lido antes de ser guardado, e a origem é obrigatória, como na cifra. Trocar é remover e anexar outro.
 - **Baixada sob demanda:** cerca de 2 MB, só ao abrir ou anexar uma partitura, e fora do pré-cache do aplicativo. Por isso a partitura precisa de internet na primeira vez.
 - **Sem som:** o alphaTab também toca, mas isso não foi pedido.
+
+## ADR-171 — Cardápio por e-mail para quem não tem conta
+
+- **Confirmação do próprio endereço (LIFE-83):** o dono do espaço informa o e-mail, e a pessoa recebe só um pedido, de texto fixo. O cardápio vai a ela apenas depois de aceitar na página `/cardapio-email`. Abrir o link não aceita nada, porque antivírus e leitores de e-mail abrem links sozinhos.
+- **Sair:** cada cardápio traz o link de saída daquela pessoa. Quem saiu fica marcado e não recebe outro pedido do mesmo espaço; só ela volta, pelo mesmo link.
+- **Dados em `casaMenuGuests/{token}`, só do servidor.** Ficam fora de `workspaces/` porque a exportação do espaço é lida por qualquer membro, e o token permitiria aceitar no lugar da pessoa. O token fica em claro porque vai em todo e-mail. O dono vê os endereços; os outros membros, não.
+- **Apagados:** pedido sem resposta deixa de valer em 7 dias e some no próximo convite do espaço; com o espaço excluído; e quando a pessoa cria e exclui uma conta com aquele e-mail.
+- **Limites:** só o dono convida, com o e-mail dele confirmado. Até 20 pessoas por espaço, e os pedidos contam no mesmo limite de 10 convites por dia (ADR-145). O cardápio vai a até 80 membros e 20 pessoas sem conta por envio.
+- **Publicação:** funções e depois o site. Sem domínio verificado no Resend, só o dono da conta recebe. Nenhum e-mail real foi enviado.

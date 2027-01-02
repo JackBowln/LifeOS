@@ -7,7 +7,7 @@ const TEST_FROM = 'LifeOS <onboarding@resend.dev>'
 export function createResendMailer(apiKey: string, request: typeof fetch = fetch): Mailer {
   return {
     configured: apiKey !== '',
-    async send({ to, subject, text }, key) {
+    async send({ to, subject, text, footers }, key) {
       const from = process.env.MAIL_FROM || TEST_FROM
       // Um e-mail por pessoa, para ninguém ver o endereço dos outros.
       const response = await request('https://api.resend.com/emails/batch', {
@@ -17,7 +17,12 @@ export function createResendMailer(apiKey: string, request: typeof fetch = fetch
           'Content-Type': 'application/json',
           'Idempotency-Key': key,
         },
-        body: JSON.stringify(to.map((address) => ({ from, to: address, subject, text }))),
+        body: JSON.stringify(
+          to.map((address) => {
+            const footer = footers?.get(address)
+            return { from, to: address, subject, text: footer ? `${text}\n\n${footer}` : text }
+          }),
+        ),
         signal: AbortSignal.timeout(20_000),
       })
       if (response.ok) return

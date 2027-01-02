@@ -212,6 +212,8 @@ export const SpaceErrorCodes = [
   'casa.person_linked',
   'casa.account_linked',
   'casa.menu_missing',
+  'casa.guest_left',
+  'casa.guests_full',
   'mail.not_configured',
   'mail.no_recipients',
   'mail.sender_unverified',

@@ -79,6 +79,7 @@ describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('espaços no Firestore'
         db.doc(`workspaces/${workspaceId}/moduloNovo/m1`).set({ a: 1 }),
         db.doc(`assistantVectors/${workspaceId}/records/r1`).set({ hash: 'h' }),
         db.doc(`casaListLinks/link-${workspaceId}`).set({ workspaceId, revokedAt: null }),
+        db.doc(`casaMenuGuests/guest-${workspaceId}`).set({ workspaceId, email: 'z@example.com' }),
         bucket.file(`workspaces/${workspaceId}/attachments/a1/foto.png`).save('foto'),
       ])
       return workspaceId
@@ -102,6 +103,7 @@ describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('espaços no Firestore'
           `workspaces/${id}`,
           `assistantVectors/${id}`,
           `casaListLinks/link-${id}`,
+          `casaMenuGuests/guest-${id}`,
           `users/ana/memberships/${id}`,
           `users/bia/memberships/${id}`,
         ].map(walk),
@@ -112,7 +114,7 @@ describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('espaços no Firestore'
     const gone = await fill('Sai')
     const kept = await fill('Fica')
     const before = (await left(kept)).sort()
-    expect(before).toHaveLength(12)
+    expect(before).toHaveLength(13)
     await service.deleteSpace({ uid: 'ana', workspaceId: gone, name: 'Sai' })
     expect(await left(gone)).toEqual([])
     expect((await left(kept)).sort()).toEqual(before)

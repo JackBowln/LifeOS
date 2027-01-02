@@ -1,6 +1,8 @@
 import type { Auth } from 'firebase-admin/auth'
 import type { Firestore } from 'firebase-admin/firestore'
 import {
+  CASA_MENU_GUESTS_MAX,
+  CasaMenuGuestSchema,
   CasaMenuSchema,
   CasaMenuSendSchema,
   EmailPreferencesSchema,
@@ -8,9 +10,62 @@ import {
   type CasaMenuSend,
 } from '@lifeos/contracts'
 import type { CasaMenuStore } from '../application/casa-menu.service'
+import type { MenuGuestStore } from '../application/casa-menu-guests.service'
+import { createInviteEmailStore } from './email-store'
 
-/** Limite do Firebase Auth e do Resend por chamada. */
-const BATCH = 100
+/** O Resend aceita 100 e-mails por chamada, e parte é de quem não tem conta. */
+const MEMBERS = 100 - CASA_MENU_GUESTS_MAX
+
+/** Só o servidor lê e grava: as regras negam por padrão. */
+export function createMenuGuestStore(db: Firestore): MenuGuestStore {
+  const all = db.collection('casaMenuGuests')
+  const of = (workspaceId: string) => all.where('workspaceId', '==', workspaceId)
+  const read = (snap: FirebaseFirestore.DocumentSnapshot) =>
+    CasaMenuGuestSchema.safeParse(snap.data()).data ?? null
+  const readAll = (snap: FirebaseFirestore.QuerySnapshot) =>
+    snap.docs.flatMap((entry) => {
+      const guest = read(entry)
+      return guest ? [{ ...guest, token: entry.id }] : []
+    })
+  const { role, reserveInvite, releaseInvite } = createInviteEmailStore(db)
+  return {
+    role,
+    reserveInvite,
+    releaseInvite,
+
+    async guests(workspaceId) {
+      return readAll(await of(workspaceId).get())
+    },
+
+    async guest(token) {
+      return read(await all.doc(token).get())
+    },
+
+    async addGuest({ token, ...guest }) {
+      return db.runTransaction(async (tx) => {
+        const same = await tx.get(of(guest.workspaceId).where('email', '==', guest.email))
+        const [existing] = readAll(same)
+        if (existing) return existing
+        tx.set(all.doc(token), guest)
+        return { ...guest, token }
+      })
+    },
+
+    async answer(token, state, at) {
+      return db.runTransaction(async (tx) => {
+        const ref = all.doc(token)
+        // Removida pelo dono enquanto a pessoa respondia: não volta.
+        if (!(await tx.get(ref)).exists) return false
+        tx.update(ref, { state, answeredAt: at })
+        return true
+      })
+    },
+
+    async removeGuest(token) {
+      await all.doc(token).delete()
+    },
+  }
+}
 
 export function createCasaMenuStore(db: Firestore, auth: Auth): CasaMenuStore {
   const sends = (workspaceId: string) => db.collection(`workspaces/${workspaceId}/casaMenuSends`)
@@ -27,10 +82,10 @@ export function createCasaMenuStore(db: Firestore, auth: Auth): CasaMenuStore {
     },
 
     async memberEmails(workspaceId) {
-      // shortcut: só os 100 primeiros membros, dividir em lotes se um espaço passar disso.
+      // shortcut: só os 80 primeiros membros, dividir em lotes se um espaço passar disso.
       const members = await db
         .collection(`workspaces/${workspaceId}/members`)
-        .limit(BATCH)
+        .limit(MEMBERS)
         .select()
         .get()
       if (members.empty) return []
@@ -46,6 +101,11 @@ export function createCasaMenuStore(db: Firestore, auth: Auth): CasaMenuStore {
       return users.flatMap(({ email, emailVerified, disabled }) =>
         email && emailVerified && !disabled ? [email] : [],
       )
+    },
+
+    async confirmedGuests(workspaceId) {
+      const guests = await createMenuGuestStore(db).guests(workspaceId)
+      return guests.filter(({ state }) => state === 'confirmed')
     },
 
     async reserveSend(send, since, cap) {

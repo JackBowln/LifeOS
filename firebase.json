@@ -25,6 +25,10 @@
         "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
       },
       {
+        "source": "/cardapio-email",
+        "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+      },
+      {
         "source": "**",
         "headers": [
           {

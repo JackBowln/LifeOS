@@ -25,7 +25,9 @@ export { deleteMyAccount, exportMyData } from './endpoints/account'
 export { attachmentStorageUsage, cleanupOrphanAttachments } from './endpoints/attachments'
 export { readReceipt } from './endpoints/receipts'
 export {
+  chooseCasaMenuEmail,
   deleteCasaPurchase,
+  manageCasaMenuGuests,
   saveCasaPurchase,
   saveCasaSettlement,
   sendCasaMenu,

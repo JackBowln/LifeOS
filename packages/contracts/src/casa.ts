@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { CivilDateSchema, CurrencyCodeSchema, SCHEMA_VERSION, UtcInstantSchema } from './primitives'
-import { UidSchema, WorkspaceIdSchema } from './spaces'
+import { EmailSchema, UidSchema, WorkspaceIdSchema } from './spaces'
 
 /**
  * Módulo Casa (Casa 6 migrada para o LifeOS). Dados ficam no espaço compartilhado.
@@ -204,6 +204,39 @@ export const CasaMenuSchema = z.object({
   version: z.number().int().nonnegative(),
 })
 export type CasaMenu = z.infer<typeof CasaMenuSchema>
+
+/** Pessoas sem conta que recebem o cardápio de um espaço, entre convidadas e confirmadas. */
+export const CASA_MENU_GUESTS_MAX = 20
+
+/**
+ * casaMenuGuests/{token}, só do servidor (ADR-171). O id é o token do link, que vai em cada e-mail.
+ * `left` fica guardado para a pessoa não ser convidada de novo.
+ */
+export const CasaMenuGuestSchema = z.object({
+  workspaceId: WorkspaceIdSchema,
+  email: EmailSchema,
+  state: z.enum(['invited', 'confirmed', 'left']),
+  invitedAt: UtcInstantSchema,
+  answeredAt: UtcInstantSchema.nullable(),
+  schemaVersion: z.literal(SCHEMA_VERSION),
+})
+export type CasaMenuGuest = z.infer<typeof CasaMenuGuestSchema>
+export type CasaMenuGuestView = Pick<CasaMenuGuest, 'email' | 'state'>
+
+/** Sem `add` nem `remove`, só lista. */
+export const ManageMenuGuestsInputSchema = z.object({
+  workspaceId: WorkspaceIdSchema,
+  add: EmailSchema.optional(),
+  remove: EmailSchema.optional(),
+})
+export type ManageMenuGuestsInput = z.infer<typeof ManageMenuGuestsInputSchema>
+
+export const ChooseMenuEmailInputSchema = z.object({
+  token: z.string().regex(/^[\w-]{1,200}$/),
+  /** Ausente: só pergunta a situação. */
+  receive: z.boolean().optional(),
+})
+export type ChooseMenuEmailInput = z.infer<typeof ChooseMenuEmailInputSchema>
 
 export const CASA_AGREEMENT_MAX_VERSIONS = 50
 const AgreementTextSchema = z.string().trim().min(1).max(2000)

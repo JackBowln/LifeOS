@@ -26,7 +26,14 @@ const menu: CasaMenu = {
 }
 const input = { workspaceId: 'ws1', weekStart: menu.id, requestId: 'r1' }
 
-function setup(over: { emails?: string[]; menu?: CasaMenu | null; configured?: boolean } = {}) {
+function setup(
+  over: {
+    emails?: string[]
+    guests?: { email: string; token: string }[]
+    menu?: CasaMenu | null
+    configured?: boolean
+  } = {},
+) {
   const sends = new Map<string, CasaMenuSend>()
   const mail = vi.fn<Mailer['send']>(async () => {})
   const roles: Record<string, 'editor' | 'viewer'> = { bob: 'editor', carol: 'viewer' }
@@ -35,6 +42,7 @@ function setup(over: { emails?: string[]; menu?: CasaMenu | null; configured?: b
       role: async (_ws, uid) => roles[uid] ?? null,
       menu: async () => (over.menu === undefined ? menu : over.menu),
       memberEmails: async () => over.emails ?? ['a@example.com', 'b@example.com'],
+      confirmedGuests: async () => over.guests ?? [],
       reserveSend: async (send, since, cap) => {
         const existing = sends.get(send.id)
         if (existing) return existing
@@ -47,6 +55,7 @@ function setup(over: { emails?: string[]; menu?: CasaMenu | null; configured?: b
     },
     mailer: { configured: over.configured ?? true, send: mail },
     now: () => NOW,
+    appUrl: 'https://app.example',
   })
   return { service, mail, sends }
 }
@@ -71,6 +80,20 @@ describe('envio do cardápio (LIFE-63)', () => {
     expect(mail.mock.calls[0]![1]).toBe('ws1/r1')
     expect(sends.get('r1')!.sentAt).toBe(NOW.toISOString())
     expect(JSON.stringify([...sends.values()])).not.toContain('@')
+  })
+
+  it('quem não tem conta recebe com o link de saída, e um endereço repetido recebe uma vez', async () => {
+    const { service, mail } = setup({
+      emails: ['a@example.com'],
+      guests: [
+        { email: 'a@example.com', token: 't1' },
+        { email: 'z@example.com', token: 't2' },
+      ],
+    })
+    expect(await service.send(input, 'bob')).toEqual({ recipients: 2 })
+    const { to, footers } = mail.mock.calls[0]![0]
+    expect(to).toEqual(['a@example.com', 'z@example.com'])
+    expect(footers!.get('z@example.com')).toContain('https://app.example/cardapio-email#t2')
   })
 
   it.each([
@@ -124,6 +147,14 @@ describe('Resend', () => {
     expect(options!.headers).toMatchObject({ 'Idempotency-Key': 'ws1/r1' })
     const body = JSON.parse(options!.body as string) as { to: string }[]
     expect(body.map(({ to }) => to)).toEqual(message.to)
+  })
+
+  it('o fim do texto de uma pessoa não aparece no e-mail das outras', async () => {
+    const request = vi.fn<typeof fetch>(async () => new Response('{}'))
+    const footers = new Map([['b@example.com', 'sair: B']])
+    await createResendMailer('x', request).send({ ...message, footers }, 'k')
+    const body = JSON.parse(request.mock.calls[0]![1]!.body as string) as { text: string }[]
+    expect(body.map(({ text }) => text)).toEqual(['T', 'T\n\nsair: B'])
   })
 
   it.each([
