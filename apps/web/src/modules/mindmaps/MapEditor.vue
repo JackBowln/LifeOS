@@ -16,6 +16,7 @@ import { useMapEditor } from '@/core/mindmaps/useMapEditor'
 import { newRecordId } from '@/core/work/work.repo'
 import { useConfirmStore } from '@/core/ui/confirm.store'
 import Button from '@/shared/ui/Button.vue'
+import CommitInput from '@/shared/ui/CommitInput.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import {
   emptyClass,
@@ -59,11 +60,9 @@ function addLoose(): void {
   if (text && add(text, null)) newIdea.value = ''
 }
 
-function rename(event: Event): void {
-  const input = event.target as HTMLInputElement
-  const title = input.value.trim()
+function rename(text: string): void {
+  const title = text.trim()
   if (title && title !== content.value.title) editor.apply({ ...content.value, title })
-  input.value = content.value.title
 }
 
 function linkedText(map: MapContent, id: string): string {
@@ -122,13 +121,13 @@ onBeforeUnmount(() => {
     <div v-if="canWrite" class="grid gap-3 sm:grid-cols-2">
       <div class="space-y-1">
         <label for="mapa-nome" class="text-sm font-medium">Nome do mapa</label>
-        <input
+        <CommitInput
           id="mapa-nome"
           :value="content.title"
           type="text"
           :maxlength="MIND_MAP_TITLE_MAX"
           :class="fieldClass"
-          @change="rename"
+          :commit="rename"
         />
       </div>
       <form class="min-w-0 space-y-1" @submit.prevent="addLoose">

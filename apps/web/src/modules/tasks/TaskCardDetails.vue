@@ -15,6 +15,7 @@ import {
 import { Plus, X } from 'lucide-vue-next'
 import { useAttachmentsStore } from '@/core/attachments/attachments.store'
 import Button from '@/shared/ui/Button.vue'
+import CommitInput from '@/shared/ui/CommitInput.vue'
 import { compactFieldClass } from '@/shared/ui/field.variants'
 import { LABEL_COLOR_NAME, LABEL_TONE } from './task-labels'
 
@@ -127,8 +128,7 @@ watch(
   ([label, step]) => (dirty.value = Boolean(label.trim() || step.trim())),
 )
 
-function setPercent(event: Event): Promise<boolean> {
-  const { value } = event.target as HTMLInputElement
+function setPercent(value: string): Promise<boolean> {
   return props.save({ progress: value === '' ? null : Number(value) }, 'Progresso atualizado.')
 }
 </script>
@@ -316,7 +316,7 @@ function setPercent(event: Event): Promise<boolean> {
         </form>
         <div v-if="task.checklist.length === 0" class="flex flex-wrap items-center gap-2">
           <label :for="`${id}-porcentagem`">Ou porcentagem</label>
-          <input
+          <CommitInput
             :id="`${id}-porcentagem`"
             type="number"
             min="0"
@@ -327,7 +327,7 @@ function setPercent(event: Event): Promise<boolean> {
             :class="compactFieldClass"
             class="w-20"
             :disabled="disabled"
-            @change="setPercent"
+            :commit="setPercent"
           />
         </div>
       </div>

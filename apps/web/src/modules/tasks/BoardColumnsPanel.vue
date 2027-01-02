@@ -19,6 +19,7 @@ import {
 } from '@/core/work/board-columns'
 import { STATUS_LABEL } from '@/core/work/work.logic'
 import Button from '@/shared/ui/Button.vue'
+import CommitInput from '@/shared/ui/CommitInput.vue'
 import { sectionClass } from '@/shared/ui/section.variants'
 import { fieldClass } from '@/shared/ui/field.variants'
 
@@ -69,14 +70,14 @@ function restoreDefault(): void {
           <label :for="`coluna-nome-${column.status}`" class="text-sm font-medium">
             Nome de "{{ STATUS_LABEL[column.status] }}"
           </label>
-          <input
+          <CommitInput
             :id="`coluna-nome-${column.status}`"
             type="text"
             :value="column.name ?? ''"
             :placeholder="STATUS_LABEL[column.status]"
             :maxlength="BOARD_NAME_MAX"
             :class="fieldClass"
-            @change="rename(column.status, ($event.target as HTMLInputElement).value)"
+            :commit="(text) => rename(column.status, text)"
           />
         </div>
 
@@ -102,7 +103,7 @@ function restoreDefault(): void {
           <label :for="`coluna-wip-${column.status}`" class="text-sm font-medium">
             Limite em andamento
           </label>
-          <input
+          <CommitInput
             :id="`coluna-wip-${column.status}`"
             type="number"
             inputmode="numeric"
@@ -111,7 +112,7 @@ function restoreDefault(): void {
             :value="column.wipLimit ?? ''"
             placeholder="Sem limite"
             :class="fieldClass"
-            @change="changeWip(column.status, ($event.target as HTMLInputElement).value)"
+            :commit="(text) => changeWip(column.status, text)"
           />
         </div>
 
