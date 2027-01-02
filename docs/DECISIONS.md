@@ -954,7 +954,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **E-mail:** função `sendCasaMenu`, com o Resend e o segredo `RESEND_API_KEY`. Vai só para membros do espaço com e-mail confirmado, um e-mail por pessoa, com o texto montado no servidor. A Casa 6 usava uma lista livre de endereços; aqui, como o cadastro é aberto, ela permitiria usar o remetente para spam.
 - **Repetição e limite:** `casaMenuSends` guarda cada envio, sem endereços, e só o servidor escreve. O mesmo pedido não envia duas vezes. São até cinco envios por espaço em 24 horas.
 - **Remetente:** sem `MAIL_FROM`, usa o endereço de teste do Resend, que só entrega ao dono da conta. Para os outros membros, é preciso verificar um domínio no Resend e definir `MAIL_FROM` em `functions/.env.<projeto>` (fora do Git).
-- **Fora deste corte:** importar o texto do e-mail da rotina semanal (feito depois, na LIFE-82), pessoas sem conta no LifeOS (feito depois, na LIFE-83, ADR-171) e baixa do estoque pelo cardápio (LIFE-84).
+- **Fora deste corte:** importar o texto do e-mail da rotina semanal (feito depois, na LIFE-82), pessoas sem conta no LifeOS (feito depois, na LIFE-83, ADR-171) e baixa do estoque pelo cardápio (feita depois, na LIFE-84, ADR-172).
 - **Publicação:** regras, funções e depois o site. Sem as regras, a aba avisa que o cardápio não está disponível.
 
 ## ADR-102 — Casa: acordos
@@ -1745,3 +1745,10 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Apagados:** pedido sem resposta deixa de valer em 7 dias e some no próximo convite do espaço; com o espaço excluído; e quando a pessoa cria e exclui uma conta com aquele e-mail.
 - **Limites:** só o dono convida, com o e-mail dele confirmado. Até 20 pessoas por espaço, e os pedidos contam no mesmo limite de 10 convites por dia (ADR-145). O cardápio vai a até 80 membros e 20 pessoas sem conta por envio.
 - **Publicação:** funções e depois o site. Sem domínio verificado no Resend, só o dono da conta recebe. Nenhum e-mail real foi enviado.
+
+## ADR-172 — Casa: prato feito desconta do estoque
+
+- **Só depois da revisão (LIFE-84):** em "Pratos feitos", a pessoa escolhe o dia, confere produtos e quantidades e confirma. Nada sai do estoque sozinho.
+- **Sugestão com o que há:** o cardápio guarda os ingredientes da semana, e não de cada prato. Vem marcado o que o nome do prato cita e existe no estoque. A quantidade só é sugerida quando nenhum outro prato da semana cita o mesmo ingrediente; senão fica vazia. O desconto não passa do que há.
+- **Uma vez por dia:** a marca `cardapio_{semana}_{dia}` entra em `casaStockEntries` no mesmo lote das quantidades, como na compra (ADR-097). Não há desfazer: um engano se corrige no Estoque, e trocar o prato depois não libera o dia.
+- **Publicação:** regras do Firestore antes do site.

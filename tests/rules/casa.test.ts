@@ -338,6 +338,20 @@ describe('Casa — cardápio (LIFE-63)', () => {
     await assertFails(updateDoc(doc(editor, `${MENUS}/${WEEK}`), { prep: 'y', version: 1 }))
     await assertFails(setDoc(doc(editor, `${MENUS}/${WEEK}`), menu('bob')))
     await assertFails(deleteDoc(doc(editor, `${MENUS}/${WEEK}`)))
+    // Baixa de um prato feito: uma marca por dia, só de um cardápio que existe (LIFE-84).
+    const take = (id: string) =>
+      setDoc(doc(editor, `workspaces/ws1/casaStockEntries/${id}`), {
+        id,
+        workspaceId: 'ws1',
+        schemaVersion: 1,
+        createdBy: 'bob',
+        createdAt: NOW,
+      })
+    await assertSucceeds(take(`cardapio_${WEEK}_0`))
+    await assertFails(take(`cardapio_${WEEK}_0`))
+    await assertSucceeds(take(`cardapio_${WEEK}_6`))
+    await assertFails(take(`cardapio_${WEEK}_7`))
+    await assertFails(take('cardapio_2020-01-06_0'))
     const viewer = env.authenticatedContext('carol').firestore()
     await assertSucceeds(getDocs(collection(viewer, MENUS)))
     await assertFails(updateDoc(doc(viewer, `${MENUS}/${WEEK}`), { prep: 'z', version: 2 }))

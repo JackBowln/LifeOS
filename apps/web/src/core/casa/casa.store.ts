@@ -294,11 +294,11 @@ export const useCasaStore = defineStore('casa', () => {
     })
   }
 
-  /** Cria ou altera produtos. Com `purchaseId`, só funciona na primeira vez para aquela compra. */
+  /** Cria ou altera produtos. Com `entryId`, só funciona na primeira vez para aquela compra ou dia. */
   async function saveProducts(
     changes: ProductChange[],
     uid: string,
-    purchaseId: string | null = null,
+    entryId: string | null = null,
   ): Promise<void> {
     const ws = requireSpace()
     const now = new Date().toISOString()
@@ -321,8 +321,8 @@ export const useCasaStore = defineStore('casa', () => {
       await writeCasaProducts(
         ws,
         written,
-        purchaseId
-          ? { id: purchaseId, workspaceId: ws, schemaVersion: 1, createdBy: uid, createdAt: now }
+        entryId
+          ? { id: entryId, workspaceId: ws, schemaVersion: 1, createdBy: uid, createdAt: now }
           : null,
       )
     } catch (failure) {

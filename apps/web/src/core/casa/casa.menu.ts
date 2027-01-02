@@ -9,7 +9,7 @@ import {
 } from '@lifeos/contracts'
 import { addDaysTo } from '@/core/work/work.logic'
 import { listIdOf } from './casa.shopping'
-import { UNIT_LABEL, findProduct, qtyText } from './casa.stock'
+import { UNIT_LABEL, findProduct, parseStockText, qtyText, type SpokenItem } from './casa.stock'
 
 export type MenuFields = Pick<CasaMenu, 'days' | 'ingredients' | 'prep'>
 
@@ -81,6 +81,30 @@ export function readIngredients(text: string): MenuItem[] | string {
   }
   if (byKey.size > CASA_MAX_ITEMS) return `Use até ${CASA_MAX_ITEMS} ingredientes por semana.`
   return [...byKey.values()]
+}
+
+/**
+ * Rascunho da baixa de um prato feito: os ingredientes da semana que estão no estoque. Vem marcado o
+ * que o nome do prato cita. A quantidade do cardápio é da semana inteira, então só é sugerida quando
+ * nenhum outro prato cita o ingrediente.
+ */
+export function dishItems(
+  { days, ingredients }: MenuFields,
+  day: number,
+  products: readonly CasaProduct[],
+): SpokenItem[] {
+  const items = readIngredients(ingredients)
+  if (typeof items === 'string') return []
+  const stocked = products.filter((product) => product.active && product.qty > 0)
+  return items.flatMap(({ name, qty }) => {
+    if (!findProduct(stocked, name)) return []
+    const cites = days.map(({ dish }) => searchKeyOf(dish).includes(searchKeyOf(name)))
+    const include = cites[day] ?? false
+    const alone = include && cites.filter(Boolean).length === 1
+    const read = qty.includes('+') ? [] : parseStockText(`${qty} ${name}`)
+    const [amount] = read.length === 1 ? read : []
+    return [{ name, qty: (alone && amount?.qty) || null, unit: amount?.unit ?? 'un', include }]
+  })
 }
 
 const isOpen = (item: CasaShoppingItem): boolean => item.state === 'to_buy'

@@ -134,6 +134,18 @@ describe('revisão do estoque', () => {
     ).toHaveLength(1)
   })
 
+  it('prato feito desconta, sem passar do que há nem criar produto (LIFE-84)', () => {
+    const products = [product({ qty: 1 })]
+    expect(stockChanges([row({ qty: '0,7' })], products, 'take')).toMatchObject([
+      { fields: { name: 'Feijão', qty: 0.3 } },
+    ])
+    expect(stockChanges([row({ qty: '2' })], products, 'take')).toBe(
+      'Há só 1 kg de "Feijão" no estoque.',
+    )
+    expect(stockChanges([row({ name: 'Sal' })], products, 'take')).toMatch(/não está no estoque/)
+    expect(stockChanges([row({})], [product({ active: false })], 'take')).toMatch(/não está/)
+  })
+
   it('somar ou contar não apaga validade, categoria, marca nem dono (LIFE-80)', () => {
     const extras = { expiryDate: '2027-02-10', category: 'Grãos', brand: 'Boa', personId: 'ana' }
     for (const mode of ['add', 'set'] as const)

@@ -682,6 +682,68 @@ PREPARAÇÕES QUE PODEM SER ADIANTADAS
     await expect(page.getByLabel('Prato de Terça-feira')).toHaveValue('')
   })
 
+  test('cardápio: prato feito desconta do estoque só após confirmar, e uma vez (LIFE-84)', async ({
+    page,
+  }, info) => {
+    await abrirAbaDaCasa(page, 'Estoque')
+    for (const [nome, quantidade] of [
+      ['Frango', '2'],
+      ['Batata', '3'],
+      ['Cenoura', '1'],
+    ] as const) {
+      await page.locator('#casa-produto-nome').fill(nome)
+      await page.locator('#casa-produto-qtd').fill(quantidade)
+      await page.locator('#casa-produto-unidade').selectOption('kg')
+      await acionarBotao(page.getByRole('button', { name: 'Adicionar produto' }))
+      await expect(page.getByText(`${nome}: salvo.`)).toBeVisible()
+      await expect(page.locator('#casa-produto-nome')).toBeFocused()
+    }
+    await abrirAbaDaCasa(page, 'Cardápio')
+    await page.getByLabel('Prato de Segunda-feira').fill('Frango com batata')
+    await page.getByLabel('Prato de Terça-feira').fill('Sopa de batata')
+    await page.getByLabel('Ingredientes').fill('Frango: 1,5 kg\nBatata: 2 kg\nSal')
+    await acionarBotao(page.getByRole('button', { name: 'Salvar cardápio' }))
+
+    const feitos = page.getByRole('region', { name: 'Pratos feitos' })
+    const segunda = feitos.getByRole('button', { name: /estoque, Segunda-feira/ })
+    await acionarBotao(segunda)
+    const revisao = page.getByRole('region', { name: 'Descontar do estoque: Frango com batata' })
+    await expect(revisao.getByLabel('Quantidade 1')).toHaveValue('1,5')
+    // A batata serve a dois pratos: a quantidade fica para a pessoa dizer.
+    await expect(revisao.getByLabel('Produto 2')).toHaveValue('Batata')
+    await expect(revisao.getByLabel('Quantidade 2')).toHaveValue('')
+    await revisao.getByLabel('Quantidade 2').fill('5')
+    await acionarBotao(revisao.getByRole('button', { name: 'Confirmar no estoque' }))
+    await expect(revisao.getByRole('alert')).toContainText('Há só 3 kg de "Batata"')
+    await revisao.getByLabel('Quantidade 2').fill('1')
+    await acionarBotao(revisao.getByRole('button', { name: 'Outro produto' }))
+    await revisao.getByLabel('Produto 3').fill('Cenoura')
+    await revisao.getByLabel('Quantidade 3').fill('0,5')
+    const { violations } = await new AxeBuilder({ page }).analyze()
+    expect(violations).toEqual([])
+    if (process.env.CAPTURA)
+      await revisao.screenshot({ path: `${process.env.CAPTURA}/l84-${info.project.name}.png` })
+
+    // Desistir não muda nada, e o dia continua disponível.
+    await acionarBotao(revisao.getByRole('button', { name: 'Agora não' }))
+    await acionarBotao(segunda)
+    await revisao.getByLabel('Quantidade 2').fill('1')
+    await cliqueDuplo(revisao.getByRole('button', { name: 'Confirmar no estoque' }))
+    await expect(
+      feitos.getByText('Segunda-feira: 2 produtos descontados do estoque.'),
+    ).toBeVisible()
+    await page.reload()
+    await abrirAbaDaCasa(page, 'Cardápio')
+    await expect(feitos.getByText('Já descontado')).toBeVisible()
+    await expect(segunda).toHaveCount(0)
+    await expect(feitos.getByRole('button', { name: /estoque, Terça-feira/ })).toBeVisible()
+    await abrirAbaDaCasa(page, 'Estoque')
+    const estoque = page.getByRole('region', { name: 'Produtos e estoque' })
+    await expect(estoque.getByText('0,5 kg', { exact: true })).toBeVisible()
+    await expect(estoque.getByText('2 kg', { exact: true })).toBeVisible()
+    await expect(estoque.getByText('1 kg', { exact: true })).toBeVisible()
+  })
+
   test('estoque: cadastro, mínimo e ditado com revisão (LIFE-14)', async ({ page }) => {
     // Ditado simulado: o navegador de teste não tem serviço de voz.
     await page.addInitScript(() => {

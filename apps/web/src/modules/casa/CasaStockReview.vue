@@ -21,8 +21,8 @@ const props = defineProps<{
   items: SpokenItem[]
   mode: StockMode
   uid: string
-  /** Compra de origem: marcada como já somada no mesmo lote. */
-  purchaseId?: string
+  /** Compra ou dia do cardápio de origem: marcado como já usado no mesmo lote. */
+  entryId?: string
 }>()
 const emit = defineEmits<{ done: [count: number]; cancel: [] }>()
 
@@ -39,9 +39,15 @@ const match = (name: string): CasaProduct | null => findProduct(casa.products ??
 
 function hint(name: string): string {
   const product = match(name)
-  if (!product) return 'Produto novo'
+  if (!product) return props.mode === 'take' ? 'Não está no estoque' : 'Produto novo'
   const today = `${qtyText(product.qty)} ${UNIT_LABEL[product.unit]}`
-  return props.mode === 'add' ? `Soma ao que há: ${today}` : `Substitui o que há: ${today}`
+  return { add: 'Soma ao que há', set: 'Substitui o que há', take: 'Desconta do que há' }[
+    props.mode
+  ].concat(`: ${today}`)
+}
+
+function addRow(): void {
+  rows.value.push({ include: true, name: '', qty: '', unit: 'un', location: 'pantry' })
 }
 
 async function confirm(): Promise<void> {
@@ -54,7 +60,7 @@ async function confirm(): Promise<void> {
   }
   busy.value = true
   try {
-    await casa.saveProducts(changes, props.uid, props.purchaseId ?? null)
+    await casa.saveProducts(changes, props.uid, props.entryId ?? null)
     emit('done', changes.length)
   } catch {
     problem.value =
@@ -77,8 +83,11 @@ async function confirm(): Promise<void> {
       {{ title }}
     </h2>
     <p class="text-sm text-muted-foreground">
-      Nada muda no estoque até você confirmar. Para usar um produto já cadastrado, escreva o nome
-      dele.
+      Nada muda no estoque até você confirmar.
+      <template v-if="mode === 'take'">
+        Cada dia só desconta uma vez, e as quantidades do cardápio são da semana inteira: confira.
+      </template>
+      <template v-else> Para usar um produto já cadastrado, escreva o nome dele. </template>
     </p>
     <datalist :id="`${id}-produtos`">
       <option v-for="product in casa.products ?? []" :key="product.id" :value="product.name" />
@@ -118,7 +127,7 @@ async function confirm(): Promise<void> {
             <span v-if="match(row.name)" class="flex h-10 items-center text-sm">
               {{ UNIT_LABEL[match(row.name)!.unit] }}
             </span>
-            <template v-else>
+            <template v-else-if="mode !== 'take'">
               <div class="w-24 space-y-1">
                 <label :for="`${id}-${index}-unidade`" class="text-xs text-muted-foreground">
                   Unidade {{ index + 1 }}
@@ -149,6 +158,9 @@ async function confirm(): Promise<void> {
       <p v-if="problem" role="alert" class="text-sm text-destructive">{{ problem }}</p>
       <div class="flex flex-wrap gap-2">
         <Button type="submit" :busy="busy">Confirmar no estoque</Button>
+        <Button v-if="mode === 'take'" variant="outline" :disabled="busy" @click="addRow">
+          Outro produto
+        </Button>
         <Button variant="ghost" :disabled="busy" @click="emit('cancel')">Agora não</Button>
       </div>
     </form>

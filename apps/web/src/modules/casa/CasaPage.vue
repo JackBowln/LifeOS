@@ -543,7 +543,7 @@ const historySettlements = computed(() =>
         :items="purchaseToItems(stockPurchase.items)"
         mode="add"
         :uid="uid"
-        :purchase-id="stockPurchase.id"
+        :entry-id="stockPurchase.id"
         @done="stocked"
         @cancel="stockPurchase = null"
       />

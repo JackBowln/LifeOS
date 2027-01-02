@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { CASA_DEFAULT_LIST_ID, CASA_WEEKDAYS, menuDates, type CasaMenu } from '@lifeos/contracts'
+import {
+  CASA_DEFAULT_LIST_ID,
+  CASA_WEEKDAYS,
+  menuDates,
+  menuStockEntryId,
+  type CasaMenu,
+} from '@lifeos/contracts'
 import { CasaApiError } from '@/core/casa/casa.repo'
 import { useCasaStore } from '@/core/casa/casa.store'
 import {
+  dishItems,
   isEmptyMenu,
   menuFields,
   menuListRows,
@@ -17,6 +24,7 @@ import { parseMenuText } from '@/core/casa/casa.menu-text'
 import { addDaysTo, todayIn } from '@/core/work/work.logic'
 import { useConfirmStore } from '@/core/ui/confirm.store'
 import { formatDateTime } from '@/shared/lib/format'
+import CasaStockReview from './CasaStockReview.vue'
 import MenuGuests from './MenuGuests.vue'
 import Button from '@/shared/ui/Button.vue'
 import { areaClass, fieldClass } from '@/shared/ui/field.variants'
@@ -76,6 +84,7 @@ function showWeek(target: string): void {
   problem.value = ''
   pasteMessage.value = ''
   review.value = null
+  cooked.value = null
   load()
 }
 
@@ -214,6 +223,31 @@ async function addToList(): Promise<void> {
   } finally {
     busy.value = false
   }
+}
+
+// ---------- Prato feito: desconta do estoque uma vez por dia, depois da revisão ----------
+
+/** Dia em revisão; 0 é segunda-feira. */
+const cooked = ref<number | null>(null)
+const stockMessage = ref('')
+const dishes = computed(() => {
+  // Sem saber o que já saiu, não dá para oferecer de novo.
+  if (!saved.value || !casa.stockEntries || !casa.products) return []
+  const used = new Set(casa.stockEntries.map((entry) => entry.id))
+  return saved.value.days.flatMap(({ dish }, day) =>
+    dish ? [{ day, dish, used: used.has(menuStockEntryId(week.value, day)) }] : [],
+  )
+})
+
+function openCooked(day: number): void {
+  stockMessage.value = ''
+  cooked.value = day
+}
+
+function taken(count: number): void {
+  const day = CASA_WEEKDAYS[cooked.value!]
+  cooked.value = null
+  stockMessage.value = `${day}: ${count === 1 ? '1 produto descontado' : `${count} produtos descontados`} do estoque.`
 }
 
 // ---------- E-mail ----------
@@ -479,6 +513,52 @@ const dishCount = (menu: CasaMenu): string => {
           <Button variant="ghost" :disabled="busy" @click="review = null">Agora não</Button>
         </div>
       </form>
+    </section>
+
+    <CasaStockReview
+      v-if="cooked !== null && saved && canEdit"
+      :key="menuStockEntryId(week, cooked)"
+      :title="`Descontar do estoque: ${saved.days[cooked]?.dish}`"
+      :items="dishItems(saved, cooked, casa.products ?? [])"
+      mode="take"
+      :uid="uid"
+      :entry-id="menuStockEntryId(week, cooked)"
+      @done="taken"
+      @cancel="cooked = null"
+    />
+    <section
+      v-else-if="dishes.length && canEdit"
+      aria-labelledby="casa-cardapio-feitos"
+      :class="sectionClass"
+      class="space-y-3"
+    >
+      <h2 id="casa-cardapio-feitos" :class="sectionTitleClass">Pratos feitos</h2>
+      <p class="text-sm text-muted-foreground">
+        Depois de cozinhar, desconte do estoque o que usou. Você confere antes.
+      </p>
+      <p v-if="stockMessage" role="status" class="text-sm">{{ stockMessage }}</p>
+      <ul :class="ruledListClass" class="text-sm">
+        <li
+          v-for="entry in dishes"
+          :key="entry.day"
+          class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2"
+        >
+          <span class="min-w-0 wrap-anywhere">
+            {{ entry.dish }}
+            <span class="block text-muted-foreground">{{ CASA_WEEKDAYS[entry.day] }}</span>
+          </span>
+          <span v-if="entry.used" class="text-muted-foreground">Já descontado</span>
+          <Button
+            v-else
+            variant="outline"
+            size="sm"
+            :aria-label="`Descontar do estoque, ${CASA_WEEKDAYS[entry.day]}`"
+            @click="openCooked(entry.day)"
+          >
+            Descontar do estoque
+          </Button>
+        </li>
+      </ul>
     </section>
 
     <MenuGuests v-if="ownedId" :key="ownedId" :workspace-id="ownedId" />

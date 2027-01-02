@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CasaProduct, CasaShoppingItem } from '@lifeos/contracts'
 import {
+  dishItems,
   isEmptyMenu,
   menuFields,
   menuListEntries,
@@ -108,5 +109,41 @@ describe('cardápio (LIFE-63)', () => {
   it('reconhece o cardápio vazio', () => {
     expect(isEmptyMenu(menuFields(null))).toBe(true)
     expect(isEmptyMenu({ ...menuFields(null), prep: 'Feijão de molho' })).toBe(false)
+  })
+})
+
+describe('prato feito (LIFE-84)', () => {
+  const product = (name: string, over: Partial<CasaProduct> = {}): CasaProduct => ({
+    ...listed({}),
+    name,
+    unit: 'kg',
+    qty: 3,
+    minQty: null,
+    location: 'pantry',
+    active: true,
+    ...over,
+  })
+  const menu = {
+    ...menuFields(null),
+    ingredients: 'Frango: 1,3 kg\nBatata: 2 kg\nAlho: a gosto\nSal\nCebola: 1 kg',
+  }
+  menu.days[0]!.dish = 'Frango com batata e alho'
+  menu.days[1]!.dish = 'Sopa de batatas'
+
+  it('sugere só o que está no estoque, e a quantidade só se o prato for o único a usar', () => {
+    const products = [
+      product('frango'),
+      product('Batata'),
+      product('Alho'),
+      product('Cebola'),
+      product('Sal', { qty: 0 }),
+    ]
+    expect(dishItems(menu, 0, products)).toEqual([
+      { name: 'Frango', qty: 1.3, unit: 'kg', include: true },
+      { name: 'Batata', qty: null, unit: 'kg', include: true },
+      { name: 'Alho', qty: null, unit: 'un', include: true },
+      { name: 'Cebola', qty: null, unit: 'kg', include: false },
+    ])
+    expect(dishItems(menu, 1, [product('Frango', { active: false })])).toEqual([])
   })
 })

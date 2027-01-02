@@ -148,8 +148,9 @@ export const CasaProductSchema = z.object({
 export type CasaProduct = z.infer<typeof CasaProductSchema>
 
 /**
- * Marca de que uma compra já entrou no estoque. O id é o da compra e só pode ser criado uma vez, no
- * mesmo lote das quantidades: dois aparelhos não somam a mesma compra.
+ * Marca de que uma compra já entrou no estoque, ou de que um dia do cardápio já saiu dele. O id é o
+ * da compra ou o de `menuStockEntryId` e só pode ser criado uma vez, no mesmo lote das quantidades:
+ * dois aparelhos não somam nem descontam duas vezes.
  */
 export const CasaStockEntrySchema = z.object({
   id: WorkspaceIdSchema,
@@ -177,6 +178,10 @@ export function menuDates(weekStart: string): string[] {
     new Date(start + index * 86_400_000).toISOString().slice(0, 10),
   )
 }
+
+/** Marca do dia (0 é segunda-feira) em `casaStockEntries`; as regras conferem este formato. */
+export const menuStockEntryId = (weekStart: string, day: number): string =>
+  `cardapio_${weekStart}_${day}`
 
 /** Uma semana é identificada pela segunda-feira. */
 export const CasaWeekSchema = CivilDateSchema.refine(

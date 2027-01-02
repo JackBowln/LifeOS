@@ -86,6 +86,8 @@ export interface SpokenItem {
   /** Nulo quando a quantidade não foi dita. */
   qty: number | null
   unit: CasaUnit
+  /** Falso: aparece na revisão desmarcado. */
+  include?: boolean
 }
 
 const NUMBER_WORDS: Record<string, number> = {
@@ -172,8 +174,8 @@ function toNumber(text: string): number {
 
 // ---------- Revisão: nada muda no estoque antes de confirmar ----------
 
-/** `add`: soma ao que há (compra). `set`: substitui pelo total que a pessoa vê (contagem). */
-export type StockMode = 'add' | 'set'
+/** `add`: soma ao que há (compra). `set`: substitui pelo total que a pessoa vê (contagem). `take`: desconta (prato feito). */
+export type StockMode = 'add' | 'set' | 'take'
 
 export interface StockRow {
   include: boolean
@@ -207,7 +209,7 @@ export function stockRows(
     const unit = product?.unit ?? item.unit
     const qty = item.qty === null ? null : convertQty(item.qty, item.unit, unit)
     return {
-      include: true,
+      include: item.include ?? true,
       name: product?.name ?? item.name,
       qty: qty === null ? '' : qtyText(qty),
       unit,
@@ -250,7 +252,13 @@ export function stockChanges(
     const unit = current?.unit ?? row.unit
     const typed = parseQty(row.qty)
     if (typed === null) return `Informe a quantidade de "${name}", em ${UNIT_LABEL[unit]}`
-    const qty = mode === 'add' ? roundQty((current?.qty ?? 0) + typed) : typed
+    if (mode === 'take') {
+      if (!current?.active) return `"${name}" não está no estoque. Corrija o nome ou desmarque.`
+      if (typed > current.qty)
+        return `Há só ${qtyText(current.qty)} ${UNIT_LABEL[unit]} de "${name}" no estoque.`
+    }
+    const now = current?.qty ?? 0
+    const qty = { add: roundQty(now + typed), take: roundQty(now - typed), set: typed }[mode]
     if (qty > CASA_MAX_QTY) return `A quantidade de "${name}" é alta demais.`
     changes.push({
       current,
