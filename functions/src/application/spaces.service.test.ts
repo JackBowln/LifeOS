@@ -470,6 +470,29 @@ describe('papéis e membros', () => {
     expect(await codeOf(h.service.leaveSpace({ uid: OWNER, workspaceId }))).toBe('space.last_owner')
   })
 
+  it('sair ou ser removido apaga só as folgas da pessoa naquele espaço (LIFE-93)', async () => {
+    const h = harness()
+    const workspaceId = await sharedSpaceWithOwner(h)
+    const keys = () => [...h.state.schedule.keys()].sort()
+    const fill = () => {
+      h.state.schedule.set(`${workspaceId}/r1`, RODRIGO)
+      h.state.schedule.set(`${workspaceId}/r2`, RODRIGO)
+      h.state.schedule.set(`${workspaceId}/v1`, OWNER)
+      h.state.schedule.set('outro/r3', RODRIGO)
+    }
+    const kept = ['outro/r3', `${workspaceId}/v1`].sort()
+
+    await joinAs(h, workspaceId, 'editor')
+    fill()
+    await h.service.leaveSpace({ uid: RODRIGO, workspaceId })
+    expect(keys()).toEqual(kept)
+
+    await joinAs(h, workspaceId, 'editor')
+    fill()
+    await h.service.removeMember({ actorUid: OWNER, workspaceId, targetUid: RODRIGO })
+    expect(keys()).toEqual(kept)
+  })
+
   it('quem não é membro não consegue sair', async () => {
     const h = harness()
     const workspaceId = await sharedSpaceWithOwner(h)

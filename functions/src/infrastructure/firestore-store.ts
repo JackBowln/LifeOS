@@ -25,6 +25,7 @@ const paths = {
   casaPerson: (id: string, personId: string) => `workspaces/${id}/casaPeople/${personId}`,
   casaLinks: (id: string) => `workspaces/${id}/casaPersonLinks`,
   casaLink: (id: string, personId: string) => `workspaces/${id}/casaPersonLinks/${personId}`,
+  schedule: (id: string) => `workspaces/${id}/scheduleEntries`,
   audit: () => 'securityAudit',
 }
 
@@ -101,6 +102,10 @@ export function createFirestoreStore(
             const found = snap.docs[0]
             return found ? parseStored(CasaPersonLinkSchema, found.data(), found.ref.path) : null
           },
+          async listScheduleIdsOf(workspaceId, uid) {
+            const mine = db.collection(paths.schedule(workspaceId)).where('createdBy', '==', uid)
+            return (await t.get(mine.select())).docs.map(({ id }) => id)
+          },
           setWorkspace(workspace: Workspace) {
             t.set(db.doc(paths.workspace(workspace.id)), workspace)
           },
@@ -130,6 +135,9 @@ export function createFirestoreStore(
           },
           deleteCasaLink(workspaceId: string, personId: string) {
             t.delete(db.doc(paths.casaLink(workspaceId, personId)))
+          },
+          deleteScheduleEntry(workspaceId: string, entryId: string) {
+            t.delete(db.doc(`${paths.schedule(workspaceId)}/${entryId}`))
           },
           addAudit(entry: AuditEntry) {
             t.set(db.collection(paths.audit()).doc(), entry)

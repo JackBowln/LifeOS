@@ -1167,7 +1167,7 @@ Formato curto: **contexto → decisão → consequências**. Ao mudar uma decis�
 - **Sem registro não é folga nem trabalho:** a tela diz "Nada registrado" e não supõe.
 - **Apagar é definitivo**, com confirmação: é um dado pessoal num espaço de várias pessoas.
 - **Hoje:** um décimo bloco mostra quem está de folga no espaço ativo e lê só os períodos que ainda não terminaram.
-- **Limites:** não há repetição (ex.: toda segunda), e as folgas não aparecem no Calendário. Quem sai do espaço some da tela, mas os períodos continuam gravados (LIFE-93).
+- **Limites:** não há repetição (ex.: toda segunda), e as folgas não aparecem no Calendário. Quem sai do espaço some da tela, e os períodos são apagados no servidor desde a LIFE-93 (ADR-175).
 - **Regras:** publicar antes do site; sem elas, a página não carrega e a disposição do Hoje, agora com 10 blocos, não é salva.
 
 ## ADR-123 — Importar folgas por regras fixas, sem IA
@@ -1603,7 +1603,7 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Excluir, nesta ordem:** uma transação tira os outros membros e apaga os convites; depois saem links públicos da lista, anexos, índice do assistente e registros; por último, o dono e o espaço. Se falhar no meio, o dono continua com acesso e repete. O nome é conferido também no servidor.
 - **Subcoleções lidas do banco**, e não de uma lista no código: um módulo novo também é apagado. Dado de espaço guardado fora de `workspaces/{id}` precisa entrar em `purge`.
 - **O que fica:** os registros de `securityAudit`, sem nome, e-mail nem conteúdo, e as cópias de segurança que o dono do app já salvou no computador (ADR-098). Conversas da pessoa com o assistente são dela e não mudam.
-- **Limites:** o que o dono gravar em outro aparelho durante a exclusão pode sobrar, sem ninguém com acesso. Não há lixeira nem exportação do espaço inteiro (LIFE-69). As folgas de quem sai continuam gravadas (LIFE-93).
+- **Limites:** o que o dono gravar em outro aparelho durante a exclusão pode sobrar, sem ninguém com acesso. Não há lixeira nem exportação do espaço inteiro (LIFE-69). As folgas de quem sai são apagadas desde a LIFE-93 (ADR-175).
 - **Publicação:** funções `transferSpace`, `deleteSpace` e `listSpaceInvites`; por último, o site. Não muda regras nem índices.
 
 ## ADR-159 — CSP passa a bloquear, com coleta das violações
@@ -1768,3 +1768,11 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Outro aparelho continua vencendo** quando não há nada por enviar. Com algo por enviar, só aqueles campos prevalecem.
 - **Limites:** sair da conta apaga o que não foi enviado, para a próxima conta não herdar nada.
 - **Publicação:** só o site.
+
+## ADR-175 — Quem sai do espaço leva as próprias folgas
+
+- **Por que só as folgas (LIFE-93):** são dados da pessoa, com nome e nota, e só ela podia editar ou apagar. Sem ela, ninguém conseguiria removê-las, e os outros ainda as leriam fora da tela. Tarefas, notas e compras são do espaço e ficam.
+- **Tudo ou nada:** `leaveSpace` e `removeMember` apagam os períodos na mesma transação que tira o acesso. Excluir a conta passa por `leaveSpace` e faz o mesmo. As telas avisam antes de confirmar.
+- **Sem volta:** quem é convidado de novo começa sem folgas.
+- **Limites:** períodos de quem já saiu antes desta versão continuam gravados. Limpá-los mexe em dados de produção e depende de autorização.
+- **Publicação:** funções `leaveSpace`, `removeMember` e `deleteMyAccount`, e depois o site, porque o texto do aviso só vale com elas.

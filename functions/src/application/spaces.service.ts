@@ -135,6 +135,16 @@ async function requireFreePerson(
  * Casos de uso de espaços e convites. Não importa Firebase: recebe a porta de persistência.
  * Convenção: todas as leituras de uma transação vêm antes das escritas.
  */
+/** Tira a pessoa do espaço, com o vínculo na Casa e as folgas dela: o resto é de todos e fica. */
+async function dropMember(tx: SpaceTx, workspaceId: string, uid: string): Promise<void> {
+  const link = await tx.findCasaLinkOf(workspaceId, uid)
+  const schedule = await tx.listScheduleIdsOf(workspaceId, uid)
+  if (link) tx.deleteCasaLink(workspaceId, link.personId)
+  for (const entryId of schedule) tx.deleteScheduleEntry(workspaceId, entryId)
+  tx.deleteMember(workspaceId, uid)
+  tx.deleteMembership(uid, workspaceId)
+}
+
 export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
   const { store, now } = deps
   const iso = (date: Date) => date.toISOString()
@@ -376,10 +386,7 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
         if (!target || targetUid === actorUid || target.role === 'owner') {
           throw new DomainError('space.invalid_target')
         }
-        const link = await tx.findCasaLinkOf(workspaceId, targetUid)
-        if (link) tx.deleteCasaLink(workspaceId, link.personId)
-        tx.deleteMember(workspaceId, targetUid)
-        tx.deleteMembership(targetUid, workspaceId)
+        await dropMember(tx, workspaceId, targetUid)
         audit(tx, { action: 'member.removed', actorUid, workspaceId, targetUid, metadata: {} })
       })
     },
@@ -391,10 +398,7 @@ export function createSpaceService(deps: SpaceServiceDeps): SpaceService {
         const member = await tx.getMember(workspaceId, uid)
         if (!member) throw new DomainError('space.not_found')
         if (member.role === 'owner') throw new DomainError('space.last_owner')
-        const link = await tx.findCasaLinkOf(workspaceId, uid)
-        if (link) tx.deleteCasaLink(workspaceId, link.personId)
-        tx.deleteMember(workspaceId, uid)
-        tx.deleteMembership(uid, workspaceId)
+        await dropMember(tx, workspaceId, uid)
         audit(tx, {
           action: 'member.left',
           actorUid: uid,

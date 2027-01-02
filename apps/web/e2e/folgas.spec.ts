@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  EMULATOR_ADMIN,
   abrirFormulario,
   acaoDe,
   acionarBotao,
@@ -158,6 +159,61 @@ test.describe('Folgas (LIFE-90)', () => {
       leitor.getByRole('button', { name: 'Esconder Quem está de folga' }).click(),
     )
     await expect(bloco).toHaveCount(0)
+  })
+
+  test('quem sai do espaço leva as próprias folgas, e as dos outros ficam (LIFE-93)', async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(120_000)
+    await signUpAndEnter(page, uniqueEmail('folgas-fica'))
+    await criarEspaco(page, 'Família')
+    const outra = await (await browser.newContext()).newPage()
+    await convidar(page, outra, 'editor')
+    await page.goto('/folgas')
+    await registrar(page, { nome: 'Ana', inicio: todayLisbon() })
+    await outra.goto('/folgas')
+    await registrar(outra, { nome: 'Bruno', inicio: todayLisbon() })
+    await registrar(outra, { nome: 'Bruno', inicio: todayLisbon(2) })
+
+    // O que há no banco, e não só na tela: a página já escondia quem saiu.
+    const nomes = async () => {
+      const resposta = await page.request.post(
+        'http://127.0.0.1:8080/v1/projects/demo-lifeos/databases/(default)/documents:runQuery',
+        {
+          headers: EMULATOR_ADMIN,
+          data: {
+            structuredQuery: {
+              from: [{ collectionId: 'scheduleEntries', allDescendants: true }],
+            },
+          },
+        },
+      )
+      const espaco = await page.evaluate(() => localStorage.getItem('lifeos.activeSpace.v1'))
+      const linhas = (await resposta.json()) as {
+        document?: { name: string; fields: { personName: { stringValue: string } } }
+      }[]
+      return linhas
+        .filter(({ document }) => espaco && document?.name.includes(`/${espaco}/`))
+        .map(({ document }) => document!.fields.personName.stringValue)
+        .sort()
+    }
+    await expect.poll(nomes).toEqual(['Ana', 'Bruno', 'Bruno'])
+
+    await outra.goto('/espacos')
+    await acionarBotao(
+      outra
+        .getByRole('listitem')
+        .filter({ hasText: 'Família' })
+        .getByRole('button', { name: 'Sair', exact: true }),
+    )
+    await expect(outra.getByRole('alertdialog')).toContainText('As folgas que você registrou nele')
+    await responder(outra, 'Sair do espaço')
+    await expect(outra.getByText('Você saiu do espaço.')).toBeVisible({ timeout: 15_000 })
+    expect(await nomes()).toEqual(['Ana'])
+    await page.reload()
+    await expect(dia(page, 0)).toContainText('De folga: Ana (você)')
+    await outra.context().close()
   })
 
   test('importa de texto e de planilha: confere antes, cancelar não grava (LIFE-92)', async ({

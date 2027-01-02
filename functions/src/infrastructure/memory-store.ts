@@ -9,6 +9,8 @@ export interface MemoryState {
   invites: Map<string, Invite>
   casaPeople: Map<string, { active: boolean }>
   casaLinks: Map<string, CasaPersonLink>
+  /** Dono de cada período, por `espaço/período`. */
+  schedule: Map<string, string>
   audit: AuditEntry[]
 }
 
@@ -20,6 +22,7 @@ export function createMemoryState(): MemoryState {
     invites: new Map(),
     casaPeople: new Map(),
     casaLinks: new Map(),
+    schedule: new Map(),
     audit: [],
   }
 }
@@ -69,6 +72,11 @@ export function createMemoryStore(
           const links = [...state.casaLinks.values()]
           return links.find((link) => link.workspaceId === workspaceId && link.uid === uid) ?? null
         },
+        async listScheduleIdsOf(workspaceId, uid) {
+          return [...state.schedule]
+            .filter(([key, owner]) => key.startsWith(`${workspaceId}/`) && owner === uid)
+            .map(([key]) => key.slice(workspaceId.length + 1))
+        },
         setWorkspace(workspace) {
           state.workspaces.set(workspace.id, workspace)
         },
@@ -99,6 +107,9 @@ export function createMemoryStore(
         deleteCasaLink(workspaceId, personId) {
           state.casaLinks.delete(`${workspaceId}/${personId}`)
         },
+        deleteScheduleEntry(workspaceId, entryId) {
+          state.schedule.delete(`${workspaceId}/${entryId}`)
+        },
         addAudit(entry) {
           state.audit.push(entry)
         },
@@ -114,7 +125,7 @@ export function createMemoryStore(
       return work(tx)
     },
     async purge(workspaceId) {
-      for (const map of [state.casaPeople, state.casaLinks])
+      for (const map of [state.casaPeople, state.casaLinks, state.schedule])
         for (const key of map.keys()) if (key.startsWith(`${workspaceId}/`)) map.delete(key)
     },
   }

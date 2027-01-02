@@ -119,4 +119,35 @@ describe.skipIf(!process.env['FIRESTORE_EMULATOR_HOST'])('espaços no Firestore'
     expect(await left(gone)).toEqual([])
     expect((await left(kept)).sort()).toEqual(before)
   })
+  it('sair apaga as folgas da pessoa e mantém as dos outros (LIFE-93)', async () => {
+    const service = createSpaceService({
+      store: createFirestoreStore(db, () => getStorage(app).bucket()),
+      now: () => new Date('2027-01-01T10:00:00.000Z'),
+      newWorkspaceId: () => 'ws-folgas',
+      newToken: () => 'token-folgas',
+    })
+    await db.recursiveDelete(db.doc('workspaces/ws-folgas'))
+    const { workspaceId } = await service.createSharedSpace({ uid: 'eva', name: 'Folgas' })
+    const { token } = await service.createInvite({
+      actorUid: 'eva',
+      workspaceId,
+      email: 'rui@example.com',
+      role: 'editor',
+    })
+    await service.acceptInvite({
+      uid: 'rui',
+      authEmail: 'rui@example.com',
+      emailVerified: true,
+      token,
+    })
+    const schedule = db.collection(`workspaces/${workspaceId}/scheduleEntries`)
+    await Promise.all([
+      schedule.doc('r1').set({ createdBy: 'rui' }),
+      schedule.doc('r2').set({ createdBy: 'rui' }),
+      schedule.doc('e1').set({ createdBy: 'eva' }),
+    ])
+    await service.leaveSpace({ uid: 'rui', workspaceId })
+    expect((await schedule.get()).docs.map(({ id }) => id)).toEqual(['e1'])
+    expect((await db.doc(`workspaces/${workspaceId}/members/rui`).get()).exists).toBe(false)
+  })
 })

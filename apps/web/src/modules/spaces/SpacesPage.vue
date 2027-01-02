@@ -275,7 +275,7 @@ async function removeMember(member: Member): Promise<void> {
   const workspaceId = active.value.id
   const accepted = await confirm.ask({
     title: 'Remover esta pessoa do espaço?',
-    text: 'Ela perde o acesso imediatamente e só volta com um novo convite.',
+    text: 'Ela perde o acesso imediatamente e só volta com um novo convite. As folgas que ela registrou aqui são apagadas; o resto fica no espaço.',
     action: 'Remover pessoa',
     destructive: true,
   })
@@ -330,7 +330,7 @@ async function deleteSpace(): Promise<void> {
 async function leaveSpace(space: SpaceSummary): Promise<void> {
   const accepted = await confirm.ask({
     title: `Sair de "${space.name}"?`,
-    text: 'Você perde o acesso aos registros dele e só volta com um novo convite.',
+    text: 'Você perde o acesso aos registros dele e só volta com um novo convite. As folgas que você registrou nele são apagadas; o resto fica com o espaço.',
     action: 'Sair do espaço',
     destructive: true,
   })

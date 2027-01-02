@@ -26,6 +26,9 @@ export interface SpaceTx {
   /** Vínculo da conta no espaço: no máximo um. */
   findCasaLinkOf(workspaceId: string, uid: string): Promise<CasaPersonLink | null>
 
+  /** Folgas e dias de trabalho que a pessoa registrou no espaço. */
+  listScheduleIdsOf(workspaceId: string, uid: string): Promise<string[]>
+
   setWorkspace(workspace: Workspace): void
   /** Só o documento: o conteúdo sai antes, com `purge`. */
   deleteWorkspace(id: string): void
@@ -37,6 +40,7 @@ export interface SpaceTx {
   deleteInvite(inviteId: string): void
   setCasaLink(link: CasaPersonLink): void
   deleteCasaLink(workspaceId: string, personId: string): void
+  deleteScheduleEntry(workspaceId: string, entryId: string): void
   addAudit(entry: AuditEntry): void
   /**
    * Auditoria do espaço, da mais recente para a mais antiga, depois do registro `after`.
