@@ -15,6 +15,7 @@ import {
   sectionClass,
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
+import { dateText } from '@/shared/lib/format'
 
 const props = defineProps<{ uid: string; timeZone: string; canEdit: boolean }>()
 
@@ -66,8 +67,6 @@ const groups = computed(() =>
     .filter((group) => group.items.length > 0),
 )
 
-const dateFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC' })
-const dateText = (date: string): string => dateFormat.format(new Date(`${date}T00:00:00Z`))
 const shortText = (text: string): string => (text.length > 40 ? `${text.slice(0, 40)}…` : text)
 const focusText = () => nextTick(() => document.getElementById('casa-acordo-texto')?.focus())
 

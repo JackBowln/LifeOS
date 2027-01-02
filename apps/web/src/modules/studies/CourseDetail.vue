@@ -15,7 +15,6 @@ import { useStudiesStore } from '@/core/studies/studies.store'
 import { useToastStore } from '@/core/ui/toast.store'
 import {
   ENTRY_KIND_LABEL,
-  dateText,
   drivingStatus,
   entriesOf,
   entryName,
@@ -28,6 +27,7 @@ import Button from '@/shared/ui/Button.vue'
 import FormSheet from '@/shared/ui/FormSheet.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { emptyClass, ruledListClass } from '@/shared/ui/section.variants'
+import { dateText } from '@/shared/lib/format'
 
 /** Etapas de um curso. Na carta de condução, também as aulas em relação à meta e os exames. */
 const props = defineProps<{ course: StudyCourse; progressClass: string }>()

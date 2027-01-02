@@ -36,7 +36,7 @@ import CollectionStats from './CollectionStats.vue'
 import DiscogsCredit from './DiscogsCredit.vue'
 import ItemSheet from './ItemSheet.vue'
 import ReaderAttachments from './ReaderAttachments.vue'
-import { textOf, thumbsOf } from './collection-fields'
+import { shownText, thumbsOf } from './collection-fields'
 import { useItemState } from './useItemState'
 
 /** Uma coleção aberta (ADR-138): fotos recentes, busca, filtros recolhidos e as visões dos itens. */
@@ -119,7 +119,7 @@ const recent = computed(() =>
 function summaryOf(item: Item): string {
   return props.collection.fields
     .map((field) => {
-      const text = textOf(field, item.values[field.key])
+      const text = shownText(field, item.values[field.key])
       return text === '' ? '' : `${field.label}: ${text}`
     })
     .filter((part) => part !== '')
@@ -380,7 +380,7 @@ useRecordLink(
               <DiscogsCredit v-if="item.discogsId" :id="item.discogsId" />
             </th>
             <td v-for="field in collection.fields" :key="field.key" class="break-words px-3 py-2">
-              {{ textOf(field, item.values[field.key]) || '—' }}
+              {{ shownText(field, item.values[field.key]) || '—' }}
             </td>
             <td class="whitespace-nowrap px-3 py-2">
               <CollectionItemActions

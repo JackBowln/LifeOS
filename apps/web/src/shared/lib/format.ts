@@ -45,3 +45,8 @@ export function formatDateTime(iso: string, timeZone: string): string {
     timeZone,
   }).format(new Date(iso))
 }
+
+/** Data civil AAAA-MM-DD como DD/MM/AAAA. Só troca o texto: nenhum fuso muda o dia. */
+export function dateText(date: string): string {
+  return date.split('-').reverse().join('/')
+}

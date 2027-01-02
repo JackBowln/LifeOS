@@ -5,6 +5,7 @@ import {
   type FieldType,
   type Item,
 } from '@lifeos/contracts'
+import { dateText } from '@/shared/lib/format'
 
 /** Campos de uma coleção (ADR-041): do que a pessoa digita ao schema, e do valor ao texto de tela. */
 
@@ -86,6 +87,12 @@ export function textOf(field: CollectionField, value: unknown): string {
       .join(', ')
   if (field.type === 'boolean') return value ? 'sim' : 'não'
   return String(value)
+}
+
+/** Igual a `textOf`, com a data como se lê. `textOf` também preenche o formulário, que pede ISO. */
+export function shownText(field: CollectionField, value: unknown): string {
+  const text = textOf(field, value)
+  return field.type === 'date' ? dateText(text) : text
 }
 
 /** Primeira foto avulsa e a primeira imagem de cada campo Imagem. */

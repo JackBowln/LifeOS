@@ -18,7 +18,6 @@ import { lookupBook, type CatalogSuggestion } from '@/core/catalog/openlibrary'
 import { discValues, suggestionValues } from '@/core/catalog/suggestion-fields'
 import { findDuplicates } from '@/core/organization/capture.logic'
 import RecordLinks from '@/core/links/RecordLinks.vue'
-import { dateText } from '@/core/studies/studies.logic'
 import { useOrganizationStore } from '@/core/organization/organization.store'
 import { useToastStore } from '@/core/ui/toast.store'
 import { useSheet } from '@/core/ui/useSheet'
@@ -33,7 +32,8 @@ import DiscogsLookup from './DiscogsLookup.vue'
 import DuplicateWarning from './DuplicateWarning.vue'
 import ItemRelations from './ItemRelations.vue'
 import ReaderAttachments from './ReaderAttachments.vue'
-import { attachmentList, isAttachmentField, textOf } from './collection-fields'
+import { attachmentList, isAttachmentField, shownText, textOf } from './collection-fields'
+import { dateText } from '@/shared/lib/format'
 
 /**
  * Criar, editar ou consultar um item da coleção aberta (ADR-138). Quem só lê vê os valores e os
@@ -616,7 +616,7 @@ defineExpose({ open })
           :key="field.key"
         >
           <dt class="text-muted-foreground">{{ field.label }}</dt>
-          <dd class="break-words">{{ textOf(field, editingItem.values[field.key]) || '—' }}</dd>
+          <dd class="break-words">{{ shownText(field, editingItem.values[field.key]) || '—' }}</dd>
         </div>
         <div v-if="editingItem.warranty">
           <dt class="text-muted-foreground">Garantia até</dt>

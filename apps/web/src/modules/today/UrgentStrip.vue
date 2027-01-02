@@ -9,6 +9,7 @@ import { useWorkStore } from '@/core/work/work.store'
 import Button from '@/shared/ui/Button.vue'
 import Carousel from '@/shared/ui/Carousel.vue'
 import { sectionClass } from '@/shared/ui/section.variants'
+import { dateText } from '@/shared/lib/format'
 
 /** Até 5 tarefas atrasadas ou de hoje, a mais antiga primeiro e, no mesmo dia, a de maior prioridade, com concluir em um toque. */
 const props = defineProps<{ today: string; editing: boolean }>()
@@ -27,8 +28,6 @@ const urgent = computed(() =>
     .slice(0, 5),
 )
 
-const brDate = (date: string) => date.split('-').reverse().join('/')
-
 function complete(task: Task): void {
   const next = task.recurrence && task.dueDate && nextDueDate(task.dueDate, task.recurrence)
   void toast.removeWithUndo(task, {
@@ -37,7 +36,7 @@ function complete(task: Task): void {
     remove: () => work.toggleDone(task),
     restore: (latest) => work.undoCompletion(latest, task),
     removed: next
-      ? `Concluída. Próxima ocorrência em ${brDate(next)}.`
+      ? `Concluída. Próxima ocorrência em ${dateText(next)}.`
       : `"${task.title}" concluída.`,
     restored: 'Tarefa reaberta.',
   })
@@ -61,7 +60,9 @@ function complete(task: Task): void {
         "
       >
         {{
-          dueStateOf(task, today) === 'overdue' ? `Atrasada: ${brDate(task.dueDate ?? '')}` : 'Hoje'
+          dueStateOf(task, today) === 'overdue'
+            ? `Atrasada: ${dateText(task.dueDate ?? '')}`
+            : 'Hoje'
         }}
       </span>
       <p class="line-clamp-2 w-full text-sm font-medium break-words" :title="task.title">

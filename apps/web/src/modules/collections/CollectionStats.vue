@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { CollectionField, Item } from '@lifeos/contracts'
 import { collectionStats } from '@/core/organization/collection-stats'
 import { emptyClass } from '@/shared/ui/section.variants'
+import { dateText } from '@/shared/lib/format'
 
 /** Resumo dos itens à vista: busca e filtros da coleção valem aqui (ADR-115). */
 const props = defineProps<{ items: Item[]; fields: CollectionField[] }>()
@@ -10,7 +11,6 @@ const stats = computed(() => collectionStats(props.items, props.fields))
 
 // Sem separador de milhar: o campo de número também guarda anos.
 const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2, useGrouping: false })
-const civil = (date: string) => date.split('-').reverse().join('/')
 const share = (count: number) => Math.round((count / props.items.length) * 100)
 </script>
 
@@ -72,11 +72,11 @@ const share = (count: number) => Math.round((count / props.items.length) * 100)
           <template v-else>
             <div>
               <dt class="text-xs text-muted-foreground">Mais antiga</dt>
-              <dd class="tabular-nums">{{ civil(entry.first) }}</dd>
+              <dd class="tabular-nums">{{ dateText(entry.first) }}</dd>
             </div>
             <div>
               <dt class="text-xs text-muted-foreground">Mais recente</dt>
-              <dd class="tabular-nums">{{ civil(entry.last) }}</dd>
+              <dd class="tabular-nums">{{ dateText(entry.last) }}</dd>
             </div>
           </template>
         </dl>

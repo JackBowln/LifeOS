@@ -58,6 +58,7 @@ import {
   sectionTitleClass,
   tabListClass,
 } from '@/shared/ui/section.variants'
+import { dateText } from '@/shared/lib/format'
 
 useWorkspaceData()
 const work = useWorkStore()
@@ -525,10 +526,11 @@ function setDue(task: Task, value: string): Promise<void> {
 
 function dueLabel(task: Task): { text: string; tone: string } | null {
   const state = dueStateOf(task, today.value)
-  if (state === 'overdue') return { text: `Atrasada: ${task.dueDate}`, tone: 'text-destructive' }
+  if (state === 'overdue')
+    return { text: `Atrasada: ${dateText(task.dueDate!)}`, tone: 'text-destructive' }
   if (state === 'today') return { text: 'Vence hoje', tone: 'text-foreground' }
   if (state === 'upcoming' && task.dueDate)
-    return { text: `Prazo ${task.dueDate}`, tone: 'text-muted-foreground' }
+    return { text: `Prazo ${dateText(task.dueDate!)}`, tone: 'text-muted-foreground' }
   return null
 }
 

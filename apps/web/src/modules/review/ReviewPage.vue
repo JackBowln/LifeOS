@@ -17,7 +17,7 @@ import { lastWeeks } from '@/core/work/calendar.logic'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { todayIn } from '@/core/work/work.logic'
 import { useWorkStore } from '@/core/work/work.store'
-import { formatMoney } from '@/shared/lib/format'
+import { dateText, formatMoney } from '@/shared/lib/format'
 import Button from '@/shared/ui/Button.vue'
 import PageHeader from '@/shared/ui/PageHeader.vue'
 import Skeleton from '@/shared/ui/Skeleton.vue'
@@ -58,7 +58,6 @@ const focused = computed(() =>
 )
 const money = computed(() => summaryBetween(finance.transactions, week.value.from, week.value.to))
 
-const dayText = (date: string) => date.split('-').reverse().join('/')
 const moneyText = (cents: number) =>
   formatMoney(cents, preferences.prefs.currency, preferences.prefs.locale)
 const figureClass = 'text-3xl font-bold tracking-tight'
@@ -85,7 +84,7 @@ const linkClass = buttonVariants({ variant: 'outline', size: 'sm' })
         >›</Button
       >
       <p aria-live="polite" class="text-sm font-medium tabular-nums" data-testid="revisao-semana">
-        {{ dayText(week.from) }} a {{ dayText(week.to) }}{{ back === 0 ? ' (esta semana)' : '' }}
+        {{ dateText(week.from) }} a {{ dateText(week.to) }}{{ back === 0 ? ' (esta semana)' : '' }}
       </p>
     </div>
 
@@ -132,7 +131,7 @@ const linkClass = buttonVariants({ variant: 'outline', size: 'sm' })
                 >
                   <span class="min-w-0 wrap-anywhere">{{ task.title }}</span>
                   <span class="shrink-0 tabular-nums text-muted-foreground">{{
-                    dayText(task.dueDate!)
+                    dateText(task.dueDate!)
                   }}</span>
                 </li>
               </ul>

@@ -21,7 +21,7 @@ import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { useToastStore } from '@/core/ui/toast.store'
 import { useDraftSheet } from '@/core/ui/useSheet'
 import { todayIn } from '@/core/work/work.logic'
-import { formatMoney } from '@/shared/lib/format'
+import { dateText, formatMoney } from '@/shared/lib/format'
 import ActionMenu from '@/shared/ui/ActionMenu.vue'
 import Button from '@/shared/ui/Button.vue'
 import FormSheet from '@/shared/ui/FormSheet.vue'
@@ -43,7 +43,6 @@ const preferences = usePreferencesStore()
 const today = () => todayIn(preferences.prefs.timeZone || env.defaultTimeZone)
 const money = (cents: number) =>
   formatMoney(cents, preferences.prefs.currency, preferences.prefs.locale)
-const dateText = (date: string) => date.split('-').reverse().join('/')
 
 const rows = computed(() => sortRecurring(store.recurring ?? []))
 const listError = ref<string | null>(null)

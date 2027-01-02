@@ -7,7 +7,6 @@ import { useStudiesData } from '@/core/studies/useStudiesData'
 import {
   COURSE_KIND_LABEL,
   courseProgress,
-  dateText,
   daysText,
   drivingStatus,
   entriesOf,
@@ -31,6 +30,7 @@ import {
 } from '@/shared/ui/section.variants'
 import CourseDetail from './CourseDetail.vue'
 import CourseSheet from './CourseSheet.vue'
+import { dateText } from '@/shared/lib/format'
 
 /** Estudos (ADR-119): cursos, faculdade e carta de condução. O progresso vem das etapas. */
 useStudiesData()

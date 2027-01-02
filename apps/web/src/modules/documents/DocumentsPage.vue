@@ -33,6 +33,7 @@ import {
   sectionClass,
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
+import { dateText } from '@/shared/lib/format'
 
 /**
  * Documentos com vencimento (ADR-043). Privados por padrão: só a conta que cadastrou lê.
@@ -249,7 +250,9 @@ async function restore(item: Document): Promise<void> {
             "
           >
             {{ statusText(item)
-            }}<template v-if="item.expiryDate"> · vencimento {{ item.expiryDate }}</template>
+            }}<template v-if="item.expiryDate">
+              · vencimento {{ dateText(item.expiryDate) }}</template
+            >
           </p>
           <div class="flex flex-wrap gap-2">
             <template v-if="!showTrash">

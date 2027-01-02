@@ -34,6 +34,7 @@ import {
   sectionClass,
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
+import { dateText } from '@/shared/lib/format'
 
 /**
  * Prática de leitura e violão (ADR-051). O progresso vem das sessões. Em leitura, as páginas
@@ -92,10 +93,6 @@ const weekMinutes = computed(() => minutesInWindow(practice.sessions, today.valu
 
 function progressOfItem(item: PracticeItem) {
   return progressOf(item, sessionsOf(practice.sessions, item.id))
-}
-
-function dateText(date: string): string {
-  return `${date.slice(8)}/${date.slice(5, 7)}/${date.slice(0, 4)}`
 }
 
 function titleOf(session: PracticeSession): string {

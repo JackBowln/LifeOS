@@ -44,6 +44,7 @@ import {
 import ApplicationSheet from './ApplicationSheet.vue'
 import InterviewsPanel from './InterviewsPanel.vue'
 import ResumesPanel from './ResumesPanel.vue'
+import { dateText } from '@/shared/lib/format'
 
 /**
  * Candidaturas (ADR-048). O app registra o que aconteceu; não envia nada para empresas e não
@@ -106,9 +107,6 @@ function daysText(application: Application): string {
 }
 
 /** Data civil AAAA-MM-DD exibida como DD/MM/AAAA. */
-function dateText(date: string): string {
-  return `${date.slice(8)}/${date.slice(5, 7)}/${date.slice(0, 4)}`
-}
 
 /** Só mostra link http(s): o campo é texto livre e não vira href se vier outro esquema. */
 function safeUrl(application: Application): string | null {

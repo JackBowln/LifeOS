@@ -13,6 +13,7 @@ import type { FinanceBudgetUsage } from '@/core/finance/finance.logic'
 import { addDaysTo } from '@/core/work/work.logic'
 import { documentStatus, itemLink } from '@/core/organization/organization.logic'
 import { daysWithoutContact, isFollowUpDue } from '@/core/career/applications.logic'
+import { dateText } from '@/shared/lib/format'
 
 /**
  * Regras de aviso determinísticas (ADR-039). Cada regra é uma função pura sobre os dados do
@@ -101,7 +102,7 @@ export const ALERT_RULES: readonly AlertRuleDefinition[] = [
         .map((task) => ({
           key: `tarefa-atrasada:${task.id}`,
           title: task.title,
-          detail: `Venceu em ${task.dueDate}`,
+          detail: `Venceu em ${dateText(task.dueDate!)}`,
           href: '/tarefas',
         })),
   },

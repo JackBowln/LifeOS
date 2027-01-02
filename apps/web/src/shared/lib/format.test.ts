@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatLongDate, formatMoney, greetingFor, hourInTimeZone } from './format'
+import { dateText, formatLongDate, formatMoney, greetingFor, hourInTimeZone } from './format'
 
 describe('formatação', () => {
   it('formata data por extenso em PT-BR no fuso informado', () => {
@@ -19,6 +19,11 @@ describe('formatação', () => {
     expect(greetingFor(9)).toBe('Bom dia')
     expect(greetingFor(15)).toBe('Boa tarde')
     expect(greetingFor(22)).toBe('Boa noite')
+  })
+
+  it('mostra a data civil como DD/MM/AAAA, sem passar por fuso', () => {
+    expect(dateText('2027-01-02')).toBe('02/01/2027')
+    expect(dateText('')).toBe('')
   })
 
   it('formata centavos como moeda sem ponto flutuante na entrada', () => {

@@ -18,6 +18,7 @@ import {
   uniqueEmail,
   usarTema,
   verColuna,
+  dataBr,
 } from './fixtures'
 
 const cartaoDe = (page: Page, titulo: string) =>
@@ -348,7 +349,7 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
     })
     await expect(card).toBeVisible()
     await expect(card.getByText('Alta')).toBeVisible()
-    await expect(card.getByText(`Prazo ${todayLisbon(2)}`)).toBeVisible()
+    await expect(card.getByText(`Prazo ${dataBr(todayLisbon(2))}`)).toBeVisible()
   })
 
   test('visões de lista: Próximas, Atrasadas, Backlog e Lista recortam as mesmas tarefas', async ({
@@ -438,6 +439,20 @@ test.describe('Caixa de entrada, tarefas e lixeira', () => {
       .withTags(['wcag2a', 'wcag2aa', 'wcag22aa'])
       .analyze()
     expect(results.violations, 'violações na linha do tempo de projetos').toEqual([])
+  })
+
+  test.describe('em um fuso atrás de UTC', () => {
+    test.use({ timezoneId: 'America/Los_Angeles' })
+
+    test('as datas do projeto não mudam de dia (LIFE-77)', async ({ page }) => {
+      await criarProjeto(page, 'Viagem ao norte', async (folha) => {
+        await folha.locator('#projeto-inicio').fill('2026-03-01')
+        await folha.locator('#projeto-prazo').fill('2027-01-01')
+      })
+      await expect(page.getByText('Início 01/03/2026 · Prazo 01/01/2027')).toBeVisible()
+      await page.getByRole('tab', { name: 'Lista' }).click()
+      await expect(page.getByRole('cell', { name: '01/01/2027' })).toBeVisible()
+    })
   })
 
   test('filtro salvo guarda visão e busca, e continua disponível depois de recarregar', async ({

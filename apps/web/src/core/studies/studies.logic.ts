@@ -7,6 +7,7 @@ import {
   type StudyEntryStatus,
 } from '@lifeos/contracts'
 import { civilDaysBetween } from '@/core/organization/organization.logic'
+import { dateText } from '@/shared/lib/format'
 
 /** Regras de estudos (ADR-119), sem efeitos colaterais. Datas são civis (AAAA-MM-DD). */
 
@@ -41,11 +42,6 @@ export function entryStatusLabel(kind: StudyEntryKind, status: StudyEntryStatus)
 
 export function entryName(entry: Pick<StudyEntry, 'kind' | 'title'>): string {
   return entry.title || ENTRY_KIND_LABEL[entry.kind]
-}
-
-/** Data civil AAAA-MM-DD exibida como DD/MM/AAAA. */
-export function dateText(date: string): string {
-  return `${date.slice(8)}/${date.slice(5, 7)}/${date.slice(0, 4)}`
 }
 
 /** Etapas do curso fora da lixeira: com data primeiro, da mais próxima para a mais distante. */

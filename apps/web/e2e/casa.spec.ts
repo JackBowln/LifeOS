@@ -20,6 +20,8 @@ import {
   signUpAndEnter,
   uniqueEmail,
   usarTema,
+  dataBr,
+  todayLisbon,
 } from './fixtures'
 
 /** Dois cliques no mesmo instante, antes de a tela conseguir desabilitar o botão. */
@@ -209,6 +211,9 @@ test.describe('Casa: pessoas, lista e divisão', () => {
       await expect(page.getByText('em dia')).toHaveCount(2)
       const feitos = page.getByRole('region', { name: 'Acertos registrados' })
       await expect(feitos.getByText(/acerto: Bruno pagou a Ana/)).toHaveCount(vez)
+      await expect(
+        feitos.getByText(`${dataBr(todayLisbon())} · acerto: Bruno pagou a Ana`),
+      ).toHaveCount(vez)
     }
   })
 

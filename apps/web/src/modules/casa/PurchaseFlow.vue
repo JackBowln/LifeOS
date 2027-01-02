@@ -45,7 +45,7 @@ import { itemsOfList, itemsText, sameItems, type ShoppingListView } from '@/core
 import { isOnline } from '@/core/offline/network'
 import { useSheet } from '@/core/ui/useSheet'
 import { todayIn } from '@/core/work/work.logic'
-import { formatMoney } from '@/shared/lib/format'
+import { dateText, formatMoney } from '@/shared/lib/format'
 import Button from '@/shared/ui/Button.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { sectionClass, sectionTitleClass } from '@/shared/ui/section.variants'
@@ -1050,7 +1050,7 @@ defineExpose({ start, open, editing })
           }}<template v-if="purchase.category"> · {{ CATEGORY_LABEL[purchase.category] }}</template>
         </dd>
         <dt class="text-muted-foreground">Data</dt>
-        <dd>{{ purchase.date.split('-').reverse().join('/') }}</dd>
+        <dd>{{ dateText(purchase.date) }}</dd>
         <dt class="text-muted-foreground">Itens</dt>
         <dd class="min-w-0 break-words">{{ itemNames }}</dd>
         <dt class="text-muted-foreground">Quem pagou</dt>

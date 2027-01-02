@@ -15,6 +15,7 @@ import {
   todayLisbon,
   uniqueEmail,
   verNotas,
+  dataBr,
 } from './fixtures'
 
 const FIRESTORE_DOCS = 'http://127.0.0.1:8080/v1/projects/demo-lifeos/databases/(default)/documents'
@@ -122,6 +123,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await page.reload()
     await page.getByRole('tab', { name: 'Diário privado' }).click()
     await expect(page.getByText('Hoje foi um bom dia para caminhar.')).toBeVisible()
+    await expect(page.getByText(dataBr(todayLisbon()), { exact: true })).toBeVisible()
     await expect(page.getByText(/Privado: só você vê/)).toBeVisible()
 
     const results = await new AxeBuilder({ page })
@@ -140,6 +142,7 @@ test.describe('Fase 4: notas, diário, documentos e coleções', () => {
     await page.getByRole('button', { name: 'Cadastrar documento' }).click()
     await expect(page.getByText('Documento cadastrado.')).toBeVisible()
     await expect(page.getByText('Vencido há 3 dias')).toBeVisible()
+    await expect(page.getByText(`vencimento ${dataBr(todayLisbon(-3))}`)).toBeVisible()
 
     await page.goto('/automacoes')
     const centre = page.getByRole('region', { name: /Documentos vencidos/ })

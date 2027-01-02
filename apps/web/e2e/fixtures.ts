@@ -355,6 +355,9 @@ export async function abrirFormulario(
   return folha
 }
 
+/** Data civil como as telas mostram: DD/MM/AAAA. */
+export const dataBr = (data: string): string => data.split('-').reverse().join('/')
+
 /** Cria um projeto pela folha, com os campos que o teste preencher. */
 export async function criarProjeto(
   page: Page,

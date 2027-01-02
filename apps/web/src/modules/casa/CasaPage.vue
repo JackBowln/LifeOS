@@ -16,7 +16,7 @@ import { CATEGORY_LABEL, budgetUsage } from '@/core/casa/casa.report'
 import { todayIn } from '@/core/work/work.logic'
 import { useConfirmStore } from '@/core/ui/confirm.store'
 import { useCreateLink } from '@/core/ui/useRecordLink'
-import { formatMoney } from '@/shared/lib/format'
+import { dateText, formatMoney } from '@/shared/lib/format'
 import CasaAgreements from './CasaAgreements.vue'
 import CasaGroups from './CasaGroups.vue'
 import CasaMenu from './CasaMenu.vue'
@@ -694,7 +694,7 @@ const historySettlements = computed(() =>
             class="flex flex-wrap justify-between gap-2 py-2"
           >
             <span
-              >{{ entry.date }} · {{ entry.description
+              >{{ dateText(entry.date) }} · {{ entry.description
               }}{{ entry.category ? ` · ${CATEGORY_LABEL[entry.category]}` : '' }} · pago por
               {{ payersText(entry)
               }}{{
@@ -774,7 +774,7 @@ const historySettlements = computed(() =>
             class="flex flex-wrap justify-between gap-2 py-2"
           >
             <span
-              >{{ entry.date }} · acerto: {{ nameOf(entry.fromId) }} pagou a
+              >{{ dateText(entry.date) }} · acerto: {{ nameOf(entry.fromId) }} pagou a
               {{ nameOf(entry.toId) }}</span
             >
             <span class="font-medium">{{ money(entry.cents, entry.currency) }}</span>

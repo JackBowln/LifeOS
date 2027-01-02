@@ -22,6 +22,7 @@ import { useDraftSheet } from '@/core/ui/useSheet'
 import FormSheet from '@/shared/ui/FormSheet.vue'
 import { fieldClass } from '@/shared/ui/field.variants'
 import { ruledListClass } from '@/shared/ui/section.variants'
+import { dateText } from '@/shared/lib/format'
 
 /** Importar um extrato (ADR-168): escolher as colunas, conferir linha a linha e só então gravar. */
 defineProps<{ categoryListId: string; money: (cents: number) => string }>()
@@ -90,7 +91,6 @@ const selected = computed(() =>
   (plan.value?.entries ?? []).filter(({ line }) => chosen.value.includes(line)),
 )
 const countText = (count: number) => `${count} ${count === 1 ? 'lançamento' : 'lançamentos'}`
-const dateText = (date: string) => date.split('-').reverse().join('/')
 
 async function readFile(event: Event): Promise<void> {
   clear()

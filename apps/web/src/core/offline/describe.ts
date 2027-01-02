@@ -1,5 +1,6 @@
 import { PRIORITY_LABEL, PROJECT_STATUS_LABEL, STATUS_LABEL } from '@/core/work/work.logic'
 import type { PendingWrite } from './outbox'
+import { dateText } from '@/shared/lib/format'
 
 /** Textos da tela de conflitos: o que a pessoa editou e o que está na conta. */
 
@@ -67,7 +68,7 @@ function textOf(field: string, value: unknown, projectName: (id: string) => stri
   if (Array.isArray(value) && value.every((entry) => typeof entry === 'string'))
     return value.length ? value.join(', ') : 'vazio'
   if (typeof value === 'object' || field === 'order') return 'alterado'
-  return String(value)
+  return field === 'date' || field.endsWith('Date') ? dateText(String(value)) : String(value)
 }
 
 export function describeWrite(

@@ -84,7 +84,7 @@ describe('regras de aviso', () => {
       }),
     )
     expect(items.map((item) => item.key)).toEqual(['tarefa-atrasada:a'])
-    expect(items[0]?.detail).toBe('Venceu em 2026-12-10')
+    expect(items[0]?.detail).toBe('Venceu em 10/12/2026')
   })
 
   it('prazo amanhã: somente o dia seguinte', () => {

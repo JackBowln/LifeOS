@@ -17,6 +17,7 @@ import {
   sectionClass,
   sectionTitleClass,
 } from '@/shared/ui/section.variants'
+import { dateText } from '@/shared/lib/format'
 
 /**
  * Diário privado (ADR-042): entradas por data, visíveis só para a conta que as escreveu.
@@ -142,14 +143,14 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
           class="space-y-2 px-3 py-3"
           :class="selectedId === entry.id ? 'bg-accent text-accent-foreground' : ''"
         >
-          <p class="text-sm font-semibold tabular-nums">{{ entry.date }}</p>
+          <p class="text-sm font-semibold tabular-nums">{{ dateText(entry.date) }}</p>
           <p class="line-clamp-3 whitespace-pre-line break-words text-sm">{{ entry.body }}</p>
           <div class="flex flex-wrap gap-2">
             <template v-if="!showTrash">
               <Button
                 variant="outline"
                 size="sm"
-                :aria-label="`Abrir entrada de ${entry.date}`"
+                :aria-label="`Abrir entrada de ${dateText(entry.date)}`"
                 :disabled="organization.isBusy || !organization.personalReady"
                 @click="open(entry)"
                 ><FileText class="size-4" aria-hidden="true" />Abrir</Button
@@ -157,7 +158,7 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
               <Button
                 variant="ghost"
                 size="sm"
-                :aria-label="`Enviar para a lixeira a entrada de ${entry.date}`"
+                :aria-label="`Enviar para a lixeira a entrada de ${dateText(entry.date)}`"
                 :disabled="organization.isBusy || !organization.personalReady"
                 @click="changeState(entry, 'deleted')"
                 ><Trash2 class="size-4" aria-hidden="true" />Lixeira</Button
@@ -167,7 +168,7 @@ async function changeState(entry: JournalEntry, state: 'active' | 'deleted'): Pr
               v-else
               variant="outline"
               size="sm"
-              :aria-label="`Restaurar entrada de ${entry.date}`"
+              :aria-label="`Restaurar entrada de ${dateText(entry.date)}`"
               :disabled="organization.isBusy || !organization.personalReady"
               @click="changeState(entry, 'active')"
               ><RotateCcw class="size-4" aria-hidden="true" />Restaurar</Button

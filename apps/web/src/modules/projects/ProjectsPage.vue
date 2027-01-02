@@ -13,7 +13,7 @@ import { useWorkStore } from '@/core/work/work.store'
 import { useWorkspaceData } from '@/core/work/useWorkspaceData'
 import { usePreferencesStore } from '@/core/preferences/preferences.store'
 import { env } from '@/core/config/env'
-import { formatDateTime } from '@/shared/lib/format'
+import { dateText, formatDateTime } from '@/shared/lib/format'
 import HistoryPanel from '@/shared/ui/HistoryPanel.vue'
 import {
   PRIORITY_LABEL,
@@ -139,8 +139,8 @@ const todayMarker = computed(() => timelinePositionOf(today.value, timelineRange
 
 function datesLabel(project: Project): string {
   const parts: string[] = []
-  if (project.startDate) parts.push(`Início ${project.startDate}`)
-  if (project.dueDate) parts.push(`Prazo ${project.dueDate}`)
+  if (project.startDate) parts.push(`Início ${dateText(project.startDate)}`)
+  if (project.dueDate) parts.push(`Prazo ${dateText(project.dueDate)}`)
   return parts.join(' · ')
 }
 
@@ -249,8 +249,8 @@ const projectsByStatus = computed(
         </div>
 
         <p class="text-xs text-muted-foreground">
-          <span v-if="project.startDate">Início {{ project.startDate }} · </span>
-          <span v-if="project.dueDate">Prazo {{ project.dueDate }}</span>
+          <span v-if="project.startDate">Início {{ dateText(project.startDate) }} · </span>
+          <span v-if="project.dueDate">Prazo {{ dateText(project.dueDate) }}</span>
           <span v-if="!project.startDate && !project.dueDate">Sem datas</span>
         </p>
 
@@ -335,7 +335,7 @@ const projectsByStatus = computed(
           </div>
           <p class="text-xs text-muted-foreground">{{ progressText(project) }}</p>
           <p v-if="project.dueDate" class="text-xs text-muted-foreground">
-            Prazo {{ project.dueDate }}
+            Prazo {{ dateText(project.dueDate) }}
           </p>
           <label class="sr-only" :for="`kanban-status-${project.id}`"
             >Status de {{ project.title }}</label
@@ -433,7 +433,9 @@ const projectsByStatus = computed(
               </select>
             </td>
             <td class="p-3 text-muted-foreground">{{ PRIORITY_LABEL[project.priority] }}</td>
-            <td class="p-3 text-muted-foreground">{{ project.dueDate ?? 'Sem prazo' }}</td>
+            <td class="p-3 text-muted-foreground">
+              {{ project.dueDate ? dateText(project.dueDate) : 'Sem prazo' }}
+            </td>
             <td class="p-3 text-muted-foreground">{{ progressText(project) }}</td>
             <td v-if="canEdit" class="p-3">
               <ActionMenu
