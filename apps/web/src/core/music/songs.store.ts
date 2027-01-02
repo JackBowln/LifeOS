@@ -3,13 +3,21 @@ import { ref, watch } from 'vue'
 import {
   SongDraftSchema,
   SongSchema,
+  SongScoreDraftSchema,
+  SongScoreSchema,
   songSearchKey,
   type Song,
   type SongDraft,
+  type SongScore,
 } from '@lifeos/contracts'
 import { useAuthStore } from '@/core/auth/auth.store'
 import { controlFieldsFor } from '@/core/organization/organization.logic'
-import { createOrg, subscribeOrg, updateOrg } from '@/core/organization/organization.repo'
+import {
+  createOrg,
+  deleteOrg,
+  subscribeOrg,
+  updateOrg,
+} from '@/core/organization/organization.repo'
 import { ValidationError } from '@/core/work/work.store'
 import { ExpectedError, newRecordId, type Subscription } from '@/core/work/work.repo'
 
@@ -117,7 +125,59 @@ export const useSongsStore = defineStore('songs', () => {
     return write(song, (now) => ({ state, deletedAt: state === 'deleted' ? now : null }))
   }
 
-  return { songs, loaded, error, actionError, isBusy, start, stop, create, update, setState }
+  /** Assina a partitura de uma música (ADR-170). Só ela: o arquivo pode ter centenas de KB. */
+  function watchScore(
+    songId: string,
+    handlers: { onData(score: SongScore | null): void; onError(message: string): void },
+  ): Subscription {
+    if (!uid) throw new ValidationError('Entre na sua conta para continuar.')
+    return subscribeOrg(
+      { uid },
+      'songScores',
+      SongScoreSchema,
+      { onData: ([score]) => handlers.onData(score ?? null), onError: handlers.onError },
+      { field: 'id', value: songId },
+    )
+  }
+
+  async function addScore(songId: string, input: unknown): Promise<boolean> {
+    const done = await run(async (by) => {
+      const result = SongScoreDraftSchema.safeParse(input)
+      if (!result.success)
+        throw new ValidationError(result.error.issues[0]?.message ?? 'Dados inválidos')
+      await createOrg({ uid: by }, 'songScores', songId, {
+        ...controlFieldsFor({ ownerId: by }, songId, by, new Date().toISOString()),
+        ...result.data,
+        searchKey: '',
+      })
+      return true
+    })
+    return done === true
+  }
+
+  async function removeScore(songId: string): Promise<boolean> {
+    const done = await run(async (by) => {
+      await deleteOrg({ uid: by }, 'songScores', songId)
+      return true
+    })
+    return done === true
+  }
+
+  return {
+    songs,
+    loaded,
+    error,
+    actionError,
+    isBusy,
+    start,
+    stop,
+    create,
+    update,
+    setState,
+    watchScore,
+    addScore,
+    removeScore,
+  }
 })
 
 /** Liga as músicas à conta de quem entrou. */

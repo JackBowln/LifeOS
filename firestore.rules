@@ -628,6 +628,19 @@ service cloud.firestore {
         && (!('lists' in d) || (d.lists is list && d.lists.size() <= 20));
     }
 
+    // Partitura ou tablatura (ADR-170): uma por música, com o id dela.
+    function validSongScore(uid, songId) {
+      let d = request.resource.data;
+      return personalOk(uid, songId)
+        && d.keys().hasOnly(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'fileName', 'source', 'license', 'data', 'searchKey', 'deletedAt'])
+        && d.keys().hasAll(['id', 'ownerId', 'state', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt', 'version', 'schemaVersion', 'fileName', 'source', 'license', 'data', 'searchKey', 'deletedAt'])
+        && d.fileName is string && d.fileName.size() >= 1 && d.fileName.size() <= 200
+        && d.source is string && d.source.size() >= 1 && d.source.size() <= 300
+        && d.license in ['desconhecida', 'propria', 'livre', 'dominio-publico', 'protegida']
+        && d.data is string && d.data.size() >= 1 && d.data.size() <= 900000
+        && exists(/databases/$(database)/documents/users/$(uid)/songs/$(songId));
+    }
+
     // Anotação em PDF (ADR-116): trecho destacado, texto ou os dois. A posição é no texto da página.
     function validPdfAnnotation(uid, annotationId) {
       let d = request.resource.data;
@@ -922,6 +935,19 @@ service cloud.firestore {
           && request.resource.data.updatedBy == uid
           && request.resource.data.version == resource.data.version + 1;
         allow delete: if false;
+      }
+
+      // Partituras (ADR-170): privadas e imutáveis. Trocar é remover e anexar outra.
+      match /songScores/{songId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && validSongScore(uid, songId)
+          && request.resource.data.createdBy == uid
+          && request.resource.data.updatedBy == uid
+          && request.resource.data.version == 0
+          && request.resource.data.state == 'active'
+          && request.resource.data.deletedAt == null;
+        allow update: if false;
+        allow delete: if signedIn() && request.auth.uid == uid && resource.data.ownerId == uid;
       }
 
       // Anotações em PDF (ADR-116): privadas, mesmo em arquivo de um espaço compartilhado.

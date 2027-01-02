@@ -208,6 +208,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@coderline/alphatab':
+        specifier: 1.10.0
+        version: 1.10.0
       '@lifeos/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -960,6 +963,18 @@ packages:
 
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
+
+  '@coderline/alphatab@1.10.0':
+    resolution: {integrity: sha512-G+idVmESf0p7SI3JuUCF6zXZoN7plquSTAINSpx9fcoNfaLJID8VVeJ0yDQEmNa98dTs1f96BAz/0TjhdMrXJA==}
+    engines: {node: '>=6.0.0'}
+    peerDependencies:
+      '@coderline/alphatab-vite': ^1.10.0
+      '@coderline/alphatab-webpack': ^1.10.0
+    peerDependenciesMeta:
+      '@coderline/alphatab-vite':
+        optional: true
+      '@coderline/alphatab-webpack':
+        optional: true
 
   '@colors/colors@1.5.0':
     resolution: {integrity: sha512-ooWCrlZP11i8GImSjTHYHLkvFDP48nS4+204nGb1RiX/WXYHmJA2III9/e2DWVabCESdW7hBAEzHRqUn9OUVvQ==}
@@ -7308,6 +7323,8 @@ snapshots:
     dependencies:
       hashery: 1.5.1
       keyv: 5.6.0
+
+  '@coderline/alphatab@1.10.0': {}
 
   '@colors/colors@1.5.0':
     optional: true

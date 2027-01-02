@@ -91,3 +91,33 @@ export type Song = z.infer<typeof SongSchema>
 export function songSearchKey(draft: { title: string; artist: string }): string {
   return searchKeyOf(draft.title, draft.artist)
 }
+
+/** Arquivo compactado e em base64. O documento do Firestore aceita até 1 MiB. */
+export const SONG_SCORE_DATA_MAX = 900_000
+
+const songScoreFields = {
+  fileName: z.string().trim().min(1).max(SONG_TEXT_MAX),
+  source: z
+    .string()
+    .trim()
+    .min(1, 'Informe de onde veio o arquivo')
+    .max(SONG_SOURCE_MAX, `Use até ${SONG_SOURCE_MAX} caracteres na origem`),
+  license: z.enum(SONG_LICENSES),
+  data: z
+    .string()
+    .min(1)
+    .max(SONG_SCORE_DATA_MAX, 'Este arquivo é grande demais, mesmo compactado.'),
+}
+export const SongScoreDraftSchema = z.object(songScoreFields)
+export type SongScoreDraft = z.infer<typeof SongScoreDraftSchema>
+
+/**
+ * Partitura ou tablatura de uma música (ADR-170), em users/{uid}/songScores. O id é o da música, e o
+ * documento não muda: trocar o arquivo é remover e anexar outro.
+ */
+export const SongScoreSchema = PersonalRecordBaseSchema.extend({
+  ...songScoreFields,
+  searchKey: z.string(),
+  deletedAt: UtcInstantSchema.nullable(),
+})
+export type SongScore = z.infer<typeof SongScoreSchema>

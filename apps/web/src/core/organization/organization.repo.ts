@@ -50,6 +50,7 @@ export type OrgName =
   | 'financeBudgets'
   | 'recurringExpenses'
   | 'songs'
+  | 'songScores'
   | 'pdfAnnotations'
   | 'scheduleEntries'
   | 'trips'

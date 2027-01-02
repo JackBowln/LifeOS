@@ -1190,6 +1190,48 @@ describe('músicas guardadas (ADR-092)', () => {
   })
 })
 
+describe('partituras (ADR-170)', () => {
+  it('só o dono anexa, numa música que existe; não edita, mas remove', async () => {
+    const alice = env.authenticatedContext('alice').firestore()
+    const bob = env.authenticatedContext('bob').firestore()
+    const scoreDoc = (id: string, overrides: Record<string, unknown> = {}) => ({
+      ...personalControl('alice', id),
+      fileName: 'estudo.gp5',
+      source: 'Eu escrevi',
+      license: 'propria',
+      data: 'H4sI',
+      ...overrides,
+    })
+    const ref = doc(alice, 'users/alice/songScores/m1')
+    await assertFails(setDoc(ref, scoreDoc('m1')))
+    await assertSucceeds(
+      setDoc(doc(alice, 'users/alice/songs/m1'), {
+        ...personalControl('alice', 'm1'),
+        title: 'Estudo',
+        artist: '',
+        chart: '',
+        chartSource: '',
+        chartLicense: 'desconhecida',
+        lyricsId: null,
+        spotifyTrackId: null,
+      }),
+    )
+    for (const invalid of [
+      { source: '' },
+      { license: 'outra' },
+      { data: '' },
+      { data: 'a'.repeat(900_001) },
+      { outro: 1 },
+    ])
+      await assertFails(setDoc(ref, scoreDoc('m1', invalid)))
+    await assertSucceeds(setDoc(ref, scoreDoc('m1', { data: 'a'.repeat(900_000) })))
+    await assertFails(getDoc(doc(bob, 'users/alice/songScores/m1')))
+    await assertFails(updateDoc(ref, { source: 'Outro', version: 1 }))
+    await assertFails(deleteDoc(doc(bob, 'users/alice/songScores/m1')))
+    await assertSucceeds(deleteDoc(ref))
+  })
+})
+
 describe('anotações em PDF (ADR-116)', () => {
   const annotationDoc = (owner: string, id: string, overrides: Record<string, unknown> = {}) => ({
     ...personalControl(owner, id),

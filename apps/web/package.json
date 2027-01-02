@@ -12,6 +12,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@coderline/alphatab": "1.10.0",
     "@lifeos/contracts": "workspace:*",
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-image": "3.35.3",

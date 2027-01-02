@@ -15,6 +15,7 @@ import SongChart from './SongChart.vue'
 import SongForm from './SongForm.vue'
 import SongLists from './SongLists.vue'
 import SongLyrics from './SongLyrics.vue'
+import SongScore from './SongScore.vue'
 import CifraClubLink from './CifraClubLink.vue'
 import SpotifyPlayButton from './SpotifyPlayButton.vue'
 import SpotifyTrackInfo from './SpotifyTrackInfo.vue'
@@ -153,6 +154,8 @@ async function remove(): Promise<void> {
             />
           </section>
         </div>
+
+        <SongScore :key="song.id" :song="song" />
       </template>
     </template>
   </div>

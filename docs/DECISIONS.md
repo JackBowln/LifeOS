@@ -1727,3 +1727,12 @@ Substitui a ADR-091 e a ADR-109 (folha pautada). O que elas dizem sobre conteúd
 - **Leitura:** a central busca apenas os itens com garantia, e não o espaço inteiro.
 - **Limpeza de arquivos:** a função conhece os recibos. Por isso **as regras e as funções vão ao ar antes do site**: a versão antiga da limpeza apagaria os recibos.
 - **Limites:** item sem coleção não tem tela de edição, então a garantia só muda depois de movê-lo. A exportação da coleção em arquivo não leva a garantia.
+
+## ADR-170 — Partituras e tablaturas com o alphaTab
+
+- **Uma biblioteca (LIFE-78):** o alphaTab (MPL-2.0) lê MusicXML e Guitar Pro. O OpenSheetMusicDisplay, previsto para MusicXML, ficou de fora: seria mais 1 MB para o mesmo resultado.
+- **Logotipo:** em músicas com mais de 10 compassos, o alphaTab desenha o próprio logotipo no primeiro sistema. Esconder, cortar ou cobrir exige permissão dos autores (https://alphatab.net/docs/attribution). A fonte musical Bravura é OFL.
+- **Guardada no Firestore:** `users/{uid}/songScores`, um documento por música, com o arquivo em gzip e base64 (até cerca de 675 KB compactados). Entra na exportação e na exclusão da conta sem código novo, e dispensa regra no Storage.
+- **Só entra o que abre:** o arquivo é lido antes de ser guardado, e a origem é obrigatória, como na cifra. Trocar é remover e anexar outro.
+- **Baixada sob demanda:** cerca de 2 MB, só ao abrir ou anexar uma partitura, e fora do pré-cache do aplicativo. Por isso a partitura precisa de internet na primeira vez.
+- **Sem som:** o alphaTab também toca, mas isso não foi pedido.

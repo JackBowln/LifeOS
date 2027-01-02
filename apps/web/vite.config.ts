@@ -43,6 +43,8 @@ export default defineConfig({
         // Somente o shell público (assets e HTML) é pré-cacheado. Respostas autenticadas
         // e dados do usuário nunca entram no cache do service worker.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
+        // Partituras (ADR-170): mais de 1 MB que só serve a quem abre uma.
+        globIgnores: ['**/alphaTab*', '**/Bravura*'],
         navigateFallback: '/index.html',
         runtimeCaching: [],
       },
